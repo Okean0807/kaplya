@@ -1,0 +1,1124 @@
+import { CX, CY, roleOf, WORLD, type Organism, type World } from "@/sim/world";
+import { advancePond } from "@/sim/perf/clock";
+import { paintThisFrame, visualLod } from "@/sim/perf/lod";
+
+export type Insets = { top: number; bottom: number };
+
+type View = { scale: number; ox: number; oy: number; dpr: number; padTop: number; padBottom: number };
+
+const view: View = { scale: 1, ox: 0, oy: 0, dpr: 1, padTop: 0, padBottom: 0 };
+const lens = { zoom: 1, focusX: CX, focusY: CY, follow: false, span: WORLD };
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 5;
+
+const order: Organism[] = [];
+const bubbles: { a: number; s: number; p: number; r: number }[] = Array.from({ length: 7 }, (_, i) => ({
+  a: (i / 7) * Math.PI * 2,
+  s: 0.25 + (i % 3) * 0.12,
+  p: i * 1.7,
+  r: 3 + (i % 4) * 1.6,
+}));
+
+let reduceMotion = false;
+
+function hsl(h: number, s: number, l: number, a = 1) {
+  const hue = ((h % 360) + 360) % 360;
+  return a === 1 ? `hsl(${hue} ${s}% ${l}%)` : `hsl(${hue} ${s}% ${l}% / ${a})`;
+}
+
+export function clientToWorld(canvas: HTMLCanvasElement, clientX: number, clientY: number) {
+  const rect = canvas.getBoundingClientRect();
+  const px = ((clientX - rect.left) / rect.width) * canvas.width;
+  const py = ((clientY - rect.top) / rect.height) * canvas.height;
+  return { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale };
+}
+
+export function getCamera() {
+  return { zoom: lens.zoom, follow: lens.follow };
+}
+
+export function setFollowEnabled(on: boolean) {
+  lens.follow = on;
+  if (on && lens.zoom < 1.65) lens.zoom = 1.85;
+}
+
+export function resetCamera() {
+  lens.zoom = 1;
+  lens.focusX = CX;
+  lens.focusY = CY;
+  lens.follow = false;
+}
+
+function clampFocus() {
+  const lim = lens.zoom <= 1.02 ? 0 : lens.span * 0.42 * (1 - 1 / lens.zoom);
+  const dx = lens.focusX - CX;
+  const dy = lens.focusY - CY;
+  const d = Math.hypot(dx, dy);
+  if (d > lim) {
+    const k = lim === 0 || d === 0 ? 0 : lim / d;
+    lens.focusX = CX + dx * k;
+    lens.focusY = CY + dy * k;
+  }
+}
+
+function layout(canvas: HTMLCanvasElement, insets: Insets) {
+  const cssW = canvas.clientWidth;
+  const cssH = canvas.clientHeight;
+  if (cssW < 2 || cssH < 2) return null;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const availH = Math.max(120, cssH - insets.top - insets.bottom);
+  const fit = (Math.min(cssW, availH) / lens.span) * 0.98;
+  const scaleCss = fit * lens.zoom;
+  view.dpr = dpr;
+  view.scale = scaleCss * dpr;
+  view.padTop = insets.top * dpr;
+  view.padBottom = insets.bottom * dpr;
+  view.ox = (cssW / 2 - lens.focusX * scaleCss) * dpr;
+  view.oy = (insets.top + availH / 2 - lens.focusY * scaleCss) * dpr;
+  return {
+    cssW,
+    cssH,
+    dpr,
+    bw: Math.round(cssW * dpr),
+    bh: Math.round(cssH * dpr),
+  };
+}
+
+export function zoomAt(
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+  factor: number,
+  insets: Insets,
+) {
+  if (!layout(canvas, insets) || view.scale <= 0) return;
+  const before = clientToWorld(canvas, clientX, clientY);
+  const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, lens.zoom * factor));
+  lens.zoom = next <= 1.015 ? 1 : next;
+  if (lens.zoom === 1) {
+    lens.focusX = CX;
+    lens.focusY = CY;
+    lens.follow = false;
+    return;
+  }
+  layout(canvas, insets);
+  if (!lens.follow) {
+    const after = clientToWorld(canvas, clientX, clientY);
+    lens.focusX += before.x - after.x;
+    lens.focusY += before.y - after.y;
+    clampFocus();
+  }
+}
+
+export function zoomCenter(canvas: HTMLCanvasElement, factor: number, insets: Insets) {
+  const rect = canvas.getBoundingClientRect();
+  const avail = Math.max(120, rect.height - insets.top - insets.bottom);
+  zoomAt(canvas, rect.left + rect.width / 2, rect.top + insets.top + avail / 2, factor, insets);
+}
+
+export function panByScreen(canvas: HTMLCanvasElement, dxClient: number, dyClient: number) {
+  if (lens.zoom <= 1.02 || view.scale <= 0) return;
+  lens.follow = false;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  lens.focusX -= ((dxClient / rect.width) * canvas.width) / view.scale;
+  lens.focusY -= ((dyClient / rect.height) * canvas.height) / view.scale;
+  clampFocus();
+}
+
+function followTarget(world: World) {
+  if (world.selectedId != null) {
+    for (const o of world.orgs) {
+      if (o.id === world.selectedId && !o.dead) return { x: o.x, y: o.y };
+    }
+  }
+  if (world.highlightLineage != null) {
+    let x = 0;
+    let y = 0;
+    let n = 0;
+    for (const o of world.orgs) {
+      if (o.dead || o.lineage !== world.highlightLineage) continue;
+      x += o.x;
+      y += o.y;
+      n++;
+    }
+    if (n > 0) return { x: x / n, y: y / n };
+  }
+  return null;
+}
+
+function easeFollow(world: World) {
+  if (!lens.follow) return;
+  const target = followTarget(world);
+  if (!target) {
+    lens.follow = false;
+    return;
+  }
+  lens.focusX += (target.x - lens.focusX) * 0.2;
+  lens.focusY += (target.y - lens.focusY) * 0.2;
+}
+
+export function bindCanvas(
+  canvas: HTMLCanvasElement,
+  world: World,
+  getInsets: () => Insets,
+): () => void {
+  reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let raf = 0;
+  let last = performance.now();
+  let acc = 0;
+  let frameN = 0;
+
+  const frame = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const tick = advancePond(world, dt, acc, world.performanceMode);
+    acc = tick.acc;
+    frameN++;
+    world.noteFrame(dt * 1000, tick.steps);
+    if (paintThisFrame(world.performanceMode, frameN)) paint(canvas, world, getInsets());
+    raf = requestAnimationFrame(frame);
+  };
+
+  paint(canvas, world, getInsets());
+  raf = requestAnimationFrame(frame);
+  return () => cancelAnimationFrame(raf);
+}
+
+function paint(canvas: HTMLCanvasElement, world: World, insets: Insets) {
+  easeFollow(world);
+  const targetSpan = Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
+  lens.span += (targetSpan - lens.span) * 0.012;
+  clampFocus();
+  const box = layout(canvas, insets);
+  if (!box) return;
+  const { bw, bh } = box;
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const [skyNear, skyFar] = skyColors(world);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const bg = ctx.createRadialGradient(bw * 0.5, bh * 0.42, bw * 0.08, bw * 0.5, bh * 0.55, bw * 0.78);
+  bg.addColorStop(0, skyNear);
+  bg.addColorStop(1, skyFar);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, bw, bh);
+
+  ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
+  drawRings(ctx, world);
+  drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode));
+  drawOutside(ctx, world);
+  drawLabels(ctx, world, box.cssW, box.cssH);
+}
+
+function drawField(ctx: CanvasRenderingContext2D, world: World) {
+  if (world.fieldView === "flow") {
+    ctx.save();
+    ctx.strokeStyle = "rgba(190, 255, 246, 0.45)";
+    ctx.lineWidth = 1.2;
+    const r = world.membraneRadius(0) * 0.8;
+    for (let j = -3; j <= 3; j++) {
+      for (let i = -3; i <= 3; i++) {
+        const x = CX + i * r * 0.28;
+        const y = CY + j * r * 0.28;
+        if (!world.contains(x, y, 8)) continue;
+        const f = world.sampleFlow(x, y);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + f.x * 1.6, y + f.y * 1.6);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+  const grid = world.fieldRaster();
+  if (!grid) return;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of grid.values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const span = Math.max(1e-4, hi - lo);
+  const radius = world.membraneRadius(0);
+  const cell = (radius * 2) / grid.nx;
+  ctx.save();
+  for (let j = 0; j < grid.ny; j++) {
+    for (let i = 0; i < grid.nx; i++) {
+      const t = ((grid.values[i + grid.nx * j] ?? lo) - lo) / span;
+      const x = CX - radius + i * cell;
+      const y = CY - radius + j * cell;
+      ctx.fillStyle = fieldColor(grid.kind, t);
+      ctx.fillRect(x, y, cell + 0.5, cell + 0.5);
+    }
+  }
+  ctx.restore();
+}
+
+function fieldColor(kind: string, t: number) {
+  const a = 0.28 + t * 0.28;
+  if (kind === "oxygen") return `rgba(${Math.round(80 + 40 * (1 - t))}, ${Math.round(40 + 150 * t)}, ${Math.round(70 + 140 * t)}, ${a})`;
+  if (kind === "co2") return `rgba(${Math.round(120 + 100 * t)}, ${Math.round(110 - 40 * t)}, ${Math.round(40 + 20 * (1 - t))}, ${a})`;
+  if (kind === "ph") return `rgba(${Math.round(210 - 120 * t)}, ${Math.round(90 + 110 * (1 - Math.abs(t - 0.5) * 2))}, ${Math.round(40 + 160 * t)}, ${a})`;
+  if (kind === "doc") return `rgba(${Math.round(70 + 40 * t)}, ${Math.round(90 + 120 * t)}, ${Math.round(40 + 20 * t)}, ${a})`;
+  if (kind === "eps") return `rgba(${Math.round(40 + 30 * t)}, ${Math.round(90 + 80 * t)}, ${Math.round(70 + 40 * t)}, ${a})`;
+  if (kind === "signal") return `rgba(${Math.round(180 + 40 * t)}, ${Math.round(80 + 60 * (1 - t))}, ${Math.round(210)}, ${a})`;
+  if (kind === "phage") return `rgba(${Math.round(210)}, ${Math.round(70 + 40 * t)}, ${Math.round(120)}, ${a})`;
+  if (kind === "temp") return `rgba(${Math.round(40 + 200 * t)}, ${Math.round(120 - 40 * t)}, ${Math.round(200 - 150 * t)}, ${a})`;
+  if (kind === "evap") return `rgba(${Math.round(180 + 40 * t)}, ${Math.round(210)}, ${Math.round(230)}, ${a})`;
+  if (kind === "tension") return `rgba(${Math.round(150 + 40 * t)}, ${Math.round(170 + 30 * t)}, ${Math.round(190)}, ${a})`;
+  if (kind === "deposit") return `rgba(${Math.round(180 + 50 * t)}, ${Math.round(140)}, ${Math.round(60)}, ${a})`;
+  return `rgba(${Math.round(180 + 40 * t)}, ${Math.round(120 + 80 * t)}, ${Math.round(40)}, ${a})`;
+}
+
+function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, cssH: number) {
+  type Mark = { x: number; y: number; text: string; hue: number; primary: boolean };
+  const marks: Mark[] = [];
+  const skip = new Set<number>();
+  const named = (id: number) => world.lineageName(id);
+
+  const pushOn = (o: Organism, text: string, primary: boolean) => {
+    if (!text) return;
+    marks.push({ x: o.x, y: o.y, text, hue: o.hue, primary });
+  };
+
+  for (const o of world.orgs) {
+    if (o.dead) continue;
+    if (o.id === world.selectedId) {
+      pushOn(o, named(o.lineage), true);
+      skip.add(o.lineage);
+    } else if (o.id === world.mateId) {
+      pushOn(o, named(o.lineage), true);
+      skip.add(o.lineage);
+    }
+  }
+
+  if (world.highlightLineage != null && !skip.has(world.highlightLineage)) {
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    let anchor: Organism | null = null;
+    let best = Infinity;
+    for (const o of world.orgs) {
+      if (o.dead || o.lineage !== world.highlightLineage) continue;
+      sx += o.x;
+      sy += o.y;
+      n++;
+    }
+    if (n > 0) {
+      const cx = sx / n;
+      const cy = sy / n;
+      for (const o of world.orgs) {
+        if (o.dead || o.lineage !== world.highlightLineage) continue;
+        const d = (o.x - cx) ** 2 + (o.y - cy) ** 2;
+        if (d < best) {
+          best = d;
+          anchor = o;
+        }
+      }
+      const name = named(world.highlightLineage);
+      if (anchor && name) {
+        marks.push({
+          x: anchor.x,
+          y: anchor.y,
+          text: n > 1 ? `${name} · ${n}` : name,
+          hue: anchor.hue,
+          primary: true,
+        });
+        skip.add(world.highlightLineage);
+      }
+    }
+  }
+
+  const zoomed = lens.zoom >= 1.45;
+  const groups: { x: number; y: number; hue: number; text: string; n: number }[] = [];
+  const acc = new Map<number, { x: number; y: number; n: number; hue: number }>();
+  for (const o of world.orgs) {
+    if (o.dead || skip.has(o.lineage)) continue;
+    const g = acc.get(o.lineage);
+    if (g) {
+      g.x += o.x;
+      g.y += o.y;
+      g.n++;
+    } else acc.set(o.lineage, { x: o.x, y: o.y, n: 1, hue: o.hue });
+  }
+  for (const [id, g] of acc) {
+    if (g.n < (zoomed ? 2 : 4)) continue;
+    const name = named(id);
+    if (!name) continue;
+    const cx = g.x / g.n;
+    const cy = g.y / g.n;
+    let ax = cx;
+    let ay = cy;
+    let best = Infinity;
+    for (const o of world.orgs) {
+      if (o.dead || o.lineage !== id) continue;
+      const d = (o.x - cx) ** 2 + (o.y - cy) ** 2;
+      if (d < best) {
+        best = d;
+        ax = o.x;
+        ay = o.y;
+      }
+    }
+    groups.push({ x: ax, y: ay, hue: g.hue, text: name, n: g.n });
+  }
+  groups.sort((a, b) => b.n - a.n);
+  const cap = zoomed ? 8 : 5;
+  for (const g of groups) {
+    if (marks.length >= cap) break;
+    marks.push({ x: g.x, y: g.y, text: g.text, hue: g.hue, primary: false });
+  }
+
+  const dpr = view.dpr;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `600 ${12 * dpr}px Outfit, system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const placed: { x: number; y: number }[] = [];
+  const minDist = 52 * dpr;
+  const edge = 8 * dpr;
+  for (const mark of marks) {
+    const sx = mark.x * view.scale + view.ox;
+    let sy = mark.y * view.scale + view.oy - (mark.primary ? 18 : 14) * dpr;
+    if (sx < edge || sy < view.padTop + edge || sx > cssW * dpr - edge || sy > cssH * dpr - view.padBottom - edge) {
+      continue;
+    }
+    let crowded = false;
+    for (const p of placed) {
+      if ((p.x - sx) ** 2 + (p.y - sy) ** 2 < minDist * minDist) crowded = true;
+    }
+    if (crowded && !mark.primary) continue;
+    if (crowded) sy -= 18 * dpr;
+    placed.push({ x: sx, y: sy });
+
+    const width = ctx.measureText(mark.text).width;
+    const dot = 3.1 * dpr;
+    const gap = 5 * dpr;
+    const padX = 7 * dpr;
+    const h = 18 * dpr;
+    const total = width + gap + dot * 2;
+    const left = sx - total / 2 - padX;
+    ctx.beginPath();
+    ctx.roundRect(left, sy - h / 2, total + padX * 2, h, h / 2);
+    ctx.fillStyle = mark.primary ? "rgba(7, 20, 28, 0.84)" : "rgba(7, 20, 28, 0.66)";
+    ctx.fill();
+    ctx.fillStyle = hsl(mark.hue, 72, 68);
+    ctx.beginPath();
+    ctx.arc(left + padX + dot, sy, dot, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d7f4ff";
+    ctx.fillText(mark.text, left + padX + dot * 2 + gap + width / 2, sy);
+  }
+  ctx.restore();
+}
+
+function waterColors(world: World): [string, string, string] {
+  if (world.weather === "snow" || world.weather === "frost") return ["#b7e4f4", "#3f86a4", "#16384c"];
+  if (world.weather === "dust" || world.silt > 0.55) return ["#a88858", "#5a4030", "#24180e"];
+  if (world.weather === "rain" || world.flood > 0.45) return ["#7ec8dc", "#1d7490", "#083246"];
+  if (world.organic > 0.55) return ["#3f9a62", "#146048", "#0a2c24"];
+  return ["#127a86", "#0a4e5c", "#06313a"];
+}
+
+function skyColors(world: World): [string, string] {
+  switch (world.weather) {
+    case "rain":
+      return ["#123044", "#050c14"];
+    case "drought":
+      return ["#3a2814", "#110e0a"];
+    case "frost":
+      return ["#1c3a52", "#070e16"];
+    case "bloom":
+      return ["#163828", "#06120e"];
+    case "haze":
+      return ["#2e2a16", "#0c0e0a"];
+    case "snow":
+      return ["#243e52", "#070d14"];
+    case "dust":
+      return ["#3a2c16", "#120e08"];
+    default:
+      return world.season === "summer" ? ["#1c3c42", "#08141a"] : ["#0c2230", "#050d12"];
+  }
+}
+
+function drawOutside(ctx: CanvasRenderingContext2D, world: World) {
+  const t = reduceMotion ? 0 : world.time;
+  ctx.save();
+  if (world.weather === "rain") {
+    ctx.strokeStyle = "rgba(186, 220, 255, 0.45)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + t * 0.2;
+      const rim = world.membraneRadius(a) + 14;
+      const x = CX + Math.cos(a) * rim;
+      const y = CY + Math.sin(a) * rim * 0.92;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 7, y + 14);
+      ctx.stroke();
+    }
+  } else if (world.weather === "drought") {
+    ctx.fillStyle = "rgba(255, 186, 96, 0.45)";
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + t * 0.05;
+      const rim = world.membraneRadius(a) + 10 + (i % 3) * 6;
+      ctx.beginPath();
+      ctx.arc(CX + Math.cos(a) * rim, CY + Math.sin(a) * rim, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (world.weather === "frost") {
+    ctx.strokeStyle = "rgba(220, 244, 255, 0.4)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const rim = world.membraneRadius(a) + 8;
+      const x = CX + Math.cos(a) * rim;
+      const y = CY + Math.sin(a) * rim;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 10);
+      ctx.stroke();
+    }
+  } else if (world.weather === "bloom") {
+    ctx.fillStyle = "rgba(170, 230, 110, 0.55)";
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + t * 0.12;
+      const rim = world.membraneRadius(a) + 12;
+      ctx.beginPath();
+      ctx.arc(CX + Math.cos(a) * rim, CY + Math.sin(a) * rim, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (world.weather === "haze") {
+    ctx.strokeStyle = "rgba(196, 164, 90, 0.28)";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(CX, CY, world.membraneRadius(0) + 16, t * 0.1, t * 0.1 + Math.PI * 1.3);
+    ctx.stroke();
+  } else if (world.weather === "snow") {
+    ctx.fillStyle = "rgba(236, 248, 255, 0.85)";
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + t * 0.08;
+      const rim = world.membraneRadius(a) + 10 + ((i * 17) % 24);
+      const x = CX + Math.cos(a) * rim;
+      const y = CY + Math.sin(a) * rim + Math.sin(t * 1.4 + i) * 6;
+      ctx.fillRect(x, y, 1.6, 1.6);
+      ctx.fillRect(x - 3, y, 7.6, 1);
+      ctx.fillRect(x + 2.2, y - 3, 1, 7);
+    }
+  } else if (world.weather === "dust") {
+    ctx.fillStyle = "rgba(214, 170, 96, 0.7)";
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + t * 0.35;
+      const rim = world.membraneRadius(a) + 8 + (i % 5) * 7;
+      ctx.beginPath();
+      ctx.arc(CX + Math.cos(a) * rim, CY + Math.sin(a) * rim * 0.96, i % 3 === 0 ? 2.1 : 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRings(ctx: CanvasRenderingContext2D, world: World) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(215, 244, 255, 0.06)";
+  ctx.lineWidth = 1;
+  const rim = world.membraneRadius(0);
+  for (const k of [1.12, 1.28, 1.48]) {
+    ctx.beginPath();
+    ctx.arc(CX, CY, rim * k, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(CX - 24, CY);
+  ctx.lineTo(CX + 24, CY);
+  ctx.moveTo(CX, CY - 24);
+  ctx.lineTo(CX, CY + 24);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function traceMembrane(ctx: CanvasRenderingContext2D, world: World) {
+  const steps = 80;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const r = world.membraneRadius(a);
+    const x = CX + Math.cos(a) * r;
+    const y = CY + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual") {
+  const t = reduceMotion ? 0 : world.time;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(CX, CY + world.membraneRadius(Math.PI / 2) * 0.92, world.membraneRadius(0) * 0.62, 22 + world.volume * 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  traceMembrane(ctx, world);
+  ctx.clip();
+
+  const reach = world.membraneRadius(0) + 40;
+  const cover = () => ctx.fillRect(CX - reach, CY - reach, reach * 2, reach * 2);
+  const [c0, c1, c2] = waterColors(world);
+  const water = ctx.createRadialGradient(CX - 40, CY - 80, 40, CX, CY, reach);
+  water.addColorStop(0, c0);
+  water.addColorStop(0.55, c1);
+  water.addColorStop(1, c2);
+  ctx.fillStyle = water;
+  cover();
+  if (world.silt > 0.18) {
+    ctx.fillStyle = `rgba(150, 108, 52, ${world.silt * 0.24})`;
+    cover();
+  }
+  if (world.organic > 0.4) {
+    ctx.fillStyle = `rgba(90, 180, 80, ${(world.organic - 0.35) * 0.2})`;
+    cover();
+  }
+  if (world.salt > 0.45) {
+    ctx.fillStyle = `rgba(220, 236, 244, ${(world.salt - 0.4) * 0.14})`;
+    cover();
+  }
+  const wash =
+    world.weather === "rain"
+      ? "rgba(70, 150, 200, 0.1)"
+      : world.weather === "drought"
+        ? "rgba(176, 104, 36, 0.1)"
+        : world.weather === "frost" || world.weather === "snow"
+          ? "rgba(186, 226, 255, 0.12)"
+          : world.weather === "bloom"
+            ? "rgba(120, 190, 70, 0.07)"
+            : world.weather === "haze" || world.weather === "dust"
+              ? "rgba(150, 126, 60, 0.14)"
+              : null;
+  if (wash) {
+    ctx.fillStyle = wash;
+    cover();
+  }
+  if (world.sediment > 0.015) {
+    const rim = world.membraneRadius(Math.PI / 2);
+    ctx.fillStyle = `rgba(96, 68, 40, ${0.12 + world.sediment * 0.5})`;
+    ctx.beginPath();
+    ctx.ellipse(CX, CY + rim * 0.62, rim * 0.62, 14 + world.sediment * 36, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  drawField(ctx, world);
+
+  const beamR = (280 + world.lightPower * 40) * (0.75 + 0.18 * Math.min(world.volume, 2.6));
+  const beam = ctx.createRadialGradient(world.light.x, world.light.y, 8, world.light.x, world.light.y, beamR);
+  const glow = 0.16 + world.lightPower * 0.22;
+  beam.addColorStop(0, `rgba(255, 236, 196, ${glow})`);
+  beam.addColorStop(0.45, `rgba(120, 220, 210, ${glow * 0.35})`);
+  beam.addColorStop(1, "rgba(120, 220, 210, 0)");
+  ctx.fillStyle = beam;
+  cover();
+
+  ctx.strokeStyle = "rgba(190, 255, 246, 0.07)";
+  ctx.lineWidth = 1.4;
+  const half = world.membraneRadius(0) * 0.9;
+  const left = CX - half;
+  const right = CX + half;
+  const step = Math.max(16, half / 26);
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    for (let x = left; x <= right; x += step) {
+      const y = CY + Math.sin(x * 0.02 + t * 0.8 + i) * 16 + (i - 2) * 42 * Math.min(1.4, world.volume) + Math.sin(t * 0.3 + i) * 8;
+      if (x === left) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  for (const tox of world.toxins) drawCloud(ctx, tox, "255, 90, 70");
+  for (const tox of world.puffs) drawCloud(ctx, tox, "140, 255, 186");
+
+  for (const m of world.detritus) {
+    ctx.fillStyle = "rgba(92, 62, 48, 0.85)";
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.y, 3.2, 2.2, m.x, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const m of world.plankton) {
+    ctx.fillStyle = "rgba(130, 236, 255, 0.9)";
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 1.55, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const m of world.nectar) {
+    ctx.fillStyle = "rgba(255, 150, 198, 0.88)";
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 2.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 220, 236, 0.9)";
+    ctx.beginPath();
+    ctx.arc(m.x - 0.5, m.y - 0.5, 0.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const m of world.motes) {
+    ctx.fillStyle = "rgba(255, 226, 150, 0.35)";
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 248, 220, 0.95)";
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 1.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const s of world.spores) {
+    ctx.strokeStyle = hsl(s.genome.hue, 75, 74, 0.85);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 2.7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = hsl(s.genome.hue, 70, 70, 0.45);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const parcel of world.parcels) drawParcel(ctx, parcel, t);
+  if (world.fieldView === "phage" || world.microbes.phages.length < 80) {
+    for (const phage of world.microbes.phages) {
+      ctx.fillStyle = world.fieldView === "phage" ? "rgba(255, 120, 170, 0.9)" : "rgba(255, 140, 180, 0.35)";
+      ctx.beginPath();
+      ctx.arc(phage.x, phage.y, world.fieldView === "phage" ? 1.7 : 1.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  order.length = 0;
+  if (lod === "density") {
+    drawDensity(ctx, world);
+  } else if (lod === "simple") {
+    for (const o of world.orgs) {
+      if (o.dead) continue;
+      ctx.fillStyle = hsl(o.hue, 70, 62, 0.9);
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, Math.max(1.2, o.radius * 0.55), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    for (const o of world.orgs) if (!o.dead) order.push(o);
+    order.sort((a, b) => a.radius - b.radius);
+    for (const o of order) drawBeing(ctx, world, o, t);
+  }
+
+  for (const pilus of world.pili) {
+    const k = pilus.life / pilus.max;
+    ctx.strokeStyle = hsl(pilus.hue, 75, 78, 0.25 + k * 0.65);
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([2.5, 3]);
+    ctx.beginPath();
+    ctx.moveTo(pilus.x1, pilus.y1);
+    ctx.lineTo(pilus.x2, pilus.y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  for (const s of world.sparks) {
+    const k = s.life / s.max;
+    ctx.strokeStyle = hsl(s.hue, 80, 72, 0.35 + k * 0.5);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, (1 - k) * 16 + 3, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  for (const b of bubbles) {
+    const rise = reduceMotion ? 0.4 : (t * b.s + b.p) % 1;
+    const a = b.a + t * 0.05;
+    const rr = world.membraneRadius(a) * (0.25 + rise * 0.6);
+    const x = CX + Math.cos(a) * rr * 0.45;
+    const y = CY + world.membraneRadius(Math.PI / 2) * 0.7 - rise * world.membraneRadius(0) * 1.3;
+    if (!world.contains(x, y, 4)) continue;
+    ctx.strokeStyle = "rgba(230, 250, 255, 0.35)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(x, y, b.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  ctx.save();
+  traceMembrane(ctx, world);
+  ctx.strokeStyle = "rgba(8, 24, 30, 0.65)";
+  ctx.lineWidth = 8 * Math.max(1, world.volume * 0.55);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(214, 248, 255, 0.72)";
+  ctx.lineWidth = 2.2 * Math.max(1, world.volume * 0.45);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  traceMembrane(ctx, world);
+  ctx.clip();
+  const spec = ctx.createRadialGradient(CX - 120, CY - 160, 10, CX - 80, CY - 120, 220);
+  spec.addColorStop(0, "rgba(255, 255, 255, 0.2)");
+  spec.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = spec;
+  ctx.fillRect(CX - 320, CY - 360, 420, 300);
+  ctx.restore();
+
+  drawLight(ctx, world);
+}
+
+function drawDensity(ctx: CanvasRenderingContext2D, world: World) {
+  const bins = 18;
+  const counts = new Float64Array(bins * bins);
+  const origin = 80;
+  const span = 840;
+  for (const o of world.orgs) {
+    if (o.dead) continue;
+    const ix = Math.max(0, Math.min(bins - 1, Math.floor(((o.x - origin) / span) * bins)));
+    const iy = Math.max(0, Math.min(bins - 1, Math.floor(((o.y - origin) / span) * bins)));
+    counts[ix + iy * bins] = (counts[ix + iy * bins] ?? 0) + 1;
+  }
+  const cell = span / bins;
+  for (let iy = 0; iy < bins; iy++) {
+    for (let ix = 0; ix < bins; ix++) {
+      const n = counts[ix + iy * bins] ?? 0;
+      if (n <= 0) continue;
+      ctx.fillStyle = `rgba(120, 220, 190, ${Math.min(0.75, 0.08 + n / 40)})`;
+      ctx.beginPath();
+      ctx.arc(origin + (ix + 0.5) * cell, origin + (iy + 0.5) * cell, cell * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawParcel(
+  ctx: CanvasRenderingContext2D,
+  parcel: { x: number; y: number; kind: "dna" | "phage" | "vesicle"; hue: number; life: number; max: number },
+  t: number,
+) {
+  const fade = Math.max(0.25, Math.min(1, parcel.life / parcel.max));
+  if (parcel.kind === "dna") {
+    ctx.save();
+    ctx.translate(parcel.x, parcel.y);
+    ctx.rotate(t * 1.4 + parcel.x * 0.02);
+    ctx.strokeStyle = `rgba(214, 248, 255, ${0.85 * fade})`;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const y = (i - 2.5) * 1.35;
+      const x = Math.sin(i * 1.15) * 1.55;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i <= 5; i++) {
+      const y = (i - 2.5) * 1.35;
+      const x = Math.sin(i * 1.15 + Math.PI) * 1.55;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (parcel.kind === "phage") {
+    ctx.save();
+    ctx.translate(parcel.x, parcel.y);
+    ctx.rotate(t * 0.8 + parcel.y * 0.01);
+    ctx.fillStyle = hsl(parcel.hue, 70, 68, 0.9 * fade);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const x = Math.cos(a) * 2.3;
+      const y = Math.sin(a) * 2.3;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = hsl(parcel.hue, 40, 88, 0.8 * fade);
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 2.1);
+    ctx.lineTo(0, 4.2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  ctx.strokeStyle = hsl(parcel.hue, 55, 76, 0.75 * fade);
+  ctx.fillStyle = hsl(parcel.hue, 60, 70, 0.22 * fade);
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(parcel.x, parcel.y, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawCloud(ctx: CanvasRenderingContext2D, tox: { x: number; y: number; r: number; life: number; max: number }, rgb: string) {
+  const a = Math.max(0, tox.life / tox.max);
+  const g = ctx.createRadialGradient(tox.x, tox.y, 4, tox.x, tox.y, tox.r);
+  g.addColorStop(0, `rgba(${rgb}, ${0.28 * a})`);
+  g.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(tox.x, tox.y, tox.r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawLight(ctx: CanvasRenderingContext2D, world: World) {
+  const { x, y } = world.light;
+  const g = ctx.createRadialGradient(x, y, 2, x, y, 22);
+  g.addColorStop(0, "rgba(255, 248, 220, 0.95)");
+  g.addColorStop(1, "rgba(255, 214, 140, 0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 236, 190, 0.45)";
+  ctx.lineWidth = 1;
+  const spin = reduceMotion ? 0 : world.time;
+  for (let i = 0; i < 6; i++) {
+    const a = spin * 0.4 + (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * 8, y + Math.sin(a) * 8);
+    ctx.lineTo(x + Math.cos(a) * 18, y + Math.sin(a) * 18);
+    ctx.stroke();
+  }
+}
+
+function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: number) {
+  const role = roleOf(o);
+  const pulse = 1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035);
+  const body = o.dormant ? 0.78 : 1;
+
+  if (o.host >= 0) {
+    ctx.strokeStyle = hsl(o.hue, 55, 76, 0.4);
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(o.x, o.y);
+    ctx.lineTo(o.hostX, o.hostY);
+    ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.translate(o.x, o.y);
+
+  ctx.fillStyle = hsl(o.hue, 75, 62, o.dormant ? 0.08 : 0.16);
+  ctx.beginPath();
+  ctx.arc(0, 0, o.radius * 2.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (o.lineage === world.highlightLineage || o.favored || o.id === world.selectedId || o.id === world.mateId) {
+    ctx.strokeStyle =
+      o.id === world.mateId
+        ? "rgba(255, 142, 199, 0.95)"
+        : o.id === world.selectedId
+          ? "rgba(215, 244, 255, 0.95)"
+          : o.favored
+            ? "rgba(214, 242, 90, 0.9)"
+            : hsl(o.hue, 70, 75, 0.7);
+    ctx.lineWidth = o.id === world.selectedId || o.id === world.mateId ? 1.4 : 1;
+    ctx.setLineDash(o.id === world.selectedId || o.id === world.mateId ? [3, 3] : []);
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius + (o.id === world.selectedId || o.id === world.mateId ? 8 : 5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (o.attached) {
+    ctx.fillStyle = "rgba(120, 210, 170, 0.14)";
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (o.infection && !o.lysogenic) {
+    ctx.strokeStyle = "rgba(255, 96, 140, 0.85)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 1.55, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (o.lysogenic) {
+    ctx.strokeStyle = "rgba(255, 180, 210, 0.45)";
+    ctx.lineWidth = 0.8;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 1.45, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  if (o.dormant) {
+    ctx.strokeStyle = hsl(o.hue, 25, 82, 0.55);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 1.35, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.rotate(o.angle);
+  ctx.scale(body, body);
+  ctx.fillStyle = hsl(o.hue, 72, 58, 0.94);
+  ctx.strokeStyle = hsl(o.hue, 40, 18, 0.35);
+  ctx.lineWidth = 0.7;
+
+  if (o.dash > 0) {
+    ctx.strokeStyle = hsl(o.hue, 80, 76, 0.55);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-o.radius * 2.4, 0);
+    ctx.lineTo(-o.radius * 0.3, 0);
+    ctx.stroke();
+    ctx.strokeStyle = hsl(o.hue, 40, 18, 0.35);
+    ctx.lineWidth = 0.7;
+  }
+
+  if (role === "venom") {
+    ctx.beginPath();
+    ctx.ellipse(o.radius * 0.15, 0, o.radius * 0.95 * pulse, o.radius * 0.7 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = hsl(o.hue, 70, 78, 0.75);
+    ctx.lineWidth = 0.8;
+    for (let i = -2; i <= 2; i++) {
+      const y0 = i * o.radius * 0.22;
+      const wave = Math.sin(t * 5 + i + o.id) * o.radius * 0.32;
+      ctx.beginPath();
+      ctx.moveTo(-o.radius * 0.35, y0);
+      ctx.quadraticCurveTo(-o.radius * 1.05, y0 + wave, -o.radius * 1.75, y0 - wave * 0.6);
+      ctx.stroke();
+    }
+  } else if (role === "latch") {
+    ctx.lineWidth = Math.max(1.5, o.radius * 0.42);
+    ctx.strokeStyle = hsl(o.hue, 68, 56, 0.95);
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 0.72, 0.5, Math.PI * 1.75);
+    ctx.stroke();
+    ctx.fillStyle = hsl(o.hue, 70, 62, 0.95);
+    ctx.beginPath();
+    ctx.arc(o.radius * 0.15, -o.radius * 0.05, o.radius * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (role === "filter") {
+    ctx.beginPath();
+    ctx.moveTo(o.radius * 1.25, 0);
+    ctx.quadraticCurveTo(0, o.radius * 1.05, -o.radius * 0.85, o.radius * 0.2);
+    ctx.lineTo(-o.radius * 0.85, -o.radius * 0.2);
+    ctx.quadraticCurveTo(0, -o.radius * 1.05, o.radius * 1.25, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = hsl(o.hue, 45, 22, 0.4);
+    ctx.lineWidth = 0.6;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-o.radius * 0.35, 0);
+      ctx.lineTo(o.radius * 0.75, i * o.radius * 0.26);
+      ctx.stroke();
+    }
+  } else if (role === "sip") {
+    ctx.beginPath();
+    ctx.ellipse(-o.radius * 0.2, 0, o.radius * 0.78 * pulse, o.radius * 0.36 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = hsl(o.hue, 65, 72, 0.9);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(o.radius * 0.55, 0);
+    ctx.lineTo(o.radius * 1.9, 0);
+    ctx.stroke();
+  } else if (role === "hunt") {
+    ctx.beginPath();
+    ctx.moveTo(o.radius * 1.55, 0);
+    ctx.quadraticCurveTo(o.radius * 0.1, o.radius * 0.78, -o.radius * 0.95, 0);
+    ctx.quadraticCurveTo(o.radius * 0.1, -o.radius * 0.78, o.radius * 1.55, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath();
+    ctx.arc(o.radius * 0.55, 0, Math.max(1.2, o.radius * 0.18), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#102018";
+    ctx.beginPath();
+    ctx.arc(o.radius * 0.62, 0, Math.max(0.6, o.radius * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (role === "graze" && o.school > 0.55) {
+    ctx.beginPath();
+    ctx.moveTo(o.radius * 1.5, 0);
+    ctx.lineTo(-o.radius * 0.95, o.radius * 0.58);
+    ctx.lineTo(-o.radius * 0.35, 0);
+    ctx.lineTo(-o.radius * 0.95, -o.radius * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (role === "graze") {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, o.radius * 1.2 * pulse, o.radius * 0.74 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = hsl(o.hue, 70, 82, 0.75);
+    ctx.lineWidth = 0.8;
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const wiggle = Math.sin(t * 7 + i + o.id) * 1.6;
+      const rx = Math.cos(a) * o.radius * 1.15;
+      const ry = Math.sin(a) * o.radius * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(Math.cos(a) * (o.radius * 1.15 + 3.5 + wiggle), Math.sin(a) * (o.radius * 0.72 + 2.4));
+      ctx.stroke();
+    }
+  } else if (role === "scavenge") {
+    ctx.beginPath();
+    const lobes = 8;
+    for (let i = 0; i <= lobes; i++) {
+      const a = (i / lobes) * Math.PI * 2;
+      const wob = 0.72 + 0.32 * Math.sin(a * 3 + o.id * 0.7 + t * 0.6);
+      const x = Math.cos(a) * o.radius * wob * 1.25;
+      const y = Math.sin(a) * o.radius * wob;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = hsl(o.hue, 30, 30, 0.45);
+    ctx.beginPath();
+    ctx.arc(-o.radius * 0.2, o.radius * 0.1, o.radius * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = hsl(o.hue + 18, 65, 36, 0.55);
+    ctx.beginPath();
+    ctx.ellipse(-o.radius * 0.18, -o.radius * 0.05, o.radius * 0.36, o.radius * 0.22, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(o.radius * 0.22, o.radius * 0.16, o.radius * 0.2, o.radius * 0.16, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    if (o.spore > 0.55) {
+      ctx.fillStyle = hsl(o.hue, 60, 70, 0.8);
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + o.id;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * o.radius * 0.85, Math.sin(a) * o.radius * 0.85, o.radius * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  ctx.restore();
+}

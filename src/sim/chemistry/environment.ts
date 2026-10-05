@@ -1,0 +1,661 @@
+import { ScalarField } from "../physics/diffusion.ts";
+import { GasExchangeModel, type GasState } from "./gas.ts";
+import { monod, phFromCo2, temperatureResponse } from "./rates.ts";
+
+export type DissolvedName =
+  | "oxygen"
+  | "carbonDioxide"
+  | "doc"
+  | "ammonium"
+  | "nitrate"
+  | "phosphate"
+  | "dissolvedSolids";
+
+export type ExternalNutrients = {
+  doc: number;
+  ammonium: number;
+  nitrate: number;
+  phosphate: number;
+  solids: number;
+};
+
+/**
+ * Pool-unit ledgers. Dissolved mass is mean × µL.
+ * External fluxes are the only legitimate sources and sinks.
+ */
+export class MatterBooks {
+  carbonIn = 0;
+  carbonOut = 0;
+  nitrogenIn = 0;
+  nitrogenOut = 0;
+  phosphorusIn = 0;
+  phosphorusOut = 0;
+  oxygenIn = 0;
+  oxygenOut = 0;
+  waterIn = 0;
+  waterOut = 0;
+  carbon0 = 0;
+  nitrogen0 = 0;
+  phosphorus0 = 0;
+  oxygen0 = 0;
+  marked = false;
+}
+
+export type CommitRequest = {
+  u: number;
+  v: number;
+  w: number;
+  /** Energy-rates per second, already limited by the Monod laws. */
+  photo: number;
+  hetero: number;
+  maintenance: number;
+  dt: number;
+  volumeUl: number;
+  reduced: number;
+  reducedN: number;
+  reducedP: number;
+  dormant: boolean;
+  /** Share of heterotrophy that does not wait on O₂. 0 keeps the old aerobic path. */
+  ferment?: number;
+};
+
+export type CommitResult = {
+  reduced: number;
+  reducedN: number;
+  reducedP: number;
+  photo: number;
+  hetero: number;
+  respired: number;
+};
+
+const REF_DOC = 0.24;
+const REF_NH4 = 0.22;
+const REF_NO3 = 0.18;
+const REF_P = 0.3;
+const REF_SALT = 0.18;
+const REF_CO2 = 0.3;
+const REF_O2 = 0.72;
+
+/** Structural carbon in the same pool units as concentration × µL. */
+export function poolCarbon(biomassPg: number) {
+  return Math.max(0, biomassPg) * 4e-7;
+}
+
+/**
+ * Dissolved chemistry on one grid.
+ * Inorganic carbon is the CO₂ field (DIC proxy). pH is derived, not diffused.
+ * Nitrogen is ammonium + nitrate. Phosphorus is phosphate.
+ */
+export class ChemicalEnvironment {
+  readonly nx = 16;
+  readonly ny = 16;
+  readonly nz = 4;
+  readonly oxygen: ScalarField;
+  readonly carbonDioxide: ScalarField;
+  readonly doc: ScalarField;
+  readonly ammonium: ScalarField;
+  readonly nitrate: ScalarField;
+  readonly phosphate: ScalarField;
+  readonly dissolvedSolids: ScalarField;
+  /** Extracellular polymer. Carbon excreted by cells, slower than DOC. */
+  readonly eps: ScalarField;
+  /** Three quorum signals. Carbon paid by the sender, returned to DOC as they fade. */
+  readonly signalA: ScalarField;
+  readonly signalB: ScalarField;
+  readonly signalC: ScalarField;
+  /** Derived each refresh. Not an independent concentration. */
+  readonly pH: Float64Array;
+  detritusC = 0.015;
+  detritusN = 0.006;
+  detritusP = 0.003;
+  /** Oxygen atoms still bound in water. Photosynthesis borrows them. */
+  waterOxygen = 8;
+  alkalinity = 1;
+  books = new MatterBooks();
+  private readonly gas = new GasExchangeModel();
+
+  constructor() {
+    const n = this.nx * this.ny * this.nz;
+    this.oxygen = new ScalarField(this.nx, this.ny, this.nz, REF_O2, 2000);
+    this.carbonDioxide = new ScalarField(this.nx, this.ny, this.nz, REF_CO2, 1800);
+    this.doc = new ScalarField(this.nx, this.ny, this.nz, REF_DOC, 800);
+    this.ammonium = new ScalarField(this.nx, this.ny, this.nz, REF_NH4, 1600);
+    this.nitrate = new ScalarField(this.nx, this.ny, this.nz, REF_NO3, 1500);
+    this.phosphate = new ScalarField(this.nx, this.ny, this.nz, REF_P, 1100);
+    this.dissolvedSolids = new ScalarField(this.nx, this.ny, this.nz, REF_SALT, 1400);
+    this.eps = new ScalarField(this.nx, this.ny, this.nz, 0, 220);
+    this.signalA = new ScalarField(this.nx, this.ny, this.nz, 0, 900);
+    this.signalB = new ScalarField(this.nx, this.ny, this.nz, 0, 900);
+    this.signalC = new ScalarField(this.nx, this.ny, this.nz, 0, 900);
+    this.pH = new Float64Array(n);
+    this.refreshPH(1);
+  }
+
+  /** DIC. Same storage as carbon dioxide — a second copy would double-count carbon. */
+  get inorganicCarbon(): ScalarField {
+    return this.carbonDioxide;
+  }
+
+  cells() {
+    return this.nx * this.ny * this.nz;
+  }
+
+  private index(u: number, v: number, w: number) {
+    const i = Math.min(this.nx - 1, Math.max(0, Math.floor(u * this.nx)));
+    const j = Math.min(this.ny - 1, Math.max(0, Math.floor(v * this.ny)));
+    const k = Math.min(this.nz - 1, Math.max(0, Math.floor(w * this.nz)));
+    return i + this.nx * (j + this.ny * k);
+  }
+
+  coords(x: number, y: number, zUm: number, cx: number, cy: number, footprint: number, heightUm: number) {
+    const span = Math.max(1, footprint * 2);
+    const u = (x - (cx - footprint)) / span;
+    const v = (y - (cy - footprint)) / span;
+    const w = heightUm > 0 ? zUm / heightUm : 0.5;
+    return { u, v, w };
+  }
+
+  sampleAt(u: number, v: number, w: number) {
+    const co2 = this.carbonDioxide.sample(u, v, w);
+    const ammonium = this.ammonium.sample(u, v, w);
+    const nitrate = this.nitrate.sample(u, v, w);
+    return {
+      oxygen: this.oxygen.sample(u, v, w),
+      co2,
+      doc: this.doc.sample(u, v, w),
+      ammonium,
+      nitrate,
+      nitrogen: ammonium + nitrate,
+      phosphorus: this.phosphate.sample(u, v, w),
+      solids: this.dissolvedSolids.sample(u, v, w),
+      pH: phFromCo2(co2, this.alkalinity),
+    };
+  }
+
+  nitrogenMean() {
+    return this.ammonium.mean() + this.nitrate.mean();
+  }
+
+  pHMean() {
+    let s = 0;
+    for (let i = 0; i < this.pH.length; i++) s += this.pH[i] ?? 7;
+    return s / this.pH.length;
+  }
+
+  refreshPH(alkalinity: number) {
+    this.alkalinity = Math.max(0.25, alkalinity);
+    const n = this.cells();
+    for (let i = 0; i < n; i++) this.pH[i] = phFromCo2(this.carbonDioxide.values[i] ?? 0, this.alkalinity);
+  }
+
+  /** Evaporation and rain: dissolved mass stays, concentration follows  V_old / V_new. */
+  scaleDissolved(factor: number) {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    this.oxygen.scale(factor);
+    this.carbonDioxide.scale(factor);
+    this.doc.scale(factor);
+    this.ammonium.scale(factor);
+    this.nitrate.scale(factor);
+    this.phosphate.scale(factor);
+    this.dissolvedSolids.scale(factor);
+    this.eps.scale(factor);
+    this.signalA.scale(factor);
+    this.signalB.scale(factor);
+    this.signalC.scale(factor);
+  }
+
+  syncSolids(bulk: number) {
+    this.dissolvedSolids.scaleToMean(Math.max(0, bulk));
+  }
+
+  carbonMass(volumeUl: number, reduced: number) {
+    return (
+      (this.carbonDioxide.mean() + this.doc.mean() + this.eps.mean() + this.signalMass()) * volumeUl +
+      this.detritusC +
+      Math.max(0, reduced)
+    );
+  }
+
+  nitrogenMass(volumeUl: number, reducedN: number) {
+    return this.nitrogenMean() * volumeUl + this.detritusN + Math.max(0, reducedN);
+  }
+
+  phosphorusMass(volumeUl: number, reducedP: number) {
+    return this.phosphate.mean() * volumeUl + this.detritusP + Math.max(0, reducedP);
+  }
+
+  oxygenMass(volumeUl: number) {
+    return this.oxygen.mean() * volumeUl + this.waterOxygen;
+  }
+
+  mark(volumeUl: number, reduced: number, reducedN = 0, reducedP = 0) {
+    this.books.carbon0 = this.carbonMass(volumeUl, reduced);
+    this.books.nitrogen0 = this.nitrogenMass(volumeUl, reducedN);
+    this.books.phosphorus0 = this.phosphorusMass(volumeUl, reducedP);
+    this.books.oxygen0 = this.oxygenMass(volumeUl);
+    this.books.carbonIn = 0;
+    this.books.carbonOut = 0;
+    this.books.nitrogenIn = 0;
+    this.books.nitrogenOut = 0;
+    this.books.phosphorusIn = 0;
+    this.books.phosphorusOut = 0;
+    this.books.oxygenIn = 0;
+    this.books.oxygenOut = 0;
+    this.books.marked = true;
+  }
+
+
+  audit(volumeUl: number, reduced: number, reducedN = 0, reducedP = 0) {
+    const carbon = this.carbonMass(volumeUl, reduced) - this.books.carbon0 - this.books.carbonIn + this.books.carbonOut;
+    const nitrogen = this.nitrogenMass(volumeUl, reducedN) - this.books.nitrogen0 - this.books.nitrogenIn + this.books.nitrogenOut;
+    const phosphorus =
+      this.phosphorusMass(volumeUl, reducedP) - this.books.phosphorus0 - this.books.phosphorusIn + this.books.phosphorusOut;
+    const oxygen = this.oxygenMass(volumeUl) - this.books.oxygen0 - this.books.oxygenIn + this.books.oxygenOut;
+    return { carbon, nitrogen, phosphorus, oxygen };
+  }
+
+  private takeCell(field: ScalarField, idx: number, want: number) {
+    if (want <= 0) return 0;
+    const have = field.values[idx] ?? 0;
+    const got = Math.min(want, have * 0.5);
+    field.values[idx] = have - got;
+    field.touch();
+    return got;
+  }
+
+  private giveCell(field: ScalarField, idx: number, amount: number) {
+    if (amount <= 0) return;
+    field.values[idx] = (field.values[idx] ?? 0) + amount;
+    field.touch();
+  }
+
+  private takeInorganicNutrients(idx: number, retainedCarbonCell: number): number {
+    if (retainedCarbonCell <= 0) return 0;
+    const nNeed = retainedCarbonCell * 0.16;
+    const pNeed = retainedCarbonCell * 0.03;
+    const nAmmonium = this.takeCell(this.ammonium, idx, nNeed);
+    const nNitrate = nAmmonium + 1e-15 < nNeed ? this.takeCell(this.nitrate, idx, nNeed - nAmmonium) : 0;
+    const nGot = nAmmonium + nNitrate;
+    const pGot = this.takeCell(this.phosphate, idx, pNeed);
+    const factor = Math.min(nNeed > 0 ? nGot / nNeed : 1, pNeed > 0 ? pGot / pNeed : 1, 1);
+    if (factor < 1) {
+      const nReturn = Math.max(0, nGot - nNeed * factor);
+      if (nReturn > 0) {
+        const ammoniumReturn = nGot > 0 ? nReturn * (nAmmonium / nGot) : 0;
+        this.giveCell(this.ammonium, idx, ammoniumReturn);
+        this.giveCell(this.nitrate, idx, nReturn - ammoniumReturn);
+      }
+      this.giveCell(this.phosphate, idx, Math.max(0, pGot - pNeed * factor));
+    }
+    return factor;
+  }
+
+  /**
+   * Move carbon, nutrients and oxygen for one organism.
+   * Returns how much of the requested photo and hetero energy the local cell could pay for.
+   */
+  commit(req: CommitRequest): CommitResult {
+    const idx = this.index(req.u, req.v, req.w);
+    const vol = Math.max(1e-6, req.volumeUl);
+    const n = this.cells();
+    const rest = req.dormant ? 0.05 : 1;
+    const dt = Math.max(0, req.dt);
+    let reduced = Math.max(0, req.reduced);
+    let reducedN = Math.max(0, req.reducedN);
+    let reducedP = Math.max(0, req.reducedP);
+
+    const massOf = (cellDelta: number) => (cellDelta / n) * vol;
+    const cellOf = (mass: number) => (mass / vol) * n;
+
+    let photoOut = 0;
+    if (req.photo > 0) {
+      const cellWant = cellOf(req.photo * 3.2e-6 * dt * rest);
+      const co2 = this.takeCell(this.carbonDioxide, idx, cellWant);
+      const retainedCarbon = co2 * 0.84;
+      const pNeed = retainedCarbon * 0.03;
+      const nNeed = retainedCarbon * 0.16;
+      const pGot = this.takeCell(this.phosphate, idx, pNeed);
+      let nGot = this.takeCell(this.ammonium, idx, nNeed);
+      if (nGot + 1e-15 < nNeed) nGot += this.takeCell(this.nitrate, idx, nNeed - nGot);
+      const fracN = nNeed > 1e-12 ? Math.min(1, nGot / nNeed) : 1;
+      const fracP = pNeed > 1e-12 ? Math.min(1, pGot / pNeed) : 1;
+      const frac = Math.min(fracN, fracP);
+      const used = co2 * frac;
+      this.giveCell(this.carbonDioxide, idx, co2 - used);
+      this.giveCell(this.phosphate, idx, pGot - pNeed * frac);
+      const nKeep = nNeed * frac;
+      const nBack = nGot - nKeep;
+      if (nBack > 0) this.giveCell(this.ammonium, idx, nBack);
+      const mass = massOf(used);
+      const nMass = massOf(nNeed * frac);
+      const pMass = massOf(pNeed * frac);
+      reduced += mass * 0.84;
+      reducedN += nMass;
+      reducedP += pMass;
+      this.doc.addUniform((mass * 0.16) / vol);
+      const o2Cell = used * 1.05;
+      this.giveCell(this.oxygen, idx, o2Cell);
+      this.waterOxygen = Math.max(0, this.waterOxygen - massOf(o2Cell));
+      photoOut = req.photo * (cellWant > 0 ? used / cellWant : 0);
+    }
+
+    const fermentFrac = Math.min(1, Math.max(0, req.ferment ?? 0));
+    const heteroAerobic = req.hetero * (1 - fermentFrac);
+    const heteroFerm = req.hetero * fermentFrac;
+    let heteroOut = 0;
+    if (heteroAerobic > 0) {
+      const cell = cellOf(heteroAerobic * 4e-6 * dt * rest);
+      const doc = this.takeCell(this.doc, idx, cell);
+      const o2Need = doc * 0.9;
+      const o2 = this.takeCell(this.oxygen, idx, o2Need);
+      const frac = doc > 1e-12 ? Math.min(1, o2 / Math.max(1e-12, o2Need)) : 0;
+      const oxygenPaid = frac;
+      const oxygenUsed = doc * oxygenPaid;
+      const nutrientFactor = this.takeInorganicNutrients(idx, oxygenUsed * 0.42);
+      const used = oxygenUsed * nutrientFactor;
+      if (used < doc) this.giveCell(this.doc, idx, doc - used);
+      if (oxygenUsed > used) this.giveCell(this.oxygen, idx, (oxygenUsed - used) * 0.9);
+      const mass = massOf(used);
+      const kept = mass * 0.42;
+      const burned = mass - kept;
+      reduced += kept;
+      reducedN += kept * 0.16;
+      reducedP += kept * 0.03;
+      this.giveCell(this.carbonDioxide, idx, cellOf(burned));
+      this.waterOxygen += massOf(used * 0.9);
+      heteroOut += heteroAerobic * (cell > 0 ? used / cell : 0);
+    }
+    if (heteroFerm > 0) {
+      const cell = cellOf(heteroFerm * 4e-6 * dt * rest);
+      const doc = this.takeCell(this.doc, idx, cell);
+      const nutrientFactor = this.takeInorganicNutrients(idx, doc * 0.22);
+      const used = doc * nutrientFactor;
+      if (used < doc) this.giveCell(this.doc, idx, doc - used);
+      const mass = massOf(used);
+      const kept = mass * 0.22;
+      const burned = mass - kept;
+      reduced += kept;
+      reducedN += kept * 0.16;
+      reducedP += kept * 0.03;
+      if (burned > 0) this.giveCell(this.carbonDioxide, idx, cellOf(burned));
+      heteroOut += heteroFerm * (cell > 0 ? used / cell : 0) * 0.55;
+    }
+
+    let respired = 0;
+    if (req.maintenance > 0) {
+      const massWant = req.maintenance * 1.6e-6 * dt * rest;
+      let mass = Math.min(reduced, massWant);
+      reduced -= mass;
+      let fromDoc = 0;
+      if (mass < massWant) {
+        const need = massWant - mass;
+        const got = this.takeCell(this.doc, idx, cellOf(need));
+        fromDoc = massOf(got);
+        mass += fromDoc;
+      }
+      const o2Need = cellOf(mass);
+      const o2 = this.takeCell(this.oxygen, idx, o2Need);
+      const paid = o2Need > 0 ? o2 / o2Need : 0;
+      const burned = mass * paid;
+      const leftover = mass - burned;
+      if (fromDoc > 0 && leftover > 0) {
+        const back = Math.min(fromDoc, leftover);
+        this.giveCell(this.doc, idx, cellOf(back));
+        reduced += leftover - back;
+      } else {
+        reduced += leftover;
+      }
+      if (burned > 0) {
+        this.giveCell(this.carbonDioxide, idx, cellOf(burned));
+        this.waterOxygen += massOf(o2);
+        respired = req.maintenance * paid;
+      }
+    }
+
+    return {
+      reduced: Math.max(0, reduced),
+      reducedN: Math.max(0, reducedN),
+      reducedP: Math.max(0, reducedP),
+      photo: photoOut,
+      hetero: heteroOut,
+      respired,
+    };
+  }
+
+  bury(carbon: number, nitrogen: number, phosphorus: number) {
+    this.detritusC += Math.max(0, carbon);
+    this.detritusN += Math.max(0, nitrogen);
+    this.detritusP += Math.max(0, phosphorus);
+  }
+
+  /** Aerobic decomposition. Carbon stays in DOC or returns as CO₂. */
+  decompose(dt: number, temperatureC: number, volumeUl: number, biotic = 1) {
+    if (dt <= 0 || this.detritusC <= 0) return 0;
+    const q = temperatureResponse(temperatureC);
+    const air = 0.2 + 0.8 * monod(this.oxygen.mean(), 0.1);
+    const k = 0.02 * q * air * Math.max(0.15, biotic);
+    const take = this.detritusC * (1 - Math.exp(-k * dt));
+    if (take <= 0) return 0;
+    const share = this.detritusC > 0 ? take / this.detritusC : 0;
+    this.detritusC -= take;
+    const nTake = this.detritusN * share;
+    const pTake = this.detritusP * share;
+    this.detritusN -= nTake;
+    this.detritusP -= pTake;
+    const toDoc = take * 0.72;
+    const toCo2 = take - toDoc;
+    const vol = Math.max(1e-6, volumeUl);
+    this.doc.shiftMean(toDoc / vol);
+    this.carbonDioxide.shiftMean(toCo2 / vol);
+    const o2 = this.oxygen.shiftMean(-Math.min(this.oxygen.mean() * 0.25, toCo2 / vol));
+    this.waterOxygen += -o2 * vol;
+    this.ammonium.shiftMean(nTake / vol);
+    this.phosphate.shiftMean(pTake / vol);
+    return take;
+  }
+
+  signalMass() {
+    return this.signalA.mean() + this.signalB.mean() + this.signalC.mean();
+  }
+
+  /** Signal carbon becomes DOC. Nothing is created. */
+  relaxSignals(dt: number) {
+    if (dt <= 0) return 0;
+    let back = 0;
+    for (const field of [this.signalA, this.signalB, this.signalC]) {
+      const decay = field.mean() * (1 - Math.exp(-0.55 * dt));
+      const applied = field.shiftMean(-decay);
+      if (applied < 0) back -= applied;
+    }
+    if (back > 0) this.doc.shiftMean(back);
+    return back;
+  }
+
+  /** EPS slowly becomes DOC. Carbon stays in the drop. */
+  relaxEps(dt: number) {
+    if (dt <= 0) return 0;
+    const decay = this.eps.mean() * (1 - Math.exp(-0.04 * dt));
+    const applied = this.eps.shiftMean(-decay);
+    if (applied < 0) this.doc.shiftMean(-applied);
+    return -applied;
+  }
+
+  /** NH₄ + O₂ → NO₃. Slow, aerobic, no new nitrogen. */
+  nitrify(dt: number, temperatureC: number, volumeUl: number) {
+    if (dt <= 0) return;
+    const q = temperatureResponse(temperatureC, 1.8);
+    const air = monod(this.oxygen.mean(), 0.12);
+    const room = Math.max(0, this.ammonium.mean());
+    const move = room * (1 - Math.exp(-0.006 * q * air * dt));
+    if (move <= 0) return;
+    const o2 = Math.min(this.oxygen.mean() * 0.2, move * 0.35);
+    const paid = move * 0.35 > 0 ? o2 / (move * 0.35) : 0;
+    const shifted = move * paid;
+    const moved = this.ammonium.shiftMean(-shifted);
+    this.nitrate.shiftMean(-moved);
+    const o2Taken = this.oxygen.shiftMean(-Math.min(this.oxygen.mean() * 0.2, -moved * 0.35));
+    this.waterOxygen += -o2Taken * Math.max(1e-6, volumeUl);
+  }
+
+  exchangeGases(dt: number, state: GasState) {
+    if (!state.open || dt <= 0) return;
+    const k = this.gas.piston(state);
+    if (k <= 0) return;
+    const relax = 1 - Math.exp(-k * dt);
+    const o2Before = this.oxygen.mean();
+    const co2Before = this.carbonDioxide.mean();
+    this.relaxSurface(this.oxygen, this.gas.oxygenTarget(state), relax);
+    this.relaxSurface(this.carbonDioxide, this.gas.carbonDioxideTarget(state), relax);
+    const vol = Math.max(1e-6, state.volumeUl);
+    const dO = (this.oxygen.mean() - o2Before) * vol;
+    const dC = (this.carbonDioxide.mean() - co2Before) * vol;
+    if (dO >= 0) this.books.oxygenIn += dO;
+    else this.books.oxygenOut -= dO;
+    if (dC >= 0) this.books.carbonIn += dC;
+    else this.books.carbonOut -= dC;
+  }
+
+  private relaxSurface(field: ScalarField, target: number, relax: number) {
+    const top = this.nz - 1;
+    for (let j = 0; j < this.ny; j++) {
+      for (let i = 0; i < this.nx; i++) {
+        const idx = i + this.nx * (j + this.ny * top);
+        const cur = field.values[idx] ?? 0;
+        field.values[idx] = Math.max(0, cur + (target - cur) * relax);
+      }
+    }
+    field.touch();
+  }
+
+  /** Open-system nutrient drift toward a weather recipe. Records the mass that crosses the boundary. */
+  externalNutrients(dt: number, recipe: ExternalNutrients, exposure: number, volumeUl: number, enabled: boolean) {
+    if (!enabled || dt <= 0) return;
+    const k = (1 - Math.exp(-dt * 0.02 * (0.35 + exposure)));
+    const vol = Math.max(1e-6, volumeUl);
+    const pull = (field: ScalarField, goal: number, book: "carbon" | "nitrogen" | "phosphorus" | "solids") => {
+      const before = field.mean();
+      const applied = field.shiftMean((goal - before) * k);
+      const mass = applied * vol;
+      if (book === "solids") return;
+      if (book === "carbon") {
+        if (mass >= 0) this.books.carbonIn += mass;
+        else this.books.carbonOut -= mass;
+      } else if (book === "nitrogen") {
+        if (mass >= 0) this.books.nitrogenIn += mass;
+        else this.books.nitrogenOut -= mass;
+      } else if (mass >= 0) this.books.phosphorusIn += mass;
+      else this.books.phosphorusOut -= mass;
+    };
+    pull(this.doc, recipe.doc, "carbon");
+    pull(this.ammonium, recipe.ammonium, "nitrogen");
+    pull(this.nitrate, recipe.nitrate, "nitrogen");
+    pull(this.phosphate, recipe.phosphate, "phosphorus");
+    pull(this.dissolvedSolids, recipe.solids, "solids");
+  }
+
+  /** Transport only. Reactions belong in commit, decompose, nitrify and exchangeGases. */
+  diffuse(dt: number, spacingUm: number, surfaceLift: number, resistance?: Float64Array) {
+    if (surfaceLift > 0) this.dissolvedSolids.liftToSurface(surfaceLift);
+    const mild = resistance ? softenResistance(resistance, 0.45) : undefined;
+    this.oxygen.diffuse(dt, spacingUm, resistance);
+    this.carbonDioxide.diffuse(dt, spacingUm, resistance);
+    this.doc.diffuse(dt, spacingUm, resistance);
+    this.ammonium.diffuse(dt, spacingUm, resistance);
+    this.nitrate.diffuse(dt, spacingUm, resistance);
+    this.phosphate.diffuse(dt, spacingUm, resistance);
+    this.dissolvedSolids.diffuse(dt, spacingUm, mild);
+    this.eps.diffuse(dt, spacingUm);
+    this.signalA.diffuse(dt, spacingUm, mild);
+    this.signalB.diffuse(dt, spacingUm, mild);
+    this.signalC.diffuse(dt, spacingUm, mild);
+    this.refreshPH(this.alkalinity);
+  }
+
+  /** Column mean, for the flat debug overlay. */
+  pack() {
+    const values = (field: ScalarField) => Array.from(field.values);
+    return {
+      oxygen: values(this.oxygen),
+      carbonDioxide: values(this.carbonDioxide),
+      doc: values(this.doc),
+      ammonium: values(this.ammonium),
+      nitrate: values(this.nitrate),
+      phosphate: values(this.phosphate),
+      dissolvedSolids: values(this.dissolvedSolids),
+      eps: values(this.eps),
+      signalA: values(this.signalA),
+      signalB: values(this.signalB),
+      signalC: values(this.signalC),
+      detritusC: this.detritusC,
+      detritusN: this.detritusN,
+      detritusP: this.detritusP,
+      waterOxygen: this.waterOxygen,
+      alkalinity: this.alkalinity,
+    };
+  }
+
+  unpack(raw: Partial<ReturnType<ChemicalEnvironment["pack"]>> | undefined) {
+    if (!raw) return;
+    const take = (field: ScalarField, data: number[] | undefined) => {
+      if (!data || data.length !== field.values.length) return;
+      for (let i = 0; i < data.length; i++) {
+        const v = data[i];
+        field.values[i] = typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0;
+      }
+      field.touch();
+    };
+    take(this.oxygen, raw.oxygen);
+    take(this.carbonDioxide, raw.carbonDioxide);
+    take(this.doc, raw.doc);
+    take(this.ammonium, raw.ammonium);
+    take(this.nitrate, raw.nitrate);
+    take(this.phosphate, raw.phosphate);
+    take(this.dissolvedSolids, raw.dissolvedSolids);
+    take(this.eps, raw.eps);
+    take(this.signalA, raw.signalA);
+    take(this.signalB, raw.signalB);
+    take(this.signalC, raw.signalC);
+    if (typeof raw.detritusC === "number") this.detritusC = Math.max(0, raw.detritusC);
+    if (typeof raw.detritusN === "number") this.detritusN = Math.max(0, raw.detritusN);
+    if (typeof raw.detritusP === "number") this.detritusP = Math.max(0, raw.detritusP);
+    if (typeof raw.waterOxygen === "number") this.waterOxygen = Math.max(0, raw.waterOxygen);
+    if (typeof raw.alkalinity === "number") this.alkalinity = raw.alkalinity;
+    this.refreshPH(this.alkalinity);
+  }
+
+  columnMean(name: "oxygen" | "carbonDioxide" | "doc" | "nitrogen" | "phosphorus" | "pH" | "solids"): Float64Array {
+    const out = new Float64Array(this.nx * this.ny);
+    const field =
+      name === "oxygen"
+        ? this.oxygen
+        : name === "carbonDioxide"
+          ? this.carbonDioxide
+          : name === "doc"
+            ? this.doc
+            : name === "phosphorus"
+              ? this.phosphate
+              : name === "solids"
+                ? this.dissolvedSolids
+                : null;
+    for (let j = 0; j < this.ny; j++) {
+      for (let i = 0; i < this.nx; i++) {
+        let s = 0;
+        for (let k = 0; k < this.nz; k++) {
+          const idx = i + this.nx * (j + this.ny * k);
+          if (name === "pH") s += this.pH[idx] ?? 7;
+          else if (name === "nitrogen") s += (this.ammonium.values[idx] ?? 0) + (this.nitrate.values[idx] ?? 0);
+          else s += field?.values[idx] ?? 0;
+        }
+        out[i + this.nx * j] = s / this.nz;
+      }
+    }
+    return out;
+  }
+}
+
+function softenResistance(resistance: Float64Array, keep: number): Float64Array {
+  const out = new Float64Array(resistance.length);
+  const k = Math.max(0, Math.min(1, keep));
+  for (let i = 0; i < resistance.length; i++) out[i] = (resistance[i] ?? 0) * k;
+  return out;
+}

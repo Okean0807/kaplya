@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build / framework output
+dist/
+.output/
+.vercel/
+.nitro/
+.vinxi/
+.tanstack/
+*.local
+
+# Env & secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Local QA / agent scratch (not part of hardened source)
+screenshots/
+artifacts/
+attachments/
+.grok/preview.log
+.grok/status
+.node_modules.lock
+
+# Editor / coverage
+.idea/
+.vscode/
+coverage/

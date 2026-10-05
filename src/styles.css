@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Outfit", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --color-ink: #07141c;
+  --color-ink-2: #102833;
+  --color-mist: #d7f4ff;
+  --color-muted: #8eafbc;
+  --color-line: #1c4252;
+  --color-biolume: #d6f25a;
+  --color-biolume-ink: #172406;
+  --color-coral: #ff6b4a;
+  --color-role-photo: #c6e35a;
+  --color-role-graze: #e2a63a;
+  --color-role-hunt: #ff5d73;
+  --color-role-scavenge: #b48cff;
+  --color-role-filter: #3ec8d8;
+  --color-role-sip: #ff8ec7;
+  --color-role-latch: #ff9a62;
+  --color-role-venom: #6dffa8;
+  --radius-lg: 1rem;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    background: var(--color-ink);
+    color: var(--color-mist);
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--color-biolume);
+    outline-offset: 2px;
+  }
+}
+
+.kaplya-range {
+  appearance: none;
+  height: 0.25rem;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--color-line);
+  accent-color: var(--color-biolume);
+}
+
+.kaplya-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 999px;
+  background: var(--color-biolume);
+  border: 2px solid var(--color-ink);
+}
+
+.kaplya-range::-moz-range-thumb {
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid var(--color-ink);
+  border-radius: 999px;
+  background: var(--color-biolume);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kaplya-fade {
+    animation: none !important;
+  }
+}

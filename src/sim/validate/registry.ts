@@ -1,0 +1,108 @@
+import type { KnownLimitation, ModelAssumption } from "./types.ts";
+
+export const ASSUMPTIONS: ModelAssumption[] = [
+  {
+    id: "A001",
+    category: "chemistry",
+    description: "Карбонатный буфер заменён степенной связью CO₂ и щёлочности.",
+    approximation: "pH = −log10( H0 · (CO₂/0.3)^0.62 / √alkalinity )",
+    confidence: "medium",
+  },
+  {
+    id: "A002",
+    category: "physics",
+    description: "Испарение следует форме Теттенса, но коэффициент подобран под сутки модели.",
+    approximation: "EVAP_COEFF = 2.7e-10 µL/s/µm²/kPa",
+    confidence: "medium",
+  },
+  {
+    id: "A003",
+    category: "physics",
+    description: "Течение — кинематическое поле, не решение Навье–Стокса.",
+    approximation: "снос, завихрение, кофейное кольцо и Марангони складываются и режутся по скорости",
+    confidence: "low",
+  },
+  {
+    id: "A004",
+    category: "biology",
+    description: "Геном — набор функций, не последовательность нуклеотидов.",
+    approximation: "локусы с аллелями 0–1 и мобильные элементы",
+    confidence: "medium",
+  },
+  {
+    id: "A005",
+    category: "biology",
+    description: "Рост ограничен Моно и Q10, а не полной картой метаболизма.",
+    approximation: "скорость = µmax · S/(K+S) · Q10, затем бюджет роста, содержания и запасов",
+    confidence: "medium",
+  },
+  {
+    id: "A006",
+    category: "ecology",
+    description: "Плёнка не считает поры и гидродинамику матрикса.",
+    approximation: "прилипание и срыв от клея, соседей и сдвига",
+    confidence: "low",
+  },
+  {
+    id: "A007",
+    category: "biology",
+    description: "Антиоксидантная ёмкость — это выраженные аллели работы с кислородом, брони и жары, а не отдельный случайный параметр.",
+    approximation: "0.55·кислород + 0.30·броня + 0.15·жара",
+    confidence: "low",
+  },
+  {
+    id: "A008",
+    category: "biology",
+    description: "Нитрат и сульфат названы акцепторами электронов, но их выход равен нулю.",
+    approximation: "живой акцептор — O₂; CO₂ только у фотосинтеза; брожение DOC — более дешёвый запасной путь",
+    confidence: "low",
+  },
+  {
+    id: "A009",
+    category: "biology",
+    description: "Переключение пути занимает время и энергию. Это подстройка выражения, не мутация.",
+    approximation: "пауза 2.8 с и плата за переход",
+    confidence: "medium",
+  },
+];
+
+export const LIMITATIONS: KnownLimitation[] = [
+  { id: "L001", description: "Полные уравнения Навье–Стокса не решаются." },
+  { id: "L002", description: "Полная анаэробная сеть не включена. Нитрат и сульфат не дают энергии, пока для них нет отдельной проверки." },
+  { id: "L003", description: "Геном функциональный, не понуклеотидный." },
+  { id: "L004", description: "Гидродинамика биоплёнки приближённая." },
+  { id: "L005", description: "Химическое равновесие карбонатов приближённое." },
+  { id: "L006", description: "Осаждение в живой капле ускорено множителем 1400, иначе оно не видно за сутки модели." },
+  { id: "L007", description: "Кислород хранится как относительная насыщенность, не как мг/л." },
+  { id: "L008", description: "Энергия клетки — внутренняя скорость, не журнал джоулей." },
+];
+
+const BANNED = [
+  "scientifically accurate",
+  "biologically realistic",
+  "fully validated",
+  "научно точно",
+  "биологически реалистично",
+  "полностью валидировано",
+];
+
+export function claimLabel(status: "model" | "approximation" | "validated-component" | "experimental" | "unvalidated"): string {
+  switch (status) {
+    case "model":
+      return "МОДЕЛЬ";
+    case "approximation":
+      return "ПРИБЛИЖЕНИЕ";
+    case "validated-component":
+      return "ПРОВЕРЕННЫЙ КУСОК";
+    case "experimental":
+      return "ОПЫТ";
+    default:
+      return "НЕ ПРОВЕРЕНО";
+  }
+}
+
+/** Refuse slogans the scorecard has not earned. */
+export function falseClaim(text: string): string | null {
+  const lower = text.toLowerCase();
+  return BANNED.find((phrase) => lower.includes(phrase)) ?? null;
+}
