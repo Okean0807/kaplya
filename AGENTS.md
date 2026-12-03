@@ -1,0 +1,51 @@
+# AGENTS.md — rules for AI agents
+
+Kaplya is a scientific droplet-microcosm simulation (TypeScript, React 19, TanStack Start, Vite, Node 22).
+The science lives in `src/sim/`; everything else is app/platform shell.
+Project docs: `docs/00-INDEX.md`; development rules: `docs/05-dev-rules.md`.
+
+## Hard rules
+
+Tasks are of two kinds. A **scientific task** is a new model phase that the task names explicitly.
+Everything else (infrastructure, refactoring, performance, UI, documentation) is a **non-scientific task**.
+
+1. **Non-scientific tasks.** Non-test code in `src/sim/` must not change in meaning: no changes to formulas,
+   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"d82280fe"`,
+   `src/sim/perf/baselines.ts`) and `VERDICT_BASELINE` (`"df1c396b"`, `src/sim/validate/baselines.ts`) must not move.
+   Do not edit those two files. `npm run check:baselines` enforces the literals.
+2. **Scientific tasks.** The model changes only within the named phase. A shift of the fingerprint or the verdict
+   goes into its own commit with an explanation, together with the update of `scripts/check-baselines.mjs`
+   (and the baseline files). Earlier scientific tests are never weakened.
+3. Never delete or weaken a scientific test; never add `.skip` / `.todo`.
+4. Do not delete platform code (`.grok/`, `src/lib/auth`, `src/lib/og`, `src/lib/multiplayer`, `src/lib/app-data`,
+   `migrations/`, PWA scripts) without an explicit decision.
+
+## Checks (run before finishing)
+
+```
+npm ci
+npm run typecheck
+npm run lint
+npm run test:sim          # scientific tests, 151 pass expected
+npm run scientific-audit  # exit 0, no baseline drift
+npm run check:baselines   # baseline literals unchanged
+npm run test:platform     # platform/shell tests
+```
+
+## Execution loop
+
+1. Read this file and `docs/05-dev-rules.md`.
+2. Make the smallest change that does the task.
+3. `npm run typecheck` and `npm run lint`.
+4. `npm run test:sim`.
+5. `npm run scientific-audit` and `npm run check:baselines`; in a non-scientific task nothing may move.
+6. Final verify and report; mention anything suspicious you noticed in `src/sim/` without fixing it.
+
+## Grok platform only
+
+Applies only to agents running inside the Grok app-builder platform; ignore it otherwise.
+
+**Brand-asset pass.** A subagent owns `public/` brand assets and `src/lib/og/site.json`. Never wait for it:
+no `wait_tasks`, and never `get_task_output` on the brand task (reading a task's output consumes it, so its
+completion would never be reported). While it runs it keeps the marker `/workspace/.grok/og-pending` fresh;
+the marker goes stale after 10 minutes. Details: `.grok/skills/og/SKILL.md`.

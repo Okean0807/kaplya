@@ -106,6 +106,8 @@ function plan(over: Partial<PhysioInput> = {}) {
     persister: false,
     energy: 30,
     carbonReserve: 1e-4,
+    nitrogenReserve: 0,
+    phosphorusReserve: 0,
     structuralCarbon: 1e-6,
     local: local(),
     velocity: 0,
@@ -512,6 +514,11 @@ describe("phase 10.4 reserve stress and nutrient pulse", () => {
   it("cannot repair indefinitely when any required elemental reserve is exhausted", () => {
     const base = {
       ...sketch(),
+      persister: false,
+      velocity: 0,
+      seeking: false,
+      producingToxin: false,
+      quorum: false,
       energy: 40,
       carbonReserve: 1,
       nitrogenReserve: 0,
