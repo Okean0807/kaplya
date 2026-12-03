@@ -1,0 +1,31 @@
+// Guards the science baseline literals. A test that compares a hash with the constant in
+// baselines.ts cannot see both being edited together; this script can.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const EXPECTED = [
+  { file: "src/sim/perf/baselines.ts", name: "SCIENCE_FINGERPRINT", value: "d82280fe" },
+  { file: "src/sim/validate/baselines.ts", name: "VERDICT_BASELINE", value: "df1c396b" },
+];
+
+let failed = false;
+for (const { file, name, value } of EXPECTED) {
+  const src = readFileSync(join(root, file), "utf8");
+  const m = src.match(new RegExp(`export const ${name}\\b[^=]*=\\s*"([^"]*)"`));
+  const actual = m ? m[1] : null;
+  if (actual === value) {
+    console.log(`OK   ${name} = "${actual}" (${file})`);
+  } else {
+    failed = true;
+    console.error(`FAIL ${name} in ${file}: expected "${value}", found ${actual === null ? "no literal" : `"${actual}"`}`);
+  }
+}
+if (failed) {
+  console.error(
+    "научный отпечаток изменён; если это осознанная научная фаза — обнови значения в этом скрипте в том же коммите и опиши причину (docs/05-dev-rules.md)",
+  );
+  process.exit(1);
+}

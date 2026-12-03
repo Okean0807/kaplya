@@ -18,12 +18,7 @@ jobs:
       - run: npm run lint
       - run: npm run test:sim
       - run: npm run scientific-audit
-      # Reuses the existing fingerprint test (phase9); fails if the science drifted.
-      - name: Science fingerprint
-        run: >-
-          node --experimental-strip-types --test
-          --test-name-pattern="keeps the pond that was measured"
-          src/sim/perf/phase9.test.ts
+      - run: npm run check:baselines
 
   platform:
     runs-on: ubuntu-latest

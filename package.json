@@ -15,6 +15,7 @@
     "preview:restart": "node scripts/preview.mjs restart",
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
+    "check:baselines": "node scripts/check-baselines.mjs",
     "check:auth": "node scripts/check-auth-invariant.mjs",
     "test": "node scripts/run-all-tests.mjs",
     "test:sim": "node --experimental-strip-types --test src/sim/physics/foundation.test.ts src/sim/chemistry/phase2.test.ts src/sim/ecology/phase3.test.ts src/sim/genetics/phase4.test.ts src/sim/microbial/phase5.test.ts src/sim/physics/phase6.test.ts src/sim/lab/phase7.test.ts src/sim/validate/phase8.test.ts src/sim/perf/phase9.test.ts src/sim/physiology/phase10.test.ts",
