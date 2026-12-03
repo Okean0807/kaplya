@@ -2,119 +2,30 @@ import * as particles from "./world/particles.ts";
 import * as climate from "./world/climate.ts";
 import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
-import type {
-  LabControls,
-  LabPopulation,
-} from "./lab/controls.ts";
-import {
-  biomassPg,
-  maintenanceFactor,
-} from "./physics/biomass.ts";
-import {
-  zoneAt,
-  type BoundaryZone,
-} from "./physics/boundary.ts";
-import {
-  brownianSigmaWorld,
-} from "./physics/brownian.ts";
-import {
-  geometryFromRadiusScale,
-  geometryFromVolumeUl,
-  volumeUlBounds,
-  CONTACT_ANGLE,
-  type DropletGeometry,
-} from "./physics/droplet.ts";
-import {
-  EvaporationModel,
-  humidityOf,
-} from "./physics/evaporation.ts";
-import {
-  bindSimRng,
-  Rng,
-  simGauss,
-  simRandom,
-} from "./physics/rng.ts";
-import {
-  densityOf,
-  fluidDensityKgM3,
-  SETTLE_CLOCK,
-  settlingVelocityUmPerSec,
-} from "./physics/sediment.ts";
-import {
-  TemperatureField,
-} from "./physics/temperature.ts";
-import {
-  legacyTempFromC,
-  temperatureCFromLegacy,
-  UM_PER_WORLD,
-} from "./physics/units.ts";
-import {
-  VelocityField,
-} from "./physics/velocity.ts";
-import {
-  mobilityFactor,
-  waterViscosity,
-} from "./physics/viscosity.ts";
-import {
-  ChemicalEnvironment,
-  poolCarbon,
-} from "./chemistry/environment.ts";
-import {
-  assimilate,
-  type DeathCause,
-  type LifePhase,
-} from "./chemistry/metabolism.ts";
-import {
-  temperatureResponse,
-} from "./chemistry/rates.ts";
-import type {
-  ResourceOrigin,
-} from "./physics/resources.ts";
-import {
-  canMate,
-  encodeTraits,
-  geneticDistance,
-  locusIndex,
-  allele,
-  mutate as mutateGenes,
-  recombine,
-  reproductiveCompatibility,
-  type Locus,
-  type MutationEvent,
-  type PackedGenome,
-  type RngLike,
-} from "./genetics/genome.ts";
-import {
-  extinctionState,
-} from "./genetics/population.ts";
-import {
-  NEUTRAL,
-  realize,
-  type ExpressionContext,
-} from "./genetics/realize.ts";
-import {
-  conjugateMobile,
-  transferAllele,
-  type TransferKind,
-} from "./genetics/transfer.ts";
-import {
-  adhesionChance,
-  detachChance,
-  matrixResistance,
-  matrixShelter,
-} from "./microbial/biofilm.ts";
-import {
-  MicrobialProcesses,
-} from "./microbial/processes.ts";
-import {
-  cheatsSignal,
-  producesSignal,
-} from "./microbial/signals.ts";
-import type {
-  Infection,
-  MicrobialView,
-  PhysioState,
-} from "./microbial/types.ts";
+import type { LabControls, LabPopulation } from "./lab/controls.ts";
+import { biomassPg, maintenanceFactor } from "./physics/biomass.ts";
+import { zoneAt, type BoundaryZone } from "./physics/boundary.ts";
+import { brownianSigmaWorld } from "./physics/brownian.ts";
+import { geometryFromRadiusScale, geometryFromVolumeUl, volumeUlBounds, CONTACT_ANGLE, type DropletGeometry } from "./physics/droplet.ts";
+import { EvaporationModel, humidityOf } from "./physics/evaporation.ts";
+import { bindSimRng, Rng, simGauss, simRandom } from "./physics/rng.ts";
+import { densityOf, fluidDensityKgM3, SETTLE_CLOCK, settlingVelocityUmPerSec } from "./physics/sediment.ts";
+import { TemperatureField } from "./physics/temperature.ts";
+import { legacyTempFromC, temperatureCFromLegacy, UM_PER_WORLD } from "./physics/units.ts";
+import { VelocityField } from "./physics/velocity.ts";
+import { mobilityFactor, waterViscosity } from "./physics/viscosity.ts";
+import { ChemicalEnvironment, poolCarbon } from "./chemistry/environment.ts";
+import { assimilate, type DeathCause, type LifePhase } from "./chemistry/metabolism.ts";
+import { temperatureResponse } from "./chemistry/rates.ts";
+import type { ResourceOrigin } from "./physics/resources.ts";
+import { canMate, encodeTraits, geneticDistance, locusIndex, allele, mutate as mutateGenes, recombine, reproductiveCompatibility, type Locus, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
+import { extinctionState } from "./genetics/population.ts";
+import { NEUTRAL, realize, type ExpressionContext } from "./genetics/realize.ts";
+import { conjugateMobile, transferAllele, type TransferKind } from "./genetics/transfer.ts";
+import { adhesionChance, detachChance, matrixResistance, matrixShelter } from "./microbial/biofilm.ts";
+import { MicrobialProcesses } from "./microbial/processes.ts";
+import { cheatsSignal, producesSignal } from "./microbial/signals.ts";
+import type { Infection, MicrobialView, PhysioState } from "./microbial/types.ts";
 import {
   coffeeSpeed,
   edgeEvapWeight,
@@ -130,12 +41,7 @@ import {
   type SubstrateId,
   type WaterLedger,
 } from "./physics/surface.ts";
-import {
-  oxygenCrashScale,
-  decompMultiplier,
-  DISTURBANCES,
-  type DisturbanceKind,
-} from "./ecology/disturbance.ts";
+import { oxygenCrashScale, decompMultiplier, DISTURBANCES, type DisturbanceKind } from "./ecology/disturbance.ts";
 import {
   biteScore,
   captureProbability,
@@ -144,34 +50,13 @@ import {
   toxinHarm,
   type EcoBody,
 } from "./ecology/foodweb.ts";
-import {
-  type Population,
-} from "./ecology/metrics.ts";
-import {
-  lightAvoid,
-  oxygenStyle,
-  taxisStep,
-} from "./ecology/taxis.ts";
-import {
-  strategiesOf,
-  uptakeFactor,
-  type TrophicStrategy,
-} from "./ecology/trophic.ts";
-import {
-  UniformGrid,
-} from "./perf/spatial.ts";
-import {
-  StepMeter,
-  type PaceView,
-} from "./perf/profile.ts";
-import {
-  lockedMode,
-  type PerformanceMode,
-} from "./perf/modes.ts";
-import {
-  JOURNAL_CAP,
-  LAB_LOG_CAP,
-} from "./perf/retention.ts";
+import { type Population } from "./ecology/metrics.ts";
+import { lightAvoid, oxygenStyle, taxisStep } from "./ecology/taxis.ts";
+import { strategiesOf, uptakeFactor, type TrophicStrategy } from "./ecology/trophic.ts";
+import { UniformGrid } from "./perf/spatial.ts";
+import { StepMeter, type PaceView } from "./perf/profile.ts";
+import { lockedMode, type PerformanceMode } from "./perf/modes.ts";
+import { JOURNAL_CAP, LAB_LOG_CAP } from "./perf/retention.ts";
 import {
   defaultPhys,
   epsShedMass,
@@ -2423,8 +2308,7 @@ export class World {
     return climate.tickLight(this);
   }
 
-  /** @internal world module */
-  lightAt(x: number, y: number) {
+  private lightAt(x: number, y: number) {
     return climate.lightAt(this, x, y);
   }
 
@@ -4352,18 +4236,15 @@ export class World {
     return this.contains(x, y, 8) ? { x, y } : null;
   }
 
-  /** @internal world module */
-  seepMinerals(n: number) {
+  private seepMinerals(n: number) {
     return particles.seepMinerals(this, n);
   }
 
-  /** @internal world module */
-  seepDetritus(n: number) {
+  private seepDetritus(n: number) {
     return particles.seepDetritus(this, n);
   }
 
-  /** @internal world module */
-  seepHaze() {
+  private seepHaze() {
     return particles.seepHaze(this);
   }
 
@@ -4371,8 +4252,7 @@ export class World {
     return particles.spawnMinerals(this, dt);
   }
 
-  /** @internal world module */
-  seedPlankton(n: number) {
+  private seedPlankton(n: number) {
     return particles.seedPlankton(this, n);
   }
 

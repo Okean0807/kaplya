@@ -1,3 +1,4 @@
+import * as climate from "./climate.ts";
 import { simRandom } from "../physics/rng.ts";
 import { densityOf, fluidDensityKgM3, SETTLE_CLOCK, settlingVelocityUmPerSec } from "../physics/sediment.ts";
 import { UM_PER_WORLD } from "../physics/units.ts";
@@ -108,7 +109,7 @@ export function tickPlankton(w: World, dt: number) {
   const cap = Math.min(MAX_PLANK, Math.floor(78 + 48 * w.volume * (0.55 + w.lightPower * 0.45)));
   const born: Mote[] = [];
   for (const p of w.plankton) {
-    const light = w.lightAt(p.x, p.y);
+    const light = climate.lightAt(w, p.x, p.y);
     if (light < 0.55) {
       const dx = w.light.x - p.x;
       const dy = w.light.y - p.y;

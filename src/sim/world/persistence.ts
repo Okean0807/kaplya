@@ -1,3 +1,4 @@
+import * as particles from "./particles.ts";
 import { biomassPg } from "../physics/biomass.ts";
 import { densityOf } from "../physics/sediment.ts";
 import { ChemicalEnvironment, poolCarbon } from "../chemistry/environment.ts";
@@ -291,7 +292,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.birthSum = typeof data.birthSum === "number" ? data.birthSum : 0;
     w.deathSum = typeof data.deathSum === "number" ? data.deathSum : 0;
     w.resetWaterBook();
-    if (fromOld) w.seedPlankton(22);
+    if (fromOld) particles.seedPlankton(w, 22);
     w.recount();
     w.sample(0);
     w.markBooks();

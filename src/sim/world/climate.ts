@@ -1,3 +1,4 @@
+import * as particles from "./particles.ts";
 import { simRandom } from "../physics/rng.ts";
 import { temperatureCFromLegacy } from "../physics/units.ts";
 import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, SEASON_LABEL, VOL_MIN, WEATHER_LABEL, clamp, seasonOf } from "../world.ts";
@@ -218,17 +219,17 @@ export function seepFromSky(w: World, dt: number) {
   w.outsideAcc = 0;
   const arrive = w.flux.organismInput > 0;
   if (w.weather === "rain") {
-    w.seepMinerals(4);
-    if (arrive) w.seedPlankton(3);
-    w.seepDetritus(1);
+    particles.seepMinerals(w, 4);
+    if (arrive) particles.seedPlankton(w, 3);
+    particles.seepDetritus(w, 1);
   } else if (w.weather === "dust") {
-    w.seepMinerals(3);
-    w.seepDetritus(2);
+    particles.seepMinerals(w, 3);
+    particles.seepDetritus(w, 2);
   } else if (w.weather === "snow") {
-    if (arrive && simRandom() < 0.4) w.seedPlankton(1);
+    if (arrive && simRandom() < 0.4) particles.seedPlankton(w, 1);
   } else if (w.weather === "bloom") {
-    w.seepMinerals(2);
-    if (arrive) w.seedPlankton(3);
-  } else if (w.weather === "haze") w.seepHaze();
+    particles.seepMinerals(w, 2);
+    if (arrive) particles.seedPlankton(w, 3);
+  } else if (w.weather === "haze") particles.seepHaze(w);
   else if (w.weather === "drought" && w.nectar.length > 2) w.nectar.pop();
 }
