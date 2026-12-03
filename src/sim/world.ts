@@ -1,3 +1,4 @@
+import * as interactions from "./world/interactions.ts";
 import * as reproduction from "./world/reproduction.ts";
 import * as hgt from "./world/hgt.ts";
 import * as particles from "./world/particles.ts";
@@ -46,9 +47,6 @@ import {
 import { oxygenCrashScale, decompMultiplier, DISTURBANCES, type DisturbanceKind } from "./ecology/disturbance.ts";
 import {
   biteScore,
-  captureProbability,
-  encounterWeight,
-  partitionMeal,
   toxinHarm,
   type EcoBody,
 } from "./ecology/foodweb.ts";
@@ -80,7 +78,7 @@ export const MAX_DET = 170;
 export const MAX_PLANK = 150;
 export const MAX_NECTAR = 90;
 export const MAX_SPORES = 72;
-const MAX_PUFFS = 12;
+export const MAX_PUFFS = 12;
 export const MAX_PARCELS = 56;
 export const SPEC = 0.24;
 export const SAVE_KEY = "kaplya-world-v2";
@@ -916,7 +914,7 @@ export function behaviorsOf(o: Organism): string[] {
   return b;
 }
 
-function asEco(o: Organism): EcoBody {
+export function asEco(o: Organism): EcoBody {
   return {
     photo: o.photo,
     graze: o.graze,
@@ -1041,7 +1039,8 @@ export class World {
   birthSum = 0;
   /** @internal world module */
   deathSum = 0;
-  private predationSum = 0;
+  /** @internal world module */
+  predationSum = 0;
   private decompSum = 0;
   /** @internal world module */
   predationRate = 0;
@@ -2882,7 +2881,8 @@ export class World {
     }
   }
 
-  private maybeConjugate(a: Organism, b: Organism, dt: number) {
+  /** @internal world module */
+  maybeConjugate(a: Organism, b: Organism, dt: number) {
     return hgt.maybeConjugate(this, a, b, dt);
   }
 
@@ -2953,214 +2953,19 @@ export class World {
   }
 
   private resolvePairs(dt: number) {
-    for (const a of this.orgs) {
-      if (a.dead) continue;
-      const reach = a.radius + 28;
-      this.collect(a.x, a.y, reach, this.near);
-      for (const b of this.near) {
-        if (b.dead || b.id <= a.id) continue;
-        if (a.host === b.id || b.host === a.id) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 0.001;
-        const contact = a.radius + b.radius;
-        if (dist < contact * 1.15) this.trade(a, b, dist, contact, dt);
-        const eAB = edibility(a, b);
-        const eBA = edibility(b, a);
-        const eating = eAB > 0.3 || eBA > 0.3;
-        const aHungry = a.energy < 60;
-        const bHungry = b.energy < 60;
-        let aAtt = eAB >= eBA;
-        if (aAtt && !aHungry && bHungry && eBA > 0.3) aAtt = false;
-        if (!aAtt && !bHungry && aHungry && eAB > 0.3) aAtt = true;
-        const attacker = aAtt ? a : b;
-        const attackerHungry = attacker === a ? aHungry : bHungry;
-        if (dist < contact * 0.98 && eating && attackerHungry && attacker.sated < 0.4) {
-          const prey = aAtt ? b : a;
-          const e = aAtt ? eAB : eBA;
-          let dps = e * (6.4 + attacker.radius * 0.35);
-          if (prey.photo >= 0.45 && this.producers < 40) dps *= 0.35 + this.producers / 70;
-          const flow = this.flowAt(attacker.x, attacker.y);
-          const enc = encounterWeight(
-            Math.max(0, dist - contact),
-            Math.hypot(attacker.vx, attacker.vy) / 70,
-            Math.hypot(flow.x, flow.y),
-          );
-          const cap = captureProbability(asEco(attacker), asEco(prey));
-          const scale = (0.55 + 0.45 * cap) * (0.65 + 0.35 * enc);
-          const avail = Math.max(0, prey.reduced);
-          const want = dps * 0.5 * 0.000045 * scale;
-          const takeC = Math.min(avail, want);
-          if (takeC > 1e-12 && avail > 0) {
-            const share = takeC / avail;
-            const takeN = Math.max(0, prey.reducedN) * share;
-            const takeP = Math.max(0, prey.reducedP) * share;
-            prey.reduced -= takeC;
-            prey.reducedN -= takeN;
-            prey.reducedP -= takeP;
-            const meal = partitionMeal(takeC, 0.42 + attacker.hunt * 0.15);
-            const keptFrac = meal.kept / takeC;
-            attacker.reduced += meal.kept;
-            attacker.reducedN += takeN * keptFrac;
-            attacker.reducedP += takeP * keptFrac;
-            this.chemicals.bury(meal.waste, takeN * (1 - keptFrac), takeP * (1 - keptFrac));
-            const energy = takeC / 0.000045;
-            prey.energy -= energy;
-            attacker.energy = Math.min(90, attacker.energy + energy * 0.9);
-            attacker.sated = 0.5;
-            this.predationSum += takeC;
-          }
-          prey.wound = 2.2;
-          if (prey.venom > 0.35) {
-            attacker.energy -= prey.venom * (4.2 + prey.radius * 0.15) * dt;
-            this.puff(prey.x, prey.y, prey.venom);
-          }
-          if (simRandom() < dt * 2.2) this.burst(prey.x, prey.y, prey.hue);
-        } else if (dist < contact) {
-          if (a.venom > 0.6 && a.venom > b.venom + 0.15) {
-            const sting = a.venom * 1.45 * dt * (1 - b.armor * 0.45);
-            b.energy -= sting;
-            b.wound = Math.max(b.wound, 1.2);
-            this.puff(b.x, b.y, a.venom * 0.7);
-          } else if (b.venom > 0.6 && b.venom > a.venom + 0.15) {
-            const sting = b.venom * 1.45 * dt * (1 - a.armor * 0.45);
-            a.energy -= sting;
-            a.wound = Math.max(a.wound, 1.2);
-            this.puff(a.x, a.y, b.venom * 0.7);
-          }
-        }
-        const minDist = contact * (eating ? 0.58 : 0.9);
-        if (dist < minDist) {
-          const push = ((minDist - dist) / dist) * 18;
-          a.x -= dx * push * 0.5;
-          a.y -= dy * push * 0.5;
-          b.x += dx * push * 0.5;
-          b.y += dy * push * 0.5;
-        }
-      }
-    }
+    return interactions.resolvePairs(this, dt);
   }
 
   private trade(a: Organism, b: Organism, dist: number, contact: number, dt: number) {
-    if (dist > contact * 1.15) return;
-    const light = this.lightAt((a.x + b.x) / 2, (a.y + b.y) / 2);
-    if (a.sip > 0.4 && b.sip > 0.4 && a.photo > 0.32 && b.photo > 0.32) {
-      const gift = light * 1.35 * dt;
-      a.energy = Math.min(90, a.energy + gift);
-      b.energy = Math.min(90, b.energy + gift);
-    }
-    const sip = (guest: Organism, host: Organism) => {
-      if (guest.sip < 0.45 || guest.photo > 0.48 || host.photo < 0.45 || host.energy < 16) return;
-      const pull = (0.65 + guest.sip) * dt;
-      host.energy -= pull * 0.5;
-      guest.energy = Math.min(90, guest.energy + pull);
-      if (guest.minerals > 0.2) host.minerals = Math.min(1, host.minerals + dt * 0.035);
-    };
-    sip(a, b);
-    sip(b, a);
-    if (dist < contact * 1.02) this.maybeConjugate(a, b, dt);
+    return interactions.trade(this, a, b, dist, contact, dt);
   }
 
   private puff(x: number, y: number, venom: number) {
-    if (venom < 0.45 || this.puffs.length >= MAX_PUFFS) return;
-    if (simRandom() > 0.35) return;
-    const life = 1.15;
-    this.puffs.push({ x, y, r: 20 + venom * 16, power: 5 + venom * 7, life, max: life });
+    return interactions.puff(this, x, y, venom);
   }
 
   private forage(dt: number) {
-    for (const o of this.orgs) {
-      if (o.dead || o.host >= 0 || o.dormant) continue;
-      if (o.sated > 0) o.sated -= dt;
-      if (o.photo > 0.25 && o.minerals < 0.92) {
-        const m = this.nearestIn(this.moteMap, o.x, o.y, o.radius + 16);
-        if (m) {
-          o.minerals = Math.min(1, o.minerals + 0.55);
-          o.energy = Math.min(90, o.energy + 1.5);
-          m.life = 0;
-          this.burst(m.x, m.y, 58);
-        }
-      }
-      if (o.sated <= 0 && (o.filter > 0.22 || (o.venom > 0.55 && o.hunt > 0.3))) {
-        const m = this.nearestIn(this.planMap, o.x, o.y, o.radius + (o.venom > 0.6 ? 28 : 18));
-        if (m) {
-          const bite = o.filter > 0.22 ? o.filter : 0.35;
-          const reach = o.venom > 0.6 ? 1.15 : 1;
-          o.energy = Math.min(90, o.energy + m.e * (0.8 + bite) * reach);
-          o.sated = o.venom > 0.55 ? 0.45 : 0.85;
-          m.life = 0;
-          this.burst(m.x, m.y, 186);
-        }
-      } else if (o.sated <= 0 && o.graze > 0.55 && o.venom < 0.4 && simRandom() < 0.35) {
-        const m = this.nearestIn(this.planMap, o.x, o.y, o.radius + 10);
-        if (m) {
-          o.energy = Math.min(90, o.energy + m.e * o.graze * 0.45);
-          o.sated = 0.7;
-          m.life = 0;
-        }
-      }
-      if (o.sated <= 0 && o.sip > 0.28) {
-        const m = this.nearestIn(this.necMap, o.x, o.y, o.radius + 14);
-        if (m) {
-          o.energy = Math.min(90, o.energy + m.e * (0.7 + o.sip));
-          o.sated = 0.4;
-          m.life = 0;
-          this.burst(m.x, m.y, 326);
-        }
-      } else if (o.graze > 0.55 || o.photo > 0.7) {
-        const m = this.nearestIn(this.necMap, o.x, o.y, o.radius + 10);
-        if (m) {
-          o.energy = Math.min(90, o.energy + m.e * 0.45);
-          m.life = 0;
-        }
-      }
-      if (o.scavenge > 0.28 || o.filter > 0.6) {
-        const m = this.nearestIn(this.detMap, o.x, o.y, o.radius + 14);
-        if (m) {
-          const k = o.scavenge > o.filter ? o.scavenge : o.filter * 0.4;
-          o.energy = Math.min(90, o.energy + m.e * k * 0.95);
-          m.life = 0;
-          this.burst(m.x, m.y, o.hue);
-        }
-      }
-      if (o.sated <= 0 && (o.scavenge > 0.35 || o.filter > 0.5 || o.graze > 0.7)) {
-        let best: Spore | null = null;
-        let bestD = o.radius + 12;
-        for (const s of this.spores) {
-          if (s.life <= 0 || s.age < 36) continue;
-          if (s.banked && o.scavenge < 0.94) continue;
-          const d = Math.hypot(s.x - o.x, s.y - o.y);
-          if (d < bestD) {
-            best = s;
-            bestD = d;
-          }
-        }
-        if (best) {
-          const carbon = Math.max(0, best.carbon || 0);
-          if (carbon > 0) {
-            const meal = partitionMeal(carbon, 0.4 + o.scavenge * 0.15);
-            const keptFrac = meal.kept / carbon;
-            o.reduced += meal.kept;
-            o.reducedN += Math.max(0, best.n || 0) * keptFrac;
-            o.reducedP += Math.max(0, best.p || 0) * keptFrac;
-            this.chemicals.bury(meal.waste, Math.max(0, best.n || 0) * (1 - keptFrac), Math.max(0, best.p || 0) * (1 - keptFrac));
-          }
-          best.carbon = 0;
-          best.n = 0;
-          best.p = 0;
-          o.energy = Math.min(90, o.energy + (8 + best.e) * 0.85);
-          o.sated = 1.6;
-          best.life = 0;
-          this.burst(best.x, best.y, best.genome.hue);
-        }
-      }
-      void dt;
-    }
-    this.motes = this.motes.filter((m) => m.life > 0);
-    this.detritus = this.detritus.filter((m) => m.life > 0);
-    this.plankton = this.plankton.filter((m) => m.life > 0);
-    this.nectar = this.nectar.filter((m) => m.life > 0);
-    this.spores = this.spores.filter((m) => m.life > 0);
+    return interactions.forage(this, dt);
   }
 
   private reap() {
@@ -3970,7 +3775,8 @@ export class World {
     return particles.fillFood(this, list, map);
   }
 
-  private nearestIn(map: Map<number, Mote[]>, x: number, y: number, rad: number): Mote | null {
+  /** @internal world module */
+  nearestIn(map: Map<number, Mote[]>, x: number, y: number, rad: number): Mote | null {
     return particles.nearestIn(this, map, x, y, rad);
   }
 
