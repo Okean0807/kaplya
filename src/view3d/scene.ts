@@ -19,7 +19,15 @@ import {
 } from "./data.ts";
 import { DropletMesh } from "./droplet.ts";
 import { FieldSlice } from "./fields.ts";
+import { Capture } from "./capture.ts";
 import { PoseBuffer } from "./interp.ts";
+import { effectActive, effectAvailable, EFFECTS, loadSettings, saveSettings, TRACERS, VOLUME_STEPS, type CellScale, type EffectId, type Settings } from "./effects.ts";
+import { isMode, MODES, type MicroscopeMode } from "./microscope.ts";
+import { createTracers, stepTracers } from "./tracers.ts";
+import { TracerLayer } from "./tracers-layer.ts";
+import type { LensFx } from "./fx/lens.ts";
+import type { VolumeFx } from "./fx/volume.ts";
+import type { PostFx } from "./fx/post.ts";
 import { OrganismLayer } from "./organisms.ts";
 import { ParticleLayer } from "./particles.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
@@ -34,6 +42,12 @@ export type View3DOptions = {
   /** Free pixels taken by the host's top and bottom panels. */
   getInsets: () => { top: number; bottom: number };
   quality: QualityChoice;
+  /** Called once per rendered frame with the real frame time in ms (the benchmark uses it). */
+  onFrame?: (dtMs: number) => void;
+  /** Initial effect settings; defaults to the user's saved ones. */
+  settings?: Settings;
+  /** Remember setting changes in localStorage (off for the benchmark). Default true. */
+  persist?: boolean;
 };
 
 export type View3DState = {
@@ -46,6 +60,18 @@ export type View3DState = {
   drawCalls: number;
   triangles: number;
   distance: number;
+  cellScale: CellScale;
+  microscope: MicroscopeMode;
+  fieldMode: "slice" | "volume";
+  /** The field on show: whether it is two-dimensional in the model, and whether it is drawn as a volume. */
+  field: { kind: string; planar: boolean; drawnAs: "slice" | "volume" } | null;
+  effects: Record<EffectId, { on: boolean; available: boolean; active: boolean }>;
+  recording: boolean;
+  recordSeconds: number;
+  canRecord: boolean;
+  nearCells: number;
+  flagella: number;
+  tracers: number;
 };
 
 export type View3D = {
@@ -56,6 +82,13 @@ export type View3D = {
   setCut(on: boolean): void;
   setQuality(c: QualityChoice): void;
   setFieldLayer(layer: number): void;
+  setCellScale(n: CellScale): void;
+  setEffect(id: EffectId, on: boolean): void;
+  setMicroscope(m: MicroscopeMode): void;
+  setFieldMode(m: "slice" | "volume"): void;
+  photo(): void;
+  startClip(seconds: number): boolean;
+  stopClip(): void;
   state(): View3DState;
   dispose(): void;
   /** For tests and screenshots: the three.js objects. */
@@ -78,8 +111,7 @@ function glowTexture(): THREE.Texture {
 }
 
 export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions): View3D {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setClearColor(0x000000, 0);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const canvas = renderer.domElement;
@@ -93,7 +125,41 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const organisms = new OrganismLayer(ORG_CAPACITY, 48, false);
   const particles = new ParticleLayer();
   const slice = new FieldSlice();
-  scene.add(droplet.group, organisms.group, particles.group, slice.mesh);
+  const tracerLayer = new TracerLayer();
+  const tracerState = createTracers();
+  scene.add(droplet.group, organisms.group, particles.group, slice.mesh, tracerLayer.lines);
+  const settings: Settings = opts.settings ?? loadSettings();
+  const persist = opts.persist !== false;
+  const remember = () => {
+    if (persist) saveSettings(settings);
+  };
+  let mode: MicroscopeMode = isMode(settings.microscope) ? settings.microscope : "sky";
+  const capture = new Capture(canvas);
+
+  // Sky and microscope background: a gradient texture, so the canvas is opaque (needed for bloom and capture).
+  let bgTex: THREE.CanvasTexture | null = null;
+  const setBackground = (near: string, far: string) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d")!;
+    const grad = g.createRadialGradient(128, 108, 4, 128, 128, 190);
+    grad.addColorStop(0, near);
+    grad.addColorStop(1, far);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 256);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    scene.background = t;
+    bgTex?.dispose();
+    bgTex = t;
+  };
+
+  // Effects with their own shaders live in lazy chunks and are loaded the first time they are needed.
+  let lens: LensFx | null = null;
+  let volumeFx: VolumeFx | null = null;
+  let post: PostFx | null = null;
+  const loading = new Set<string>();
+  let shellOriginal: THREE.Material | null = null;
 
   const hemi = new THREE.HemisphereLight(0xbfe9ff, 0x0a1a24, 0.7);
   const lamp = new THREE.PointLight(0xfff1d0, 14, 0, 1);
@@ -143,6 +209,66 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       lamp.shadow.map = null;
     }
     droplet.setSegments(q.segments);
+    post?.setSize(width, height, renderer.getPixelRatio());
+    applyEffects();
+  };
+
+  const on = (e: EffectId) => effectActive(e, level, settings.toggles);
+
+  /** Start loading the chunks the active effects need; swap materials and visibility to match. */
+  const applyEffects = () => {
+    if ((on("lens") || on("caustics")) && !lens && !loading.has("lens")) {
+      loading.add("lens");
+      void import("./fx/lens.ts").then((m) => {
+        lens = new m.LensFx();
+        scene.add(lens.substrate);
+        applyEffects();
+      });
+    }
+    if (on("volume") && !volumeFx && !loading.has("volume")) {
+      loading.add("volume");
+      void import("./fx/volume.ts").then((m) => {
+        volumeFx = new m.VolumeFx();
+        scene.add(volumeFx.mesh);
+        volumeAt = -1;
+      });
+    }
+    if ((on("bloom") || on("dof")) && !post && !loading.has("post")) {
+      loading.add("post");
+      void import("./fx/post.ts").then((m) => {
+        post = new m.PostFx(renderer, scene, rig.camera, width, height);
+        post.setSize(width, height, renderer.getPixelRatio());
+      });
+    }
+    if (lens) {
+      const lensOn = on("lens");
+      if (lensOn && !shellOriginal) {
+        shellOriginal = droplet.shell.material as THREE.Material;
+        droplet.shell.material = lens.shellMaterial;
+      } else if (!lensOn && shellOriginal) {
+        droplet.shell.material = shellOriginal;
+        shellOriginal = null;
+      }
+      lens.substrate.visible = lensOn || on("caustics");
+      lens.uniforms.uLens.value = lensOn ? 1 : 0;
+      lens.uniforms.uCaustic.value = on("caustics") ? 1 : 0;
+    }
+    (glow.material as THREE.SpriteMaterial).opacity = on("bloom") ? 0.35 : 1;
+    organisms.setFlagella(on("flagella"));
+    organisms.setGlow(on("bloom") ? 1.7 : 0.45);
+    tracerLayer.lines.visible = on("tracers");
+  };
+
+  const applyMode = () => {
+    const m = MODES[mode];
+    renderer.toneMappingExposure = m.exposure;
+    canvas.style.filter = m.filter === "none" ? "" : m.filter;
+    skyKey = "";
+    if (lens) {
+      lens.uniforms.uRim.value = m.rim;
+      lens.uniforms.uBody.value = m.body;
+      lens.uniforms.uInk.value.setRGB(m.ink[0], m.ink[1], m.ink[2]);
+    }
   };
 
   let insetKey = "";
@@ -276,6 +402,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let tool = opts.getTool();
 
   const frame = (now: number) => {
+    opts.onFrame?.(now - last);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const tick = advancePond(world, dt, acc, world.performanceMode);
@@ -301,41 +428,63 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     applyInsets();
     droplet.update(world.droplet);
     recordPoses(world, poses, t);
-    collectOrganisms(world, poses, t, orgFrame);
+    collectOrganisms(world, poses, t, orgFrame, settings.cellScale);
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);
-    organisms.update(orgFrame, t);
-    particles.update(partFrame);
+    organisms.update(orgFrame, t, rig.camera.position);
+    particles.update(partFrame, t);
+    if (on("tracers")) {
+      stepTracers(tracerState, world, TRACERS[level]);
+      tracerLayer.update(tracerState);
+    }
+    const md = MODES[mode];
 
     lamp.position.set(lightFrame.x, lightFrame.y, lightFrame.z);
     glow.position.copy(lamp.position);
     bulb.position.copy(lamp.position);
     const p = lightFrame.power;
-    lamp.intensity = 14 * p;
-    hemi.intensity = 0.35 + 0.45 * Math.min(1.3, p);
-    const key = `${lightFrame.weather}|${lightFrame.season}`;
+    lamp.intensity = 14 * p * md.lamp;
+    hemi.intensity = (0.35 + 0.45 * Math.min(1.3, p)) * md.hemi;
+    const key = `${lightFrame.weather}|${lightFrame.season}|${mode}`;
     if (key !== skyKey) {
       skyKey = key;
-      const [near, far] = skyColors(lightFrame.weather, lightFrame.season);
-      host.style.background = `radial-gradient(ellipse at 50% 42%, ${near} 0%, ${far} 78%)`;
+      const [near, far] = md.bg ?? skyColors(lightFrame.weather, lightFrame.season);
+      setBackground(near, far);
+    }
+    if (lens) {
+      const u = lens.uniforms;
+      u.uLight.value.copy(lamp.position);
+      u.uPower.value = p;
+      u.uTime.value = t;
+      u.uCy.value = droplet.cap.c * SCENE_PER_UM;
+      u.uA.value = droplet.cap.a * SCENE_PER_UM;
     }
 
-    // Field slice: refresh the model's field copy ~4 times a second, not every frame.
+    // Field slice or volume: refresh the model's field copy ~4 times a second, not every frame.
+    const asVolume = on("volume") && settings.fieldMode === "volume" && volumeFx != null;
     if (world.fieldView && world.fieldView !== "flow") {
       if (volumeAt < 0 || t - volumeAt > 0.25 || volume?.kind !== world.fieldView) {
         volume = fieldVolume(world);
         volumeAt = t;
         sliceKey = "";
+        if (volume && volumeFx) volumeFx.upload(volume);
       }
-      const k = `${volumeAt}|${fieldLayer}`;
-      if (k !== sliceKey) {
-        slice.update(volume, fieldLayer, droplet.cap);
-        sliceKey = k;
+      if (asVolume) {
+        slice.hide();
+        volumeFx!.update(droplet.cap, VOLUME_STEPS[level], t, cut);
+      } else {
+        volumeFx?.hide();
+        const k = `${volumeAt}|${fieldLayer}`;
+        if (k !== sliceKey) {
+          slice.update(volume, fieldLayer, droplet.cap);
+          sliceKey = k;
+        }
       }
-    } else if (volume) {
+    } else if (volume || slice.mesh.visible) {
       volume = null;
       volumeAt = -1;
       slice.hide();
+      volumeFx?.hide();
     }
 
     // Camera: follow the selected cell, or the centroid of the highlighted lineage.
@@ -343,9 +492,11 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     let fy = 0;
     let fz = 0;
     let fn = 0;
+    let selected = false;
     for (let i = 0; i < orgFrame.count; i++) {
       const f = orgFrame.flags[i]!;
       if (f & FLAG_SELECTED) {
+        selected = true;
         fx = orgFrame.x[i]!;
         fy = orgFrame.y[i]!;
         fz = orgFrame.z[i]!;
@@ -362,15 +513,24 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     rig.setFollowTarget(fn > 0 ? { x: fx / fn, y: fy / fn, z: fz / fn } : null);
     rig.update();
     renderer.clippingPlanes = cut ? [cutPlane] : [];
-    renderer.render(scene, rig.camera);
+    const focusOn = on("dof") && selected;
+    if (post && (on("bloom") || focusOn)) {
+      post.setBloom(on("bloom"));
+      post.setFocus(focusOn ? Math.max(0.3, rig.camera.position.distanceTo(new THREE.Vector3(fx / fn, fy / fn, fz / fn))) : null);
+      post.render(0.016);
+    } else {
+      renderer.render(scene, rig.camera);
+    }
+    capture.afterRender(t, canvas.style.filter || "none");
   };
 
+  applyMode();
+  applyEffects();
   raf = requestAnimationFrame(frame);
 
   return {
     setPreset(p) {
       rig.setPreset(p);
-      cut = p === "side";
     },
     home() {
       rig.fit(droplet.cap.a * SCENE_PER_UM, width / height);
@@ -395,6 +555,36 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       fieldLayer = layer;
       sliceKey = "";
     },
+    setCellScale(n) {
+      settings.cellScale = n;
+      remember();
+    },
+    setEffect(id, onNow) {
+      settings.toggles[id] = onNow;
+      remember();
+      applyEffects();
+    },
+    setMicroscope(m) {
+      mode = m;
+      settings.microscope = m;
+      remember();
+      applyMode();
+    },
+    setFieldMode(m) {
+      settings.fieldMode = m;
+      remember();
+      volumeAt = -1;
+      sliceKey = "";
+    },
+    photo() {
+      capture.photo();
+    },
+    startClip(seconds) {
+      return capture.startClip(seconds, performance.now() / 1000);
+    },
+    stopClip() {
+      capture.stopClip();
+    },
     state() {
       return {
         preset: rig.preset,
@@ -406,6 +596,19 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
         distance: rig.camera.position.distanceTo(rig.controls.target),
+        cellScale: settings.cellScale,
+        microscope: mode,
+        fieldMode: settings.fieldMode,
+        field: volume ? { kind: volume.kind, planar: volume.planar, drawnAs: on("volume") && settings.fieldMode === "volume" && volumeFx ? "volume" : "slice" } : null,
+        effects: Object.fromEntries(
+          EFFECTS.map((e) => [e, { on: settings.toggles[e], available: effectAvailable(e, level), active: on(e) }]),
+        ) as View3DState["effects"],
+        recording: capture.recording,
+        recordSeconds: capture.elapsed,
+        canRecord: typeof MediaRecorder !== "undefined",
+        nearCells: organisms.nearCount,
+        flagella: organisms.flagellaCount,
+        tracers: tracerState.count,
       };
     },
     dispose() {
@@ -419,6 +622,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       particles.dispose();
       droplet.dispose();
       slice.dispose();
+      tracerLayer.dispose();
+      capture.dispose();
+      lens?.dispose();
+      volumeFx?.dispose();
+      post?.dispose();
+      bgTex?.dispose();
+      scene.background = null;
+      canvas.style.filter = "";
       glowTex.dispose();
       (glow.material as THREE.Material).dispose();
       bulb.geometry.dispose();
@@ -427,7 +638,6 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
-      host.style.background = "";
     },
     debug: { renderer, rig, scene },
   };

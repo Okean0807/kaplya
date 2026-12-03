@@ -1,0 +1,136 @@
+/**
+ * Built-in benchmark: a separate world (fixed seed, ~300 cells) is shown at each quality level for a fixed time
+ * with the default effects, and the frame times are summarised. It never touches the user's save: it makes its own
+ * `World`, never calls `restore()` or `persist()`, and the page that runs it does not mount the normal app.
+ */
+import { CX, CY, PRESETS, World } from "../sim/world.ts";
+import { defaultToggles, DEFAULT_CELL_SCALE, type Settings } from "./effects.ts";
+import type { QualityLevel } from "./quality.ts";
+
+export const BENCH_SEED = 20240607;
+export const BENCH_CELLS = 300;
+export const BENCH_LEVELS: QualityLevel[] = ["low", "medium", "high"];
+
+export type BenchRow = {
+  level: QualityLevel;
+  cells: number;
+  frames: number;
+  seconds: number;
+  fpsAvg: number;
+  /** FPS of the slowest 5% of frames (1000 / 95th percentile frame time). */
+  fps5: number;
+  drawCalls: number;
+  triangles: number;
+};
+
+export type BenchResult = {
+  gpu: string;
+  resolution: string;
+  pixelRatio: number;
+  userAgent: string;
+  seed: number;
+  rows: BenchRow[];
+};
+
+/** Percentile (0..1) of a numeric list by the nearest-rank rule. */
+export function percentile(values: number[], p: number): number {
+  if (values.length === 0) return 0;
+  const a = [...values].sort((x, y) => x - y);
+  return a[Math.min(a.length - 1, Math.max(0, Math.ceil(p * a.length) - 1))]!;
+}
+
+/** Summarise frame times (ms) into average FPS and the 5th-percentile FPS. */
+export function summarise(dts: number[]): { fpsAvg: number; fps5: number } {
+  if (dts.length === 0) return { fpsAvg: 0, fps5: 0 };
+  const total = dts.reduce((s, v) => s + v, 0);
+  return { fpsAvg: (dts.length / total) * 1000, fps5: 1000 / Math.max(1e-6, percentile(dts, 0.95)) };
+}
+
+/** A world with about `BENCH_CELLS` living cells, placed on a deterministic spiral. Only used for the benchmark. */
+export function makeBenchWorld(cells = BENCH_CELLS): World {
+  const w = new World(BENCH_SEED);
+  const genes = Object.keys(PRESETS).sort().map((k) => PRESETS[k]!);
+  const foot = w.geometry.footprintRadiusWorld;
+  let i = 0;
+  while (w.living() < cells && i < cells * 6) {
+    const r = foot * 0.86 * Math.sqrt(((i * 0.618) % 1) * 0.98 + 0.02);
+    const a = i * 2.399963;
+    w.sow(genes[i % genes.length]!, CX + Math.cos(a) * r, CY + Math.sin(a) * r);
+    i++;
+  }
+  for (let k = 0; k < 20; k++) w.step(1 / 30);
+  return w;
+}
+
+export type BenchOptions = {
+  seconds?: number;
+  warmup?: number;
+  onProgress?: (level: QualityLevel | null, elapsed: number, total: number) => void;
+  signal?: { cancelled: boolean };
+};
+
+export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Promise<BenchResult> {
+  const seconds = opts.seconds ?? 10;
+  const warmup = opts.warmup ?? 1.5;
+  const { mountView3D } = await import("./scene.ts");
+  const world = makeBenchWorld();
+  const settings = (): Settings => ({ toggles: defaultToggles(), cellScale: DEFAULT_CELL_SCALE, fieldMode: "slice", microscope: "sky" });
+  const result: BenchResult = { gpu: "неизвестно", resolution: "", pixelRatio: window.devicePixelRatio || 1, userAgent: navigator.userAgent, seed: BENCH_SEED, rows: [] };
+  for (const level of BENCH_LEVELS) {
+    if (opts.signal?.cancelled) break;
+    const dts: number[] = [];
+    let started = 0;
+    const view = mountView3D(host, world, {
+      quality: level,
+      getTool: () => "watch",
+      onPoint: () => {},
+      getInsets: () => ({ top: 0, bottom: 0 }),
+      settings: settings(),
+      persist: false,
+      onFrame: (dt) => {
+        const now = performance.now();
+        if (started === 0) started = now;
+        if ((now - started) / 1000 >= warmup && dt > 0 && dt < 1000) dts.push(dt);
+      },
+    });
+    try {
+      const gl = view.debug.renderer.getContext();
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      if (ext && result.gpu === "неизвестно") result.gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+      const c = view.debug.renderer.domElement;
+      result.resolution = `${c.width}×${c.height}`;
+      const t0 = performance.now();
+      const total = warmup + seconds;
+      await new Promise<void>((resolve) => {
+        const tick = () => {
+          const el = (performance.now() - t0) / 1000;
+          opts.onProgress?.(level, el, total);
+          if (el >= total || opts.signal?.cancelled) resolve();
+          else window.setTimeout(tick, 200);
+        };
+        tick();
+      });
+      const st = view.state();
+      const sum = summarise(dts);
+      result.rows.push({ level, cells: world.living(), frames: dts.length, seconds, fpsAvg: sum.fpsAvg, fps5: sum.fps5, drawCalls: st.drawCalls, triangles: st.triangles });
+    } finally {
+      view.dispose();
+    }
+  }
+  opts.onProgress?.(null, 0, 0);
+  return result;
+}
+
+export function formatBench(r: BenchResult): string {
+  const lines = [
+    `Капля, тест FPS (3D). GPU: ${r.gpu}`,
+    `Разрешение: ${r.resolution}, devicePixelRatio ${r.pixelRatio}`,
+    `Мир: seed ${r.seed}, ~${BENCH_CELLS} клеток; эффекты по умолчанию`,
+    "качество | клеток | FPS ср. | FPS 5% | draw calls | треугольники",
+  ];
+  for (const row of r.rows) {
+    lines.push(`${row.level} | ${row.cells} | ${row.fpsAvg.toFixed(1)} | ${row.fps5.toFixed(1)} | ${row.drawCalls} | ${row.triangles}`);
+  }
+  lines.push(`UA: ${r.userAgent}`);
+  return lines.join("\n");
+}

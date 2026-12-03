@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Dna,
+  ChevronDown,
+  ChevronUp,
   Droplets,
   Eye,
   FlaskConical,
@@ -28,6 +30,9 @@ import { temperatureCFromLegacy } from "@/sim/physics/units";
 import { bindCanvas, clientToWorld, getCamera, panByScreen, resetCamera, setFollowEnabled, zoomAt, zoomCenter, type Insets } from "@/sim/render";
 import { loadQualityChoice, loadViewMode, saveQualityChoice, saveViewMode, webgl2Available } from "@/view3d/support";
 import type { View3D, View3DState } from "@/view3d/scene";
+import { Sheet3D } from "@/components/sheet3d";
+
+const View3DBar = lazy(() => import("@/components/view3d-bar"));
 
 type Tool = "watch" | "light" | "nutrient" | "toxin" | "seed" | "favor" | "cross";
 
@@ -111,7 +116,22 @@ function wordExposure(v: number) {
   return "щель";
 }
 
+const Bench3D = lazy(() => import("@/components/bench3d"));
+
+/** `?bench=1` shows the benchmark page instead of the app, so the user's save is never read or written. */
 export function DropletApp() {
+  const [bench] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("bench") === "1");
+  if (bench) {
+    return (
+      <Suspense fallback={null}>
+        <Bench3D />
+      </Suspense>
+    );
+  }
+  return <DropletMain />;
+}
+
+function DropletMain() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef<World | null>(null);
   const runnerRef = useRef<ExperimentRunner>(new ExperimentRunner());
@@ -149,6 +169,9 @@ export function DropletApp() {
   const [v3, setV3] = useState<View3DState | null>(null);
   const [qualityChoice, setQualityChoice] = useState("auto");
   const [layer, setLayer] = useState(2);
+  const [topOpen, setTopOpen] = useState(true);
+  const [barOpen, setBarOpen] = useState(false);
+  const fold = show3d && !topOpen;
 
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
@@ -165,7 +188,7 @@ export function DropletApp() {
     if (topRef.current) ro.observe(topRef.current);
     if (botRef.current) ro.observe(botRef.current);
     return () => ro.disconnect();
-  }, [hint, news, envOpen, speciesOpen, genesOpen, tool, confirmReset, snap?.selected?.id, view, snap?.fieldView]);
+  }, [hint, news, envOpen, speciesOpen, genesOpen, tool, confirmReset, snap?.selected?.id, view, snap?.fieldView, topOpen, barOpen, show3d, v3?.recording]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -179,6 +202,7 @@ export function DropletApp() {
     setGlOk(gl);
     setQualityChoice(loadQualityChoice());
     if (gl && loadViewMode() === "3d") setView("3d");
+    if (window.innerWidth < 640) setTopOpen(false);
     if (localStorage.getItem("kaplya-hint") === "1") setHint(false);
     if (localStorage.getItem("kaplya-hint") === "1" && localStorage.getItem("kaplya-news") !== "1") setNews(true);
     const runner = runnerRef.current;
@@ -193,11 +217,8 @@ export function DropletApp() {
       const v = view3dRef.current;
       if (v) {
         const st = v.state();
-        setV3((prev) =>
-          prev && prev.preset === st.preset && prev.follow === st.follow && prev.cut === st.cut && prev.level === st.level && prev.choice === st.choice && Math.round(prev.fps) === Math.round(st.fps)
-            ? prev
-            : st,
-        );
+        const key = (x: View3DState) => JSON.stringify({ ...x, fps: Math.round(x.fps), distance: 0, drawCalls: 0, triangles: 0, nearCells: 0, flagella: 0, tracers: 0, recordSeconds: Math.round(x.recordSeconds) });
+        setV3((prev) => (prev && key(prev) === key(st) ? prev : st));
       }
     }, 250);
     const save = window.setInterval(() => {
@@ -446,6 +467,7 @@ export function DropletApp() {
                   "капля собирается"
                 )}
               </p>
+              <div className={fold ? "hidden" : ""}>
               {snap?.pace ? (
                 <p className="mt-1 text-xs text-muted tabular-nums">
                   {snap.pace.fps.toFixed(0)} кадр/с · {snap.pace.sps.toFixed(0)} шаг/с · {snap.pace.agents} клеток · поле {snap.pace.fieldCells} ·{" "}
@@ -481,9 +503,15 @@ export function DropletApp() {
               {snap && snap.events.length > 0 ? (
                 <p className="mt-1 truncate text-xs text-muted">{snap.events[snap.events.length - 1]!.text}</p>
               ) : null}
+              </div>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <div className="flex gap-1">
+              {show3d ? (
+                <IconButton label={topOpen ? "Свернуть панель" : "Развернуть панель"} pressed={!topOpen} tone="live" onClick={() => setTopOpen((v) => !v)}>
+                  {topOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                </IconButton>
+              ) : null}
               <IconButton
                 label={snap?.paused ? "Пуск" : "Пауза"}
                 pressed={snap?.paused ?? false}
@@ -588,7 +616,7 @@ export function DropletApp() {
               </div>
             </div>
           </div>
-          <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5">
+          <div className={`mt-2 flex items-center gap-1 overflow-x-auto pb-0.5 ${fold ? "hidden" : ""}`}>
             <span className="shrink-0 pr-1 text-xs text-muted">время</span>
             {SPEEDS.map((speed) => (
               <button
@@ -608,35 +636,34 @@ export function DropletApp() {
               </button>
             ))}
           </div>
-          <p className="mt-1 text-xs text-muted">×1 — как течёт время. ×100 — сутки за несколько секунд.</p>
-          {show3d && v3 ? (
-            <View3DBar
-              state={v3}
-              fieldView={snap?.fieldView ?? null}
-              layer={layer}
-              quality={qualityChoice}
-              onPreset={(p) => {
-                view3dRef.current?.setPreset(p);
-                if (view3dRef.current) setV3(view3dRef.current.state());
-              }}
-              onCut={(on) => {
-                view3dRef.current?.setCut(on);
-                if (view3dRef.current) setV3(view3dRef.current.state());
-              }}
-              onLayer={(n) => {
-                setLayer(n);
-                view3dRef.current?.setFieldLayer(n);
-              }}
-              onQuality={(c) => {
-                setQualityChoice(c);
-                saveQualityChoice(c);
-                view3dRef.current?.setQuality(c as "auto" | "low" | "medium" | "high");
-                if (view3dRef.current) setV3(view3dRef.current.state());
-              }}
-            />
+          <p className={`mt-1 text-xs text-muted ${fold ? "hidden" : ""}`}>×1 — как течёт время. ×100 — сутки за несколько секунд.</p>
+          {show3d && v3 && view3dRef.current ? (
+            <Suspense fallback={null}>
+              <View3DBar
+                view={view3dRef.current}
+                state={v3}
+                layer={layer}
+                quality={qualityChoice}
+                expanded={barOpen}
+                onExpanded={setBarOpen}
+                onLayer={(n) => {
+                  setLayer(n);
+                  view3dRef.current?.setFieldLayer(n);
+                }}
+                onQuality={(c) => {
+                  setQualityChoice(c);
+                  saveQualityChoice(c);
+                  view3dRef.current?.setQuality(c as "auto" | "low" | "medium" | "high");
+                  if (view3dRef.current) setV3(view3dRef.current.state());
+                }}
+                onChange={() => {
+                  if (view3dRef.current) setV3(view3dRef.current.state());
+                }}
+              />
+            </Suspense>
           ) : null}
           {snap && snap.mode !== "laboratory" ? (
-            <div className="mt-2 flex items-center gap-1 overflow-x-auto">
+            <div className={`mt-2 flex items-center gap-1 overflow-x-auto ${fold ? "hidden" : ""}`}>
               <span className="shrink-0 pr-1 text-xs text-muted">ход</span>
               {(
                 [
@@ -662,10 +689,10 @@ export function DropletApp() {
               ))}
             </div>
           ) : null}
-          {snap?.pace.mode === "fast" ? (
+          {snap?.pace.mode === "fast" && !fold ? (
             <p className="mt-1 text-xs text-muted">Быстрый ход рисует реже и держит ровный шаг. Лаборатория его не берёт.</p>
           ) : null}
-          {snap && snap.history.length > 1 ? (
+          {snap && snap.history.length > 1 && !fold ? (
             <div className="mt-2 hidden max-w-xs sm:block">
               <Trend history={snap.history} />
             </div>
@@ -729,6 +756,7 @@ export function DropletApp() {
           ) : null}
 
           {snap?.selected ? (
+            <Sheet3D active={show3d} resetKey={snap.selected.id} title={snap.selected.name}>
             <Inspector
               selected={snap.selected}
               onFeed={() => {
@@ -776,6 +804,7 @@ export function DropletApp() {
                 sync();
               }}
             />
+            </Sheet3D>
           ) : null}
 
           {genesOpen && snap ? <GeneStudy hgt={snap.hgt} /> : null}
@@ -1476,80 +1505,6 @@ function Legend({ className, label, value }: { className: string; label: string;
         <span className="ml-1 hidden md:inline">{label}</span>
       </span>
     </span>
-  );
-}
-
-function View3DBar({
-  state,
-  fieldView,
-  layer,
-  quality,
-  onPreset,
-  onCut,
-  onLayer,
-  onQuality,
-}: {
-  state: View3DState;
-  fieldView: string | null;
-  layer: number;
-  quality: string;
-  onPreset: (p: "top" | "side") => void;
-  onCut: (on: boolean) => void;
-  onLayer: (n: number) => void;
-  onQuality: (c: string) => void;
-}) {
-  const chip = (on: boolean) =>
-    `h-9 shrink-0 rounded-full px-3 text-xs ${on ? "bg-biolume text-biolume-ink" : "bg-ink-2/80 text-mist"}`;
-  return (
-    <div className="mt-2 flex flex-col gap-1">
-      <div className="flex items-center gap-1 overflow-x-auto">
-        <span className="shrink-0 pr-1 text-xs text-muted">3D</span>
-        <button type="button" aria-pressed={state.preset === "top"} className={chip(state.preset === "top")} onClick={() => onPreset("top")}>
-          Сверху
-        </button>
-        <button type="button" aria-pressed={state.preset === "side"} className={chip(state.preset === "side")} onClick={() => onPreset("side")}>
-          Сбоку
-        </button>
-        <button type="button" aria-pressed={state.cut} className={chip(state.cut)} onClick={() => onCut(!state.cut)}>
-          Разрез
-        </button>
-        <span className="shrink-0 pl-2 pr-1 text-xs text-muted">качество</span>
-        {(
-          [
-            ["auto", "Авто"],
-            ["low", "Низ"],
-            ["medium", "Сред"],
-            ["high", "Выс"],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={quality === id} className={chip(quality === id)} onClick={() => onQuality(id)}>
-            {label}
-          </button>
-        ))}
-        <span className="shrink-0 pl-1 text-[11px] tabular-nums text-muted">
-          {Math.round(state.fps)} к/с · {state.level === "low" ? "низ" : state.level === "medium" ? "сред" : "выс"}
-        </span>
-      </div>
-      {fieldView && fieldView !== "flow" ? (
-        <label className="flex items-center gap-2 text-xs text-muted">
-          <span className="shrink-0">слой поля</span>
-          <input
-            type="range"
-            min={1}
-            max={4}
-            step={0.05}
-            value={layer}
-            onChange={(e) => onLayer(Number(e.target.value))}
-            className="h-6 w-40 accent-[var(--color-biolume,#7affd9)]"
-            aria-label="Высота среза поля: от дна к поверхности"
-          />
-          <span className="tabular-nums">{layer.toFixed(1)}</span>
-          <span>дно → поверхность</span>
-        </label>
-      ) : fieldView === "flow" ? (
-        <p className="text-xs text-muted">Поле «ток» в 3D пока только в 2D-виде.</p>
-      ) : null}
-    </div>
   );
 }
 

@@ -8,6 +8,7 @@ import { UM_PER_WORLD } from "../sim/physics/units.ts";
 import { capHeightAt, capOf, worldToScene, umToScene, type Cap, type Vec3 } from "./units.ts";
 import { valueNoise2 } from "./noise.ts";
 import { PoseBuffer, type Pose } from "./interp.ts";
+import { lightLevelAt } from "../sim/world/views.ts";
 
 /** Instance buckets: one per leading role, plus dead cells. One InstancedMesh (one draw call) per bucket. */
 export const ORG_BUCKETS = [...ROLE_KEYS, "dead"] as const;
@@ -39,6 +40,14 @@ export type OrgFrame = {
   flags: Uint8Array;
   /** 0..1 energy proxy for brightness. */
   vigor: Float32Array;
+  /** Emission of photosynthesizers: their photosynthetic trait times the light they get (0..~1.4). */
+  glow: Float32Array;
+  /** 0..1 how fast the cell swims (zero for dormant, attached or dead cells); drives the flagella. */
+  motile: Float32Array;
+  /** Division pulse: 1 right after birth, decays to 0. */
+  born: Float32Array;
+  /** 0..1 phage infection progress (flicker, lysis flash). */
+  infect: Float32Array;
 };
 
 export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
@@ -54,6 +63,10 @@ export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
     hue: new Float32Array(capacity),
     flags: new Uint8Array(capacity),
     vigor: new Float32Array(capacity),
+    glow: new Float32Array(capacity),
+    motile: new Float32Array(capacity),
+    born: new Float32Array(capacity),
+    infect: new Float32Array(capacity),
   };
 }
 
@@ -73,7 +86,7 @@ function bucketOf(o: Organism): number {
 }
 
 /** Fill `frame` with every cell, interpolated between the last two model states. Returns the count. */
-export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: number, frame: OrgFrame): number {
+export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: number, frame: OrgFrame, cellScale = 1): number {
   const cap = capOf(world.droplet);
   const selected = world.selectedId;
   const mate = world.mateId;
@@ -83,7 +96,7 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
   for (const o of world.orgs) {
     if (n >= limit) break;
     if (!poses.sample(o.id, wallSeconds, poseScratch)) continue;
-    const rUm = Math.max(2, o.radius * UM_PER_WORLD);
+    const rUm = Math.max(2, o.radius * UM_PER_WORLD) * cellScale;
     // Visual clamp: a cell sits on the substrate or under the surface instead of poking through.
     const radial = Math.hypot(poseScratch.x - CX, poseScratch.y - CY) * UM_PER_WORLD;
     const top = Math.max(rUm, capHeightAt(cap, Math.min(radial, cap.a)) - rUm);
@@ -105,6 +118,11 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
       (o.id === mate ? FLAG_MATE : 0) |
       (lineage != null && o.lineage === lineage ? FLAG_LINEAGE : 0);
     frame.vigor[n] = Math.min(1, Math.max(0, o.energy / 60));
+    const alive = !o.dead && !o.dormant;
+    frame.glow[n] = alive && o.photo > 0.2 ? Math.min(1, o.photo) * Math.min(1.4, lightLevelAt(world, o.x, o.y)) : 0;
+    frame.motile[n] = alive && !o.attached ? Math.min(1, o.speed / 0.9) : 0;
+    frame.born[n] = alive ? Math.max(0, 1 - (world.time - o.bornAt) / 2.5) : 0;
+    frame.infect[n] = !o.dead && o.infection ? 1 - Math.exp(-o.infection.elapsed / 3) : 0;
     n++;
   }
   frame.count = n;
