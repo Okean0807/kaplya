@@ -1,3 +1,4 @@
+import * as climate from "./world/climate.ts";
 import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
 import type {
@@ -184,8 +185,8 @@ import {
 export const WORLD = 1000;
 export const CX = 500;
 export const CY = 500;
-const BASE_R = 392;
-const CELL = 56;
+export const BASE_R = 392;
+export const CELL = 56;
 /** FPS safety limit. Ecological room is carryingCapacity(). */
 const TECHNICAL_CAP = 520;
 const HARD_CAP = TECHNICAL_CAP;
@@ -231,55 +232,6 @@ export const VOL_MIN = 0.24;
 export const REAL_PACE = 0.1;
 export const SPEEDS = [1, 5, 10, 20, 50, 100] as const;
 export type SimSpeed = (typeof SPEEDS)[number];
-
-const SEASON_BASE: Record<SeasonId, { light: number; temp: number; chem: number; vol: number }> = {
-  spring: { light: 0.98, temp: 0.94, chem: 0.04, vol: 1.02 },
-  summer: { light: 1.16, temp: 1.1, chem: -0.1, vol: 0.98 },
-  autumn: { light: 0.8, temp: 0.96, chem: 0.16, vol: 1 },
-  winter: { light: 0.56, temp: 0.8, chem: 0, vol: 0.92 },
-};
-
-const WEATHER_SHIFT: Record<WeatherId, { light: number; temp: number; chem: number; vol: number }> = {
-  clear: { light: 0.08, temp: 0.02, chem: 0, vol: 0 },
-  rain: { light: -0.2, temp: -0.08, chem: -0.08, vol: 0 },
-  drought: { light: 0.1, temp: 0.16, chem: -0.12, vol: -0.08 },
-  frost: { light: -0.08, temp: -0.14, chem: 0.02, vol: -0.02 },
-  bloom: { light: 0.04, temp: 0.03, chem: 0.22, vol: 0.02 },
-  haze: { light: -0.2, temp: -0.02, chem: 0.04, vol: -0.02 },
-  snow: { light: -0.22, temp: -0.24, chem: -0.06, vol: 0 },
-  dust: { light: -0.16, temp: 0.08, chem: 0.1, vol: -0.06 },
-};
-
-const WEATHER_WEIGHTS: Record<SeasonId, [WeatherId, number][]> = {
-  spring: [
-    ["clear", 3],
-    ["rain", 4],
-    ["bloom", 3],
-    ["dust", 1],
-    ["frost", 1],
-  ],
-  summer: [
-    ["clear", 2],
-    ["drought", 3],
-    ["dust", 3],
-    ["bloom", 2],
-    ["rain", 2],
-  ],
-  autumn: [
-    ["rain", 4],
-    ["dust", 2],
-    ["clear", 2],
-    ["haze", 2],
-    ["frost", 1],
-  ],
-  winter: [
-    ["snow", 5],
-    ["frost", 2],
-    ["clear", 2],
-    ["haze", 1],
-    ["rain", 1],
-  ],
-};
 
 export type Genome = {
   photo: number;
@@ -1155,8 +1107,10 @@ export class World {
   airflow = 0;
   /** @internal world module */
   airflowLeft = 0;
-  private windX = 0;
-  private windY = 0;
+  /** @internal world module */
+  windX = 0;
+  /** @internal world module */
+  windY = 0;
   /** @internal world module */
   lastLossRate = 0;
   /** @internal world module */
@@ -1216,19 +1170,24 @@ export class World {
   private lastDeathNote = -20;
   /** @internal world module */
   weatherLeft = 90;
-  private outsideAcc = 0;
-  private skyHold = { light: 0, temp: 0, chem: 0, vol: 0 };
+  /** @internal world module */
+  outsideAcc = 0;
+  /** @internal world module */
+  skyHold = { light: 0, temp: 0, chem: 0, vol: 0 };
   /** @internal world module */
   lastVolume = 1;
-  private snowBank = 0;
+  /** @internal world module */
+  snowBank = 0;
   private bioAcc = 0;
-  private floodMark: "none" | "rise" | "full" | "ebb" = "none";
+  /** @internal world module */
+  floodMark: "none" | "rise" | "full" | "ebb" = "none";
   /** @internal world module */
   arriveClock = -30;
   private mineralUse = 0;
   private organicUse = 0;
   private exudate = 0;
-  private shade = new Map<number, number>();
+  /** @internal world module */
+  shade = new Map<number, number>();
   private lastFace = -40;
   private lastHatch = -40;
   speed: SimSpeed = 1;
@@ -2448,35 +2407,15 @@ export class World {
   }
 
   private tickLight() {
-    if (!this.orbit) return;
-    const a = this.time * ((Math.PI * 2) / 48);
-    const rr = BASE_R * this.volume * 0.58;
-    this.light.x = CX + Math.cos(a) * rr;
-    this.light.y = CY + Math.sin(a) * rr * 0.86;
+    return climate.tickLight(this);
   }
 
   private lightAt(x: number, y: number) {
-    const d = Math.hypot(x - this.light.x, y - this.light.y);
-    const reach = (210 + this.lightPower * 120) * (0.72 + 0.2 * Math.min(this.volume, 2.4));
-    const beam = Math.max(0, 1 - d / reach);
-    const murk = 1 - this.silt * 0.62;
-    const day = 0.14 + this.lightPower * 0.36;
-    const open = day + beam * beam * this.lightPower * 0.82;
-    const depth = (y - CY) / (this.membraneRadius(Math.PI / 2) + 1);
-    const bent = depth > 0.42 ? clamp(1 - (depth - 0.42) * 0.85, 0.32, 1) : 1;
-    const dim = Math.exp(-0.32 * this.shadeAt(x, y));
-    const lit = open * murk * bent * dim;
-    return Number.isFinite(lit) ? lit : day * murk;
+    return climate.lightAt(this, x, y);
   }
 
   private shadeAt(x: number, y: number) {
-    const ix = Math.floor(x / CELL);
-    const iy = Math.floor(y / CELL);
-    let s = 0;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) s += this.shade.get(ix + dx + (iy + dy) * 2048) ?? 0;
-    }
-    return s;
+    return climate.shadeAt(this, x, y);
   }
 
   private think(o: Organism, dt: number) {
@@ -3961,61 +3900,15 @@ export class World {
   }
 
   private tickClimate(dt: number) {
-    if (this.protocolLock) {
-      if (this.dryLock || this.labEvaporate) this.integrateWater(dt);
-      return;
-    }
-    const season = seasonOf(this.time);
-    const seasonChanged = season !== this.season;
-    this.season = season;
-    this.weatherLeft -= dt;
-    const rolled = this.weatherLeft <= 0;
-    if (rolled) this.rollWeather();
-    if ((seasonChanged || rolled) && this.time > 1.5) this.announceSky();
-
-    const rising = this.weather === "rain";
-    const dry = this.weather === "drought" || this.weather === "dust" || this.temp > 1.12;
-    const floodRate = rising ? 0.055 * (0.4 + this.exposure) : dry ? 0.08 : 0.03;
-    this.flood = clamp(this.flood + (this.floodGoal() - this.flood) * (1 - Math.exp(-dt * floodRate)), 0, 1);
-
-    const goal = this.climateGoal();
-    const k = 1 - Math.exp(-dt * 0.05 * this.exposure);
-    this.skyHold.light -= dt;
-    this.skyHold.temp -= dt;
-    this.skyHold.chem -= dt;
-    this.skyHold.vol -= dt;
-    if (this.skyHold.light <= 0) this.lightPower = clamp(this.lightPower + (goal.light - this.lightPower) * k, 0.2, 1.35);
-    if (this.skyHold.temp <= 0) this.temp = clamp(this.temp + (goal.temp - this.temp) * k, 0.5, 1.55);
-    this.temperature.airC = temperatureCFromLegacy(goal.temp);
-    if (this.airflowLeft > 0) {
-      this.airflowLeft -= dt;
-      if (this.airflowLeft <= 0 && !this.dryLock) {
-        this.airflow = 0;
-        this.windX = 0;
-        this.windY = 0;
-      }
-    }
-    if (this.skyHold.chem <= 0) this.chemistry = clamp(this.chemistry + (goal.chem - this.chemistry) * k, -1, 1);
-    if (this.skyHold.vol <= 0) this.integrateWater(dt);
-    this.lastVolume = this.volume;
-    this.mixMedium(dt);
-    if (this.weather === "snow") this.snowBank = Math.min(48, this.snowBank + dt * (0.4 + this.exposure));
-    this.narrateFlood();
-    this.seepFromSky(dt);
-    this.settleBiology(dt);
+    return climate.tickClimate(this, dt);
   }
 
   private floodGoal() {
-    if (this.weather !== "rain") return 0;
-    if (this.exposure < 0.18) return 0.05;
-    return clamp((this.exposure - 0.15) / 0.58, 0, 1);
+    return climate.floodGoal(this);
   }
 
   private volumeGoal() {
-    const base = SEASON_BASE[this.season];
-    const shift = WEATHER_SHIFT[this.weather];
-    const seasonal = clamp(base.vol + shift.vol, 0.84, 1.08);
-    return clamp(seasonal + this.flood * (DROP_RADIUS_MAX - seasonal), VOL_MIN, DROP_RADIUS_MAX);
+    return climate.volumeGoal(this);
   }
 
   private rememberSolutes() {
@@ -4034,7 +3927,8 @@ export class World {
     this.silt = clamp(this.siltMass / v, 0, 1);
   }
 
-  private integrateWater(dt: number) {
+  /** @internal world module */
+  integrateWater(dt: number) {
     const slices = Math.min(6, Math.max(1, Math.ceil(dt / 0.05)));
     const h = dt / slices;
     for (let i = 0; i < slices; i++) this.integrateWaterSlice(h);
@@ -4302,7 +4196,8 @@ export class World {
     return surfaceTension(local, solids, eps);
   }
 
-  private mixMedium(dt: number) {
+  /** @internal world module */
+  mixMedium(dt: number) {
     if (this.exchange !== "open") return;
     const recipe = this.mediumRecipe();
     const k = 1 - Math.exp(-dt * 0.014 * (0.35 + this.exposure));
@@ -4336,97 +4231,27 @@ export class World {
   }
 
   private announceSky() {
-    if (this.weather === "snow") this.pushEvent("Снег лёг на каплю. Холод запирает обмен.");
-    else if (this.weather === "dust") this.pushEvent("Пыль села на воду. Мутнее, соль и минералы растут.");
-    else if (this.weather === "rain") this.pushEvent("Дождь. Снаружи пришла вода, капля может разлиться.");
-    else this.pushEvent(`Снаружи: ${SEASON_LABEL[this.season]}, ${WEATHER_LABEL[this.weather]}`);
+    return climate.announceSky(this);
   }
 
   private narrateFlood() {
-    const area = this.volume * this.volume;
-    if (this.weather === "rain" && this.flood > 0.16 && this.floodMark === "none") {
-      this.pushEvent("Вода прибывает. Соли и муть расходятся по капле.");
-      this.floodMark = "rise";
-    }
-    if (area > 8.4 && this.floodMark !== "full") {
-      this.pushEvent("Капля выросла почти в десять раз. Жизнь разошлась по большой воде.");
-      this.floodMark = "full";
-    }
-    if (this.weather !== "rain" && area < 2.1 && (this.floodMark === "rise" || this.floodMark === "full")) {
-      this.pushEvent("Вода ушла. Капля сжимается, соли снова густеют.");
-      this.floodMark = "ebb";
-    }
-    if (this.flood < 0.06 && this.weather !== "rain") this.floodMark = "none";
+    return climate.narrateFlood(this);
   }
 
   private climateGoal() {
-    const base = SEASON_BASE[this.season];
-    const shift = WEATHER_SHIFT[this.weather];
-    let chem = base.chem + shift.chem + (this.organic - this.mineralRich) * 0.45 + this.salt * 0.08;
-    if (this.weather === "rain") chem *= 0.55;
-    return {
-      light: clamp(base.light + shift.light, 0.2, 1.35),
-      temp: clamp(base.temp + shift.temp, 0.5, 1.55),
-      chem: clamp(chem, -1, 1),
-      vol: this.volumeGoal(),
-    };
+    return climate.climateGoal(this);
   }
 
   private rollWeather() {
-    const prev = this.weather;
-    const table = WEATHER_WEIGHTS[this.season];
-    let total = 0;
-    for (const [, w] of table) total += w;
-    let pick = simRandom() * total;
-    let next: WeatherId = table[0]![0];
-    for (const [id, w] of table) {
-      pick -= w;
-      if (pick <= 0) {
-        next = id;
-        break;
-      }
-    }
-    if (next === prev) next = table[(table.findIndex((row) => row[0] === next) + 1) % table.length]![0];
-    if (this.exchange === "open" && prev === "snow" && next !== "snow" && this.snowBank > 4) {
-      this.flood = Math.min(1, this.flood + Math.min(0.32, this.snowBank / 80));
-      this.influx = Math.min(1, this.influx + 0.42);
-      this.mineralRich = Math.min(1, this.mineralRich + 0.14);
-      const docIn = Math.min(1, this.organic + 0.08) - this.organic;
-      this.organic = Math.min(1, this.organic + docIn);
-      this.chemicals.doc.addUniform(docIn);
-      this.chemicals.books.carbonIn += docIn * Math.max(1e-6, this.geometry.volumeUl);
-      this.salt *= 0.7;
-      this.chemicals.syncSolids(this.salt);
-      this.pushEvent("Снег стаял. Талая вода принесла минералы и чужие споры.");
-      this.snowBank = 0;
-    }
-    this.weather = next;
-    this.weatherLeft = 70 + simRandom() * 80;
+    return climate.rollWeather(this);
   }
 
   private seepFromSky(dt: number) {
-    if (this.exchange !== "open") return;
-    this.outsideAcc += dt * (0.2 + this.exposure);
-    if (this.outsideAcc < 7 || this.exposure < 0.12) return;
-    this.outsideAcc = 0;
-    const arrive = this.flux.organismInput > 0;
-    if (this.weather === "rain") {
-      this.seepMinerals(4);
-      if (arrive) this.seedPlankton(3);
-      this.seepDetritus(1);
-    } else if (this.weather === "dust") {
-      this.seepMinerals(3);
-      this.seepDetritus(2);
-    } else if (this.weather === "snow") {
-      if (arrive && simRandom() < 0.4) this.seedPlankton(1);
-    } else if (this.weather === "bloom") {
-      this.seepMinerals(2);
-      if (arrive) this.seedPlankton(3);
-    } else if (this.weather === "haze") this.seepHaze();
-    else if (this.weather === "drought" && this.nectar.length > 2) this.nectar.pop();
+    return climate.seepFromSky(this, dt);
   }
 
-  private settleBiology(dt: number) {
+  /** @internal world module */
+  settleBiology(dt: number) {
     if (this.exchange !== "open" || this.flux.organismInput <= 0) return;
     if (this.influx < 0.12 || this.living() >= this.birthCap - 12) return;
     const pace = this.weather === "dust" ? 0.42 : this.weather === "rain" ? 0.14 : 0.18;
@@ -4507,7 +4332,8 @@ export class World {
     return this.contains(x, y, 8) ? { x, y } : null;
   }
 
-  private seepMinerals(n: number) {
+  /** @internal world module */
+  seepMinerals(n: number) {
     if (this.seepOrigin !== "open-input") return;
     for (let i = 0; i < n; i++) {
       if (this.motes.length >= MAX_MOTES) return;
@@ -4524,7 +4350,8 @@ export class World {
     }
   }
 
-  private seepDetritus(n: number) {
+  /** @internal world module */
+  seepDetritus(n: number) {
     for (let i = 0; i < n; i++) {
       if (this.detritus.length >= MAX_DET) return;
       const p = this.rimInside();
@@ -4540,7 +4367,8 @@ export class World {
     }
   }
 
-  private seepHaze() {
+  /** @internal world module */
+  seepHaze() {
     if (this.toxins.length >= 2) return;
     const p = this.rimInside();
     if (!p) return;
@@ -4890,7 +4718,8 @@ export class World {
     return this.lineages.get(id)?.name ?? "";
   }
 
-  private pushEvent(text: string) {
+  /** @internal world module */
+  pushEvent(text: string) {
     this.events.push({ id: this.eventSeq++, text });
     if (this.events.length > 14) this.events.shift();
   }
