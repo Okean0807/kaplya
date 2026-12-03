@@ -1,3 +1,4 @@
+import * as microbes from "./world/microbes.ts";
 import * as water from "./world/water.ts";
 import * as organisms from "./world/organisms.ts";
 import * as interactions from "./world/interactions.ts";
@@ -2384,7 +2385,8 @@ export class World {
     return hgt.tryUptake(this, o, parcel, dt);
   }
 
-  private integrate(
+  /** @internal world module */
+  integrate(
     o: Organism,
     gene: keyof Genome,
     value: number,
@@ -2448,7 +2450,8 @@ export class World {
     return reproduction.deathCause(this, o);
   }
 
-  private kill(o: Organism, lysis = false, cause: DeathCause = "starvation") {
+  /** @internal world module */
+  kill(o: Organism, lysis = false, cause: DeathCause = "starvation") {
     return reproduction.kill(this, o, lysis, cause);
   }
 
@@ -2669,76 +2672,15 @@ export class World {
   }
 
   private microSay(kind: string, text: string) {
-    const prev = this.microClock[kind] ?? -99;
-    if (this.time - prev < 16) return;
-    this.microClock[kind] = this.time;
-    this.note(kind, text);
-    this.pushEvent(text);
+    return microbes.microSay(this, kind, text);
   }
 
   private containPhage(p: { x: number; y: number; vx: number; vy: number }) {
-    if (this.contains(p.x, p.y, 6)) return;
-    const dx = p.x - CX;
-    const dy = p.y - CY;
-    const d = Math.hypot(dx, dy) || 1;
-    const a = Math.atan2(dy, dx);
-    const max = this.membraneRadius(a) - 8;
-    p.x = CX + (dx / d) * max;
-    p.y = CY + (dy / d) * max;
-    p.vx *= -0.4;
-    p.vy *= -0.4;
+    return microbes.containPhage(this, p);
   }
 
   private tickMicrobes(dt: number) {
-    const harsh =
-      this.weather === "snow" ||
-      this.weather === "frost" ||
-      this.temp < 0.72 ||
-      this.salt > 0.62 ||
-      (this.weather === "drought" && this.salt > 0.4);
-    const foot = this.geometry.footprintRadiusWorld;
-    const height = this.geometry.heightUm;
-    this.microbes.tick({
-      dt,
-      orgs: this.orgs,
-      harsh,
-      volumeUl: this.geometry.volumeUl,
-      signals: [this.chemicals.signalA, this.chemicals.signalB, this.chemicals.signalC],
-      sampleSignal: (o) => {
-        const uv = this.chemicals.coords(o.x, o.y, o.z, CX, CY, foot, height);
-        return [
-          this.chemicals.signalA.sample(uv.u, uv.v, uv.w),
-          this.chemicals.signalB.sample(uv.u, uv.v, uv.w),
-          this.chemicals.signalC.sample(uv.u, uv.v, uv.w),
-        ];
-      },
-      sampleUv: (o) => this.chemicals.coords(o.x, o.y, o.z, CX, CY, foot, height),
-      cells: this.chemicals.cells(),
-      heightUm: height,
-      cellSize: CELL,
-      epsAt: (x, y) => {
-        const uv = this.chemicals.coords(x, y, 0, CX, CY, foot, height);
-        return this.chemicals.eps.sample(uv.u, uv.v, uv.w);
-      },
-      rng: { next: () => simRandom(), gauss: () => simGauss() },
-      flow: (x, y) => this.flowAt(x, y),
-      kill: (o) => {
-        const host = this.orgs.find((body) => body.id === o.id);
-        if (host) this.kill(host, false, "lysis");
-      },
-      transduce: (host, locus, alleleValue) => {
-        const key = GENE_KEYS[locus];
-        if (!key) return;
-        const body = this.orgs.find((n) => n.id === host.id);
-        if (!body) return;
-        this.collect(host.x, host.y, 40, this.near);
-        const neighbor = this.near.find((n) => n.id !== host.id && !n.dead);
-        if (!neighbor) return;
-        this.integrate(neighbor, key, alleleValue, body.lineage, body.hue, "transduce", key);
-      },
-      say: (kind, text) => this.microSay(kind, text),
-    });
-    for (const p of this.microbes.phages) this.containPhage(p);
+    return microbes.tickMicrobes(this, dt);
   }
 
   private tickChemistry(dt: number) {
