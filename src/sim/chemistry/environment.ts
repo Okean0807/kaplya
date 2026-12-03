@@ -1,7 +1,8 @@
 import { ScalarField } from "../physics/diffusion.ts";
 import { GasExchangeModel, type GasState } from "./gas.ts";
 import { monod, phFromCo2, temperatureResponse } from "./rates.ts";
-import { PIPETTE_MAX_MEAN, substanceOf, type SubstanceId } from "./substances.ts";
+import { PIPETTE_MAX_MEAN, substanceOf, type BaseSubstanceId, type SubstanceId } from "./substances.ts";
+import { LAZY_IDS, LazySubstances, type LazyId, type LazyPack } from "./lazy.ts";
 
 export type DissolvedName =
   | "oxygen"
@@ -58,6 +59,8 @@ export type CommitRequest = {
   dormant: boolean;
   /** Share of heterotrophy that does not wait on O₂. 0 keeps the old aerobic path. */
   ferment?: number;
+  /** Phase 11: part of the heterotrophic energy request paid from glucose instead of DOC. Absent or 0 = none. */
+  heteroGlucose?: number;
 };
 
 export type CommitResult = {
@@ -67,10 +70,12 @@ export type CommitResult = {
   photo: number;
   hetero: number;
   respired: number;
+  /** Phase 11: energy paid from glucose. Only present when glucose was requested. */
+  glucose?: number;
 };
 
 /** A diffused field with the coefficient and reference concentration from the substance registry. */
-function fieldOf(id: SubstanceId, nx: number, ny: number, nz: number) {
+function fieldOf(id: BaseSubstanceId, nx: number, ny: number, nz: number) {
   const def = substanceOf(id);
   if (!def) throw new Error(`unknown substance ${id}`);
   return new ScalarField(nx, ny, nz, def.reference, def.diffusionUm2PerS);
@@ -112,6 +117,8 @@ export class ChemicalEnvironment {
   waterOxygen = 8;
   alkalinity = 1;
   books = new MatterBooks();
+  /** Phase 11 substances (glucose, antibiotic, copper). null until the first dose of any of them. */
+  lazy: LazySubstances | null = null;
   private readonly gas = new GasExchangeModel();
 
   constructor() {
@@ -202,6 +209,7 @@ export class ChemicalEnvironment {
     this.signalA.scale(factor);
     this.signalB.scale(factor);
     this.signalC.scale(factor);
+    this.lazy?.scale(factor);
   }
 
   syncSolids(bulk: number) {
@@ -209,11 +217,13 @@ export class ChemicalEnvironment {
   }
 
   carbonMass(volumeUl: number, reduced: number) {
-    return (
+    let mass =
       (this.carbonDioxide.mean() + this.doc.mean() + this.eps.mean() + this.signalMass()) * volumeUl +
       this.detritusC +
-      Math.max(0, reduced)
-    );
+      Math.max(0, reduced);
+    const glucose = this.lazy?.fields.glucose;
+    if (glucose) mass += glucose.mean() * volumeUl;
+    return mass;
   }
 
   nitrogenMass(volumeUl: number, reducedN: number) {
@@ -381,6 +391,49 @@ export class ChemicalEnvironment {
       heteroOut += heteroFerm * (cell > 0 ? used / cell : 0) * 0.55;
     }
 
+    // Phase 11: glucose takes the same two paths as DOC (aerobic, and the fermentation fallback), same stoichiometry.
+    let glucoseOut = 0;
+    const glucoseField = this.lazy?.fields.glucose;
+    const glucoseRate = glucoseField ? (req.heteroGlucose ?? 0) : 0;
+    if (glucoseField && glucoseRate > 0) {
+      const aerobicG = glucoseRate * (1 - fermentFrac);
+      const fermG = glucoseRate * fermentFrac;
+      if (aerobicG > 0) {
+        const cell = cellOf(aerobicG * 4e-6 * dt * rest);
+        const taken = this.takeCell(glucoseField, idx, cell);
+        const o2Need = taken * 0.9;
+        const o2 = this.takeCell(this.oxygen, idx, o2Need);
+        const frac = taken > 1e-12 ? Math.min(1, o2 / Math.max(1e-12, o2Need)) : 0;
+        const oxygenUsed = taken * frac;
+        const nutrientFactor = this.takeInorganicNutrients(idx, oxygenUsed * 0.42);
+        const used = oxygenUsed * nutrientFactor;
+        if (used < taken) this.giveCell(glucoseField, idx, taken - used);
+        if (oxygenUsed > used) this.giveCell(this.oxygen, idx, (oxygenUsed - used) * 0.9);
+        const mass = massOf(used);
+        const kept = mass * 0.42;
+        reduced += kept;
+        reducedN += kept * 0.16;
+        reducedP += kept * 0.03;
+        this.giveCell(this.carbonDioxide, idx, cellOf(mass - kept));
+        this.waterOxygen += massOf(used * 0.9);
+        glucoseOut += aerobicG * (cell > 0 ? used / cell : 0);
+      }
+      if (fermG > 0) {
+        const cell = cellOf(fermG * 4e-6 * dt * rest);
+        const taken = this.takeCell(glucoseField, idx, cell);
+        const nutrientFactor = this.takeInorganicNutrients(idx, taken * 0.22);
+        const used = taken * nutrientFactor;
+        if (used < taken) this.giveCell(glucoseField, idx, taken - used);
+        const mass = massOf(used);
+        const kept = mass * 0.22;
+        reduced += kept;
+        reducedN += kept * 0.16;
+        reducedP += kept * 0.03;
+        if (mass - kept > 0) this.giveCell(this.carbonDioxide, idx, cellOf(mass - kept));
+        glucoseOut += fermG * (cell > 0 ? used / cell : 0) * 0.55;
+      }
+    }
+
     let respired = 0;
     if (req.maintenance > 0) {
       const massWant = req.maintenance * 1.6e-6 * dt * rest;
@@ -412,7 +465,7 @@ export class ChemicalEnvironment {
       }
     }
 
-    return {
+    const result: CommitResult = {
       reduced: Math.max(0, reduced),
       reducedN: Math.max(0, reducedN),
       reducedP: Math.max(0, reducedP),
@@ -420,6 +473,8 @@ export class ChemicalEnvironment {
       hetero: heteroOut,
       respired,
     };
+    if (glucoseRate > 0) result.glucose = glucoseOut;
+    return result;
   }
 
   bury(carbon: number, nitrogen: number, phosphorus: number) {
@@ -554,8 +609,18 @@ export class ChemicalEnvironment {
   }
 
   /** The diffused field of a registry substance. */
-  fieldById(id: SubstanceId): ScalarField {
+  fieldById(id: BaseSubstanceId): ScalarField {
     return this[id];
+  }
+
+  /** Any registry substance. A lazy one is undefined until it has been dosed. */
+  anyField(id: SubstanceId): ScalarField | undefined {
+    return (LAZY_IDS as readonly string[]).includes(id) ? this.lazy?.fields[id as LazyId] : this[id as BaseSubstanceId];
+  }
+
+  ensureLazy(id: LazyId): ScalarField {
+    if (!this.lazy) this.lazy = new LazySubstances(this.nx, this.ny, this.nz);
+    return this.lazy.ensure(id);
   }
 
   /**
@@ -588,7 +653,7 @@ export class ChemicalEnvironment {
         }
       }
     }
-    const field = this.fieldById(id);
+    const field = (LAZY_IDS as readonly string[]).includes(id) ? this.ensureLazy(id as LazyId) : this.fieldById(id as BaseSubstanceId);
     const before = field.mean();
     const perCell = (dose / vol) * this.cells();
     for (let n = 0; n < cells.length; n++) {
@@ -602,7 +667,37 @@ export class ChemicalEnvironment {
     if (C > 0) this.books.carbonIn += booked * C;
     if (N > 0) this.books.nitrogenIn += booked * N;
     if (P > 0) this.books.phosphorusIn += booked * P;
+    if (id === "antibiotic") this.lazy!.books.antibioticIn += booked;
+    if (id === "copper") this.lazy!.books.copperIn += booked;
     return booked;
+  }
+
+  /** Phase 11: a cell takes up some drug. The mass moves to the "bound" book. Returns pool units. */
+  bindDrug(u: number, v: number, w: number, fraction: number, volumeUl: number): number {
+    const field = this.lazy?.fields.antibiotic;
+    if (!field || fraction <= 0) return 0;
+    const idx = this.index(u, v, w);
+    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * Math.min(0.5, fraction));
+    const mass = (got / this.cells()) * Math.max(1e-6, volumeUl);
+    this.lazy!.books.antibioticBound += mass;
+    return mass;
+  }
+
+  /** Phase 11: a cell takes up some free copper. Returns pool units (the caller adds it to the cell's `cu`). */
+  uptakeCopper(u: number, v: number, w: number, fraction: number, volumeUl: number): number {
+    const field = this.lazy?.fields.copper;
+    if (!field || fraction <= 0) return 0;
+    const idx = this.index(u, v, w);
+    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * Math.min(0.5, fraction));
+    return (got / this.cells()) * Math.max(1e-6, volumeUl);
+  }
+
+  /** Phase 11 reactions that are not tied to a cell: drug decay and copper sorption. No-op until a lazy substance exists. */
+  stepLazy(dt: number, volumeUl: number) {
+    const lazy = this.lazy;
+    if (!lazy || dt <= 0) return;
+    lazy.decayDrug(dt, volumeUl);
+    lazy.sorbCopper(dt, this.eps, this.detritusC, volumeUl);
   }
 
   /** Transport only. Reactions belong in commit, decompose, nitrify and exchangeGases. */
@@ -620,6 +715,7 @@ export class ChemicalEnvironment {
     this.signalA.diffuse(dt, spacingUm, mild);
     this.signalB.diffuse(dt, spacingUm, mild);
     this.signalC.diffuse(dt, spacingUm, mild);
+    this.lazy?.diffuse(dt, spacingUm, resistance);
     this.refreshPH(this.alkalinity);
   }
 
@@ -643,6 +739,8 @@ export class ChemicalEnvironment {
       detritusP: this.detritusP,
       waterOxygen: this.waterOxygen,
       alkalinity: this.alkalinity,
+      // Phase 11: appended last and only when a lazy substance exists, so a world without them saves as before
+      ...(this.lazy ? { lazy: this.lazy.pack() } : {}),
     };
   }
 
@@ -672,6 +770,11 @@ export class ChemicalEnvironment {
     if (typeof raw.detritusP === "number") this.detritusP = Math.max(0, raw.detritusP);
     if (typeof raw.waterOxygen === "number") this.waterOxygen = Math.max(0, raw.waterOxygen);
     if (typeof raw.alkalinity === "number") this.alkalinity = raw.alkalinity;
+    this.lazy = null;
+    if (raw.lazy && typeof raw.lazy === "object") {
+      this.lazy = new LazySubstances(this.nx, this.ny, this.nz);
+      this.lazy.unpack(raw.lazy as Partial<LazyPack>);
+    }
     this.refreshPH(this.alkalinity);
   }
 

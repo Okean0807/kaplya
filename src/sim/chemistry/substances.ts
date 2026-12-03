@@ -9,10 +9,10 @@
  * Concentrations are in "pool units": mass = mean concentration × droplet volume (µL).
  */
 
-export type SubstanceKind = "gas" | "nutrient" | "organic" | "salt" | "matrix" | "signal";
+export type SubstanceKind = "gas" | "nutrient" | "organic" | "salt" | "matrix" | "signal" | "drug" | "metal";
 
 /** Field names of ChemicalEnvironment that are diffused ScalarFields. */
-export type SubstanceId =
+export type BaseSubstanceId =
   | "oxygen"
   | "carbonDioxide"
   | "doc"
@@ -24,6 +24,10 @@ export type SubstanceId =
   | "signalA"
   | "signalB"
   | "signalC";
+
+/** Phase 11: fields that exist only after their first pipette dose. */
+export type LazySubstanceId = "glucose" | "antibiotic" | "copper";
+export type SubstanceId = BaseSubstanceId | LazySubstanceId;
 
 /** Linear colour ramp: channel = round(a + b·t), t in 0..1. Same for the 2D map and the 3D slice. */
 export type Ramp = { r: [number, number]; g: [number, number]; b: [number, number] };
@@ -69,8 +73,10 @@ export type SubstanceDef = {
   display: SubstanceDisplay;
   /** Entries of the assumptions registry (validate/registry.ts). */
   assumptions: string[];
-  /** The pipette may add it (nutrient, organic, salt, gas only). */
+  /** The pipette may add it (nutrient, organic, salt, gas, drug, metal; not signal or matrix). */
   pipette: boolean;
+  /** Phase 11: the field is created at the first dose (see chemistry/lazy.ts). */
+  lazy?: boolean;
 };
 
 const UNIT_REL = "отн. ед.";
@@ -233,6 +239,78 @@ export const SUBSTANCES: readonly SubstanceDef[] = [
     pipette: true,
   },
   {
+    id: "glucose",
+    name: "Глюкоза",
+    formula: "C₆H₁₂O₆",
+    unit: "отн. ед. углерода",
+    unitNote:
+      "Единица — столько же углерода, сколько в одной единице DOC (углеродный эквивалент, не молярность): одна молекула глюкозы несёт 6 C, но в пуле считается углерод. Перевод в мМ не задан.",
+    diffusionUm2PerS: 670, // 6.7e-10 m²/s, glucose in dilute water at 25 °C (CRC Handbook)
+    reference: 0,
+    elements: { C: 1, N: 0, P: 0 },
+    volatile: false,
+    kind: "organic",
+    display: {
+      view: "glucose",
+      menu: "глюкоза",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [50, 190], g: [50, 100], b: [100, 90] },
+      transfer: { low: [0.25, 0.2, 0.4], high: [1.0, 0.7, 0.85], gain: 3, curve: 1.3, cloud: 0.6 },
+    },
+    assumptions: ["A011"],
+    pipette: true,
+    lazy: true,
+  },
+  {
+    id: "antibiotic",
+    name: "Антибиотик (условный, бактериостатический)",
+    formula: "ABX",
+    unit: "отн. ед.",
+    unitNote:
+      "Безразмерная условная концентрация; IC50 = 0.05 отн. ед. для активной клетки. Перевод в мкг/мл не задан. Элементов C/N/P не несёт: учёт в собственной книге (внесено, распалось, связано клетками).",
+    diffusionUm2PerS: 500, // ~5e-10 m²/s, 300-500 Da small molecule (Stokes-Einstein range)
+    reference: 0,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "drug",
+    display: {
+      view: "antibiotic",
+      menu: "антибиотик",
+      range: [0, 0.2],
+      digits: 3,
+      palette: { r: [60, 150], g: [110, 130], b: [70, -40] },
+      transfer: { low: [0.2, 0.4, 0.25], high: [0.8, 1.0, 0.3], gain: 3, curve: 1.2, cloud: 0.6 },
+    },
+    assumptions: ["A012"],
+    pipette: true,
+    lazy: true,
+  },
+  {
+    id: "copper",
+    name: "Медь (свободный Cu²⁺)",
+    formula: "Cu²⁺",
+    unit: "отн. ед.",
+    unitNote:
+      "Безразмерная условная концентрация свободной меди; не молярность. Книга меди: внесено, свободная, на EPS, на детрите, в клетках, вынесено.",
+    diffusionUm2PerS: 710, // 7.1e-10 m²/s, Cu²⁺ in dilute water at 25 °C (CRC Handbook)
+    reference: 0,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "metal",
+    display: {
+      view: "copper",
+      menu: "медь",
+      range: [0, 0.1],
+      digits: 3,
+      palette: { r: [40, 60], g: [90, 120], b: [140, 100] },
+      transfer: { low: [0.1, 0.35, 0.5], high: [0.4, 0.9, 1.0], gain: 3, curve: 1.2, cloud: 0.55 },
+    },
+    assumptions: ["A013", "A014", "A007"],
+    pipette: true,
+    lazy: true,
+  },
+  {
     id: "eps",
     name: "Внеклеточный матрикс (EPS)",
     formula: "EPS",
@@ -281,6 +359,10 @@ export const SUBSTANCES: readonly SubstanceDef[] = [
 ];
 
 const BY_ID = new Map<string, SubstanceDef>(SUBSTANCES.map((s) => [s.id, s]));
+
+export function isLazy(id: string): id is LazySubstanceId {
+  return id === "glucose" || id === "antibiotic" || id === "copper";
+}
 
 export function substanceOf(id: string): SubstanceDef | undefined {
   return BY_ID.get(id);

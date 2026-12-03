@@ -74,6 +74,7 @@ export const PARAMETERS: ParameterDefinition[] = [
   { id: "initial.mineral", label: "Минералы", unit: "1", min: 0, max: 1, defaultValue: 0.42, category: "chemistry" },
   { id: "nutrient.N", label: "Азот", unit: "1", min: 0, max: 1, defaultValue: 0.2, category: "chemistry" },
   { id: "nutrient.P", label: "Фосфор", unit: "1", min: 0, max: 1, defaultValue: 0.12, category: "chemistry" },
+  { id: "initial.eps", label: "Слизь (EPS) в начале", unit: "1", min: 0, max: 1, defaultValue: 0, category: "chemistry" },
   { id: "initial.O2", label: "Кислород", unit: "1", min: 0, max: 1.5, defaultValue: 0.72, category: "chemistry" },
   { id: "initial.CO2", label: "Углекислый газ", unit: "1", min: 0, max: 1.5, defaultValue: 0.04, category: "chemistry" },
   { id: "population.bacteria", label: "Бактерии", unit: "клетки", min: 0, max: 1200, defaultValue: 0, category: "biology" },

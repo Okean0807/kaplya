@@ -159,6 +159,10 @@ export type Organism = Genome & {
   aggregate: number;
   /** Budget, reserves and expression. Not a second genome. */
   phys: CellPhys;
+  /** Phase 11, set only after the cell met copper / an antibiotic. Absent in worlds that never had them. */
+  cu?: number;
+  growthMult?: number;
+  drugHold?: boolean;
 };
 
 export type Mote = {
@@ -284,6 +288,9 @@ export type FieldView =
   | "nitrate"
   | "phosphate"
   | "salt"
+  | "glucose"
+  | "antibiotic"
+  | "copper"
   | "phage"
   | "temp"
   | "evap"

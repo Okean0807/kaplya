@@ -38,7 +38,9 @@ export function reproduce(w: World) {
     const latchTax = o.latch > 0.55 ? (onHost ? 0.8 : 1.12) : 1;
     const packed = neighbors * (1 + pressure * 0.2);
     const local = onHost ? Math.min(packed, 3) : packed;
-    const threshold = (24 + o.size * 12 + local * 4.5) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16);
+    let threshold = (24 + o.size * 12 + local * 4.5) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16);
+    // Phase 11: a bacteriostatic drug slows division (growth multiplier < 1); absent = unchanged
+    if (o.growthMult !== undefined && o.growthMult < 1) threshold /= o.growthMult;
     let room = Math.max(4, (o.latch > 0.55 ? 12 : 7) - pressure * 0.85);
     if (scarce) room += 5;
     if (alive > 80 && shares[roleOf(o)] / alive > 0.42) room = Math.max(1.5, room * 0.5);
@@ -173,6 +175,11 @@ export function kill(w: World, o: Organism, lysis = false, cause: DeathCause = "
 }
 
 export function releaseBody(w: World, o: Organism) {
+  // Phase 11: copper held by the cell goes to the detritus pool
+  if (o.cu && w.chemicals.lazy) {
+    w.chemicals.lazy.books.copperDetritus += o.cu;
+    o.cu = 0;
+  }
   w.chemicals.bury(Math.max(0, o.structuralC) + Math.max(0, o.reduced), Math.max(0, o.structuralN) + Math.max(0, o.reducedN), Math.max(0, o.structuralP) + Math.max(0, o.reducedP));
   o.structuralC = 0;
   o.structuralN = 0;
@@ -212,6 +219,11 @@ export function placeChild(w: World, parent: Organism, g: Genome, generation: nu
   parent.reduced -= childC;
   parent.reducedN -= childN;
   parent.reducedP -= childP;
+  if (parent.cu) {
+    // Phase 11: the copper a cell holds is shared between parent and child
+    o.cu = parent.cu * 0.5;
+    parent.cu -= o.cu;
+  }
   o.structuralC = childC;
   o.structuralN = childN;
   o.structuralP = childP;

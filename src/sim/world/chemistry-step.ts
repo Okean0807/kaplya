@@ -55,6 +55,7 @@ export function tickChemistry(w: World, dt: number) {
       true,
     );
   }
+  w.chemicals.stepLazy(dt, vol);
   const loss = w.lastLossRate * vol;
   const lift = Math.min(0.06, (loss * dt) / Math.max(0.05, vol));
   const gel = w.chemicals.eps.mean();

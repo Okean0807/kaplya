@@ -119,6 +119,7 @@ export function controlsFrom(def: ExperimentDefinition): LabControls {
   if (has("initial.mineral")) c.mineral = p["initial.mineral"];
   if (has("nutrient.N")) c.nitrogen = p["nutrient.N"];
   if (has("nutrient.P")) c.phosphorus = p["nutrient.P"];
+  if (has("initial.eps")) c.eps = p["initial.eps"];
   if (has("initial.O2")) c.oxygen = p["initial.O2"];
   if (has("initial.CO2")) c.co2 = p["initial.CO2"];
   if (p["setup.isolate"] === 1) c.isolate = true;

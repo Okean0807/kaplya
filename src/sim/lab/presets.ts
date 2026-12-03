@@ -198,6 +198,7 @@ export function presetList(): ExperimentDefinition[] {
     headlineExperiment(),
     ...physiologyExperiments(),
     ...phosphatePulse(),
+    ...phase11Presets(),
   ];
 }
 
@@ -342,4 +343,163 @@ function phosphatePulse(): ExperimentDefinition[] {
       group: "control",
     }),
   ];
+}
+
+/**
+ * Phase 11 (glucose, antibiotic, copper). Every preset is a family of ordinary world experiments: same seed,
+ * same start, only the pipette dose differs, so the difference is the substance. Old presets are untouched.
+ */
+/** Ids of the Phase 11 experiments (all new; earlier presets are untouched). */
+export const PHASE11_PRESET_IDS = [
+  "glucose-vs-doc",
+  "glucose-vs-doc-control",
+  ...[0, 0.01, 0.025, 0.05, 0.1, 0.2].map((d) => `antibiotic-dose-${d}`),
+  "persisters",
+  "persisters-control",
+  "copper-weak-eps",
+  "copper-strong-eps",
+  "copper-control",
+];
+export const ABX_DOSES = [0, 0.01, 0.025, 0.05, 0.1, 0.2];
+
+/** The pipette refuses more than 0.05 of rise of the mean per call, so a bigger dose is several calls at the same moment. */
+function pulses(substance: string, total: number, time: number): ExperimentDefinition["interventions"] {
+  const rows: ExperimentDefinition["interventions"] = [];
+  let left = total;
+  while (left > 1e-9) {
+    const part = Math.min(0.05, left);
+    rows.push({ time, type: "ADD_SUBSTANCE", parameters: { substance, amount: part } });
+    left -= part;
+  }
+  return rows;
+}
+
+function phase11Presets(): ExperimentDefinition[] {
+  const glucoseCommon = {
+    duration: 60,
+    timestep: 0.1,
+    sampleInterval: 3,
+    seed: 3301,
+    parameters: { "initial.organic": 0.03, "population.bacteria": 16, "setup.replace": 1, "phage.count": 0 },
+    measurements: [...CORE, "doc", "glucose", "trophicHetero", "respiration", "cellEnergy"],
+    interventions: [] as ExperimentDefinition["interventions"],
+  };
+  const abxCommon = (idSuffix: string) => ({
+    duration: 70,
+    timestep: 0.1,
+    sampleInterval: 5,
+    seed: 3302,
+    parameters: { "population.algae": 16, "setup.replace": 1, "phage.count": 0 },
+    measurements: [...CORE, "antibiotic", "drugGrowth", "persisters", "divisions"],
+    id: `antibiotic-dose-${idSuffix}`,
+  });
+  const out: ExperimentDefinition[] = [
+    worldBase({
+      ...glucoseCommon,
+      id: "glucose-vs-doc",
+      name: "Глюкоза против DOC",
+      description: "Одинаковая масса углерода: в обработке это глюкоза (C₆H₁₂O₆), в контроле — смешанная DOC. Те же 16 гетеротрофов.",
+      group: "treatment",
+      hypothesis: {
+        statement: "Глюкоза с меньшей K и большей vmax кормит гетеротрофов лучше, чем равная по углероду смесь DOC; O₂ уходит, CO₂ растёт тем же путём.",
+        independentVariables: ["ADD_SUBSTANCE glucose"],
+        dependentVariables: ["biomass", "oxygen", "co2"],
+        expectedDirection: { oxygen: "decrease", co2: "increase" },
+      },
+      interventions: pulses("glucose", 0.2, 3),
+    }),
+    worldBase({
+      ...glucoseCommon,
+      id: "glucose-vs-doc-control",
+      name: "Глюкоза против DOC, контроль (DOC)",
+      group: "control",
+      interventions: pulses("doc", 0.2, 3),
+    }),
+  ];
+  for (const dose of ABX_DOSES) {
+    out.push(
+      worldBase({
+        ...abxCommon(String(dose)),
+        name: dose === 0 ? "Антибиотик: контроль (0)" : `Антибиотик: доза ${dose}`,
+        description: dose === 0 ? "Без препарата." : "Бактериостатик вносится в центр капли на 5 с; по числу делений и скорости роста строится кривая доза–эффект.",
+        group: dose === 0 ? "control" : "treatment",
+        hypothesis:
+          dose === 0
+            ? undefined
+            : {
+                statement: "Доля делений падает с дозой по кривой 1/(1+(A/IC50)^h); IC50 восстанавливается из серии.",
+                independentVariables: ["ADD_SUBSTANCE antibiotic"],
+                dependentVariables: ["divisions", "drugGrowth"],
+                expectedDirection: { divisions: "decrease", drugGrowth: "decrease" },
+              },
+        interventions: dose === 0 ? [] : pulses("antibiotic", dose, 5),
+      }),
+    );
+  }
+  const persisterCommon = {
+    duration: 90,
+    timestep: 0.1,
+    sampleInterval: 5,
+    seed: 3303,
+    parameters: { "population.algae": 16, "population.bacteria": 16, "setup.replace": 1, "phage.count": 0 },
+    measurements: [...CORE, "antibiotic", "persisters", "drugGrowth", "dormant", "divisions"],
+  };
+  out.push(
+    worldBase({
+      ...persisterCommon,
+      id: "persisters",
+      name: "Персистеры",
+      description: "Высокая доза антибиотика. Выжившие делятся на активных (платят цену цикла) и персистеров (почти не чувствуют препарат).",
+      group: "treatment",
+      hypothesis: {
+        statement: "Под препаратом доля персистеров среди живых растёт; персистеры дольше сохраняют энергию, чем активные клетки.",
+        independentVariables: ["ADD_SUBSTANCE antibiotic"],
+        dependentVariables: ["persisters", "population"],
+        expectedDirection: { persisters: "increase" },
+      },
+      interventions: pulses("antibiotic", 0.2, 10),
+    }),
+    worldBase({ ...persisterCommon, id: "persisters-control", name: "Персистеры, контроль", group: "control" }),
+  );
+  const copperCommon = {
+    duration: 60,
+    timestep: 0.1,
+    sampleInterval: 3,
+    seed: 3304,
+    measurements: [...CORE, "copper", "copperInCells", "copperOnEps", "cellDamage", "eps"],
+  };
+  const copperParams = (eps: number) => ({
+    "population.bacteria": 16,
+    "setup.replace": 1,
+    "phage.count": 0,
+    ...(eps > 0 ? { "initial.eps": eps } : {}),
+  });
+  out.push(
+    worldBase({
+      ...copperCommon,
+      id: "copper-weak-eps",
+      name: "Медь и слизь: слизи нет",
+      description: "Медь на клетки без защитной слизи.",
+      group: "treatment",
+      parameters: copperParams(0),
+      hypothesis: {
+        statement: "Свободная медь усиливает окислительные повреждения; слизь (EPS) её связывает и защищает клетки.",
+        independentVariables: ["ADD_SUBSTANCE copper", "initial.eps"],
+        dependentVariables: ["cellDamage", "copper"],
+        expectedDirection: { cellDamage: "increase" },
+      },
+      interventions: pulses("copper", 0.1, 3),
+    }),
+    worldBase({
+      ...copperCommon,
+      id: "copper-strong-eps",
+      name: "Медь и слизь: много слизи",
+      description: "Та же доза меди, но капля заранее содержит слизь (EPS 0,1).",
+      group: "treatment",
+      parameters: copperParams(0.1),
+      interventions: pulses("copper", 0.1, 3),
+    }),
+    worldBase({ ...copperCommon, id: "copper-control", name: "Медь и слизь: контроль без меди", group: "control", parameters: copperParams(0) }),
+  );
+  return out;
 }

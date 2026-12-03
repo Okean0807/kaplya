@@ -10,6 +10,7 @@ import {
   temperatureStress,
   type LimitationMode,
 } from "./rates.ts";
+import { GLUCOSE_HALF, GLUCOSE_REF, GLUCOSE_VMAX_RATIO } from "./phase11.ts";
 
 export type LifePhase = "active" | "stressed" | "dormant" | "dead";
 
@@ -44,6 +45,8 @@ export type MediumSample = {
   phosphorus: number;
   solids: number;
   pH: number;
+  /** Phase 11: glucose around the cell. Absent = none. */
+  glucose?: number;
 };
 
 /**
@@ -101,6 +104,8 @@ export type Assimilation = {
   respiration: number;
   flux: ChemFlux;
   state: PhysiologicalState;
+  /** Phase 11: energy rate from glucose. Present only when glucose was around the cell. */
+  heteroGlucose?: number;
   /** Damage per second added to each accumulator. Negative values heal. */
   damage: { hypoxia: number; osmotic: number; heat: number; ph: number };
 };
@@ -155,6 +160,14 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
 
   const heteroBase = (input.scavenge * 2.4 + input.filter * 1.15) * m.doc * q * Math.min(1.6, o2L) * Math.min(1.5, docL) * phF * osmoGain;
   const hetero = input.dormant ? heteroBase * 0.04 : heteroBase;
+  // Phase 11 (A011): glucose rides the same heterotrophic path as DOC with a lower half-saturation and a higher maximum
+  let heteroGlucose = 0;
+  if (m.glucose !== undefined && m.glucose > 0) {
+    const glucoseL = relativeMonod(m.glucose, GLUCOSE_HALF, GLUCOSE_REF);
+    const glucoseBase =
+      (input.scavenge * 2.4 + input.filter * 1.15) * m.glucose * q * Math.min(1.6, o2L) * Math.min(1.5, glucoseL) * phF * osmoGain * GLUCOSE_VMAX_RATIO;
+    heteroGlucose = input.dormant ? glucoseBase * 0.04 : glucoseBase;
+  }
 
   const metab =
     0.34 +
@@ -181,7 +194,8 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
 
   const aerobic = Math.min(1.4, o2L);
   const respire = maintenance * (0.35 + 0.65 * aerobic);
-  const energyRate = photo + hetero - maintenance;
+  let energyRate = photo + hetero - maintenance;
+  if (heteroGlucose > 0) energyRate += heteroGlucose;
 
   const flux = blankFlux();
   const rest = input.dormant ? 0.05 : 1;
@@ -217,8 +231,9 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
     maintenance,
     photosynthesis: photo,
     heterotrophy: hetero,
-    respiration: hetero + respire,
+    respiration: heteroGlucose > 0 ? hetero + heteroGlucose + respire : hetero + respire,
     flux,
+    ...(heteroGlucose > 0 ? { heteroGlucose } : {}),
     state: {
       energy,
       biomass,

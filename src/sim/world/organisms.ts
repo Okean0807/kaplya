@@ -7,6 +7,15 @@ import { UM_PER_WORLD } from "../physics/units.ts";
 import { mobilityFactor } from "../physics/viscosity.ts";
 import { poolCarbon } from "../chemistry/environment.ts";
 import { assimilate } from "../chemistry/metabolism.ts";
+import {
+  ABX_BIND_RATE,
+  ABX_COST,
+  ABX_IC50,
+  ABX_PERSIST_RATE,
+  CU_CELL_UPTAKE,
+  antibioticGrowth,
+  drugSensitivity,
+} from "../chemistry/phase11.ts";
 import { temperatureResponse } from "../chemistry/rates.ts";
 import { locusIndex, allele, type Locus } from "../genetics/genome.ts";
 import { transferAllele } from "../genetics/transfer.ts";
@@ -353,6 +362,11 @@ export function metabolize(w: World, o: Organism, dt: number) {
   const uv = w.chemicals.coords(o.x, o.y, o.z, CX, CY, foot, height);
   const sample = w.chemicals.sampleAt(uv.u, uv.v, uv.w);
   const localT = w.temperature.at(o.z, height);
+  // Phase 11: lazy substances around the cell. Zero lookups unless one of them has been dosed.
+  const lazy = w.chemicals.lazy;
+  const glucoseHere = lazy?.fields.glucose?.sample(uv.u, uv.v, uv.w) ?? 0;
+  const drugHere = lazy?.fields.antibiotic?.sample(uv.u, uv.v, uv.w) ?? 0;
+  const copperHere = lazy?.fields.copper?.sample(uv.u, uv.v, uv.w) ?? 0;
   w.paintPhenotype(o, {
     oxygen: sample.oxygen,
     salt: sample.solids,
@@ -407,6 +421,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
         phosphorus: sample.phosphorus,
         solids: sample.solids,
         pH: sample.pH,
+        ...(glucoseHere > 0 ? { glucose: glucoseHere } : {}),
       },
       favored: o.favored,
       dormant: o.dormant,
@@ -439,6 +454,11 @@ export function metabolize(w: World, o: Organism, dt: number) {
   const nutrient = Math.min(sample.nitrogen, sample.phosphorus);
   photo *= uptakeFactor(o, nutrient, 0.3);
   if (o.photo < 0.5) hetero *= uptakeFactor(o, sample.doc, 0.24);
+  let glucose = meta.heteroGlucose ?? 0;
+  if (glucose > 0) {
+    if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;
+    if (o.photo < 0.5) glucose *= uptakeFactor(o, glucoseHere, 0.24);
+  }
   const genes = o.genes;
   const plan = planPhysiology({
     photo: o.photo,
@@ -466,26 +486,48 @@ export function metabolize(w: World, o: Organism, dt: number) {
     local: {
       oxygen: sample.oxygen,
       co2: sample.co2,
-      doc: sample.doc,
+      doc: glucoseHere > 0 ? sample.doc + glucoseHere : sample.doc,
       nitrogen: sample.nitrogen,
       phosphorus: sample.phosphorus,
       light,
       pH: sample.pH,
       temperature: localT,
       osmolarity: sample.solids,
+      ...(copperHere > 0 ? { copper: copperHere } : {}),
     },
     velocity: Math.hypot(o.vx, o.vy),
     seeking: !o.dormant && o.sense > 0.15,
     producingToxin: o.venom > 0.62,
     quorum: o.quorumOn,
     photoRate: photo,
-    heteroRate: hetero,
+    heteroRate: glucose > 0 ? hetero + glucose : hetero,
     phys: o.phys ?? defaultPhys(),
     dt,
   });
   photo *= plan.photoScale;
   hetero *= plan.heteroScale;
+  if (glucose > 0) glucose *= plan.heteroScale;
   maintenance += plan.maintenanceAdd;
+  if (drugHere > 1e-9) {
+    // Bacteriostatic drug (A012): slows division, costs a futile cycle, binds to the cell; resting cells hardly feel it
+    const sens = drugSensitivity(o.physio, o.dormant);
+    const growth = antibioticGrowth(drugHere, sens);
+    o.growthMult = growth;
+    o.drugHold = drugHere >= ABX_IC50 * 0.5;
+    maintenance += ABX_COST * (1 - growth);
+    w.chemicals.bindDrug(uv.u, uv.v, uv.w, ABX_BIND_RATE * dt * sens, w.geometry.volumeUl);
+    const ratio = drugHere / ABX_IC50;
+    if (!o.dormant && (o.physio === "active" || o.physio === "stressed") && ratio >= 1 && simRandom() < dt * ABX_PERSIST_RATE * Math.min(3, ratio)) {
+      o.physio = "persister";
+    }
+  } else if (o.growthMult !== undefined || o.drugHold !== undefined) {
+    delete o.growthMult;
+    delete o.drugHold;
+  }
+  if (copperHere > 0) {
+    const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size), w.geometry.volumeUl);
+    if (taken > 0) o.cu = (o.cu ?? 0) + taken;
+  }
   o.phys = plan.phys;
   const harm = toxinHarm(w.toxinConcentration(o), o.armor);
   const damageLossFrac = Math.min(0.05, Math.max(0, plan.damageAdded) * 0.05);
@@ -512,6 +554,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     reducedP: o.reducedP,
     dormant: false,
     ferment: plan.ferment,
+    ...(glucose > 0 ? { heteroGlucose: glucose } : {}),
   });
   const repairC = Math.min(Math.max(0, paid.reduced), Math.max(0, plan.repair.carbon));
   const repairN = Math.min(Math.max(0, paid.reducedN), Math.max(0, plan.repair.nitrogen));
@@ -524,7 +567,9 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.structuralP += repairP;
   const pScale = photo > 1e-8 ? paid.photo / photo : 0;
   const hScale = hetero > 1e-8 ? paid.hetero / hetero : 0;
-  const gain = photo * pScale + hetero * hScale;
+  let gain = photo * pScale + hetero * hScale;
+  const gScale = glucose > 1e-8 ? (paid.glucose ?? 0) / glucose : 0;
+  if (glucose > 0) gain += glucose * gScale;
   o.energy = Math.min(90, Math.max(0, o.energy + (gain - maintenance) * dt + plan.energyDelta));
   o.hypoxia = clamp(o.hypoxia + meta.damage.hypoxia * dt, 0, 1.4);
   o.osmoticHurt = clamp(o.osmoticHurt + meta.damage.osmotic * dt, 0, 1.4);
@@ -539,7 +584,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.phase = o.dormant ? "dormant" : meta.state.phase;
   o.wound = Math.max(0, o.wound - dt);
   w.photoSum += photo * pScale * dt;
-  w.respSum += (hetero * hScale + paid.respired) * dt;
+  w.respSum += (hetero * hScale + paid.respired + (glucose > 0 ? glucose * gScale : 0)) * dt;
   const ageRate = temperatureResponse(w.temperatureC) * 1.05 * (o.favored ? 0.62 : 1) * (o.dormant ? 0.32 : 1);
   o.age += dt * ageRate;
   if (!o.dormant && o.photo > 0.2 && o.minerals < 0.86 && Number.isFinite(dissolved)) {

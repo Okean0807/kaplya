@@ -47,7 +47,7 @@ export function capture(w: World) {
       selectedId: w.selectedId,
       highlightLineage: w.highlightLineage,
       events: w.events,
-      orgs: w.orgs.filter((o) => !o.dead),
+      orgs: w.orgs.filter((o) => !o.dead).map(canonicalExtras),
       motes: w.motes,
       detritus: w.detritus,
       plankton: w.plankton,
@@ -404,6 +404,22 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
   }
 }
 
+/**
+ * Phase 11: the optional per-cell fields (copper held, drug growth multiplier, drug hold) are written last and in a
+ * fixed order, so a restored world re-captures to the same text whatever order they were first set in at run time.
+ * Cells that never met copper or a drug are passed through untouched (same object, same bytes as before).
+ */
+function canonicalExtras(o: Organism): Organism {
+  if (o.cu === undefined && o.growthMult === undefined && o.drugHold === undefined) return o;
+  const { cu, growthMult, drugHold, ...rest } = o;
+  return {
+    ...rest,
+    ...(cu !== undefined ? { cu } : {}),
+    ...(growthMult !== undefined ? { growthMult } : {}),
+    ...(drugHold !== undefined ? { drugHold } : {}),
+  };
+}
+
 export function revive(w: World, raw: Partial<Organism>): Organism  {
   const g = exactGenome(raw);
   return {
@@ -465,5 +481,9 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     infection: raw.infection?.genome ? raw.infection : null,
     aggregate: typeof raw.aggregate === "number" ? raw.aggregate : 0,
     phys: normalizePhys(raw.phys),
+    // Phase 11: only present in worlds that had copper / a drug
+    ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
+    ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),
+    ...(typeof raw.drugHold === "boolean" ? { drugHold: raw.drugHold } : {}),
   };
 }
