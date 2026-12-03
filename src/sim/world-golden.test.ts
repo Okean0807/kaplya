@@ -11,8 +11,12 @@ import { PRESETS, World } from "./world.ts";
  * reproduction, saving. Change them only in a scientific phase, in their own commit, with an explanation.
  *
  * Round trip: capture -> new World -> applyCapture -> 100 more steps ("restored") is hashed next to the
- * uninterrupted run of the same 700 steps ("continuous"). They are not equal today: the existing save does not
- * restore every field of orgs/spores exactly. This is pinned, not asserted equal.
+ * uninterrupted run of the same 700 steps ("continuous"). Since stage R they must be EQUAL: the save is an exact
+ * resume point. (Stage 1a pinned them as different; that was the bug stage R fixed.)
+ *
+ * Stage R added one key, `exact`, at the END of capture(). `capture`/`continuous` hash the full capture; the
+ * `legacy*` hashes are the capture with that key removed and keep the values pinned before stage R. They prove
+ * the trajectory of the uninterrupted run did not change: only the format grew.
  *
  * Hashes use JSON.stringify (key order matters, so the order of fields in capture() is pinned too).
  * snapshot() is hashed without `pace` (the only wall-clock dependent field: step timing).
@@ -22,7 +26,7 @@ const DT = 1 / 30;
 const STEPS = 600;
 const AFTER = 100;
 
-type Hashes = { capture: string; snapshot: string; continuous: string; restored: string };
+type Hashes = { capture: string; snapshot: string; continuous: string; restored: string; legacyCapture: string; legacyContinuous: string };
 
 function hashSnapshot(w: World): string {
   const snap = w.snapshot() as unknown as Record<string, unknown>;
@@ -33,6 +37,13 @@ function hashSnapshot(w: World): string {
 
 function hashCapture(w: World): string {
   return fnv1a(JSON.stringify(w.capture()));
+}
+
+/** capture() as it was before stage R: the same object without the trailing `exact` key. */
+function hashLegacy(w: World): string {
+  const { exact: _exact, ...rest } = w.capture();
+  void _exact;
+  return fnv1a(JSON.stringify(rest));
 }
 
 function advance(w: World, from: number, to: number, hooks?: Record<number, (w: World) => void>) {
@@ -49,18 +60,18 @@ function scenario(
   const w = make();
   advance(w, 0, STEPS, hooks);
   const capture = hashCapture(w);
+  const legacyCapture = hashLegacy(w);
   const snapshot = hashSnapshot(w);
   const saved = JSON.stringify(w.capture());
   advance(w, STEPS, STEPS + AFTER);
   const continuous = hashCapture(w);
+  const legacyContinuous = hashLegacy(w);
 
   const copy = new World(999);
   assert.equal(copy.applyCapture(saved), true);
   advance(copy, STEPS, STEPS + AFTER);
   const restored = hashCapture(copy);
-  // Known property of the current save format (see stage 1a report): applyCapture does not reproduce
-  // orgs/spores bit for bit, so `restored` differs from `continuous`. Both trajectories are pinned.
-  return { capture, snapshot, continuous, restored };
+  return { capture, snapshot, continuous, restored, legacyCapture, legacyContinuous };
 }
 
 const sandbox = (seed: number) => () => new World(seed);
@@ -89,38 +100,17 @@ const interventions: Record<number, (w: World) => void> = {
   480: (w) => w.sow(PRESETS.scavenger, 540, 500),
 };
 
-// golden master before stage 1; change only in a scientific phase
-const GOLDEN: Record<string, Hashes> = {
-  "sandbox-1": {
-    capture: "34b76981",
-    snapshot: "7a8d5351",
-    continuous: "79f9f72c",
-    restored: "b2f8f0e4",
-  },
-  "sandbox-7": {
-    capture: "5593a9e6",
-    snapshot: "bc639224",
-    continuous: "cc26a0b5",
-    restored: "f4986004",
-  },
-  "sandbox-42": {
-    capture: "6e7ab120",
-    snapshot: "083dced7",
-    continuous: "90dc2e4e",
-    restored: "4166a54d",
-  },
-  "laboratory-7": {
-    capture: "e487e698",
-    snapshot: "b8cfe3fb",
-    continuous: "50017bbb",
-    restored: "0e326323",
-  },
-  "sandbox-7-interventions": {
-    capture: "70aa038a",
-    snapshot: "2168d14c",
-    continuous: "c8c72e9a",
-    restored: "d1ac38dd",
-  },
+type Pinned = Omit<Hashes, "restored">;
+
+// golden master before stage 1; change only in a scientific phase.
+// `legacyCapture` / `legacyContinuous` and `snapshot` are the values pinned before stage R and never moved.
+// `capture` / `continuous` include the stage R `exact` block (format change only, see the header).
+const GOLDEN: Record<string, Pinned> = {
+  "sandbox-1": { capture: "737782b3", snapshot: "7a8d5351", continuous: "41cc31d2", legacyCapture: "34b76981", legacyContinuous: "79f9f72c" },
+  "sandbox-7": { capture: "d4c0a1d3", snapshot: "bc639224", continuous: "6b020019", legacyCapture: "5593a9e6", legacyContinuous: "cc26a0b5" },
+  "sandbox-42": { capture: "f1b5f8fc", snapshot: "083dced7", continuous: "35c12575", legacyCapture: "6e7ab120", legacyContinuous: "90dc2e4e" },
+  "laboratory-7": { capture: "2fe806b9", snapshot: "b8cfe3fb", continuous: "d96bbce7", legacyCapture: "e487e698", legacyContinuous: "50017bbb" },
+  "sandbox-7-interventions": { capture: "20d3fede", snapshot: "2168d14c", continuous: "0b1dba72", legacyCapture: "70aa038a", legacyContinuous: "c8c72e9a" },
 };
 
 const CASES: Record<string, () => Hashes> = {
@@ -136,7 +126,10 @@ describe("world golden master", () => {
     it(`${name}: ${STEPS} steps of dt 1/30 match the golden hashes`, () => {
       const got = run();
       if (process.env.GOLDEN_PRINT) console.log(`GOLDEN ${name} ${JSON.stringify(got)}`);
-      assert.deepEqual(got, GOLDEN[name]);
+      const { restored, ...pinned } = got;
+      assert.deepEqual(pinned, GOLDEN[name]);
+      // the save is an exact resume point: continuing from capture() is the uninterrupted run
+      assert.equal(restored, got.continuous, `${name}: restored must equal continuous`);
     });
   }
 });
