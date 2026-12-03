@@ -127,7 +127,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     renderer.setSize(width, height, false);
     if (shadowsApplied !== q.shadows) {
       renderer.shadowMap.enabled = q.shadows;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       lamp.castShadow = q.shadows;
       organisms.setShadows(q.shadows);
       shadowsApplied = q.shadows;
@@ -381,7 +381,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     },
     setFollow(on) {
       rig.follow = on;
-      if (on) rig.zoomBy(Math.max(1, rig.camera.position.distanceTo(rig.controls.target) / 3));
+      if (on) rig.zoomBy(Math.max(1, rig.camera.position.distanceTo(rig.controls.target) / 4.5));
     },
     setCut(on) {
       cut = on;
