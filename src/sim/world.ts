@@ -1,3 +1,4 @@
+import * as water from "./world/water.ts";
 import * as organisms from "./world/organisms.ts";
 import * as interactions from "./world/interactions.ts";
 import * as reproduction from "./world/reproduction.ts";
@@ -9,8 +10,8 @@ import * as views from "./world/views.ts";
 import type { LabControls, LabPopulation } from "./lab/controls.ts";
 import { biomassPg } from "./physics/biomass.ts";
 import { type BoundaryZone } from "./physics/boundary.ts";
-import { geometryFromRadiusScale, geometryFromVolumeUl, volumeUlBounds, CONTACT_ANGLE, type DropletGeometry } from "./physics/droplet.ts";
-import { EvaporationModel, humidityOf } from "./physics/evaporation.ts";
+import { geometryFromRadiusScale, geometryFromVolumeUl, CONTACT_ANGLE, type DropletGeometry } from "./physics/droplet.ts";
+import { EvaporationModel } from "./physics/evaporation.ts";
 import { bindSimRng, Rng, simGauss, simRandom } from "./physics/rng.ts";
 import { densityOf } from "./physics/sediment.ts";
 import { TemperatureField } from "./physics/temperature.ts";
@@ -20,7 +21,7 @@ import { mobilityFactor, waterViscosity } from "./physics/viscosity.ts";
 import { ChemicalEnvironment, poolCarbon } from "./chemistry/environment.ts";
 import { type DeathCause, type LifePhase } from "./chemistry/metabolism.ts";
 import type { ResourceOrigin } from "./physics/resources.ts";
-import { encodeTraits, geneticDistance, locusIndex, mutate as mutateGenes, recombine, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
+import { encodeTraits, geneticDistance, mutate as mutateGenes, recombine, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
 import { extinctionState } from "./genetics/population.ts";
 import { NEUTRAL, realize, type ExpressionContext } from "./genetics/realize.ts";
 import { adhesionChance, detachChance, matrixResistance, matrixShelter } from "./microbial/biofilm.ts";
@@ -30,10 +31,7 @@ import type { Infection, MicrobialView, PhysioState } from "./microbial/types.ts
 import {
   coffeeSpeed,
   edgeEvapWeight,
-  evaporativeCooling,
-  livingAngle,
   marangoniVelocity,
-  relaxTemperature,
   slopeDrift,
   substrateOf,
   surfaceTension,
@@ -970,7 +968,8 @@ export class World {
   /** @internal world module */
   temperature = new TemperatureField(20);
   private velocityField = new VelocityField();
-  private evaporation = new EvaporationModel();
+  /** @internal world module */
+  evaporation = new EvaporationModel();
   /** @internal world module */
   substrate: SubstrateId = "glass";
   /** @internal world module */
@@ -1061,7 +1060,8 @@ export class World {
   lastVolume = 1;
   /** @internal world module */
   snowBank = 0;
-  private bioAcc = 0;
+  /** @internal world module */
+  bioAcc = 0;
   /** @internal world module */
   floodMark: "none" | "rise" | "full" | "ebb" = "none";
   /** @internal world module */
@@ -1112,7 +1112,8 @@ export class World {
     this.commitGeometry(next, conserve, 0);
   }
 
-  private commitGeometry(next: DropletGeometry, conserve: boolean, evaporatedUl: number, overflowUl = 0) {
+  /** @internal world module */
+  commitGeometry(next: DropletGeometry, conserve: boolean, evaporatedUl: number, overflowUl = 0) {
     const before = this.geometry.volumeUl;
     if (conserve) this.rememberSolutes();
     let g = next;
@@ -1444,7 +1445,8 @@ export class World {
     this.toxins.push({ x, y, r: 78, power: 16, life: 7.5, max: 7.5 });
   }
 
-  private inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome } {
+  /** @internal world module */
+  inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome } {
     const born = mutateGenes(encodeTraits(preset), amp, this.geneRng(), 0);
     const ph = realize(born.genome, NEUTRAL);
     return { traits: this.traitsFromPhenotype(preset, ph), genes: born.genome };
@@ -2519,7 +2521,8 @@ export class World {
     return reproduction.reline(this, o, _reference, announce);
   }
 
-  private foundLineage(g: Genome, generation: number, announce: boolean, parent: number | null, anchor?: PackedGenome) {
+  /** @internal world module */
+  foundLineage(g: Genome, generation: number, announce: boolean, parent: number | null, anchor?: PackedGenome) {
     return reproduction.foundLineage(this, g, generation, announce, parent, anchor);
   }
 
@@ -2635,7 +2638,8 @@ export class World {
     return climate.floodGoal(this);
   }
 
-  private volumeGoal() {
+  /** @internal world module */
+  volumeGoal() {
     return climate.volumeGoal(this);
   }
 
@@ -2657,61 +2661,11 @@ export class World {
 
   /** @internal world module */
   integrateWater(dt: number) {
-    const slices = Math.min(6, Math.max(1, Math.ceil(dt / 0.05)));
-    const h = dt / slices;
-    for (let i = 0; i < slices; i++) this.integrateWaterSlice(h);
+    return water.integrateWater(this, dt);
   }
 
   private integrateWaterSlice(dt: number) {
-    const refill = this.exchange === "open" && this.flux.rainInput > 0 && !this.dryLock;
-    const canEvap = refill || this.dryLock || this.labEvaporate;
-    if (!refill && !canEvap) return;
-    const bounds = volumeUlBounds(VOL_MIN, DROP_RADIUS_MAX);
-    const before = this.geometry.volumeUl;
-    let ul = before;
-    if (refill) {
-      const goalUl = geometryFromRadiusScale(this.volumeGoal(), this.contactAngle).volumeUl;
-      const relax = 1 - Math.exp(-dt * 0.28);
-      ul += (goalUl - ul) * relax;
-    }
-    const humidity =
-      this.labHumidity != null
-        ? this.labHumidity
-        : this.dryLock
-          ? Math.min(humidityOf(this.weather), 0.22)
-          : humidityOf(this.weather);
-    const lossPerSec = canEvap
-      ? this.evaporation.lossUlPerSec({
-          temperatureC: this.temperature.surfaceC,
-          humidity,
-          surfaceAreaUm2: this.geometry.surfaceAreaUm2,
-          volumeUl: ul,
-          airflow: this.airflow,
-          solute: this.salt,
-          pressureKPa: 101.3,
-        }) * (this.dryLock || this.labEvaporate ? this.evapBoost : 1)
-      : 0;
-    const lostWanted = Math.min(ul * 0.2, Math.max(0, lossPerSec) * dt);
-    const afterIn = ul;
-    const wanted = afterIn - lostWanted;
-    const stored = Math.min(bounds.max, Math.max(bounds.min, wanted));
-    const left = Math.max(0, afterIn - stored);
-    const evaporated = Math.min(lostWanted, left);
-    const overflow = Math.max(0, left - evaporated);
-    const theta = livingAngle(substrateOf(this.substrate).contactAngle, this.chemicals.eps.mean());
-    const shaped = geometryFromVolumeUl(stored, theta);
-    this.commitGeometry(shaped, true, evaporated, overflow);
-    const drop = Math.min(0.35, evaporativeCooling(evaporated, Math.max(1e-6, before)));
-    this.temperature.surfaceC = relaxTemperature(this.temperature.surfaceC - drop * 1.7, this.temperature.airC, 1.3, dt);
-    this.temperature.celsius = relaxTemperature(
-      this.temperature.celsius - drop * 0.4,
-      (this.temperature.surfaceC + this.temperature.substrateC) / 2,
-      0.7,
-      dt,
-    );
-    this.temperature.substrateC = relaxTemperature(this.temperature.substrateC, this.temperature.airC, 0.2, dt);
-    this.lastLossRate = before > 1e-8 ? evaporated / dt / before : 0;
-    this.netWaterRate = before > 1e-8 ? (this.geometry.volumeUl - before) / dt / before : 0;
+    return water.integrateWaterSlice(this, dt);
   }
 
   private microSay(kind: string, text: string) {
@@ -2928,36 +2882,11 @@ export class World {
 
   /** @internal world module */
   mixMedium(dt: number) {
-    if (this.exchange !== "open") return;
-    const recipe = this.mediumRecipe();
-    const k = 1 - Math.exp(-dt * 0.014 * (0.35 + this.exposure));
-    const pull = (cur: number, goal: number) => clamp(cur + (goal - cur) * k, 0, 1);
-    this.mineralRich = pull(this.mineralRich, recipe.mineral);
-    this.salt = pull(this.salt, recipe.salt);
-    this.silt = pull(this.silt, recipe.silt);
-    this.influx = pull(this.influx, recipe.influx);
-    this.chemicals.syncSolids(this.salt);
+    return water.mixMedium(this, dt);
   }
 
   private mediumRecipe() {
-    switch (this.weather) {
-      case "rain":
-        return { mineral: 0.4, organic: 0.32, salt: 0.05, silt: 0.08, influx: 0.38 };
-      case "snow":
-        return { mineral: 0.18, organic: 0.12, salt: 0.08, silt: 0.04, influx: 0.2 };
-      case "dust":
-        return { mineral: 0.84, organic: 0.38, salt: 0.72, silt: 0.9, influx: 0.78 };
-      case "drought":
-        return { mineral: 0.28, organic: 0.16, salt: 0.8, silt: 0.22, influx: 0.06 };
-      case "frost":
-        return { mineral: 0.26, organic: 0.14, salt: 0.28, silt: 0.07, influx: 0.05 };
-      case "bloom":
-        return { mineral: 0.58, organic: 0.76, salt: 0.14, silt: 0.1, influx: 0.3 };
-      case "haze":
-        return { mineral: 0.36, organic: 0.22, salt: 0.32, silt: 0.58, influx: 0.1 };
-      default:
-        return { mineral: 0.4, organic: 0.26, salt: 0.18, silt: 0.06, influx: 0.04 };
-    }
+    return water.mediumRecipe(this);
   }
 
   private announceSky() {
@@ -2982,76 +2911,7 @@ export class World {
 
   /** @internal world module */
   settleBiology(dt: number) {
-    if (this.exchange !== "open" || this.flux.organismInput <= 0) return;
-    if (this.influx < 0.12 || this.living() >= this.birthCap - 12) return;
-    const pace = this.weather === "dust" ? 0.42 : this.weather === "rain" ? 0.14 : 0.18;
-    this.bioAcc += dt * this.influx * pace * (0.35 + this.exposure);
-    if (this.bioAcc < 4.2) return;
-    this.bioAcc = 0;
-    this.influx = Math.max(0, this.influx - 0.08);
-    const dust = this.weather === "dust";
-    const cold = this.weather === "snow" || this.temp < 0.7;
-    const roll = simRandom();
-    const base = dust
-      ? roll < 0.4
-        ? PRESETS.scavenger
-        : roll < 0.7
-          ? PRESETS.algae
-          : roll < 0.86
-            ? PRESETS.grazer
-            : PRESETS.filter
-      : cold
-        ? PRESETS.spore
-        : roll < 0.46
-          ? PRESETS.algae
-          : roll < 0.68
-            ? PRESETS.filter
-            : roll < 0.84
-              ? PRESETS.grazer
-              : roll < 0.94
-                ? PRESETS.hunter
-                : PRESETS.parasite;
-    const born = this.inoculate(base, 0.18);
-    const g = born.traits;
-    const genes = born.genes;
-    const pigment = locusIndex("pigment");
-    genes.a[pigment] = (((genes.a[pigment] ?? 0) * 360 + 36 + simRandom() * 90) % 360) / 360;
-    g.hue = (genes.a[pigment] ?? 0) * 360;
-    if (dust) {
-      g.armor = clamp(g.armor + 0.22, 0, 1);
-      const i = locusIndex("armor");
-      genes.a[i] = clamp((genes.a[i] ?? 0) + 0.22, 0, 1);
-    }
-    if (cold) {
-      g.spore = clamp(g.spore + 0.24, 0, 1);
-      g.life = clamp(g.life + 0.12, 0, 1);
-      const spore = locusIndex("spore");
-      const life = locusIndex("life");
-      genes.a[spore] = clamp((genes.a[spore] ?? 0) + 0.24, 0, 1);
-      genes.a[life] = clamp((genes.a[life] ?? 0) + 0.12, 0, 1);
-    }
-    const id = this.foundLineage(g, 1, false, null, genes);
-    const o = this.makeOrg(g, id, 1, genes);
-    const p = this.rimInside();
-    if (!p) return;
-    o.x = p.x;
-    o.y = p.y;
-    o.energy = cold ? 14 : 30;
-    o.minerals = dust ? 0.9 : 0.55;
-    o.dormant = cold;
-    o.vx = (CX - p.x) * 0.05;
-    o.vy = (CY - p.y) * 0.05;
-    this.orgs.push(o);
-    this.chemicals.books.carbonIn += o.structuralC + o.reduced;
-    this.chemicals.books.nitrogenIn += o.structuralN + o.reducedN;
-    this.chemicals.books.phosphorusIn += o.structuralP + o.reducedP;
-    this.burst(o.x, o.y, o.hue);
-    if (this.time - this.arriveClock > 16) {
-      const name = this.lineages.get(id)?.name ?? "чужая клетка";
-      const how = dust ? "в пыли" : cold ? "со снегом" : "с водой";
-      this.pushEvent(`Снаружи ${how} пришла ${name}`);
-      this.arriveClock = this.time;
-    }
+    return water.settleBiology(this, dt);
   }
 
   /** @internal world module */
