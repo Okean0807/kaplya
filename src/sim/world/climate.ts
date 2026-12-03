@@ -1,8 +1,9 @@
 import * as particles from "./particles.ts";
 import { simRandom } from "../physics/rng.ts";
 import { temperatureCFromLegacy } from "../physics/units.ts";
-import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, SEASON_LABEL, VOL_MIN, WEATHER_LABEL, clamp, seasonOf } from "../world.ts";
-import type { SeasonId, WeatherId, World } from "../world.ts";
+import type { World } from "../world.ts";
+import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, SEASON_LABEL, VOL_MIN, WEATHER_LABEL, clamp, seasonOf } from "./shared.ts";
+import type { SeasonId, WeatherId } from "./shared.ts";
 
 const SEASON_BASE: Record<SeasonId, { light: number; temp: number; chem: number; vol: number }> = {
   spring: { light: 0.98, temp: 0.94, chem: 0.04, vol: 1.02 },
