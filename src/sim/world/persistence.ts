@@ -81,7 +81,103 @@ export function capture(w: World) {
       respSum: w.respSum,
       birthSum: w.birthSum,
       deathSum: w.deathSum,
+      // Stage R: everything below is NEW. Removing this key gives the previous capture() byte for byte.
+      exact: captureExact(w),
     };
+}
+
+type Loose = Record<string, unknown>;
+
+/**
+ * World fields that step() reads before it rewrites them, or that only accumulate. They are copied as they are.
+ * Not listed on purpose (rebuilt by step() before any read): spatial, near, moteMap, detMap, planMap, necMap,
+ * foodPool, foodPoolN, occupied, mated, headcount, latchers, venoms, meter, history (view only).
+ */
+const EXACT_FIELDS = [
+  "toxins", "puffs", "sparks", "parcels", "pili",
+  "water", "saltMass", "mineralMass", "organicMass", "siltMass",
+  "oxygenMean", "predationSum", "decompSum", "predationRate", "decompositionRate", "rates",
+  "outsideAcc", "skyHold", "mineralAcc", "sampleAcc", "stirPower", "snowBank", "bioAcc",
+  "lastFace", "lastHatch", "lastSpec", "lastCross", "lastDeathNote", "planRescue", "rescueAcc",
+  "floodMark", "mineralUse", "organicUse", "exudate", "alkalinityBias", "inclineAz", "windX", "windY",
+  "lastVolume", "bloomed", "producers", "mateId", "experimentHold", "flux",
+  "mineralMoteOrigin", "seepOrigin", "performanceMode",
+  "mutationLog", "labLog", "journal", "phylogeny",
+] as const;
+
+const PHAGE_FIELDS = ["nextId", "lysisWindow", "lysisTime", "revivalWindow"] as const;
+
+export type ExactBlock = {
+  fields: Loose;
+  shade: [number, number][];
+  geometry: World["geometry"];
+  books: ChemicalEnvironment["books"];
+  phage: Loose;
+};
+
+export function captureExact(w: World): ExactBlock {
+  const fields: Loose = {};
+  const src = w as unknown as Loose;
+  for (const k of EXACT_FIELDS) fields[k] = src[k];
+  const phage: Loose = {};
+  const mb = w.microbes as unknown as Loose;
+  for (const k of PHAGE_FIELDS) phage[k] = mb[k];
+  return { fields, shade: [...w.shade], geometry: w.geometry, books: w.chemicals.books, phage };
+}
+
+function applyExact(w: World, ex: Partial<ExactBlock> | undefined) {
+  if (!ex || typeof ex !== "object") return;
+  const dst = w as unknown as Loose;
+  if (ex.fields && typeof ex.fields === "object") {
+    for (const k of EXACT_FIELDS) {
+      const v = ex.fields[k];
+      if (v !== undefined && v !== null && typeof v === typeof dst[k] && Array.isArray(v) === Array.isArray(dst[k])) dst[k] = v;
+    }
+  }
+  relinkAliases(w);
+  if (Array.isArray(ex.shade)) w.shade = new Map(ex.shade);
+  if (ex.geometry && typeof ex.geometry.volumeUl === "number") {
+    w.geometry = ex.geometry;
+    w.contactAngle = ex.geometry.contactAngle;
+  }
+  if (ex.books && typeof ex.books === "object") Object.assign(w.chemicals.books, ex.books);
+  if (ex.phage && typeof ex.phage === "object") {
+    const mb = w.microbes as unknown as Loose;
+    for (const k of PHAGE_FIELDS) {
+      const v = ex.phage[k];
+      if (typeof v === "number" && Number.isFinite(v)) mb[k] = v;
+    }
+  }
+}
+
+/**
+ * parcel.donor and spore.origin are shallow copies of an organism (`{ ...o }`), so while that organism lives
+ * their nested genes / phys / infection are the SAME objects it keeps updating. JSON loses the sharing; give it back
+ * where the saved copy still equals the live organism's value (these objects change every step, so equality means sharing).
+ */
+function relinkAliases(w: World) {
+  const live = new Map<number, Organism>();
+  for (const o of w.orgs) if (!o.dead) live.set(o.id, o);
+  const link = (copy: unknown) => {
+    const c = copy as Partial<Organism> | undefined;
+    if (!c || typeof c.id !== "number") return;
+    const o = live.get(c.id);
+    if (!o) return;
+    for (const k of ["genes", "phys", "infection"] as const) {
+      const mine = c[k];
+      const theirs = o[k];
+      if (mine && theirs && mine !== theirs && JSON.stringify(mine) === JSON.stringify(theirs)) (c as Record<string, unknown>)[k] = theirs;
+    }
+  };
+  for (const p of w.parcels) link(p.donor);
+  for (const sp of w.spores) link(sp.origin);
+}
+
+/** finishGenome without its last-bit hue rounding: a hue already in [0, 360) is kept as it is. */
+function exactGenome(raw: Partial<Organism>) {
+  const g = finishGenome(raw);
+  if (typeof raw.hue === "number" && raw.hue >= 0 && raw.hue < 360) g.hue = raw.hue;
+  return g;
 }
 
 export function persist(w: World) {
@@ -181,6 +277,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
       respSum?: number;
       birthSum?: number;
       deathSum?: number;
+      exact?: Partial<ExactBlock>;
     };
     if ((data.v !== 1 && data.v !== 2 && data.v !== 3 && data.v !== 4) || !data.orgs || data.orgs.length === 0 || !data.lineages) return false;
     w.genesis();
@@ -191,8 +288,9 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.nectar = data.nectar ?? [];
     w.spores = (data.spores ?? []).map((s) => ({
       ...s,
-      genome: finishGenome(s.genome ?? {}),
-      origin: finishGenome(s.origin ?? s.genome ?? {}),
+      genome: exactGenome(s.genome ?? {}),
+      // capture() writes the whole parent organism here; keep it as it was, genes made exact
+      origin: { ...(s.origin ?? {}), ...exactGenome(s.origin ?? s.genome ?? {}) },
       banked: Boolean(s.banked),
       carbon: typeof s.carbon === "number" ? s.carbon : 0,
       n: typeof s.n === "number" ? s.n : 0,
@@ -203,12 +301,12 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     for (const l of data.lineages) {
       w.lineages.set(l.id, {
         ...l,
-        proto: finishGenome(l.proto ?? {}),
+        proto: exactGenome(l.proto ?? {}),
         parent: typeof l.parent === "number" ? l.parent : null,
         born: typeof l.born === "number" ? l.born : 0,
         births: typeof l.births === "number" ? l.births : 0,
         deaths: typeof l.deaths === "number" ? l.deaths : 0,
-        anchor: l.anchor ?? encodeTraits(finishGenome(l.proto ?? {})),
+        anchor: l.anchor ?? encodeTraits(exactGenome(l.proto ?? {})),
         extinctAt: typeof l.extinctAt === "number" ? l.extinctAt : 0,
         extinctCause: typeof l.extinctCause === "string" ? l.extinctCause : "",
         lastDeath: typeof l.lastDeath === "string" ? l.lastDeath : "",
@@ -249,7 +347,8 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.lastVolume = w.volume;
     w.weatherLeft = data.weatherLeft ?? 80;
     w.speed = nearestSpeed(data.speed);
-    if (typeof data.rngState === "number" && Number.isFinite(data.rngState)) w.rng.state = data.rngState >>> 0;
+    // as written: Mulberry32 adds a constant and truncates with |0 before use, so signed and unsigned are the same stream
+    if (typeof data.rngState === "number" && Number.isInteger(data.rngState)) w.rng.state = data.rngState;
     if (data.mode === "sandbox" || data.mode === "laboratory") w.mode = data.mode;
     if (data.exchange === "open" || data.exchange === "closed") w.exchange = data.exchange;
     if (typeof data.simulationAssist === "boolean") w.simulationAssist = data.simulationAssist;
@@ -296,6 +395,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.recount();
     w.sample(0);
     w.markBooks();
+    applyExact(w, data.exact);
     return true;
   } catch {
     w.genesis();
@@ -304,7 +404,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
 }
 
 export function revive(w: World, raw: Partial<Organism>): Organism  {
-  const g = finishGenome(raw);
+  const g = exactGenome(raw);
   return {
     ...g,
     id: raw.id ?? w.nextOrg++,
@@ -324,15 +424,15 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     children: raw.children ?? 0,
     favored: Boolean(raw.favored),
     dead: false,
-    radius: radiusOf(g.size),
+    radius: typeof raw.radius === "number" ? raw.radius : radiusOf(g.size),
     focus: raw.focus ?? -1,
     dash: raw.dash ?? 0,
     host: typeof raw.host === "number" ? raw.host : -1,
-    hostX: 0,
-    hostY: 0,
-    dormant: false,
+    hostX: typeof raw.hostX === "number" ? raw.hostX : 0,
+    hostY: typeof raw.hostY === "number" ? raw.hostY : 0,
+    dormant: raw.dormant === true,
     sated: typeof raw.sated === "number" ? raw.sated : 0,
-    biomass: biomassPg(radiusOf(g.size)),
+    biomass: typeof raw.biomass === "number" ? raw.biomass : biomassPg(radiusOf(g.size)),
     density: typeof raw.density === "number" ? raw.density : densityOf(g.photo, g.spore),
     ...bodyStores(biomassPg(radiusOf(g.size))),
     structuralC: typeof raw.structuralC === "number" ? raw.structuralC : Math.min(poolCarbon(biomassPg(radiusOf(g.size))), Math.max(0, raw.reduced ?? 0)),
