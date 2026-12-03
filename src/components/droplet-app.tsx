@@ -1133,7 +1133,7 @@ function DropletMain() {
                     ["co2", "CO₂"],
                     ["ph", "pH"],
                     ["doc", "DOC"],
-                    ...(["phosphate", "ammonium", "nitrate", "salt"] as const).map((v) => [v, substanceByView(v)?.display.menu ?? v] as const),
+                    ...(["phosphate", "ammonium", "nitrate", "salt", "glucose", "antibiotic", "copper"] as const).map((v) => [v, substanceByView(v)?.display.menu ?? v] as const),
                     ["nutrient", "N/P"],
                     ["flow", "ток"],
                     ["eps", "EPS"],
