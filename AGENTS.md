@@ -31,7 +31,7 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim          # scientific tests, 198 pass expected (151 + 5 golden + 16 view3d + 14 v2 + 12 persistence)
+npm run test:sim          # scientific tests, 217 pass expected (151 + 5 golden + 16 view3d + 14 v2 + 12 persistence + 19 substances)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
 npm run test:platform     # platform/shell tests
