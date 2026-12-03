@@ -1,0 +1,587 @@
+import { biomassPg, maintenanceFactor } from "../physics/biomass.ts";
+import { zoneAt } from "../physics/boundary.ts";
+import { brownianSigmaWorld } from "../physics/brownian.ts";
+import { simGauss, simRandom } from "../physics/rng.ts";
+import { densityOf, fluidDensityKgM3, SETTLE_CLOCK, settlingVelocityUmPerSec } from "../physics/sediment.ts";
+import { UM_PER_WORLD } from "../physics/units.ts";
+import { mobilityFactor } from "../physics/viscosity.ts";
+import { poolCarbon } from "../chemistry/environment.ts";
+import { assimilate } from "../chemistry/metabolism.ts";
+import { temperatureResponse } from "../chemistry/rates.ts";
+import { locusIndex, allele, type Locus } from "../genetics/genome.ts";
+import { transferAllele } from "../genetics/transfer.ts";
+import {
+  toxinHarm,
+} from "../ecology/foodweb.ts";
+import { lightAvoid } from "../ecology/taxis.ts";
+import { uptakeFactor } from "../ecology/trophic.ts";
+import {
+  defaultPhys,
+  planPhysiology,
+} from "../physiology/model.ts";
+import { CX, CY, GENE_KEYS, MAX_NECTAR, MAX_PARCELS, clamp, edibility, radiusOf, traitLabel } from "../world.ts";
+import type { GeneParcel, Mote, Organism, Spore, Toxin, World } from "../world.ts";
+
+export function think(w: World, o: Organism, dt: number) {
+  if (o.host >= 0) {
+    const h = w.find(o.host);
+    const dist = h ? Math.hypot(h.x - o.x, h.y - o.y) : Infinity;
+    const shake = h
+      ? simRandom() < dt * (0.008 + h.speed * 0.08) * (h.favored ? 1.45 : 1) * (h.energy < 16 ? 1.8 : 1)
+      : false;
+    let rival = false;
+    if (h && !shake) {
+      for (const n of w.orgs) {
+        if (n.id < o.id && n.host === h.id) {
+          rival = true;
+          break;
+        }
+      }
+    }
+    if (!h || h.dead || dist > h.radius + o.radius + 16 || shake || rival) {
+      if (h && !rival) w.occupied.delete(h.id);
+      if (h && shake) {
+        o.vx = (o.x - h.x) * 3 + (simRandom() - 0.5) * 30;
+        o.vy = (o.y - h.y) * 3 + (simRandom() - 0.5) * 30;
+      }
+      o.host = -1;
+    } else {
+      const ang = Math.atan2(o.y - h.y, o.x - h.x);
+      const stick = h.radius + o.radius * 0.32;
+      o.x = h.x + Math.cos(ang) * stick;
+      o.y = h.y + Math.sin(ang) * stick;
+      o.vx = h.vx;
+      o.vy = h.vy;
+      o.hostX = h.x;
+      o.hostY = h.y;
+      o.angle = ang;
+      const drain = o.latch * (0.62 + (1 - h.armor) * 0.95) * dt * (h.favored ? 0.72 : 1);
+      h.energy -= drain;
+      o.energy = Math.min(90, o.energy + drain * 1.05);
+      if (simRandom() < dt * 0.012 * (0.35 + o.mutate) * w.mutation) stealGene(w, o, h);
+      return;
+    }
+  }
+
+  const sense = 52 + o.sense * 180;
+  w.collect(o.x, o.y, sense, w.near);
+  let fx = 0;
+  let fy = 0;
+  let threatD = Infinity;
+  let tx = 0;
+  let ty = 0;
+  let bestScore = 0;
+  let prey: Organism | null = null;
+  let preyDist = Infinity;
+  let px = 0;
+  let py = 0;
+  const fleeR = 36 + o.radius * 2.2;
+
+  for (const n of w.near) {
+    if (n.id === o.id || n.dead) continue;
+    const dx = n.x - o.x;
+    const dy = n.y - o.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const eat = edibility(o, n);
+    const hungry = o.venom > 0.65 && o.filter > 0.22 ? o.energy < 26 : o.energy < 55;
+    if (hungry && eat > 0.3 && o.latch < 0.55) {
+      const score = (eat * 90) / (d + 8);
+      if (n.id === o.focus || (score > bestScore && (o.focus === -1 || score > bestScore + 0.4))) {
+        bestScore = n.id === o.focus ? score + 1.4 : score;
+        prey = n;
+        preyDist = d;
+        px = dx / d;
+        py = dy / d;
+      }
+    }
+    let fear = edibility(n, o);
+    if (n.venom > 0.6 && n.speed < 0.42) fear *= 0.28;
+    if (fear > 0.32 && d < threatD) {
+      threatD = d;
+      tx = -dx / d;
+      ty = -dy / d;
+    }
+    if (n.venom > 0.62 && n.speed < 0.42 && o.radius < n.radius * 1.05 && o.hunt < 0.55 && d < sense * 0.62 && threatD > fleeR * 0.85) {
+      const pull = n.venom * 0.48 * (1 - d / sense);
+      fx += (dx / d) * pull;
+      fy += (dy / d) * pull;
+    }
+  }
+  o.focus = prey ? prey.id : -1;
+
+  if (o.latch > 0.42) {
+    let host: Organism | null = null;
+    let hostScore = 0;
+    let hx = 0;
+    let hy = 0;
+    for (const n of w.near) {
+      if (n.id === o.id || n.dead || n.latch > 0.6 || n.venom > 0.55) continue;
+      if (n.radius < o.radius * 1.12) continue;
+      const dx = n.x - o.x;
+      const dy = n.y - o.y;
+      const d = Math.hypot(dx, dy) || 1;
+      let score = (n.radius * (0.35 + n.energy / 120)) / (d + 8);
+      if (n.photo > 0.45) score *= 1.8;
+      else if (n.photo < 0.25) score *= 0.35;
+      if (score > hostScore) {
+        hostScore = score;
+        host = n;
+        hx = dx / d;
+        hy = dy / d;
+      }
+    }
+    if (host && !w.occupied.has(host.id)) {
+      fx += hx * (1.15 + o.latch);
+      fy += hy * (1.15 + o.latch);
+      if (Math.hypot(host.x - o.x, host.y - o.y) < host.radius + o.radius + 3.5) {
+        o.host = host.id;
+        w.occupied.add(host.id);
+      }
+    }
+  }
+
+  if (threatD < fleeR) {
+    const w = 1.65 * (1 - threatD / fleeR);
+    fx += tx * w;
+    fy += ty * w;
+  }
+  if (prey && bestScore > 0) {
+    const pull = 0.85 + Math.min(1.2, bestScore);
+    fx += px * pull;
+    fy += py * pull;
+  }
+
+  if (o.school > 0.4 && o.latch < 0.4) {
+    let ax = 0;
+    let ay = 0;
+    let cx = 0;
+    let cy = 0;
+    let n = 0;
+    for (const nb of w.near) {
+      if (nb.dead || nb.lineage !== o.lineage || nb.school < 0.25) continue;
+      ax += nb.vx;
+      ay += nb.vy;
+      cx += nb.x;
+      cy += nb.y;
+      n++;
+      if (n >= 6) break;
+    }
+    if (n > 0) {
+      const am = Math.hypot(ax, ay) || 1;
+      fx += (ax / am) * o.school * 0.95;
+      fy += (ay / am) * o.school * 0.95;
+      const dx = cx / n - o.x;
+      const dy = cy / n - o.y;
+      const dm = Math.hypot(dx, dy) || 1;
+      if (dm > 18) {
+        fx += (dx / dm) * o.school * 0.42;
+        fy += (dy / dm) * o.school * 0.42;
+      }
+    }
+  }
+
+  const seek = (m: Mote | null, w: number) => {
+    if (!m) return;
+    const dx = m.x - o.x;
+    const dy = m.y - o.y;
+    const d = Math.hypot(dx, dy) || 1;
+    fx += (dx / d) * w;
+    fy += (dy / d) * w;
+  };
+  if (o.photo > 0.28 && o.minerals < 0.72) seek(w.nearestIn(w.moteMap, o.x, o.y, sense), 0.95);
+  if (o.filter > 0.28) {
+    const pull = o.venom > 0.6 ? 0.9 : 0.5 + o.filter * 0.65;
+    seek(w.nearestIn(w.planMap, o.x, o.y, sense), pull);
+  } else if (o.graze > 0.45 && !prey) seek(w.nearestIn(w.planMap, o.x, o.y, sense * 0.75), 0.32);
+  if (o.sip > 0.32) seek(w.nearestIn(w.necMap, o.x, o.y, sense), 0.55 + o.sip * 0.75);
+  if (o.scavenge > 0.32) seek(w.nearestIn(w.detMap, o.x, o.y, sense), 0.45 + o.scavenge * 0.7);
+  if ((o.energy < 32 || o.scavenge > 0.4) && w.parcels.length > 0) {
+    let best: GeneParcel | null = null;
+    let bestD = sense * 0.45;
+    for (const parcel of w.parcels) {
+      if (parcel.life <= 0 || parcel.kind === "phage") continue;
+      const d = Math.hypot(parcel.x - o.x, parcel.y - o.y);
+      if (d < bestD) {
+        best = parcel;
+        bestD = d;
+      }
+    }
+    if (best) {
+      const dx = best.x - o.x;
+      const dy = best.y - o.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const w = o.energy < 28 ? 0.7 : 0.42;
+      fx += (dx / d) * w;
+      fy += (dy / d) * w;
+    }
+  }
+  if ((o.scavenge > 0.45 || o.filter > 0.62) && w.spores.length > 0) {
+    let best: Spore | null = null;
+    let bestD = sense * 0.8;
+    for (const s of w.spores) {
+      if (s.life <= 0 || s.age < 36) continue;
+      if (s.banked && o.scavenge < 0.94) continue;
+      const d = Math.hypot(s.x - o.x, s.y - o.y);
+      if (d < bestD) {
+        best = s;
+        bestD = d;
+      }
+    }
+    if (best) seek(best, 0.7);
+  }
+
+  if (o.sip > 0.42 && o.photo < 0.5 && o.energy < 64) {
+    let bestD = sense;
+    let sx = 0;
+    let sy = 0;
+    let found = false;
+    for (const n of w.near) {
+      if (n.dead || n.photo < 0.45) continue;
+      const dx = n.x - o.x;
+      const dy = n.y - o.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < bestD) {
+        bestD = d;
+        sx = dx / d;
+        sy = dy / d;
+        found = true;
+      }
+    }
+    if (found) {
+      fx += sx * (0.65 + o.sip);
+      fy += sy * (0.65 + o.sip);
+    }
+  }
+
+  if (o.photo > 0.3 && o.minerals > 0.22 && o.filter < 0.45) {
+    const dx = w.light.x - o.x;
+    const dy = w.light.y - o.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const lit = w.lightAt(o.x, o.y);
+    const away = lightAvoid(lit);
+    if (d > 18) {
+      const pull = (away ? -1.15 : 0.85) * o.photo;
+      fx += (dx / d) * pull;
+      fy += (dy / d) * pull;
+    }
+  }
+
+  if (!o.dormant) {
+    const tax = w.chemotaxis(o, dt);
+    fx += tax.x;
+    fy += tax.y;
+  }
+
+  const ambush = o.hunt > 0.5 && o.speed < 0.45 && o.armor > 0.35 && o.venom < 0.5;
+  if (ambush && o.dash <= 0 && prey && preyDist < 34 + o.sense * 40) o.dash = 0.62;
+  if (o.dash > 0) o.dash -= dt;
+
+  if (o.physio === "reviving") o.dormant = true;
+
+  o.wander += (simRandom() - 0.5) * dt * (o.dormant ? 0.15 : 5.5);
+  const wanderW = o.dormant ? 0.05 : ambush && o.dash <= 0 ? 0.08 : 0.38;
+  fx += Math.cos(o.wander) * wanderW;
+  fy += Math.sin(o.wander) * wanderW;
+  if (o.dormant) fy += 0.55;
+  if (!o.dormant && o.photo > 0.45) {
+    const deep = (o.y - CY) / (w.membraneRadius(Math.PI / 2) + 1);
+    if (deep > 0.38) fy -= (deep - 0.2) * 1.6;
+  }
+
+  const mag = Math.hypot(fx, fy) || 1;
+  let spd = ((18 + o.speed * 74) * mobilityFactor(w.temperatureC, w.salt * 0.55 + w.silt * 0.2)) / (0.78 + o.size * 0.5);
+  if (o.dormant) spd *= 0.08;
+  else if (ambush && o.dash <= 0) spd *= 0.16;
+  else if (o.dash > 0) spd *= 2.7;
+  const flow = w.flowAt(o.x, o.y);
+  const dvx = (fx / mag) * spd + flow.x * (o.dormant ? 0.15 : 0.72);
+  const dvy = (fy / mag) * spd + flow.y * (o.dormant ? 0.15 : 0.72);
+  const accel = Math.min(1, dt * (o.dash > 0 ? 8 : 3.1));
+  o.vx += (dvx - o.vx) * accel;
+  o.vy += (dvy - o.vy) * accel;
+  o.x += o.vx * dt;
+  o.y += o.vy * dt;
+  const visc = w.viscosityNow();
+  const sigma = brownianSigmaWorld(w.temperature.at(o.z, w.geometry.heightUm), visc, o.radius * UM_PER_WORLD, dt);
+  o.x += simGauss() * sigma;
+  o.y += simGauss() * sigma;
+  o.z += simGauss() * sigma * UM_PER_WORLD;
+  const fluid = fluidDensityKgM3(w.salt, w.organic, w.chemicals.eps.mean());
+  const sink = settlingVelocityUmPerSec(o.radius * UM_PER_WORLD, o.density, visc, fluid);
+  o.z -= sink * dt * SETTLE_CLOCK;
+  const zone = zoneAt(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
+  if (zone === "surface" && o.photo > 0.45 && !o.dormant) o.z = Math.min(w.geometry.heightUm, o.z + dt * 12);
+  w.stick(o, zone, dt);
+
+  if (Math.hypot(o.vx, o.vy) > 8) {
+    const target = Math.atan2(o.vy, o.vx);
+    let diff = target - o.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    o.angle += diff * Math.min(1, dt * 7);
+  }
+}
+
+export function stealGene(w: World, o: Organism, host: Organism) {
+  const k = GENE_KEYS[Math.floor(simRandom() * GENE_KEYS.length)]!;
+  w.ensureGenes(o);
+  w.ensureGenes(host);
+  const at = locusIndex(k as Locus);
+  const hostAllele = at >= 0 ? (host.genes.a[at] ?? host[k]) : host[k];
+  const moved = transferAllele(o.genes, k as Locus, hostAllele, "transform");
+  if (!moved.ok) return;
+  o.genes = moved.genome;
+  w.paintPhenotype(o, w.expressionAt(o));
+  w.hgtCounts.parasite++;
+  if (w.time - w.hgtClock.parasite > 14) {
+    const pn = w.lineages.get(o.lineage)?.name ?? "паразит";
+    const hn = w.lineages.get(host.lineage)?.name ?? "хозяин";
+    w.pushEvent(`С хозяина: ${pn} списал «${traitLabel(k)}» у ${hn}`);
+    if (w.protocolLock) w.note("hgt", k);
+    w.hgtClock.parasite = w.time;
+    w.lastHgt = w.time;
+  }
+}
+
+export function metabolize(w: World, o: Organism, dt: number) {
+  const light = w.lightAt(o.x, o.y);
+  const dissolved = 0.28 + 0.72 * Math.sqrt(Math.max(0, w.mineralRich));
+  const mineralFactor = (0.15 + 0.85 * o.minerals) * dissolved;
+  const foot = w.geometry.footprintRadiusWorld;
+  const height = w.geometry.heightUm;
+  const uv = w.chemicals.coords(o.x, o.y, o.z, CX, CY, foot, height);
+  const sample = w.chemicals.sampleAt(uv.u, uv.v, uv.w);
+  const localT = w.temperature.at(o.z, height);
+  w.paintPhenotype(o, {
+    oxygen: sample.oxygen,
+    salt: sample.solids,
+    light,
+    temperatureC: localT,
+    toxin: Math.min(1, w.toxinConcentration(o)),
+    nutrient: Math.min(sample.nitrogen, sample.phosphorus, sample.doc + 0.15),
+    density: Math.min(1, w.headcount / 200),
+    pH: sample.pH,
+  });
+  const localSalt = sample.solids;
+  const wasDormant = o.dormant;
+  if (w.weather === "snow" && (o.spore > 0.32 || (o.photo > 0.5 && o.life > 0.5))) o.dormant = true;
+  const harsh =
+    w.weather === "snow" ||
+    w.weather === "frost" ||
+    (w.weather === "drought" && localSalt > 0.45) ||
+    localSalt > 0.72;
+  const canRest = o.spore > 0.38 || (o.photo > 0.55 && o.life > 0.55);
+  if (!o.dormant && canRest && harsh && o.host < 0 && !o.favored) o.dormant = true;
+  if (!wasDormant && o.dormant) w.note("dormancy", "клетка залегла");
+  o.biomass = biomassPg(o.radius);
+  o.density = densityOf(o.photo, o.spore);
+  const mass = maintenanceFactor(o.radius, radiusOf(0.4));
+  const meta = assimilate(
+    {
+      photo: o.photo,
+      scavenge: o.scavenge,
+      filter: o.filter,
+      hunt: o.hunt,
+      speed: o.speed,
+      size: o.size,
+      armor: o.armor,
+      life: o.life,
+      mutate: o.mutate,
+      school: o.school,
+      venom: o.venom,
+      latch: o.latch,
+      graze: o.graze,
+      sip: o.sip,
+      light,
+      zUm: o.z,
+      heightUm: height,
+      turbidity: w.silt * 1.15 + sample.doc * 0.45 + Math.max(0, w.chemistry) * 0.2,
+      mineralFactor,
+      temperatureC: localT,
+      medium: {
+        oxygen: sample.oxygen,
+        co2: sample.co2,
+        doc: sample.doc,
+        nitrogen: sample.nitrogen,
+        phosphorus: sample.phosphorus,
+        solids: sample.solids,
+        pH: sample.pH,
+      },
+      favored: o.favored,
+      dormant: o.dormant,
+      weatherSnow: w.weather === "snow",
+      lightPower: w.lightPower,
+      headcount: w.headcount,
+      latchers: w.latchers,
+      venoms: w.venoms,
+      toxinCost: toxinLoad(w, o),
+      limitation: "multiplicative",
+    },
+    mass,
+    o.energy,
+  );
+  let photo = meta.photosynthesis;
+  let hetero = meta.heterotrophy;
+  let maintenance = meta.maintenance;
+  const maxD = Math.max(o.photo, o.graze, o.hunt, o.scavenge, o.filter, o.sip, o.latch, o.venom);
+  const sumD = o.photo + o.graze + o.hunt + o.scavenge + o.filter + o.sip + o.latch + o.venom;
+  if (maxD > 0.72 && sumD - maxD < 1.05) {
+    photo *= 1.06;
+    hetero *= 1.06;
+  }
+  if (o.host >= 0) maintenance *= 0.55;
+  if (o.latch > 0.5 && o.host < 0) maintenance *= 1.02;
+  if (o.infection && !o.lysogenic) maintenance *= 1.18;
+  maintenance *= o.upkeep || 1;
+  const crowd = w.countNear(o, 22);
+  if (crowd > 5) maintenance *= 1 + (crowd - 5) * 0.035;
+  const nutrient = Math.min(sample.nitrogen, sample.phosphorus);
+  photo *= uptakeFactor(o, nutrient, 0.3);
+  if (o.photo < 0.5) hetero *= uptakeFactor(o, sample.doc, 0.24);
+  const genes = o.genes;
+  const plan = planPhysiology({
+    photo: o.photo,
+    scavenge: o.scavenge,
+    filter: o.filter,
+    graze: o.graze,
+    hunt: o.hunt,
+    sip: o.sip,
+    spore: o.spore,
+    speed: o.speed,
+    sense: o.sense,
+    armor: o.armor,
+    venom: o.venom,
+    latch: o.latch,
+    school: o.school,
+    oxygenAllele: genes?.a ? allele(genes, "oxygen") : 0.5,
+    heatAllele: genes?.a ? allele(genes, "heat") : 0.34,
+    resistant: Boolean(genes?.mobile?.some((m) => m.id === "resist")),
+    persister: o.physio === "persister",
+    energy: o.energy,
+    carbonReserve: o.reduced,
+    nitrogenReserve: o.reducedN,
+    phosphorusReserve: o.reducedP,
+    structuralCarbon: Math.max(1e-12, o.structuralC || poolCarbon(o.biomass || 0)),
+    local: {
+      oxygen: sample.oxygen,
+      co2: sample.co2,
+      doc: sample.doc,
+      nitrogen: sample.nitrogen,
+      phosphorus: sample.phosphorus,
+      light,
+      pH: sample.pH,
+      temperature: localT,
+      osmolarity: sample.solids,
+    },
+    velocity: Math.hypot(o.vx, o.vy),
+    seeking: !o.dormant && o.sense > 0.15,
+    producingToxin: o.venom > 0.62,
+    quorum: o.quorumOn,
+    photoRate: photo,
+    heteroRate: hetero,
+    phys: o.phys ?? defaultPhys(),
+    dt,
+  });
+  photo *= plan.photoScale;
+  hetero *= plan.heteroScale;
+  maintenance += plan.maintenanceAdd;
+  o.phys = plan.phys;
+  const harm = toxinHarm(w.toxinConcentration(o), o.armor);
+  const damageLossFrac = Math.min(0.05, Math.max(0, plan.damageAdded) * 0.05);
+  const damageC = Math.min(Math.max(0, o.structuralC), Math.max(0, o.structuralC) * damageLossFrac);
+  const damageN = Math.min(Math.max(0, o.structuralN), Math.max(0, o.structuralN) * damageLossFrac);
+  const damageP = Math.min(Math.max(0, o.structuralP), Math.max(0, o.structuralP) * damageLossFrac);
+  if (damageC + damageN + damageP > 0) {
+    o.structuralC -= damageC;
+    o.structuralN -= damageN;
+    o.structuralP -= damageP;
+    w.chemicals.bury(damageC, damageN, damageP);
+  }
+  const paid = w.chemicals.commit({
+    u: uv.u,
+    v: uv.v,
+    w: uv.w,
+    photo,
+    hetero,
+    maintenance,
+    dt,
+    volumeUl: w.geometry.volumeUl,
+    reduced: o.reduced,
+    reducedN: o.reducedN,
+    reducedP: o.reducedP,
+    dormant: false,
+    ferment: plan.ferment,
+  });
+  const repairC = Math.min(Math.max(0, paid.reduced), Math.max(0, plan.repair.carbon));
+  const repairN = Math.min(Math.max(0, paid.reducedN), Math.max(0, plan.repair.nitrogen));
+  const repairP = Math.min(Math.max(0, paid.reducedP), Math.max(0, plan.repair.phosphorus));
+  o.reduced = Math.max(0, paid.reduced - repairC);
+  o.reducedN = Math.max(0, paid.reducedN - repairN);
+  o.reducedP = Math.max(0, paid.reducedP - repairP);
+  o.structuralC += repairC;
+  o.structuralN += repairN;
+  o.structuralP += repairP;
+  const pScale = photo > 1e-8 ? paid.photo / photo : 0;
+  const hScale = hetero > 1e-8 ? paid.hetero / hetero : 0;
+  const gain = photo * pScale + hetero * hScale;
+  o.energy = Math.min(90, Math.max(0, o.energy + (gain - maintenance) * dt + plan.energyDelta));
+  o.hypoxia = clamp(o.hypoxia + meta.damage.hypoxia * dt, 0, 1.4);
+  o.osmoticHurt = clamp(o.osmoticHurt + meta.damage.osmotic * dt, 0, 1.4);
+  o.heatHurt = clamp(o.heatHurt + meta.damage.heat * dt, 0, 1.4);
+  o.phHurt = clamp(o.phHurt + meta.damage.ph * dt, 0, 1.4);
+  o.nutrientStress = meta.state.nutrientStress;
+  o.toxinStress = meta.state.toxinStress;
+  if (harm > 0) {
+    o.toxinStress = clamp(o.toxinStress + harm * dt * 0.25, 0, 1.4);
+    o.energy = Math.max(0, o.energy - harm * dt * 0.8);
+  }
+  o.phase = o.dormant ? "dormant" : meta.state.phase;
+  o.wound = Math.max(0, o.wound - dt);
+  w.photoSum += photo * pScale * dt;
+  w.respSum += (hetero * hScale + paid.respired) * dt;
+  const ageRate = temperatureResponse(w.temperatureC) * 1.05 * (o.favored ? 0.62 : 1) * (o.dormant ? 0.32 : 1);
+  o.age += dt * ageRate;
+  if (!o.dormant && o.photo > 0.2 && o.minerals < 0.86 && Number.isFinite(dissolved)) {
+    const uptake = dt * o.photo * dissolved * (0.86 - o.minerals) * 0.42;
+    o.minerals = Math.min(1, o.minerals + uptake);
+    w.mineralUse += uptake * 0.0018;
+  }
+  const photoDraw = o.photo * light * dissolved * dt * 0.00003 * (o.dormant ? 0.05 : 1);
+  w.mineralUse += Number.isFinite(photoDraw) ? photoDraw : 0;
+  o.minerals = Math.max(0, o.minerals - dt * (0.016 * o.photo * (0.35 + light) + 0.002));
+  w.shedEps(o, uv.u, uv.v, uv.w, dt);
+
+  if (o.photo > 0.45 && o.energy > 22 && w.nectar.length < MAX_NECTAR && simRandom() < dt * 0.35 * o.photo) {
+    o.energy -= 1.1;
+    const a = simRandom() * Math.PI * 2;
+    w.nectar.push({
+      x: o.x + Math.cos(a) * (o.radius + 4),
+      y: o.y + Math.sin(a) * (o.radius + 4),
+      vx: Math.cos(a) * 10,
+      vy: Math.sin(a) * 10,
+      e: 6 + o.photo * 5,
+      life: 11 + simRandom() * 8,
+    });
+  }
+
+  if (!o.dormant && o.host < 0 && o.energy > 14 && w.parcels.length < MAX_PARCELS) {
+    const bud = dt * 0.0032 * (0.35 + o.mutate) * w.mutation;
+    if (simRandom() < bud) {
+      o.energy -= 1.3;
+      w.spawnParcel(o, "vesicle", 12 + simRandom() * 4, 0.75);
+    }
+  }
+}
+
+export function toxinLoad(w: World, o: Organism) {
+  let cost = 0;
+  for (const tox of w.toxins) cost += cloudCost(w, o, tox);
+  for (const tox of w.puffs) cost += cloudCost(w, o, tox);
+  return cost;
+}
+
+export function cloudCost(w: World, o: Organism, tox: Toxin) {
+  const d = Math.hypot(o.x - tox.x, o.y - tox.y);
+  if (d >= tox.r) return 0;
+  return (1 - d / tox.r) * tox.power * (1 - o.armor * 0.72);
+}
