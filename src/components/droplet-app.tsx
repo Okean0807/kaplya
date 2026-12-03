@@ -11,6 +11,7 @@ import {
   Minus,
   Orbit,
   Pause,
+  Pipette,
   Play,
   Plus,
   RotateCcw,
@@ -31,15 +32,17 @@ import { bindCanvas, clientToWorld, getCamera, panByScreen, resetCamera, setFoll
 import { loadQualityChoice, loadViewMode, saveQualityChoice, saveViewMode, webgl2Available } from "@/view3d/support";
 import type { View3D, View3DState } from "@/view3d/scene";
 import { Sheet3D } from "@/components/sheet3d";
+import { PIPETTE_DOSES, pipetteSubstances, substanceByView, substanceOf, type SubstanceId } from "@/sim/chemistry/substances";
 
 const View3DBar = lazy(() => import("@/components/view3d-bar"));
 
-type Tool = "watch" | "light" | "nutrient" | "toxin" | "seed" | "favor" | "cross";
+type Tool = "watch" | "light" | "nutrient" | "pipette" | "toxin" | "seed" | "favor" | "cross";
 
 const TOOLS: { id: Tool; label: string; hint: string; icon: typeof Eye }[] = [
   { id: "watch", label: "Смотреть", hint: "Коснитесь существа. Колёсико или два пальца приближают каплю, «Следить» держит клетку или род в центре.", icon: Eye },
   { id: "light", label: "Свет", hint: "Перетащите луч. Зелёные потянутся за ним.", icon: Sun },
   { id: "nutrient", label: "Корм", hint: "Минералы для зелёных. Планктон и нектар живут сами.", icon: Droplets },
+  { id: "pipette", label: "Пипетка", hint: "Выберите вещество и дозу, коснитесь капли: оно мгновенно появится в нескольких ячейках сетки вокруг точки.", icon: Pipette },
   { id: "toxin", label: "Яд", hint: "Ядовитое пятно. Броня и циста спасают не всех.", icon: FlaskConical },
   { id: "seed", label: "Посев", hint: "Тринадцать форм: сито, медуза, стая, споры, паразит.", icon: Sprout },
   { id: "favor", label: "Отбор", hint: "Избранные сытее, и их реже едят. Это ваш отбор.", icon: Star },
@@ -156,6 +159,8 @@ function DropletMain() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [tool, setTool] = useState<Tool>("watch");
   const [preset, setPreset] = useState("algae");
+  const [pipetteId, setPipetteId] = useState<SubstanceId>("phosphate");
+  const [pipetteDose, setPipetteDose] = useState(1);
   const [hint, setHint] = useState(true);
   const [news, setNews] = useState(false);
   const [envOpen, setEnvOpen] = useState(false);
@@ -338,6 +343,11 @@ function DropletMain() {
     else if (current === "nutrient") world.dropNutrients(p.x, p.y);
     else if (current === "toxin") world.dropToxin(p.x, p.y);
     else if (fromMove) return;
+    else if (current === "pipette") {
+      // 3D taps land on the free surface or the substrate: the tip reaches the upper part of the drop there
+      const dose = PIPETTE_DOSES[pipetteDose] ?? PIPETTE_DOSES[1];
+      world.addSubstance(pipetteId, dose * world.geometry.volumeUl, p.x, p.y, view === "3d" ? world.geometry.heightUm * 0.8 : undefined);
+    }
     else if (current === "seed") world.sow(presetRef.current, p.x, p.y);
     else if (current === "favor") world.favorAt(p.x, p.y);
     else if (current === "cross") world.crossAt(p.x, p.y);
@@ -1123,6 +1133,7 @@ function DropletMain() {
                     ["co2", "CO₂"],
                     ["ph", "pH"],
                     ["doc", "DOC"],
+                    ...(["phosphate", "ammonium", "nitrate", "salt"] as const).map((v) => [v, substanceByView(v)?.display.menu ?? v] as const),
                     ["nutrient", "N/P"],
                     ["flow", "ток"],
                     ["eps", "EPS"],
@@ -1343,6 +1354,43 @@ function DropletMain() {
                   </button>
                 )}
               </div>
+            </div>
+          ) : null}
+
+          {tool === "pipette" ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex gap-2 overflow-x-auto">
+                {pipetteSubstances().map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={pipetteId === item.id}
+                    onClick={() => setPipetteId(item.id)}
+                    title={`${item.name}, ${item.unit}`}
+                    className={`h-11 shrink-0 rounded-full px-3 text-sm ${
+                      pipetteId === item.id ? "bg-biolume text-biolume-ink" : "bg-ink-2/80 text-mist"
+                    }`}
+                  >
+                    {item.formula}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                {(["малая", "средняя", "большая"] as const).map((label, i) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={pipetteDose === i}
+                    onClick={() => setPipetteDose(i)}
+                    className={`h-9 rounded-full px-3 text-xs ${pipetteDose === i ? "bg-biolume text-biolume-ink" : "bg-ink-2/80 text-mist"}`}
+                  >
+                    {label} · +{PIPETTE_DOSES[i]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted">
+                {substanceOf(pipetteId)?.name} ({substanceOf(pipetteId)?.formula}). Доза — прибавка к средней по капле концентрации ({substanceOf(pipetteId)?.unit}). Это условная единица, не молярность.
+              </p>
             </div>
           ) : null}
 
