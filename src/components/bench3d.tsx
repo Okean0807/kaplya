@@ -17,7 +17,7 @@ export default function Bench3D() {
 
   async function start() {
     const el = host.current;
-    if (!el || phase === "run") return;
+    if (!el) return;
     setPhase("run");
     setResult(null);
     cancel.current = { cancelled: false };
@@ -43,9 +43,10 @@ export default function Bench3D() {
     }
     const c = cancel.current;
     return () => {
+      // StrictMode runs effect → cleanup → effect: cancel the run and let the second pass restart it.
       c.cancelled = true;
+      started.current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function copy() {
