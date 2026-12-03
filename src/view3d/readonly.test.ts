@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { fnv1a } from "../sim/lab/hash.ts";
+import { World, type FieldView } from "../sim/world.ts";
+import { fieldVolume } from "../sim/world/views.ts";
+import { collectLight, collectOrganisms, collectParticles, createOrgFrame, createParticleFrame, recordPoses, type LightFrame } from "./data.ts";
+import { PoseBuffer } from "./interp.ts";
+
+const DT = 1 / 30;
+const STEPS = 300;
+const VIEWS: (FieldView | null)[] = [null, "oxygen", "co2", "ph", "doc", "nutrient", "flow", "eps", "signal", "phage", "temp", "evap", "tension", "deposit"];
+
+function digest(w: World) {
+  const snap = w.snapshot() as unknown as Record<string, unknown>;
+  const { pace: _pace, ...rest } = snap;
+  void _pace;
+  return { capture: fnv1a(JSON.stringify(w.capture())), snapshot: fnv1a(JSON.stringify(rest)), rng: w.rng.state };
+}
+
+describe("3D view is read-only", () => {
+  it("preparing 3D data every step leaves capture, snapshot and RNG state untouched", () => {
+    const a = new World(7);
+    const b = new World(7);
+    const poses = new PoseBuffer();
+    const orgs = createOrgFrame();
+    const parts = createParticleFrame();
+    const light: LightFrame = { x: 0, y: 0, z: 0, power: 1, weather: "clear", season: "spring" };
+    let volumes = 0;
+    for (let i = 0; i < STEPS; i++) {
+      // The field selection is part of the model's state, so both worlds get the same one.
+      const view = VIEWS[Math.floor(i / 20) % VIEWS.length] ?? null;
+      a.setFieldView(view);
+      b.setFieldView(view);
+      a.step(DT);
+      b.step(DT);
+      // World A only: everything the 3D view reads. Every step, at several interpolation times.
+      recordPoses(a, poses, i * DT);
+      collectOrganisms(a, poses, i * DT + 0.01, orgs);
+      collectParticles(a, 1, parts);
+      collectParticles(a, 0.35, parts);
+      collectLight(a, light);
+      if (fieldVolume(a)) volumes++;
+      void a.droplet;
+    }
+    assert.ok(volumes > 100, "field volumes were actually produced");
+    assert.deepEqual(digest(a), digest(b));
+  });
+
+  it("the prepared data describes the model", () => {
+    const w = new World(7);
+    for (let i = 0; i < 120; i++) w.step(DT);
+    const poses = new PoseBuffer();
+    const orgs = createOrgFrame();
+    const parts = createParticleFrame();
+    recordPoses(w, poses, 0);
+    const n = collectOrganisms(w, poses, 0, orgs);
+    assert.equal(n, w.orgs.length);
+    for (let i = 0; i < n; i++) {
+      assert.ok(Number.isFinite(orgs.x[i]! + orgs.y[i]! + orgs.z[i]! + orgs.yaw[i]! + orgs.radius[i]!));
+      assert.ok(orgs.y[i]! >= 0, "a cell is never below the substrate");
+    }
+    collectParticles(w, 1, parts);
+    assert.ok(parts.count.mineral + parts.count.plankton > 0);
+    w.setFieldView("oxygen");
+    const vol = fieldVolume(w);
+    assert.ok(vol && vol.nx === 16 && vol.ny === 16 && vol.nz === 4 && vol.values.length === 1024 && !vol.planar);
+    w.setFieldView("temp");
+    assert.equal(fieldVolume(w)?.planar, true);
+    w.setFieldView("flow");
+    assert.equal(fieldVolume(w), null);
+  });
+});

@@ -7,7 +7,7 @@ import { webEdges, type WebNode } from "../ecology/foodweb.ts";
 import { evenness, growthRate, shannon, simpson, type Population } from "../ecology/metrics.ts";
 import { defaultPhys, describePhysiology, distribution, type PhysiologyCard } from "../physiology/model.ts";
 import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, roleOf } from "../world.ts";
-import type { EcologyView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot, World } from "../world.ts";
+import type { EcologyView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot, FieldView, World } from "../world.ts";
 
 export function conservation(w: World) {
   const stores = w.stores();
@@ -444,4 +444,62 @@ export function pedigreeView(w: World, focusId: number | null): PedigreeNode[]  
     if (l.parent === focus.id && l.alive > 0) nodes.push(node(l, depth + 1, "child"));
   }
   return nodes;
+}
+
+/** A scalar field on the chemistry grid, for volume/slice views. Read-only copy. */
+export type FieldVolume = {
+  kind: FieldView;
+  nx: number;
+  ny: number;
+  nz: number;
+  /** Index = i + nx * (j + ny * k); k = 0 is the bottom layer. */
+  values: Float32Array;
+  min: number;
+  max: number;
+  /** True when the model only has a 2D map for this field; it is repeated over every layer. */
+  planar: boolean;
+};
+
+/**
+ * The selected FieldView as a 3D array on the 16×16×4 chemistry grid (pure read; nothing in the model changes).
+ * Fields without a vertical structure in the model (phage, temp, evap, tension, deposit) are repeated over the layers.
+ * Returns null when no field is selected, or for "flow" (a vector field).
+ */
+export function fieldVolume(w: World): FieldVolume | null {
+  const view = w.fieldView;
+  if (!view || view === "flow") return null;
+  const c = w.chemicals;
+  const nx = c.nx;
+  const ny = c.ny;
+  const nz = c.nz;
+  const n = nx * ny * nz;
+  const values = new Float32Array(n);
+  let planar = false;
+  if (view === "oxygen") for (let i = 0; i < n; i++) values[i] = c.oxygen.values[i] ?? 0;
+  else if (view === "co2") for (let i = 0; i < n; i++) values[i] = c.carbonDioxide.values[i] ?? 0;
+  else if (view === "doc") for (let i = 0; i < n; i++) values[i] = c.doc.values[i] ?? 0;
+  else if (view === "ph") for (let i = 0; i < n; i++) values[i] = c.pH[i] ?? 7;
+  else if (view === "eps") for (let i = 0; i < n; i++) values[i] = c.eps.values[i] ?? 0;
+  else if (view === "nutrient") {
+    for (let i = 0; i < n; i++) {
+      const nitrogen = (c.ammonium.values[i] ?? 0) + (c.nitrate.values[i] ?? 0);
+      values[i] = Math.min(nitrogen, c.phosphate.values[i] ?? 0);
+    }
+  } else if (view === "signal") {
+    for (let i = 0; i < n; i++) values[i] = (c.signalA.values[i] ?? 0) + (c.signalB.values[i] ?? 0) + (c.signalC.values[i] ?? 0);
+  } else {
+    const grid = fieldRaster(w);
+    if (!grid) return null;
+    planar = true;
+    const layer = nx * ny;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < layer; i++) values[i + layer * k] = grid.values[i] ?? 0;
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const v = values[i]!;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return { kind: view, nx, ny, nz, values, min, max, planar };
 }

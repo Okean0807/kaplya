@@ -1,0 +1,253 @@
+/**
+ * Everything the 3D view reads from the model, as plain typed arrays. No three.js here, and no writes:
+ * these functions only read `World` (so the test can prove the view never changes the model).
+ * Animation noise comes from noise.ts (id and time only), never from the simulation RNG.
+ */
+import { CX, CY, roleOf, ROLE_KEYS, type Organism, type World } from "../sim/world.ts";
+import { UM_PER_WORLD } from "../sim/physics/units.ts";
+import { capHeightAt, capOf, worldToScene, umToScene, type Cap, type Vec3 } from "./units.ts";
+import { valueNoise2 } from "./noise.ts";
+import { PoseBuffer, type Pose } from "./interp.ts";
+
+/** Instance buckets: one per leading role, plus dead cells. One InstancedMesh (one draw call) per bucket. */
+export const ORG_BUCKETS = [...ROLE_KEYS, "dead"] as const;
+export type OrgBucket = (typeof ORG_BUCKETS)[number];
+export const DEAD_BUCKET = ORG_BUCKETS.length - 1;
+
+export const FLAG_DORMANT = 1;
+export const FLAG_ATTACHED = 2;
+export const FLAG_FAVORED = 4;
+export const FLAG_SELECTED = 8;
+export const FLAG_MATE = 16;
+export const FLAG_LINEAGE = 32;
+
+export const ORG_CAPACITY = 1024;
+
+export type OrgFrame = {
+  count: number;
+  id: Int32Array;
+  bucket: Uint8Array;
+  /** Scene position. */
+  x: Float32Array;
+  y: Float32Array;
+  z: Float32Array;
+  /** Rotation about the up axis, rad. */
+  yaw: Float32Array;
+  /** Cell radius in scene units. */
+  radius: Float32Array;
+  hue: Float32Array;
+  flags: Uint8Array;
+  /** 0..1 energy proxy for brightness. */
+  vigor: Float32Array;
+};
+
+export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
+  return {
+    count: 0,
+    id: new Int32Array(capacity),
+    bucket: new Uint8Array(capacity),
+    x: new Float32Array(capacity),
+    y: new Float32Array(capacity),
+    z: new Float32Array(capacity),
+    yaw: new Float32Array(capacity),
+    radius: new Float32Array(capacity),
+    hue: new Float32Array(capacity),
+    flags: new Uint8Array(capacity),
+    vigor: new Float32Array(capacity),
+  };
+}
+
+const poseScratch: Pose = { x: 0, y: 0, z: 0, angle: 0 };
+const sceneScratch: Vec3 = { x: 0, y: 0, z: 0 };
+
+/** Record the model's current poses in the buffer (cheap; only does work when the model time changed). */
+export function recordPoses(world: World, poses: PoseBuffer, wallSeconds: number): boolean {
+  if (!poses.begin(world.time, wallSeconds)) return false;
+  for (const o of world.orgs) poses.set(o.id, o.x, o.y, o.z, o.angle);
+  return true;
+}
+
+function bucketOf(o: Organism): number {
+  if (o.dead) return DEAD_BUCKET;
+  return ROLE_KEYS.indexOf(roleOf(o));
+}
+
+/** Fill `frame` with every cell, interpolated between the last two model states. Returns the count. */
+export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: number, frame: OrgFrame): number {
+  const cap = capOf(world.droplet);
+  const selected = world.selectedId;
+  const mate = world.mateId;
+  const lineage = world.highlightLineage;
+  let n = 0;
+  const limit = frame.id.length;
+  for (const o of world.orgs) {
+    if (n >= limit) break;
+    if (!poses.sample(o.id, wallSeconds, poseScratch)) continue;
+    const rUm = Math.max(2, o.radius * UM_PER_WORLD);
+    // Visual clamp: a cell sits on the substrate or under the surface instead of poking through.
+    const radial = Math.hypot(poseScratch.x - CX, poseScratch.y - CY) * UM_PER_WORLD;
+    const top = Math.max(rUm, capHeightAt(cap, Math.min(radial, cap.a)) - rUm);
+    const zUm = Math.min(top, Math.max(rUm, poseScratch.z));
+    worldToScene(poseScratch.x, poseScratch.y, zUm, sceneScratch);
+    frame.id[n] = o.id;
+    frame.bucket[n] = bucketOf(o);
+    frame.x[n] = sceneScratch.x;
+    frame.y[n] = sceneScratch.y;
+    frame.z[n] = sceneScratch.z;
+    frame.yaw[n] = -poseScratch.angle;
+    frame.radius[n] = umToScene(rUm);
+    frame.hue[n] = o.hue;
+    frame.flags[n] =
+      (o.dormant ? FLAG_DORMANT : 0) |
+      (o.attached ? FLAG_ATTACHED : 0) |
+      (o.favored ? FLAG_FAVORED : 0) |
+      (o.id === selected ? FLAG_SELECTED : 0) |
+      (o.id === mate ? FLAG_MATE : 0) |
+      (lineage != null && o.lineage === lineage ? FLAG_LINEAGE : 0);
+    frame.vigor[n] = Math.min(1, Math.max(0, o.energy / 60));
+    n++;
+  }
+  frame.count = n;
+  return n;
+}
+
+/** Particle kinds. The model keeps them as 2D layers (no height), so height is a deterministic visual placement. */
+export const PARTICLE_KINDS = ["mineral", "detritus", "plankton", "nectar", "spore", "dna", "phage", "vesicle"] as const;
+export type ParticleKind = (typeof PARTICLE_KINDS)[number];
+
+/** [low, high] fraction of the local water column, and a noise seed per kind. */
+const BAND: Record<ParticleKind, [number, number, number]> = {
+  mineral: [0.02, 0.2, 11],
+  detritus: [0.03, 0.4, 23],
+  plankton: [0.2, 0.9, 37],
+  nectar: [0.55, 0.95, 41],
+  spore: [0.0, 0.15, 53],
+  dna: [0.25, 0.9, 61],
+  phage: [0.2, 0.9, 67],
+  vesicle: [0.25, 0.9, 71],
+};
+
+export const PARTICLE_CAPACITY = 640;
+
+export type ParticleFrame = {
+  /** Xyz triples in scene units. */
+  pos: Record<ParticleKind, Float32Array>;
+  count: Record<ParticleKind, number>;
+  /** Toxin clouds: x, y, z, radius (scene units) per entry. */
+  toxin: Float32Array;
+  toxinCount: number;
+};
+
+export function createParticleFrame(): ParticleFrame {
+  const pos = {} as Record<ParticleKind, Float32Array>;
+  const count = {} as Record<ParticleKind, number>;
+  for (const k of PARTICLE_KINDS) {
+    pos[k] = new Float32Array(PARTICLE_CAPACITY * 3);
+    count[k] = 0;
+  }
+  return { pos, count, toxin: new Float32Array(64 * 4), toxinCount: 0 };
+}
+
+function place(cap: Cap, kind: ParticleKind, x: number, y: number, out: Float32Array, at: number) {
+  const [lo, hi, seed] = BAND[kind];
+  const rUm = Math.min(Math.hypot(x - CX, y - CY) * UM_PER_WORLD, cap.a);
+  const column = Math.max(0, capHeightAt(cap, rUm));
+  const f = lo + (hi - lo) * valueNoise2(x * 0.012, y * 0.012, seed);
+  worldToScene(x, y, column * f, sceneScratch);
+  out[at] = sceneScratch.x;
+  out[at + 1] = sceneScratch.y;
+  out[at + 2] = sceneScratch.z;
+}
+
+function fillKind(cap: Cap, kind: ParticleKind, list: ReadonlyArray<{ x: number; y: number }>, scale: number, frame: ParticleFrame) {
+  const out = frame.pos[kind];
+  const total = list.length;
+  const want = Math.min(PARTICLE_CAPACITY, Math.max(0, Math.ceil(total * scale)));
+  // Deterministic thinning: every k-th particle. No random numbers.
+  const stride = want > 0 ? total / want : 1;
+  let n = 0;
+  for (let s = 0; s < want; s++) {
+    const p = list[Math.min(total - 1, Math.floor(s * stride))]!;
+    place(cap, kind, p.x, p.y, out, n * 3);
+    n++;
+  }
+  frame.count[kind] = n;
+}
+
+/** Fill `frame` from the model's particle layers. `scale` (0..1) thins them for low quality. */
+export function collectParticles(world: World, scale: number, frame: ParticleFrame): void {
+  const cap = capOf(world.droplet);
+  const s = Math.min(1, Math.max(0, scale));
+  fillKind(cap, "mineral", world.motes, s, frame);
+  fillKind(cap, "detritus", world.detritus, s, frame);
+  fillKind(cap, "plankton", world.plankton, s, frame);
+  fillKind(cap, "nectar", world.nectar, s, frame);
+  fillKind(cap, "spore", world.spores, s, frame);
+  const dna: { x: number; y: number }[] = [];
+  const ves: { x: number; y: number }[] = [];
+  const phage: { x: number; y: number }[] = [];
+  for (const p of world.parcels) (p.kind === "dna" ? dna : p.kind === "vesicle" ? ves : phage).push(p);
+  for (const p of world.microbes.phages) phage.push(p);
+  fillKind(cap, "dna", dna, s, frame);
+  fillKind(cap, "vesicle", ves, s, frame);
+  fillKind(cap, "phage", phage, s, frame);
+  let t = 0;
+  const clouds = [...world.toxins, ...world.puffs];
+  for (const c of clouds) {
+    if (t >= 64) break;
+    const rUm = Math.min(Math.hypot(c.x - CX, c.y - CY) * UM_PER_WORLD, cap.a);
+    const y = Math.max(0, capHeightAt(cap, rUm)) * 0.12;
+    worldToScene(c.x, c.y, y, sceneScratch);
+    frame.toxin[t * 4] = sceneScratch.x;
+    frame.toxin[t * 4 + 1] = sceneScratch.y;
+    frame.toxin[t * 4 + 2] = sceneScratch.z;
+    frame.toxin[t * 4 + 3] = umToScene(Math.max(8, c.r * UM_PER_WORLD));
+    t++;
+  }
+  frame.toxinCount = t;
+}
+
+export type LightFrame = {
+  x: number;
+  y: number;
+  z: number;
+  /** Model light power (≈ 0.5 dusk … 1.2 noon). */
+  power: number;
+  weather: string;
+  season: string;
+};
+
+/** The model's light source as a scene position above the drop, plus sky state. */
+export function collectLight(world: World, out: LightFrame): LightFrame {
+  const cap = capOf(world.droplet);
+  worldToScene(world.light.x, world.light.y, cap.h + 450, sceneScratch);
+  out.x = sceneScratch.x;
+  out.y = sceneScratch.y;
+  out.z = sceneScratch.z;
+  out.power = world.lightPower;
+  out.weather = world.weather;
+  out.season = world.season;
+  return out;
+}
+
+/** Sky gradient (near, far) per weather; same palette as the 2D view. */
+export function skyColors(weather: string, season: string): [string, string] {
+  switch (weather) {
+    case "rain":
+      return ["#123044", "#050c14"];
+    case "drought":
+      return ["#3a2814", "#110e0a"];
+    case "frost":
+      return ["#1c3a52", "#070e16"];
+    case "bloom":
+      return ["#163828", "#06120e"];
+    case "haze":
+      return ["#2e2a16", "#0c0e0a"];
+    case "snow":
+      return ["#243e52", "#070d14"];
+    case "dust":
+      return ["#3a2c16", "#120e08"];
+    default:
+      return season === "summer" ? ["#1c3c42", "#08141a"] : ["#0c2230", "#050d12"];
+  }
+}

@@ -26,6 +26,8 @@ import { presetById } from "@/sim/lab/presets";
 import { runAudit } from "@/sim/validate/audit";
 import { temperatureCFromLegacy } from "@/sim/physics/units";
 import { bindCanvas, clientToWorld, getCamera, panByScreen, resetCamera, setFollowEnabled, zoomAt, zoomCenter, type Insets } from "@/sim/render";
+import { loadQualityChoice, loadViewMode, saveQualityChoice, saveViewMode, webgl2Available } from "@/view3d/support";
+import type { View3D, View3DState } from "@/view3d/scene";
 
 type Tool = "watch" | "light" | "nutrient" | "toxin" | "seed" | "favor" | "cross";
 
@@ -125,6 +127,11 @@ export function DropletApp() {
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ dist: number; x: number; y: number } | null>(null);
   const watchDrag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const host3dRef = useRef<HTMLDivElement>(null);
+  const view3dRef = useRef<View3D | null>(null);
+  const stop2dRef = useRef<(() => void) | null>(null);
+  const disposedRef = useRef(false);
+  const applyRef = useRef<(p: { x: number; y: number }, fromMove: boolean) => void>(() => {});
 
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [tool, setTool] = useState<Tool>("watch");
@@ -136,6 +143,12 @@ export function DropletApp() {
   const [genesOpen, setGenesOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [cam, setCam] = useState({ zoom: 1, follow: false });
+  const [view, setView] = useState<"2d" | "3d">("2d");
+  const [show3d, setShow3d] = useState(false);
+  const [glOk, setGlOk] = useState(true);
+  const [v3, setV3] = useState<View3DState | null>(null);
+  const [qualityChoice, setQualityChoice] = useState("auto");
+  const [layer, setLayer] = useState(2);
 
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
@@ -152,19 +165,24 @@ export function DropletApp() {
     if (topRef.current) ro.observe(topRef.current);
     if (botRef.current) ro.observe(botRef.current);
     return () => ro.disconnect();
-  }, [hint, news, envOpen, speciesOpen, genesOpen, tool, confirmReset, snap?.selected?.id]);
+  }, [hint, news, envOpen, speciesOpen, genesOpen, tool, confirmReset, snap?.selected?.id, view, snap?.fieldView]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    disposedRef.current = false;
     const world = new World();
     world.restore();
     worldRef.current = world;
     setSnap(world.snapshot());
+    const gl = webgl2Available();
+    setGlOk(gl);
+    setQualityChoice(loadQualityChoice());
+    if (gl && loadViewMode() === "3d") setView("3d");
     if (localStorage.getItem("kaplya-hint") === "1") setHint(false);
     if (localStorage.getItem("kaplya-hint") === "1" && localStorage.getItem("kaplya-news") !== "1") setNews(true);
     const runner = runnerRef.current;
-    const stop = bindCanvas(canvas, world, () => insetsRef.current);
+    stop2dRef.current = bindCanvas(canvas, world, () => insetsRef.current);
     const poll = window.setInterval(() => {
       if (runner.status === "running") runner.advance(world, runner.stepsPerFrame);
       setSnap(world.snapshot());
@@ -172,6 +190,15 @@ export function DropletApp() {
         const next = getCamera();
         return prev.zoom === next.zoom && prev.follow === next.follow ? prev : next;
       });
+      const v = view3dRef.current;
+      if (v) {
+        const st = v.state();
+        setV3((prev) =>
+          prev && prev.preset === st.preset && prev.follow === st.follow && prev.cut === st.cut && prev.level === st.level && prev.choice === st.choice && Math.round(prev.fps) === Math.round(st.fps)
+            ? prev
+            : st,
+        );
+      }
     }, 250);
     const save = window.setInterval(() => {
       if (stashRef.current) return;
@@ -187,14 +214,18 @@ export function DropletApp() {
         if (speed) world.setSpeed(speed);
       } else if ((e.key === "+" || e.key === "=") && canvas) {
         e.preventDefault();
-        zoomCenter(canvas, 1.18, insetsRef.current);
+        if (view3dRef.current) view3dRef.current.zoomBy(1.18);
+        else zoomCenter(canvas, 1.18, insetsRef.current);
       } else if ((e.key === "-" || e.key === "_") && canvas) {
         e.preventDefault();
-        zoomCenter(canvas, 1 / 1.18, insetsRef.current);
+        if (view3dRef.current) view3dRef.current.zoomBy(1 / 1.18);
+        else zoomCenter(canvas, 1 / 1.18, insetsRef.current);
       } else if (e.key === "0") {
-        resetCamera();
+        if (view3dRef.current) view3dRef.current.home();
+        else resetCamera();
       } else if (e.key === "f" && (world.selectedId != null || world.highlightLineage != null)) {
-        setFollowEnabled(!getCamera().follow);
+        if (view3dRef.current) view3dRef.current.setFollow(!view3dRef.current.state().follow);
+        else setFollowEnabled(!getCamera().follow);
       }
       setSnap(world.snapshot());
       setCam(getCamera());
@@ -208,7 +239,9 @@ export function DropletApp() {
     canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKey);
     return () => {
-      stop();
+      disposedRef.current = true;
+      stop2dRef.current?.();
+      stop2dRef.current = null;
       window.clearInterval(poll);
       window.clearInterval(save);
       world.persist();
@@ -216,6 +249,54 @@ export function DropletApp() {
       window.removeEventListener("keydown", onKey);
     };
   }, []);
+
+  // The 3D view is a separate chunk (three.js). It loads only when 3D is switched on, and it takes over
+  // the frame loop (stepping the model) from the 2D canvas while it is active.
+  useEffect(() => {
+    if (view !== "3d") return;
+    const world = worldRef.current;
+    const canvas = canvasRef.current;
+    const host = host3dRef.current;
+    if (!world || !canvas || !host) return;
+    let cancelled = false;
+    let mounted: View3D | null = null;
+    import("@/view3d/scene")
+      .then((m) => {
+        if (cancelled) return;
+        stop2dRef.current?.();
+        stop2dRef.current = null;
+        mounted = m.mountView3D(host, world, {
+          getTool: () => toolRef.current,
+          onPoint: (p, fromMove) => applyRef.current(p, fromMove),
+          getInsets: () => insetsRef.current,
+          quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
+        });
+        view3dRef.current = mounted;
+        setShow3d(true);
+        setV3(mounted.state());
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setGlOk(false);
+        setView("2d");
+      });
+    return () => {
+      cancelled = true;
+      if (mounted) {
+        mounted.dispose();
+        view3dRef.current = null;
+        setShow3d(false);
+        setV3(null);
+        if (!disposedRef.current) stop2dRef.current = bindCanvas(canvas, world, () => insetsRef.current);
+      }
+    };
+  }, [view]);
+
+  function chooseView(next: "2d" | "3d") {
+    if (next === "3d" && !glOk) return;
+    saveViewMode(next);
+    setView(next);
+  }
 
   function sync() {
     const world = worldRef.current;
@@ -242,6 +323,7 @@ export function DropletApp() {
     else world.selectAt(p.x, p.y);
     setSnap(world.snapshot());
   }
+  applyRef.current = apply;
 
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -331,9 +413,10 @@ export function DropletApp() {
 
   return (
     <main className="fixed inset-0 select-none overflow-hidden bg-ink text-mist">
+      <div ref={host3dRef} className={show3d ? "absolute inset-0" : "hidden"} />
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 h-full w-full touch-none"
+        className={show3d ? "hidden" : "absolute inset-0 h-full w-full touch-none"}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(e) => endPointer(e, true)}
@@ -411,11 +494,41 @@ export function DropletApp() {
               >
                 {snap?.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
               </IconButton>
+              <div
+                role="group"
+                aria-label="Вид"
+                className="flex h-11 overflow-hidden rounded-xl bg-ink-2/80 text-xs font-medium"
+              >
+                <button
+                  type="button"
+                  aria-pressed={view === "2d"}
+                  onClick={() => chooseView("2d")}
+                  className={`px-3 ${view === "2d" ? "bg-biolume text-biolume-ink" : "text-mist"}`}
+                >
+                  2D
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "3d"}
+                  aria-disabled={!glOk}
+                  disabled={!glOk}
+                  title={glOk ? "Трёхмерный вид" : "3D недоступен: нужен WebGL2"}
+                  onClick={() => chooseView("3d")}
+                  className={`px-3 ${view === "3d" ? "bg-biolume text-biolume-ink" : glOk ? "text-mist" : "text-muted opacity-50"}`}
+                >
+                  3D
+                </button>
               </div>
+              </div>
+              {!glOk ? <p className="text-right text-[11px] text-muted">3D: нужен WebGL2</p> : null}
               <div className="flex gap-1">
                 <IconButton
                   label="Дальше"
                   onClick={() => {
+                    if (view3dRef.current) {
+                      view3dRef.current.zoomBy(1 / 1.18);
+                      return;
+                    }
                     const canvas = canvasRef.current;
                     if (!canvas) return;
                     zoomCenter(canvas, 1 / 1.18, insetsRef.current);
@@ -428,16 +541,24 @@ export function DropletApp() {
                   type="button"
                   aria-label="Вернуть обзор"
                   onClick={() => {
+                    if (view3dRef.current) {
+                      view3dRef.current.home();
+                      return;
+                    }
                     resetCamera();
                     setCam(getCamera());
                   }}
                   className="flex h-11 min-w-11 items-center justify-center rounded-xl bg-ink-2/80 px-2 text-xs font-medium text-mist"
                 >
-                  {cam.zoom < 1.05 ? "обзор" : `×${cam.zoom.toFixed(1)}`}
+                  {show3d || cam.zoom < 1.05 ? "обзор" : `×${cam.zoom.toFixed(1)}`}
                 </button>
                 <IconButton
                   label="Ближе"
                   onClick={() => {
+                    if (view3dRef.current) {
+                      view3dRef.current.zoomBy(1.18);
+                      return;
+                    }
                     const canvas = canvasRef.current;
                     if (!canvas) return;
                     zoomCenter(canvas, 1.18, insetsRef.current);
@@ -448,10 +569,15 @@ export function DropletApp() {
                 </IconButton>
                 {snap?.selected || snap?.highlightLineage ? (
                   <IconButton
-                    label={cam.follow ? "Отпустить" : "Следить"}
-                    pressed={cam.follow}
+                    label={(show3d ? v3?.follow : cam.follow) ? "Отпустить" : "Следить"}
+                    pressed={show3d ? (v3?.follow ?? false) : cam.follow}
                     tone="live"
                     onClick={() => {
+                      if (view3dRef.current) {
+                        view3dRef.current.setFollow(!view3dRef.current.state().follow);
+                        setV3(view3dRef.current.state());
+                        return;
+                      }
                       setFollowEnabled(!getCamera().follow);
                       setCam(getCamera());
                     }}
@@ -483,6 +609,32 @@ export function DropletApp() {
             ))}
           </div>
           <p className="mt-1 text-xs text-muted">×1 — как течёт время. ×100 — сутки за несколько секунд.</p>
+          {show3d && v3 ? (
+            <View3DBar
+              state={v3}
+              fieldView={snap?.fieldView ?? null}
+              layer={layer}
+              quality={qualityChoice}
+              onPreset={(p) => {
+                view3dRef.current?.setPreset(p);
+                if (view3dRef.current) setV3(view3dRef.current.state());
+              }}
+              onCut={(on) => {
+                view3dRef.current?.setCut(on);
+                if (view3dRef.current) setV3(view3dRef.current.state());
+              }}
+              onLayer={(n) => {
+                setLayer(n);
+                view3dRef.current?.setFieldLayer(n);
+              }}
+              onQuality={(c) => {
+                setQualityChoice(c);
+                saveQualityChoice(c);
+                view3dRef.current?.setQuality(c as "auto" | "low" | "medium" | "high");
+                if (view3dRef.current) setV3(view3dRef.current.state());
+              }}
+            />
+          ) : null}
           {snap && snap.mode !== "laboratory" ? (
             <div className="mt-2 flex items-center gap-1 overflow-x-auto">
               <span className="shrink-0 pr-1 text-xs text-muted">ход</span>
@@ -1324,6 +1476,80 @@ function Legend({ className, label, value }: { className: string; label: string;
         <span className="ml-1 hidden md:inline">{label}</span>
       </span>
     </span>
+  );
+}
+
+function View3DBar({
+  state,
+  fieldView,
+  layer,
+  quality,
+  onPreset,
+  onCut,
+  onLayer,
+  onQuality,
+}: {
+  state: View3DState;
+  fieldView: string | null;
+  layer: number;
+  quality: string;
+  onPreset: (p: "top" | "side") => void;
+  onCut: (on: boolean) => void;
+  onLayer: (n: number) => void;
+  onQuality: (c: string) => void;
+}) {
+  const chip = (on: boolean) =>
+    `h-9 shrink-0 rounded-full px-3 text-xs ${on ? "bg-biolume text-biolume-ink" : "bg-ink-2/80 text-mist"}`;
+  return (
+    <div className="mt-2 flex flex-col gap-1">
+      <div className="flex items-center gap-1 overflow-x-auto">
+        <span className="shrink-0 pr-1 text-xs text-muted">3D</span>
+        <button type="button" aria-pressed={state.preset === "top"} className={chip(state.preset === "top")} onClick={() => onPreset("top")}>
+          Сверху
+        </button>
+        <button type="button" aria-pressed={state.preset === "side"} className={chip(state.preset === "side")} onClick={() => onPreset("side")}>
+          Сбоку
+        </button>
+        <button type="button" aria-pressed={state.cut} className={chip(state.cut)} onClick={() => onCut(!state.cut)}>
+          Разрез
+        </button>
+        <span className="shrink-0 pl-2 pr-1 text-xs text-muted">качество</span>
+        {(
+          [
+            ["auto", "Авто"],
+            ["low", "Низ"],
+            ["medium", "Сред"],
+            ["high", "Выс"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={quality === id} className={chip(quality === id)} onClick={() => onQuality(id)}>
+            {label}
+          </button>
+        ))}
+        <span className="shrink-0 pl-1 text-[11px] tabular-nums text-muted">
+          {Math.round(state.fps)} к/с · {state.level === "low" ? "низ" : state.level === "medium" ? "сред" : "выс"}
+        </span>
+      </div>
+      {fieldView && fieldView !== "flow" ? (
+        <label className="flex items-center gap-2 text-xs text-muted">
+          <span className="shrink-0">слой поля</span>
+          <input
+            type="range"
+            min={1}
+            max={4}
+            step={0.05}
+            value={layer}
+            onChange={(e) => onLayer(Number(e.target.value))}
+            className="h-6 w-40 accent-[var(--color-biolume,#7affd9)]"
+            aria-label="Высота среза поля: от дна к поверхности"
+          />
+          <span className="tabular-nums">{layer.toFixed(1)}</span>
+          <span>дно → поверхность</span>
+        </label>
+      ) : fieldView === "flow" ? (
+        <p className="text-xs text-muted">Поле «ток» в 3D пока только в 2D-виде.</p>
+      ) : null}
+    </div>
   );
 }
 
