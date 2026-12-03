@@ -60,7 +60,7 @@
 | `1a707f7` | шаг 1: диагностика (`state-diff.ts`, `diag-persistence.ts`) и фикстура старого формата; только тестовый/диагностический код |
 | `b13c464` | шаг 2: `persistence.ts` (+ `ablate-persistence.ts`) |
 | `92e85cc` | шаг 3: тесты (`world-golden.test.ts`, `persistence.test.ts`, `package.json`) |
-| последний | шаг 4: `AGENTS.md`, этот отчёт |
+| `9f18267` | шаг 4: `AGENTS.md`, этот отчёт |
 
 ## Проверки
 
