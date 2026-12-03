@@ -105,7 +105,9 @@ export type InterventionType =
   | "CHANGE_AIRFLOW"
   | "CHANGE_GRAVITY_ORIENTATION"
   | "DISTURBANCE"
-  | "CHANGE_SUBSTRATE";
+  | "CHANGE_SUBSTRATE"
+  /** Pipette (A1). parameters: substance (registry id), amount (rise of the whole-drop mean), x, y (world units; default centre). */
+  | "ADD_SUBSTANCE";
 
 export type ExperimentIntervention = {
   time: number;

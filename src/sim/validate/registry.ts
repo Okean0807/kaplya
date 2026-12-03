@@ -64,6 +64,14 @@ export const ASSUMPTIONS: ModelAssumption[] = [
     approximation: "пауза 2.8 с и плата за переход",
     confidence: "medium",
   },
+  {
+    id: "A010",
+    category: "chemistry",
+    description:
+      "Пипетка вносит вещество мгновенно в объём ячеек сетки 16×16×4 (без капли-носителя и без перемешивания струёй).",
+    approximation: "усечённое гауссово ядро σ = 1 ячейка, радиус 2; доза ≤ 0.05 от среднего по капле; вклад идёт во входной счёт C, N, P или O₂",
+    confidence: "medium",
+  },
 ];
 
 export const LIMITATIONS: KnownLimitation[] = [

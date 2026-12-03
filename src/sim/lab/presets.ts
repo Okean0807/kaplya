@@ -197,6 +197,7 @@ export function presetList(): ExperimentDefinition[] {
     }),
     headlineExperiment(),
     ...physiologyExperiments(),
+    ...phosphatePulse(),
   ];
 }
 
@@ -302,6 +303,43 @@ function physiologyExperiments(): ExperimentDefinition[] {
       name: "Отход как корм",
       description: "Фотосинтез отдаёт растворённую органику в поле. Гетеротроф ест это поле, а не получает прибавку за соседство.",
       parameters: { "population.algae": 20, "population.bacteria": 16, "setup.replace": 1, "light.intensity": 1.1 },
+    }),
+  ];
+}
+
+/**
+ * Stage A1: control against a phosphate pulse from the pipette. Same seed, same phosphorus-poor start;
+ * the treatment gets 0.04 (rise of the whole-drop mean PO₄³⁻) at the centre of the drop at t = 10 s.
+ */
+function phosphatePulse(): ExperimentDefinition[] {
+  const common = {
+    duration: 120,
+    timestep: 0.1,
+    sampleInterval: 5,
+    seed: 2024,
+    parameters: { "nutrient.P": 0.005, "nutrient.N": 0.35, "population.algae": 28, "setup.replace": 1, "phage.count": 0 },
+    measurements: [...CORE, "phosphorus", "trophicPhoto"],
+  };
+  return [
+    worldBase({
+      ...common,
+      id: "phosphate-pulse",
+      name: "Импульс фосфата",
+      description: "Фосфорно-бедная капля с водорослями; в центр пипеткой вносится PO₄³⁻. Контроль — тот же опыт без импульса.",
+      group: "treatment",
+      hypothesis: {
+        statement: "Если рост ограничен фосфором, импульс PO₄³⁻ увеличивает биомассу фототрофов относительно контроля.",
+        independentVariables: ["ADD_SUBSTANCE phosphate"],
+        dependentVariables: ["phosphorus", "trophicPhoto", "biomass"],
+        expectedDirection: { phosphorus: "increase", trophicPhoto: "increase" },
+      },
+      interventions: [{ time: 10, type: "ADD_SUBSTANCE", parameters: { substance: "phosphate", amount: 0.04 } }],
+    }),
+    worldBase({
+      ...common,
+      id: "phosphate-pulse-control",
+      name: "Импульс фосфата, контроль",
+      group: "control",
     }),
   ];
 }
