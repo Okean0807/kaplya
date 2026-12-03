@@ -65,7 +65,7 @@ export class ParticleLayer {
     }
     this.toxins = new THREE.InstancedMesh(
       new THREE.SphereGeometry(1, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.18, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff4d4d).multiplyScalar(6), transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false }),
       TOXIN_CAPACITY,
     );
     this.toxins.count = 0;
@@ -74,7 +74,11 @@ export class ParticleLayer {
     this.group.add(this.toxins);
   }
 
-  update(frame: ParticleFrame) {
+  update(frame: ParticleFrame, timeSec = 0) {
+    // Spores glint: size and brightness breathe with time (a global, deterministic twinkle).
+    const spore = this.points.get("spore")!.material as THREE.PointsMaterial;
+    spore.size = STYLE.spore.size * (1 + 0.3 * Math.sin(timeSec * 6.5));
+    spore.opacity = 0.75 + 0.25 * Math.sin(timeSec * 6.5 + 1.3);
     for (const kind of PARTICLE_KINDS) {
       const pts = this.points.get(kind)!;
       const attr = pts.geometry.getAttribute("position") as THREE.BufferAttribute;

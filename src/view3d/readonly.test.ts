@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fnv1a } from "../sim/lab/hash.ts";
 import { World, type FieldView } from "../sim/world.ts";
-import { fieldVolume } from "../sim/world/views.ts";
+import { fieldVolume, flowAtMany, lightLevelAt } from "../sim/world/views.ts";
+import { createTracers, stepTracers } from "./tracers.ts";
 import { collectLight, collectOrganisms, collectParticles, createOrgFrame, createParticleFrame, recordPoses, type LightFrame } from "./data.ts";
 import { PoseBuffer } from "./interp.ts";
 
@@ -25,7 +26,17 @@ describe("3D view is read-only", () => {
     const orgs = createOrgFrame();
     const parts = createParticleFrame();
     const light: LightFrame = { x: 0, y: 0, z: 0, power: 1, weather: "clear", season: "spring" };
+    const tracers = createTracers();
+    const xy = new Float32Array(64);
+    const surf = new Uint8Array(32);
+    const flow = new Float32Array(64);
+    for (let k = 0; k < 32; k++) {
+      xy[k * 2] = 300 + k * 12;
+      xy[k * 2 + 1] = 280 + (k % 5) * 20;
+      surf[k] = k % 2;
+    }
     let volumes = 0;
+    let lit = 0;
     for (let i = 0; i < STEPS; i++) {
       // The field selection is part of the model's state, so both worlds get the same one.
       const view = VIEWS[Math.floor(i / 20) % VIEWS.length] ?? null;
@@ -36,6 +47,12 @@ describe("3D view is read-only", () => {
       // World A only: everything the 3D view reads. Every step, at several interpolation times.
       recordPoses(a, poses, i * DT);
       collectOrganisms(a, poses, i * DT + 0.01, orgs);
+      collectOrganisms(a, poses, i * DT + 0.02, orgs, 3); // magnified display, glow and flagella data
+      for (let k = 0; k < orgs.count; k++) if (orgs.glow[k]! > 0) lit++;
+      // New V2 read functions: tracers (flow field), flow samples, light level.
+      stepTracers(tracers, a, 120 + (i % 3) * 100);
+      flowAtMany(a, xy, surf, 32, flow);
+      lightLevelAt(a, xy[0]!, xy[1]!);
       collectParticles(a, 1, parts);
       collectParticles(a, 0.35, parts);
       collectLight(a, light);
@@ -43,6 +60,8 @@ describe("3D view is read-only", () => {
       void a.droplet;
     }
     assert.ok(volumes > 100, "field volumes were actually produced");
+    assert.ok(lit > 0, "photosynthesizers glowed at least once");
+    assert.ok(tracers.count >= 120, "tracers were advected");
     assert.deepEqual(digest(a), digest(b));
   });
 

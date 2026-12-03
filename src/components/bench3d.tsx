@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from "react";
+import type { BenchResult } from "@/view3d/bench";
+
+/**
+ * Benchmark page (?bench=1). It replaces the normal app on this URL: the app is not mounted, so the user's
+ * save is neither read nor written. Add &auto=1 to start at once.
+ */
+export default function Bench3D() {
+  const host = useRef<HTMLDivElement>(null);
+  const cancel = useRef({ cancelled: false });
+  const [phase, setPhase] = useState<"idle" | "run" | "done" | "error">("idle");
+  const [progress, setProgress] = useState("");
+  const [result, setResult] = useState<BenchResult | null>(null);
+  const [text, setText] = useState("");
+  const [copied, setCopied] = useState(false);
+  const started = useRef(false);
+
+  async function start() {
+    const el = host.current;
+    if (!el) return;
+    setPhase("run");
+    setResult(null);
+    cancel.current = { cancelled: false };
+    try {
+      const m = await import("@/view3d/bench");
+      const r = await m.runBench(el, {
+        signal: cancel.current,
+        onProgress: (level, elapsed, total) => setProgress(level ? `${level}: ${elapsed.toFixed(0)} / ${total.toFixed(0)} с` : ""),
+      });
+      setResult(r);
+      setText(m.formatBench(r));
+      (window as unknown as { __benchResult?: BenchResult }).__benchResult = r;
+      setPhase("done");
+    } catch {
+      setPhase("error");
+    }
+  }
+
+  useEffect(() => {
+    if (!started.current && new URLSearchParams(window.location.search).get("auto") === "1") {
+      started.current = true;
+      void start();
+    }
+    const c = cancel.current;
+    return () => {
+      // StrictMode runs effect → cleanup → effect: cancel the run and let the second pass restart it.
+      c.cancelled = true;
+      started.current = false;
+    };
+  }, []);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  }
+
+  return (
+    <main className="fixed inset-0 overflow-hidden bg-ink text-mist">
+      <div ref={host} className="absolute inset-0" />
+      <div className="absolute left-3 top-3 max-w-md rounded-2xl border border-line bg-ink-2/90 p-4 backdrop-blur-md">
+        <h1 className="font-display text-2xl leading-tight">Тест FPS: 3D</h1>
+        <p className="mt-1 text-sm text-muted">
+          Отдельный мир (~300 клеток, фиксированный seed), по 10 с на каждом уровне качества с эффектами по умолчанию. Ваше сохранение не читается и не меняется.
+        </p>
+        <div className="mt-3 flex gap-2">
+          <button type="button" disabled={phase === "run"} onClick={() => void start()} className="h-11 rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink disabled:opacity-50">
+            {phase === "run" ? "Идёт тест…" : phase === "done" ? "Повторить" : "Запустить"}
+          </button>
+          <a href="/" className="flex h-11 items-center rounded-full bg-ink-2 px-4 text-sm text-mist">
+            Назад
+          </a>
+        </div>
+        {phase === "run" ? <p className="mt-2 text-sm tabular-nums">{progress}</p> : null}
+        {phase === "error" ? <p className="mt-2 text-sm text-coral">Не удалось запустить тест (нужен WebGL2).</p> : null}
+        {result ? (
+          <div className="mt-3 text-sm">
+            <p className="text-muted">
+              GPU: {result.gpu} · {result.resolution} · ×{result.pixelRatio}
+            </p>
+            <table className="mt-2 w-full text-left tabular-nums">
+              <thead className="text-xs text-muted">
+                <tr>
+                  <th>качество</th>
+                  <th>клеток</th>
+                  <th>FPS ср.</th>
+                  <th>FPS 5%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.rows.map((r) => (
+                  <tr key={r.level}>
+                    <td>{r.level}</td>
+                    <td>{r.cells}</td>
+                    <td>{r.fpsAvg.toFixed(1)}</td>
+                    <td>{r.fps5.toFixed(1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button type="button" onClick={() => void copy()} className="mt-3 h-10 rounded-full bg-ink-2 px-4 text-sm text-mist">
+              {copied ? "Скопировано" : "Скопировать"}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </main>
+  );
+}

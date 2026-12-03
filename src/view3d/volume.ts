@@ -67,3 +67,75 @@ export function sliceColor(kind: string, t: number): [number, number, number, nu
       return [r(180 + 40 * t), r(120 + 80 * t), 40, a];
   }
 }
+
+export type FieldMeta = { label: string; unit: string; lo: number; hi: number; digits: number };
+
+/**
+ * Fixed colour ranges for each field, so the colour means the same thing from moment to moment (the 2D view
+ * rescales to the current min and max every frame; a nearly uniform field then looks like noise or a flat fill).
+ * Ranges cover what the model produces in normal play (checked on a sandbox world); values outside are clamped.
+ */
+export const FIELD_META: Record<string, FieldMeta> = {
+  oxygen: { label: "O₂", unit: "отн. ед.", lo: 0.3, hi: 1.0, digits: 2 },
+  co2: { label: "CO₂", unit: "отн. ед.", lo: 0, hi: 0.6, digits: 2 },
+  ph: { label: "pH", unit: "pH", lo: 6.5, hi: 8.5, digits: 1 },
+  doc: { label: "DOC", unit: "отн. ед.", lo: 0, hi: 0.5, digits: 2 },
+  nutrient: { label: "N/P", unit: "отн. ед. (меньшее из N и P)", lo: 0, hi: 0.6, digits: 2 },
+  eps: { label: "EPS", unit: "отн. ед.", lo: 0, hi: 0.05, digits: 3 },
+  signal: { label: "Сигнал", unit: "отн. ед.", lo: 0, hi: 0.02, digits: 3 },
+  phage: { label: "Фаги", unit: "доля", lo: 0, hi: 1, digits: 2 },
+  temp: { label: "Температура", unit: "°C", lo: 5, hi: 35, digits: 0 },
+  evap: { label: "Испарение", unit: "отн. ед.", lo: 0, hi: 0.004, digits: 4 },
+  tension: { label: "Натяжение γ", unit: "мН/м", lo: 60, hi: 80, digits: 0 },
+  deposit: { label: "Осаждение у края", unit: "вероятность", lo: 0, hi: 1, digits: 2 },
+};
+
+export function fieldMeta(kind: string): FieldMeta {
+  return FIELD_META[kind] ?? { label: kind, unit: "", lo: 0, hi: 1, digits: 2 };
+}
+
+/** Value → 0..1 on the fixed range of its field. */
+export function normalizeField(kind: string, v: number): number {
+  const m = fieldMeta(kind);
+  return Math.min(1, Math.max(0, (v - m.lo) / (m.hi - m.lo)));
+}
+
+/** Number of isoline intervals across the fixed range. */
+export const ISO_STEPS = 8;
+
+/** Legend stops (value, colour css) from low to high. */
+export function legendStops(kind: string, n = 5): { value: number; color: string }[] {
+  const m = fieldMeta(kind);
+  const out: { value: number; color: string }[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const [r, g, b] = sliceColor(kind, t);
+    out.push({ value: m.lo + (m.hi - m.lo) * t, color: `rgb(${r},${g},${b})` });
+  }
+  return out;
+}
+
+/**
+ * Transfer function of the volume rendering: a colour ramp and an opacity curve per field.
+ * `diverging` fields (pH) are transparent in the middle and strong at both ends.
+ */
+export type Transfer = { low: [number, number, number]; high: [number, number, number]; gain: number; curve: number; diverging: boolean; cloud: number };
+
+export function transferOf(kind: string): Transfer {
+  switch (kind) {
+    case "oxygen":
+      return { low: [0.1, 0.25, 0.4], high: [0.35, 0.85, 1.0], gain: 2.3, curve: 1.6, diverging: false, cloud: 0.25 };
+    case "doc":
+      return { low: [0.5, 0.3, 0.05], high: [1.0, 0.72, 0.18], gain: 3.2, curve: 1.3, diverging: false, cloud: 0.7 };
+    case "ph":
+      return { low: [0.2, 0.35, 1.0], high: [1.0, 0.3, 0.25], gain: 2.2, curve: 1.2, diverging: true, cloud: 0.3 };
+    case "co2":
+      return { low: [0.3, 0.3, 0.1], high: [0.85, 0.6, 0.2], gain: 2.6, curve: 1.4, diverging: false, cloud: 0.5 };
+    case "temp":
+      return { low: [0.15, 0.3, 0.9], high: [1.0, 0.35, 0.15], gain: 1.8, curve: 1.0, diverging: true, cloud: 0.1 };
+    case "signal":
+      return { low: [0.5, 0.2, 0.7], high: [1.0, 0.45, 0.95], gain: 3.2, curve: 1.2, diverging: false, cloud: 0.6 };
+    default:
+      return { low: [0.2, 0.4, 0.3], high: [0.75, 0.9, 0.45], gain: 2.2, curve: 1.3, diverging: false, cloud: 0.4 };
+  }
+}

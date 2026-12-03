@@ -6,6 +6,7 @@ import { depositionChance, dropletPhase, edgeEvapWeight, phaseLabel, substrateOf
 import { webEdges, type WebNode } from "../ecology/foodweb.ts";
 import { evenness, growthRate, shannon, simpson, type Population } from "../ecology/metrics.ts";
 import { defaultPhys, describePhysiology, distribution, type PhysiologyCard } from "../physiology/model.ts";
+import * as climate from "./climate.ts";
 import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, roleOf } from "../world.ts";
 import type { EcologyView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot, FieldView, World } from "../world.ts";
 
@@ -502,4 +503,23 @@ export function fieldVolume(w: World): FieldVolume | null {
     if (v > max) max = v;
   }
   return { kind: view, nx, ny, nz, values, min, max, planar };
+}
+
+/**
+ * Read-only sample of the model's flow field (µm/s in world axes) at `n` points, for the 3D tracers.
+ * `xy` holds x, y pairs (world units); `surface[i]` != 0 samples near the free surface, otherwise the substrate.
+ * `World.flowAt` only reads fields and takes no random numbers, so calling this cannot change the model.
+ */
+export function flowAtMany(w: World, xy: Float32Array, surface: Uint8Array, n: number, out: Float32Array): void {
+  const height = w.droplet.heightUm;
+  for (let i = 0; i < n; i++) {
+    const f = w.flowAt(xy[i * 2]!, xy[i * 2 + 1]!, surface[i] ? height * 0.9 : 0);
+    out[i * 2] = f.x;
+    out[i * 2 + 1] = f.y;
+  }
+}
+
+/** Read-only "how much light does the cell get": the model's own lightAt, for the glow of photosynthesizers. */
+export function lightLevelAt(w: World, x: number, y: number): number {
+  return climate.lightAt(w, x, y);
 }
