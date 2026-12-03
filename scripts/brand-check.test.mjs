@@ -327,9 +327,9 @@ const PROHIBITION_SECTIONS = [
   },
   {
     rel: "AGENTS.md",
-    label: "execution loop step 6",
-    from: "6. **Brand-asset pass",
-    until: /\n7\. /,
+    label: '§ "Grok platform only"',
+    from: "## Grok platform only",
+    until: /\n## /,
   },
 ];
 
