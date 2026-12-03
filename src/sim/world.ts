@@ -1,3 +1,7 @@
+import * as particles from "./world/particles.ts";
+import * as climate from "./world/climate.ts";
+import * as persistence from "./world/persistence.ts";
+import * as views from "./world/views.ts";
 import type { LabControls, LabPopulation } from "./lab/controls.ts";
 import { biomassPg, maintenanceFactor } from "./physics/biomass.ts";
 import { zoneAt, type BoundaryZone } from "./physics/boundary.ts";
@@ -14,8 +18,8 @@ import { ChemicalEnvironment, poolCarbon } from "./chemistry/environment.ts";
 import { assimilate, type DeathCause, type LifePhase } from "./chemistry/metabolism.ts";
 import { temperatureResponse } from "./chemistry/rates.ts";
 import type { ResourceOrigin } from "./physics/resources.ts";
-import { canMate, encodeTraits, geneticDistance, genomeSize as locusCount, locusIndex, allele, mutate as mutateGenes, recombine, reproductiveCompatibility, type Locus, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
-import { extinctionState, alleleMean, effectiveSize, geneDiversity, heterozygosity } from "./genetics/population.ts";
+import { canMate, encodeTraits, geneticDistance, locusIndex, allele, mutate as mutateGenes, recombine, reproductiveCompatibility, type Locus, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
+import { extinctionState } from "./genetics/population.ts";
 import { NEUTRAL, realize, type ExpressionContext } from "./genetics/realize.ts";
 import { conjugateMobile, transferAllele, type TransferKind } from "./genetics/transfer.ts";
 import { adhesionChance, detachChance, matrixResistance, matrixShelter } from "./microbial/biofilm.ts";
@@ -24,15 +28,11 @@ import { cheatsSignal, producesSignal } from "./microbial/signals.ts";
 import type { Infection, MicrobialView, PhysioState } from "./microbial/types.ts";
 import {
   coffeeSpeed,
-  depositionChance,
-  dropletPhase,
   edgeEvapWeight,
   evaporativeCooling,
   livingAngle,
   marangoniVelocity,
-  phaseLabel,
   relaxTemperature,
-  resuspensionRate,
   slopeDrift,
   substrateOf,
   surfaceTension,
@@ -48,11 +48,9 @@ import {
   encounterWeight,
   partitionMeal,
   toxinHarm,
-  webEdges,
   type EcoBody,
-  type WebNode,
 } from "./ecology/foodweb.ts";
-import { evenness, growthRate, shannon, simpson, type Population } from "./ecology/metrics.ts";
+import { type Population } from "./ecology/metrics.ts";
 import { lightAvoid, oxygenStyle, taxisStep } from "./ecology/taxis.ts";
 import { strategiesOf, uptakeFactor, type TrophicStrategy } from "./ecology/trophic.ts";
 import { UniformGrid } from "./perf/spatial.ts";
@@ -61,10 +59,7 @@ import { lockedMode, type PerformanceMode } from "./perf/modes.ts";
 import { JOURNAL_CAP, LAB_LOG_CAP } from "./perf/retention.ts";
 import {
   defaultPhys,
-  describePhysiology,
-  distribution,
   epsShedMass,
-  normalizePhys,
   planPhysiology,
   reserveCanBuild,
   type CellPhys,
@@ -74,21 +69,21 @@ import {
 export const WORLD = 1000;
 export const CX = 500;
 export const CY = 500;
-const BASE_R = 392;
-const CELL = 56;
+export const BASE_R = 392;
+export const CELL = 56;
 /** FPS safety limit. Ecological room is carryingCapacity(). */
 const TECHNICAL_CAP = 520;
 const HARD_CAP = TECHNICAL_CAP;
-const MAX_MOTES = 210;
-const MAX_DET = 170;
-const MAX_PLANK = 150;
+export const MAX_MOTES = 210;
+export const MAX_DET = 170;
+export const MAX_PLANK = 150;
 const MAX_NECTAR = 90;
 const MAX_SPORES = 72;
 const MAX_PUFFS = 12;
 const MAX_PARCELS = 56;
 const SPEC = 0.24;
-const SAVE_KEY = "kaplya-world-v2";
-const SAVE_KEY_V1 = "kaplya-world-v1";
+export const SAVE_KEY = "kaplya-world-v2";
+export const SAVE_KEY_V1 = "kaplya-world-v1";
 
 export type Role = "photo" | "graze" | "hunt" | "scavenge" | "filter" | "sip" | "latch" | "venom";
 
@@ -116,60 +111,11 @@ export const WEATHER_LABEL: Record<WeatherId, string> = {
 const SEASON_ORDER: SeasonId[] = ["spring", "summer", "autumn", "winter"];
 const SEASON_DAYS = 12;
 export const DROP_RADIUS_MAX = Math.sqrt(10);
-const VOL_MIN = 0.24;
+export const VOL_MIN = 0.24;
 /** Wall-clock scale of ×1: one drop-second takes ten real seconds, so a day lasts about eight minutes. */
 export const REAL_PACE = 0.1;
 export const SPEEDS = [1, 5, 10, 20, 50, 100] as const;
 export type SimSpeed = (typeof SPEEDS)[number];
-
-const SEASON_BASE: Record<SeasonId, { light: number; temp: number; chem: number; vol: number }> = {
-  spring: { light: 0.98, temp: 0.94, chem: 0.04, vol: 1.02 },
-  summer: { light: 1.16, temp: 1.1, chem: -0.1, vol: 0.98 },
-  autumn: { light: 0.8, temp: 0.96, chem: 0.16, vol: 1 },
-  winter: { light: 0.56, temp: 0.8, chem: 0, vol: 0.92 },
-};
-
-const WEATHER_SHIFT: Record<WeatherId, { light: number; temp: number; chem: number; vol: number }> = {
-  clear: { light: 0.08, temp: 0.02, chem: 0, vol: 0 },
-  rain: { light: -0.2, temp: -0.08, chem: -0.08, vol: 0 },
-  drought: { light: 0.1, temp: 0.16, chem: -0.12, vol: -0.08 },
-  frost: { light: -0.08, temp: -0.14, chem: 0.02, vol: -0.02 },
-  bloom: { light: 0.04, temp: 0.03, chem: 0.22, vol: 0.02 },
-  haze: { light: -0.2, temp: -0.02, chem: 0.04, vol: -0.02 },
-  snow: { light: -0.22, temp: -0.24, chem: -0.06, vol: 0 },
-  dust: { light: -0.16, temp: 0.08, chem: 0.1, vol: -0.06 },
-};
-
-const WEATHER_WEIGHTS: Record<SeasonId, [WeatherId, number][]> = {
-  spring: [
-    ["clear", 3],
-    ["rain", 4],
-    ["bloom", 3],
-    ["dust", 1],
-    ["frost", 1],
-  ],
-  summer: [
-    ["clear", 2],
-    ["drought", 3],
-    ["dust", 3],
-    ["bloom", 2],
-    ["rain", 2],
-  ],
-  autumn: [
-    ["rain", 4],
-    ["dust", 2],
-    ["clear", 2],
-    ["haze", 2],
-    ["frost", 1],
-  ],
-  winter: [
-    ["snow", 5],
-    ["frost", 2],
-    ["clear", 2],
-    ["haze", 1],
-    ["rain", 1],
-  ],
-};
 
 export type Genome = {
   photo: number;
@@ -262,7 +208,7 @@ export type Organism = Genome & {
   phys: CellPhys;
 };
 
-type Mote = {
+export type Mote = {
   x: number;
   y: number;
   vx: number;
@@ -340,7 +286,7 @@ export type HgtView = Record<HgtKind, number> & {
   vesicles: number;
 };
 
-type Lineage = {
+export type Lineage = {
   id: number;
   name: string;
   hue: number;
@@ -574,7 +520,7 @@ const GENE_DEFAULT: Genome = {
   hue: 90,
 };
 
-function finishGenome(g: Partial<Genome>): Genome {
+export function finishGenome(g: Partial<Genome>): Genome {
   const n = { ...GENE_DEFAULT };
   for (const k of GENE_KEYS) {
     const v = g[k];
@@ -788,7 +734,7 @@ const ROOTS = [
   "Глоток",
 ];
 
-const TRAITS: { key: keyof Genome; label: string }[] = [
+export const TRAITS: { key: keyof Genome; label: string }[] = [
   { key: "photo", label: "Свет" },
   { key: "graze", label: "Выпас" },
   { key: "hunt", label: "Охота" },
@@ -820,24 +766,24 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export const ROLE_KEYS: Role[] = ["photo", "graze", "hunt", "scavenge", "filter", "sip", "latch", "venom"];
 
-function nearestSpeed(n: number | undefined): SimSpeed {
+export function nearestSpeed(n: number | undefined): SimSpeed {
   if (n === 3) return 5;
   if (n === 8) return 10;
   for (const speed of SPEEDS) if (speed === n) return speed;
   return 1;
 }
 
-function seasonOf(time: number): SeasonId {
+export function seasonOf(time: number): SeasonId {
   const day = Math.floor(time / 48);
   return SEASON_ORDER[Math.floor(day / SEASON_DAYS) % SEASON_ORDER.length] ?? "spring";
 }
 
-function clamp(v: number, a: number, b: number) {
+export function clamp(v: number, a: number, b: number) {
   if (!Number.isFinite(v)) return (a + b) * 0.5;
   return v < a ? a : v > b ? b : v;
 }
 
-function columnMeanOf(field: { nx: number; ny: number; nz: number; get(i: number, j: number, k: number): number }) {
+export function columnMeanOf(field: { nx: number; ny: number; nz: number; get(i: number, j: number, k: number): number }) {
   const out = new Float64Array(field.nx * field.ny);
   for (let j = 0; j < field.ny; j++) {
     for (let i = 0; i < field.nx; i++) {
@@ -861,13 +807,13 @@ function freshPhysio() {
   };
 }
 
-function radiusOf(size: number) {
+export function radiusOf(size: number) {
   return 4.6 + size * 12;
 }
 
 const INITIAL_RESERVE_FRACTION = 0.2;
 
-function bodyStores(biomass: number) {
+export function bodyStores(biomass: number) {
   const structuralC = poolCarbon(biomass);
   const reserveC = structuralC * INITIAL_RESERVE_FRACTION;
   return {
@@ -888,7 +834,7 @@ function bodyStores(biomass: number) {
   };
 }
 
-function emptyHist(): HistSample {
+export function emptyHist(): HistSample {
   return { photo: 0, graze: 0, hunt: 0, scavenge: 0, filter: 0, sip: 0, latch: 0, venom: 0 };
 }
 
@@ -917,7 +863,7 @@ export function genomeDistance(a: Genome, b: Genome) {
   return Math.sqrt(s);
 }
 
-function emptyHgt(): Record<HgtKind, number> {
+export function emptyHgt(): Record<HgtKind, number> {
   return { transform: 0, conjugate: 0, transduce: 0, vesicle: 0, parasite: 0 };
 }
 
@@ -954,7 +900,7 @@ function surplusGene(donor: Genome, recip: Genome, bias: { armor: number; photo:
   return best;
 }
 
-function behaviorsOf(o: Organism): string[] {
+export function behaviorsOf(o: Organism): string[] {
   const b: string[] = [];
   if (o.school > 0.45) b.push("стая");
   if (o.venom > 0.45) b.push("яд");
@@ -1024,27 +970,42 @@ export class World {
   private mineralMass = 0.42;
   private organicMass = 0.24;
   private siltMass = 0.06;
-  private geometry: DropletGeometry = geometryFromRadiusScale(1);
-  private temperature = new TemperatureField(20);
+  /** @internal world module */
+  geometry: DropletGeometry = geometryFromRadiusScale(1);
+  /** @internal world module */
+  temperature = new TemperatureField(20);
   private velocityField = new VelocityField();
   private evaporation = new EvaporationModel();
-  private substrate: SubstrateId = "glass";
-  private contactAngle = CONTACT_ANGLE;
-  private incline = 0;
+  /** @internal world module */
+  substrate: SubstrateId = "glass";
+  /** @internal world module */
+  contactAngle = CONTACT_ANGLE;
+  /** @internal world module */
+  incline = 0;
   private inclineAz = 0;
-  private dryLock = false;
-  private evapBoost = 1;
-  private airflow = 0;
-  private airflowLeft = 0;
-  private windX = 0;
-  private windY = 0;
-  private lastLossRate = 0;
-  private netWaterRate = 0;
-  private water: WaterLedger = { initial: 0, input: 0, evaporated: 0, overflow: 0 };
+  /** @internal world module */
+  dryLock = false;
+  /** @internal world module */
+  evapBoost = 1;
+  /** @internal world module */
+  airflow = 0;
+  /** @internal world module */
+  airflowLeft = 0;
+  /** @internal world module */
+  windX = 0;
+  /** @internal world module */
+  windY = 0;
+  /** @internal world module */
+  lastLossRate = 0;
+  /** @internal world module */
+  netWaterRate = 0;
+  /** @internal world module */
+  water: WaterLedger = { initial: 0, input: 0, evaporated: 0, overflow: 0 };
   chemicals = new ChemicalEnvironment();
   /** Biofilm, signals, phages and dormancy. The droplet still owns the fields. */
   readonly microbes = new MicrobialProcesses();
-  private microClock: Record<string, number> = {};
+  /** @internal world module */
+  microClock: Record<string, number> = {};
   mode: SimMode = "sandbox";
   exchange: ExchangeMode = "open";
   /** Population rescue and free plankton trickle. Off in laboratory mode. */
@@ -1053,46 +1014,69 @@ export class World {
   protocolLock = false;
   /** Canvas keeps painting but does not advance time while an experiment owns the step. */
   experimentHold = false;
-  private labEvaporate = false;
-  private labHumidity: number | null = null;
-  private birthCap = HARD_CAP;
+  /** @internal world module */
+  labEvaporate = false;
+  /** @internal world module */
+  labHumidity: number | null = null;
+  /** @internal world module */
+  birthCap = HARD_CAP;
   private labLog: SimEvent[] = [];
   fieldView: FieldView | null = null;
   flux = { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 };
   readonly rng: Rng;
   /** Mean of the oxygen field, 0–1. Feeds carrying capacity, not the old metabolic formulas. */
   private oxygenMean = 0.72;
-  private mineralMoteOrigin: ResourceOrigin = "closed-cycle";
-  private seepOrigin: ResourceOrigin = "open-input";
-  private journal: SimEvent[] = [];
-  private photoSum = 0;
-  private respSum = 0;
-  private birthSum = 0;
-  private deathSum = 0;
+  /** @internal world module */
+  mineralMoteOrigin: ResourceOrigin = "closed-cycle";
+  /** @internal world module */
+  seepOrigin: ResourceOrigin = "open-input";
+  /** @internal world module */
+  journal: SimEvent[] = [];
+  /** @internal world module */
+  photoSum = 0;
+  /** @internal world module */
+  respSum = 0;
+  /** @internal world module */
+  birthSum = 0;
+  /** @internal world module */
+  deathSum = 0;
   private predationSum = 0;
   private decompSum = 0;
-  private predationRate = 0;
-  private decompositionRate = 0;
+  /** @internal world module */
+  predationRate = 0;
+  /** @internal world module */
+  decompositionRate = 0;
   private mutationLog: MutationEvent[] = [];
   /** Temporary pH shock. Climate relaxes it. */
   private alkalinityBias = 0;
-  private rateClock = 0;
-  private rates = { birth: 0, death: 0, photo: 0, resp: 0 };
+  /** @internal world module */
+  rateClock = 0;
+  /** @internal world module */
+  rates = { birth: 0, death: 0, photo: 0, resp: 0 };
   private lastDeathNote = -20;
-  private weatherLeft = 90;
-  private outsideAcc = 0;
-  private skyHold = { light: 0, temp: 0, chem: 0, vol: 0 };
-  private lastVolume = 1;
-  private snowBank = 0;
+  /** @internal world module */
+  weatherLeft = 90;
+  /** @internal world module */
+  outsideAcc = 0;
+  /** @internal world module */
+  skyHold = { light: 0, temp: 0, chem: 0, vol: 0 };
+  /** @internal world module */
+  lastVolume = 1;
+  /** @internal world module */
+  snowBank = 0;
   private bioAcc = 0;
-  private floodMark: "none" | "rise" | "full" | "ebb" = "none";
-  private arriveClock = -30;
+  /** @internal world module */
+  floodMark: "none" | "rise" | "full" | "ebb" = "none";
+  /** @internal world module */
+  arriveClock = -30;
   private mineralUse = 0;
   private organicUse = 0;
   private exudate = 0;
-  private shade = new Map<number, number>();
+  /** @internal world module */
+  shade = new Map<number, number>();
   private lastFace = -40;
-  private lastHatch = -40;
+  /** @internal world module */
+  lastHatch = -40;
   speed: SimSpeed = 1;
   paused = false;
   time = 0;
@@ -1158,14 +1142,16 @@ export class World {
     else this.water.overflow += -other;
   }
 
-  private resetWaterBook() {
+  /** @internal world module */
+  resetWaterBook() {
     this.water = { initial: this.geometry.volumeUl, input: 0, evaporated: 0, overflow: 0 };
   }
   get droplet(): DropletGeometry {
     return this.geometry;
   }
 
-  private lineages = new Map<number, Lineage>();
+  /** @internal world module */
+  lineages = new Map<number, Lineage>();
   private phylogeny: {
     lineageId: number;
     parentLineageId: number | null;
@@ -1174,39 +1160,59 @@ export class World {
     extinct: boolean;
     extinctCause: string;
   }[] = [];
-  private events: WorldEvent[] = [];
-  private history: HistSample[] = [];
-  private nextOrg = 1;
-  private nextLineage = 1;
-  private nameSerial = 1;
-  private eventSeq = 1;
+  /** @internal world module */
+  events: WorldEvent[] = [];
+  /** @internal world module */
+  history: HistSample[] = [];
+  /** @internal world module */
+  nextOrg = 1;
+  /** @internal world module */
+  nextLineage = 1;
+  /** @internal world module */
+  nameSerial = 1;
+  /** @internal world module */
+  eventSeq = 1;
   private lastSpec = -20;
   private lastCross = -20;
-  private lastHgt = -20;
-  private hgtCounts = emptyHgt();
-  private hgtClock: Record<HgtKind, number> = {
+  /** @internal world module */
+  lastHgt = -20;
+  /** @internal world module */
+  hgtCounts = emptyHgt();
+  /** @internal world module */
+  hgtClock: Record<HgtKind, number> = {
     transform: -30,
     conjugate: -30,
     transduce: -30,
     vesicle: -30,
     parasite: -30,
   };
-  private mineralAcc = 0;
+  /** @internal world module */
+  mineralAcc = 0;
   private sampleAcc = 0;
-  private stirPower = 0;
+  /** @internal world module */
+  stirPower = 0;
   private spatial = new UniformGrid<Organism>(CELL);
   private near: Organism[] = [];
-  private pending: Organism[] = [];
-  private moteMap = new Map<number, Mote[]>();
-  private detMap = new Map<number, Mote[]>();
-  private planMap = new Map<number, Mote[]>();
-  private necMap = new Map<number, Mote[]>();
-  private foodPool: Mote[][] = [];
-  private foodPoolN = 0;
+  /** @internal world module */
+  pending: Organism[] = [];
+  /** @internal world module */
+  moteMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  detMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  planMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  necMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  foodPool: Mote[][] = [];
+  /** @internal world module */
+  foodPoolN = 0;
   private mated = new Set<number>();
-  private bloomed = false;
+  /** @internal world module */
+  bloomed = false;
   private planRescue = 0;
-  private producers = 0;
+  /** @internal world module */
+  producers = 0;
   private latchers = 0;
   private venoms = 0;
   private headcount = 0;
@@ -1828,49 +1834,12 @@ export class World {
   }
 
   conservation() {
-    const stores = this.stores();
-    const gap = this.chemicals.audit(this.geometry.volumeUl, stores.c, stores.n, stores.p);
-    const books = this.chemicals.books;
-    return {
-      water: {
-        initial: this.water.initial,
-        input: this.water.input,
-        output: this.water.evaporated,
-        overflow: this.water.overflow,
-        current: this.geometry.volumeUl,
-        residual: this.waterAudit(),
-      },
-      carbon: { initial: books.carbon0, input: books.carbonIn, output: books.carbonOut, residual: gap.carbon },
-      nitrogen: { initial: books.nitrogen0, input: books.nitrogenIn, output: books.nitrogenOut, residual: gap.nitrogen },
-      phosphorus: { initial: books.phosphorus0, input: books.phosphorusIn, output: books.phosphorusOut, residual: gap.phosphorus },
-      oxygen: { initial: books.oxygen0, input: books.oxygenIn, output: books.oxygenOut, residual: gap.oxygen },
-      biomassPg: stores.pg,
-    };
+    return views.conservation(this);
   }
 
   /** Visible numerical failures. Nothing here is repaired. */
   numerics(): string[] {
-    const issues: string[] = [];
-    const vol = this.geometry.volumeUl;
-    if (!Number.isFinite(vol) || vol < 0) issues.push("negative volume");
-    const t = this.temperature.celsius;
-    if (!Number.isFinite(t) || t < -5 || t > 80) issues.push("unstable temperature");
-    const means = [this.chemicals.oxygen.mean(), this.chemicals.doc.mean(), this.chemicals.phosphate.mean(), this.chemicals.carbonDioxide.mean()];
-    for (const m of means) {
-      if (!Number.isFinite(m)) issues.push("NaN concentration");
-      else if (m < -1e-8) issues.push("negative concentration");
-    }
-    let badV = false;
-    let negBio = false;
-    for (const o of this.orgs) {
-      if (o.dead) continue;
-      if ((o.biomass ?? 0) < 0) negBio = true;
-      if (!Number.isFinite(o.x) || !Number.isFinite(o.y) || !Number.isFinite(o.vx) || Math.hypot(o.vx, o.vy) > 8000) badV = true;
-    }
-    if (negBio) issues.push("negative biomass");
-    if (badV) issues.push("unstable velocity");
-    if (this.living() > this.birthCap + 80) issues.push("population explosion");
-    return [...new Set(issues)];
+    return views.numerics(this);
   }
 
   setFieldView(view: FieldView | null) {
@@ -1928,38 +1897,7 @@ export class World {
   }
 
   fieldRaster() {
-    if (!this.fieldView || this.fieldView === "flow") return null;
-    const nx = this.chemicals.nx;
-    const ny = this.chemicals.ny;
-    if (this.fieldView === "nutrient") {
-      const n = this.chemicals.columnMean("nitrogen");
-      const p = this.chemicals.columnMean("phosphorus");
-      const values = new Float64Array(n.length);
-      for (let i = 0; i < n.length; i++) values[i] = Math.min(n[i] ?? 0, p[i] ?? 0);
-      return { nx, ny, values, kind: this.fieldView };
-    }
-    if (this.fieldView === "eps") return { nx, ny, values: columnMeanOf(this.chemicals.eps), kind: this.fieldView };
-    if (this.fieldView === "signal") {
-      const a = columnMeanOf(this.chemicals.signalA);
-      const b = columnMeanOf(this.chemicals.signalB);
-      const c = columnMeanOf(this.chemicals.signalC);
-      for (let i = 0; i < a.length; i++) a[i] = (a[i] ?? 0) + (b[i] ?? 0) + (c[i] ?? 0);
-      return { nx, ny, values: a, kind: this.fieldView };
-    }
-    if (this.fieldView === "phage") {
-      return {
-        nx,
-        ny,
-        values: this.microbes.density(nx, ny, CX, CY, this.membraneRadius(0)),
-        kind: this.fieldView,
-      };
-    }
-    if (this.fieldView === "temp" || this.fieldView === "evap" || this.fieldView === "tension" || this.fieldView === "deposit") {
-      return { nx, ny, values: this.physicsRaster(nx, ny, this.fieldView), kind: this.fieldView };
-    }
-    const name =
-      this.fieldView === "co2" ? "carbonDioxide" : this.fieldView === "ph" ? "pH" : this.fieldView === "doc" ? "doc" : "oxygen";
-    return { nx, ny, values: this.chemicals.columnMean(name), kind: this.fieldView };
+    return views.fieldRaster(this);
   }
 
   sampleFlow(x: number, y: number) {
@@ -1967,39 +1905,17 @@ export class World {
   }
 
   private physicsRaster(nx: number, ny: number, kind: "temp" | "evap" | "tension" | "deposit") {
-    const values = new Float64Array(nx * ny);
-    const radius = Math.max(1, this.geometry.footprintRadiusWorld);
-    for (let j = 0; j < ny; j++) {
-      for (let i = 0; i < nx; i++) {
-        const x = CX + ((i + 0.5) / nx - 0.5) * radius * 2;
-        const y = CY + ((j + 0.5) / ny - 0.5) * radius * 2;
-        const radial = Math.min(1, Math.hypot(x - CX, y - CY) / radius);
-        let v = 0;
-        if (kind === "temp") v = this.temperature.surfaceC - edgeEvapWeight(radial) * 0.15;
-        else if (kind === "evap") v = this.lastLossRate * edgeEvapWeight(radial);
-        else if (kind === "tension") v = this.tensionAt(x, y, radial);
-        else {
-          v = depositionChance({
-            radial,
-            heightFrac: 0.1,
-            speed: 2,
-            adhesion: substrateOf(this.substrate).adhesion,
-            eps: this.chemicals.eps.mean(),
-            shear: this.stirPower,
-          });
-        }
-        values[i + nx * j] = v;
-      }
-    }
-    return values;
+    return views.physicsRaster(this, nx, ny, kind);
   }
 
-  private markBooks() {
+  /** @internal world module */
+  markBooks() {
     const stores = this.stores();
     this.chemicals.mark(this.geometry.volumeUl, stores.c, stores.n, stores.p);
   }
 
-  private stores() {
+  /** @internal world module */
+  stores() {
     let c = 0;
     let n = 0;
     let p = 0;
@@ -2099,124 +2015,11 @@ export class World {
   }
 
   snapshot(): Snapshot {
-    const counts = {
-      ...emptyHist(),
-      total: 0,
-      motes: this.motes.length,
-      detritus: this.detritus.length,
-      plankton: this.plankton.length,
-      nectar: this.nectar.length,
-      spores: this.spores.length,
-    };
-    let maxGeneration = 1;
-    for (const o of this.orgs) {
-      if (o.dead) continue;
-      counts.total++;
-      counts[roleOf(o)]++;
-      if (o.generation > maxGeneration) maxGeneration = o.generation;
-    }
-    const lineages = [...this.lineages.values()]
-      .filter((l) => l.alive > 0)
-      .sort((a, b) => b.alive - a.alive)
-      .map((l) => ({
-        id: l.id,
-        name: l.name,
-        count: l.alive,
-        hue: l.hue,
-        generation: l.generation,
-        role: roleOf(l.proto),
-        parentName: l.parent != null ? (this.lineages.get(l.parent)?.name ?? null) : null,
-      }));
-    const selectedOrg = this.find(this.selectedId);
-    const selectedLine = selectedOrg ? this.lineages.get(selectedOrg.lineage) : undefined;
-    const focus = this.highlightLineage ?? selectedOrg?.lineage ?? null;
-    let physiology: PhysiologyCard | null = null;
-    if (selectedOrg) {
-      const energies: number[] = [];
-      const stresses: number[] = [];
-      const growths: number[] = [];
-      for (const mate of this.orgs) {
-        if (mate.dead || mate.lineage !== selectedOrg.lineage) continue;
-        energies.push(mate.energy);
-        stresses.push(mate.phys?.memoryStress ?? 0);
-        growths.push(mate.phys?.growth ?? 0);
-      }
-      physiology = describePhysiology(
-        selectedOrg.phys ?? defaultPhys(),
-        {
-          carbon: selectedOrg.reduced,
-          nitrogen: selectedOrg.reducedN,
-          phosphorus: selectedOrg.reducedP,
-          energy: selectedOrg.energy,
-        },
-        { energy: distribution(energies), stress: distribution(stresses), growth: distribution(growths) },
-      );
-    }
-    return {
-      time: this.time,
-      day: Math.floor(this.time / 48) + 1,
-      paused: this.paused,
-      speed: this.speed,
-      temp: this.temp,
-      mutation: this.mutation,
-      chemistry: this.chemistry,
-      volume: this.volume,
-      lightPower: this.lightPower,
-      orbit: this.orbit,
-      season: this.season,
-      weather: this.weather,
-      exposure: this.exposure,
-      mineralRich: this.mineralRich,
-      organic: this.organic,
-      salt: this.salt,
-      silt: this.silt,
-      influx: this.influx,
-      flood: this.flood,
-      sediment: this.sediment,
-      counts,
-      species: lineages.length,
-      maxGeneration,
-      lineages,
-      pedigree: this.pedigreeView(focus),
-      events: this.events.slice(),
-      history: this.history.slice(),
-      highlightLineage: this.highlightLineage,
-      mateId: this.find(this.mateId)?.id ?? null,
-      hgt: this.hgtView(),
-      medium: this.mediumView(),
-      mode: this.mode,
-      exchange: this.exchange,
-      fieldView: this.fieldView,
-      journal: this.journal.slice(-12),
-      ecology: this.ecologyView(),
-      genetics: this.geneticsView(),
-      microbial: this.microbes.view(this.orgs, this.chemicals.eps.mean(), this.chemicals.signalMass()),
-      physics: this.physicsView(),
-      pace: this.meter.pace(counts.total, this.chemicals.cells(), this.performanceMode),
-      selected: selectedOrg
-        ? {
-            id: selectedOrg.id,
-            name: selectedLine?.name ?? "Неизвестный",
-            lineageId: selectedOrg.lineage,
-            generation: selectedOrg.generation,
-            age: selectedOrg.age,
-            energy: selectedOrg.energy,
-            minerals: selectedOrg.minerals,
-            children: selectedOrg.children,
-            hue: selectedOrg.hue,
-            role: roleOf(selectedOrg),
-            favored: selectedOrg.favored,
-            dormant: selectedOrg.dormant,
-            behaviors: behaviorsOf(selectedOrg),
-            traits: TRAITS.map((t) => ({ key: t.key, label: t.label, value: selectedOrg[t.key] })),
-            ancestry: this.ancestryOf(selectedOrg.lineage),
-            physiology: physiology ?? describePhysiology(defaultPhys(), { carbon: 0, nitrogen: 0, phosphorus: 0, energy: 0 }, null),
-          }
-        : null,
-    };
+    return views.snapshot(this);
   }
 
-  private markBirth(id: number) {
+  /** @internal world module */
+  markBirth(id: number) {
     const line = this.lineages.get(id);
     if (line) line.births++;
     this.birthSum++;
@@ -2323,28 +2126,7 @@ export class World {
   }
 
   private geneticsView(): GeneticsView {
-    const living = this.orgs.filter((o) => !o.dead && o.genes?.a);
-    const sample = living.length > 36 ? living.filter((_, i) => i % Math.ceil(living.length / 36) === 0) : living;
-    const genes = sample.map((o) => o.genes).filter((g): g is PackedGenome => Boolean(g?.a));
-    let extinct = 0;
-    let dormantLines = 0;
-    for (const line of this.lineages.values()) {
-      if (line.extinct) extinct++;
-      else if (line.alive === 0 && line.peak >= 4) dormantLines++;
-    }
-    const diversity = geneDiversity(genes);
-    const size = genes.length ? genes.reduce((s, g) => s + locusCount(g), 0) / genes.length : 0;
-    return {
-      diversity,
-      heterozygosity: heterozygosity(genes, "oxygen"),
-      effectiveN: effectiveSize(living.length, diversity),
-      migrations: living.reduce((s, o) => s + (o.migrations || 0), 0),
-      tracked: genes.length,
-      oxygenAffinity: alleleMean(genes, "oxygen"),
-      genomeSize: size,
-      extinct,
-      dormantLines,
-    };
+    return views.geneticsView(this);
   }
 
   /** Collapse a living population. Drift, not a chosen winner. */
@@ -2475,7 +2257,8 @@ export class World {
     return c;
   }
 
-  private trophicBucket(o: Organism): "phototroph" | "heterotroph" | "predator" | "decomposer" | "parasite" {
+  /** @internal world module */
+  trophicBucket(o: Organism): "phototroph" | "heterotroph" | "predator" | "decomposer" | "parasite" {
     const strategies: TrophicStrategy[] = strategiesOf(o);
     if (strategies.includes("parasite")) return "parasite";
     if (strategies.includes("predator")) return "predator";
@@ -2485,499 +2268,35 @@ export class World {
   }
 
   private ecologyView(): EcologyView {
-    const trophic = {
-      phototroph: 0,
-      heterotroph: 0,
-      predator: 0,
-      decomposer: 0,
-      parasite: 0,
-      detritus: this.chemicals.detritusC / 4e-7,
-    };
-    const zones = { water: 0, surface: 0, substrate: 0 };
-    let attached = 0;
-    let total = 0;
-    const acc = new Map<number, { individuals: number; biomass: number; x: number; y: number; school: number }>();
-    for (const o of this.orgs) {
-      if (o.dead) continue;
-      const pg = o.biomass || 0;
-      total += pg;
-      trophic[this.trophicBucket(o)] += pg;
-      const zone = zoneAt(o.x, o.y, o.z, CX, CY, this.geometry.footprintRadiusWorld, this.geometry.heightUm);
-      if (zone === "surface") zones.surface++;
-      else if (zone === "bottom" || zone === "contact") zones.substrate++;
-      else zones.water++;
-      if (o.attached) attached++;
-      let row = acc.get(o.lineage);
-      if (!row) {
-        row = { individuals: 0, biomass: 0, x: 0, y: 0, school: o.school };
-        acc.set(o.lineage, row);
-      }
-      row.individuals++;
-      row.biomass += pg;
-      row.x += o.x;
-      row.y += o.y;
-      row.school = Math.max(row.school, o.school);
-    }
-    const weights: number[] = [];
-    const populations: Population[] = [];
-    const aggregates: EcologyView["aggregates"] = [];
-    const nodes: WebNode[] = [];
-    for (const [id, row] of acc) {
-      weights.push(row.biomass);
-      const line = this.lineages.get(id);
-      populations.push({
-        lineageId: id,
-        speciesId: id,
-        individuals: row.individuals,
-        biomass: row.biomass,
-        births: line?.births ?? 0,
-        deaths: line?.deaths ?? 0,
-        growthRate: growthRate(line?.births ?? 0, line?.deaths ?? 0, row.individuals),
-        x: row.x / Math.max(1, row.individuals),
-        y: row.y / Math.max(1, row.individuals),
-      });
-      if (row.school > 0.45 && row.individuals >= 4) {
-        aggregates.push({
-          lineageId: id,
-          members: row.individuals,
-          biomass: row.biomass,
-          x: row.x / row.individuals,
-          y: row.y / row.individuals,
-        });
-      }
-      if (line) {
-        nodes.push({
-          id,
-          photo: line.proto.photo,
-          hunt: line.proto.hunt,
-          graze: line.proto.graze,
-          scavenge: line.proto.scavenge,
-          venom: line.proto.venom,
-          latch: line.proto.latch,
-        });
-      }
-    }
-    populations.sort((a, b) => b.biomass - a.biomass);
-    return {
-      totalBiomass: total,
-      richness: weights.length,
-      lineageCount: this.lineages.size,
-      shannon: shannon(weights),
-      simpson: simpson(weights),
-      evenness: evenness(weights),
-      production: this.rates.photo,
-      respiration: this.rates.resp,
-      predation: this.predationRate,
-      decomposition: this.decompositionRate,
-      trophic,
-      attached,
-      zones,
-      populations: populations.slice(0, 8),
-      aggregates: aggregates.slice(0, 6),
-      edges: webEdges(nodes).slice(0, 24),
-    };
+    return views.ecologyView(this);
   }
 
   private physicsView(): PhysicsView {
-    const phase = dropletPhase(this.volume, this.netWaterRate);
-    return {
-      phase,
-      phaseLabel: phaseLabel(phase),
-      contactAngle: (this.geometry.contactAngle * 180) / Math.PI,
-      tension: surfaceTension(this.temperature.surfaceC, this.salt, this.chemicals.eps.mean()),
-      surfaceC: this.temperature.surfaceC,
-      bulkC: this.temperature.celsius,
-      substrateC: this.temperature.substrateC,
-      humidity:
-        this.labHumidity != null
-          ? this.labHumidity
-          : this.dryLock
-            ? Math.min(humidityOf(this.weather), 0.22)
-            : humidityOf(this.weather),
-      lossUlPerSec: this.lastLossRate * this.geometry.volumeUl,
-      waterGap: waterGap(this.water, this.geometry.volumeUl),
-      incline: (this.incline * 180) / Math.PI,
-      substrate: this.substrate,
-      drying: this.dryLock,
-    };
+    return views.physicsView(this);
   }
 
   private mediumView(): MediumView {
-    const stores = this.stores();
-    return {
-      temperatureC: this.temperatureC,
-      pH: this.chemicals.pHMean(),
-      oxygen: this.chemicals.oxygen.mean(),
-      co2: this.chemicals.carbonDioxide.mean(),
-      doc: this.chemicals.doc.mean(),
-      nitrogen: this.chemicals.nitrogenMean(),
-      phosphorus: this.chemicals.phosphate.mean(),
-      volumeUl: this.geometry.volumeUl,
-      osmolarity: this.chemicals.dissolvedSolids.mean(),
-      biomassPg: stores.pg,
-      birthRate: this.rates.birth,
-      deathRate: this.rates.death,
-      respirationRate: this.rates.resp,
-      photosynthesisRate: this.rates.photo,
-    };
+    return views.mediumView(this);
   }
 
   capture() {
-    return {
-        v: 4,
-        time: this.time,
-        nextOrg: this.nextOrg,
-        nextLineage: this.nextLineage,
-        nameSerial: this.nameSerial,
-        eventSeq: this.eventSeq,
-        temp: this.temp,
-        mutation: this.mutation,
-        chemistry: this.chemistry,
-        volume: this.volume,
-        lightPower: this.lightPower,
-        orbit: this.orbit,
-        season: this.season,
-        weather: this.weather,
-        exposure: this.exposure,
-        mineralRich: this.mineralRich,
-        organic: this.organic,
-        salt: this.salt,
-        silt: this.silt,
-        influx: this.influx,
-        flood: this.flood,
-        sediment: this.sediment,
-        weatherLeft: this.weatherLeft,
-        rngState: this.rng.state,
-        mode: this.mode,
-        exchange: this.exchange,
-        simulationAssist: this.simulationAssist,
-        fieldView: this.fieldView,
-        chem: this.chemicals.pack(),
-        speed: this.speed,
-        paused: this.paused,
-        light: this.light,
-        selectedId: this.selectedId,
-        highlightLineage: this.highlightLineage,
-        events: this.events,
-        orgs: this.orgs.filter((o) => !o.dead),
-        motes: this.motes,
-        detritus: this.detritus,
-        plankton: this.plankton,
-        nectar: this.nectar,
-        spores: this.spores,
-        lineages: [...this.lineages.values()],
-        hgt: this.hgtCounts,
-        phages: this.microbes.capture(),
-        substrate: this.substrate,
-        contactAngle: this.contactAngle,
-        incline: this.incline,
-        dryLock: this.dryLock,
-        surfaceC: this.temperature.surfaceC,
-        bulkC: this.temperature.celsius,
-        airC: this.temperature.airC,
-        substrateC: this.temperature.substrateC,
-        protocolLock: this.protocolLock,
-        labEvaporate: this.labEvaporate,
-        labHumidity: this.labHumidity,
-        birthCap: this.birthCap,
-        evapBoost: this.evapBoost,
-        airflow: this.airflow,
-        airflowLeft: this.airflowLeft,
-        lastLossRate: this.lastLossRate,
-        netWaterRate: this.netWaterRate,
-        arriveClock: this.arriveClock,
-        lastHgt: this.lastHgt,
-        hgtClock: this.hgtClock,
-        microClock: this.microClock,
-        rateClock: this.rateClock,
-        photoSum: this.photoSum,
-        respSum: this.respSum,
-        birthSum: this.birthSum,
-        deathSum: this.deathSum,
-      };
+    return persistence.capture(this);
   }
 
   persist() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.capture()));
-    } catch {
-      /* quota or private mode */
-    }
+    return persistence.persist(this);
   }
 
   restore() {
-    try {
-      let raw = localStorage.getItem(SAVE_KEY);
-      let fromOld = false;
-      if (!raw) {
-        raw = localStorage.getItem(SAVE_KEY_V1);
-        fromOld = true;
-      }
-      if (!raw) return false;
-      return this.applyCapture(raw, fromOld);
-    } catch {
-      this.genesis();
-      return false;
-    }
+    return persistence.restore(this);
   }
 
   applyCapture(raw: string, fromOld = false) {
-    try {
-      const data = JSON.parse(raw) as {
-        v?: number;
-        orgs?: Organism[];
-        motes?: Mote[];
-        detritus?: Mote[];
-        plankton?: Mote[];
-        nectar?: Mote[];
-        spores?: Spore[];
-        lineages?: Lineage[];
-        time?: number;
-        nextOrg?: number;
-        nextLineage?: number;
-        nameSerial?: number;
-        eventSeq?: number;
-        temp?: number;
-        mutation?: number;
-        chemistry?: number;
-        volume?: number;
-        lightPower?: number;
-        orbit?: boolean;
-        season?: SeasonId;
-        weather?: WeatherId;
-        exposure?: number;
-        mineralRich?: number;
-        organic?: number;
-        salt?: number;
-        silt?: number;
-        influx?: number;
-        flood?: number;
-        sediment?: number;
-        weatherLeft?: number;
-        rngState?: number;
-        mode?: SimMode;
-        exchange?: ExchangeMode;
-        simulationAssist?: boolean;
-        fieldView?: FieldView | null;
-        chem?: ReturnType<ChemicalEnvironment["pack"]>;
-        speed?: number;
-        paused?: boolean;
-        light?: { x: number; y: number };
-        selectedId?: number | null;
-        highlightLineage?: number | null;
-        events?: WorldEvent[];
-        hgt?: Partial<Record<HgtKind, number>>;
-        phages?: ReturnType<MicrobialProcesses["capture"]>;
-        substrate?: SubstrateId;
-        contactAngle?: number;
-        incline?: number;
-        dryLock?: boolean;
-        surfaceC?: number;
-        bulkC?: number;
-        airC?: number;
-        substrateC?: number;
-        protocolLock?: boolean;
-        labEvaporate?: boolean;
-        labHumidity?: number | null;
-        birthCap?: number;
-        evapBoost?: number;
-        airflow?: number;
-        airflowLeft?: number;
-        lastLossRate?: number;
-        netWaterRate?: number;
-        arriveClock?: number;
-        lastHgt?: number;
-        hgtClock?: Record<HgtKind, number>;
-        microClock?: Record<string, number>;
-        rateClock?: number;
-        photoSum?: number;
-        respSum?: number;
-        birthSum?: number;
-        deathSum?: number;
-      };
-      if ((data.v !== 1 && data.v !== 2 && data.v !== 3 && data.v !== 4) || !data.orgs || data.orgs.length === 0 || !data.lineages) return false;
-      this.genesis();
-      this.orgs = data.orgs.map((o) => this.revive(o));
-      this.motes = data.motes ?? [];
-      this.detritus = data.detritus ?? [];
-      this.plankton = data.plankton ?? [];
-      this.nectar = data.nectar ?? [];
-      this.spores = (data.spores ?? []).map((s) => ({
-        ...s,
-        genome: finishGenome(s.genome ?? {}),
-        origin: finishGenome(s.origin ?? s.genome ?? {}),
-        banked: Boolean(s.banked),
-        carbon: typeof s.carbon === "number" ? s.carbon : 0,
-        n: typeof s.n === "number" ? s.n : 0,
-        p: typeof s.p === "number" ? s.p : 0,
-        genes: s.genes,
-      }));
-      this.lineages.clear();
-      for (const l of data.lineages) {
-        this.lineages.set(l.id, {
-          ...l,
-          proto: finishGenome(l.proto ?? {}),
-          parent: typeof l.parent === "number" ? l.parent : null,
-          born: typeof l.born === "number" ? l.born : 0,
-          births: typeof l.births === "number" ? l.births : 0,
-          deaths: typeof l.deaths === "number" ? l.deaths : 0,
-          anchor: l.anchor ?? encodeTraits(finishGenome(l.proto ?? {})),
-          extinctAt: typeof l.extinctAt === "number" ? l.extinctAt : 0,
-          extinctCause: typeof l.extinctCause === "string" ? l.extinctCause : "",
-          lastDeath: typeof l.lastDeath === "string" ? l.lastDeath : "",
-        });
-      }
-      this.time = data.time ?? 0;
-      this.nextOrg = data.nextOrg ?? this.orgs.reduce((m, o) => Math.max(m, o.id + 1), 1);
-      this.nextLineage = data.nextLineage ?? data.lineages.reduce((m, l) => Math.max(m, l.id + 1), 1);
-      this.nameSerial = data.nameSerial ?? 1;
-      this.eventSeq = data.eventSeq ?? 1;
-      this.temp = data.temp ?? 1;
-      this.mutation = data.mutation ?? 1;
-      this.chemistry = data.chemistry ?? 0;
-      this.lightPower = data.lightPower ?? 1;
-      this.orbit = data.orbit ?? true;
-      this.season = seasonOf(this.time);
-      this.weather = data.weather && data.weather in WEATHER_LABEL ? data.weather : "clear";
-      this.exposure = clamp(data.exposure ?? 0.72, 0, 1);
-      this.mineralRich = clamp(data.mineralRich ?? 0.42, 0, 1);
-      this.organic = clamp(data.organic ?? 0.24, 0, 1);
-      this.salt = clamp(data.salt ?? 0.18, 0, 1);
-      this.silt = clamp(data.silt ?? 0.06, 0, 1);
-      this.influx = clamp(data.influx ?? 0.05, 0, 1);
-      this.flood = clamp(data.flood ?? 0, 0, 1);
-      this.sediment = clamp(data.sediment ?? 0.08, 0, 1);
-      if (data.substrate && data.substrate in { glass: 1, plastic: 1, metal: 1, mineral: 1, organic: 1, biofilm: 1 }) {
-        this.substrate = data.substrate;
-      }
-      this.contactAngle = typeof data.contactAngle === "number" ? data.contactAngle : substrateOf(this.substrate).contactAngle;
-      this.incline = typeof data.incline === "number" ? data.incline : 0;
-      this.dryLock = data.dryLock === true;
-      this.evapBoost = typeof data.evapBoost === "number" ? data.evapBoost : this.dryLock ? 8 : 1;
-      this.labEvaporate = data.labEvaporate === true;
-      this.labHumidity = typeof data.labHumidity === "number" ? data.labHumidity : null;
-      this.airflow = typeof data.airflow === "number" ? data.airflow : 0;
-      this.airflowLeft = typeof data.airflowLeft === "number" ? data.airflowLeft : 0;
-      this.adoptVolume(clamp(data.volume ?? 1, VOL_MIN, DROP_RADIUS_MAX), false);
-      this.lastVolume = this.volume;
-      this.weatherLeft = data.weatherLeft ?? 80;
-      this.speed = nearestSpeed(data.speed);
-      if (typeof data.rngState === "number" && Number.isFinite(data.rngState)) this.rng.state = data.rngState >>> 0;
-      if (data.mode === "sandbox" || data.mode === "laboratory") this.mode = data.mode;
-      if (data.exchange === "open" || data.exchange === "closed") this.exchange = data.exchange;
-      if (typeof data.simulationAssist === "boolean") this.simulationAssist = data.simulationAssist;
-      this.fieldView = data.fieldView ?? null;
-      if (data.chem) this.chemicals.unpack(data.chem);
-      else {
-        this.chemicals.syncSolids(this.salt);
-        this.chemicals.doc.scaleToMean(this.organic);
-      }
-      this.paused = Boolean(data.paused);
-      if (data.light) this.light = data.light;
-      this.selectedId = data.selectedId ?? null;
-      this.highlightLineage = data.highlightLineage ?? null;
-      this.events = data.events ?? [];
-      if (data.hgt) {
-        const base = emptyHgt();
-        for (const k of Object.keys(base) as HgtKind[]) {
-          const n = data.hgt[k];
-          if (typeof n === "number" && Number.isFinite(n)) base[k] = n;
-        }
-        this.hgtCounts = base;
-      }
-      this.history = [];
-      this.microbes.restore(data.phages);
-      if (typeof data.bulkC === "number") this.temperature.celsius = data.bulkC;
-      if (typeof data.airC === "number") this.temperature.airC = data.airC;
-      if (typeof data.surfaceC === "number") this.temperature.surfaceC = data.surfaceC;
-      if (typeof data.substrateC === "number") this.temperature.substrateC = data.substrateC;
-      if (typeof data.birthCap === "number") this.setBirthCap(data.birthCap);
-      this.setProtocolLock(data.protocolLock === true);
-      this.lastLossRate = typeof data.lastLossRate === "number" ? data.lastLossRate : 0;
-      this.netWaterRate = typeof data.netWaterRate === "number" ? data.netWaterRate : 0;
-      this.arriveClock = typeof data.arriveClock === "number" ? data.arriveClock : -30;
-      this.lastHgt = typeof data.lastHgt === "number" ? data.lastHgt : -20;
-      if (data.hgtClock) this.hgtClock = { ...this.hgtClock, ...data.hgtClock };
-      this.microClock = data.microClock && typeof data.microClock === "object" ? { ...data.microClock } : {};
-      this.rateClock = typeof data.rateClock === "number" ? data.rateClock : 0;
-      this.photoSum = typeof data.photoSum === "number" ? data.photoSum : 0;
-      this.respSum = typeof data.respSum === "number" ? data.respSum : 0;
-      this.birthSum = typeof data.birthSum === "number" ? data.birthSum : 0;
-      this.deathSum = typeof data.deathSum === "number" ? data.deathSum : 0;
-      this.resetWaterBook();
-      if (fromOld) this.seedPlankton(22);
-      this.recount();
-      this.sample(0);
-      this.markBooks();
-      return true;
-    } catch {
-      this.genesis();
-      return false;
-    }
+    return persistence.applyCapture(this, raw, fromOld);
   }
 
   private revive(raw: Partial<Organism>): Organism {
-    const g = finishGenome(raw);
-    return {
-      ...g,
-      id: raw.id ?? this.nextOrg++,
-      x: raw.x ?? CX,
-      y: raw.y ?? CY,
-      z: typeof raw.z === "number" ? raw.z : 300,
-      vx: raw.vx ?? 0,
-      vy: raw.vy ?? 0,
-      vz: typeof raw.vz === "number" ? raw.vz : 0,
-      angle: raw.angle ?? 0,
-      wander: raw.wander ?? 0,
-      energy: raw.energy ?? 24,
-      age: raw.age ?? 0,
-      minerals: raw.minerals ?? 0.6,
-      generation: raw.generation ?? 1,
-      lineage: raw.lineage ?? 1,
-      children: raw.children ?? 0,
-      favored: Boolean(raw.favored),
-      dead: false,
-      radius: radiusOf(g.size),
-      focus: raw.focus ?? -1,
-      dash: raw.dash ?? 0,
-      host: typeof raw.host === "number" ? raw.host : -1,
-      hostX: 0,
-      hostY: 0,
-      dormant: false,
-      sated: typeof raw.sated === "number" ? raw.sated : 0,
-      biomass: biomassPg(radiusOf(g.size)),
-      density: typeof raw.density === "number" ? raw.density : densityOf(g.photo, g.spore),
-      ...bodyStores(biomassPg(radiusOf(g.size))),
-      structuralC: typeof raw.structuralC === "number" ? raw.structuralC : Math.min(poolCarbon(biomassPg(radiusOf(g.size))), Math.max(0, raw.reduced ?? 0)),
-      structuralN: typeof raw.structuralN === "number" ? raw.structuralN : Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.16, Math.max(0, raw.reducedN ?? 0)),
-      structuralP: typeof raw.structuralP === "number" ? raw.structuralP : Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.03, Math.max(0, raw.reducedP ?? 0)),
-      reduced: typeof raw.structuralC === "number" ? Math.max(0, raw.reduced ?? 0) : Math.max(0, (raw.reduced ?? 0) - Math.min(poolCarbon(biomassPg(radiusOf(g.size))), Math.max(0, raw.reduced ?? 0))),
-      reducedN: typeof raw.structuralN === "number" ? Math.max(0, raw.reducedN ?? 0) : Math.max(0, (raw.reducedN ?? 0) - Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.16, Math.max(0, raw.reducedN ?? 0))),
-      reducedP: typeof raw.structuralP === "number" ? Math.max(0, raw.reducedP ?? 0) : Math.max(0, (raw.reducedP ?? 0) - Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.03, Math.max(0, raw.reducedP ?? 0))),
-      hypoxia: typeof raw.hypoxia === "number" ? raw.hypoxia : 0,
-      osmoticHurt: typeof raw.osmoticHurt === "number" ? raw.osmoticHurt : 0,
-      heatHurt: typeof raw.heatHurt === "number" ? raw.heatHurt : 0,
-      phHurt: typeof raw.phHurt === "number" ? raw.phHurt : 0,
-      toxinStress: typeof raw.toxinStress === "number" ? raw.toxinStress : 0,
-      nutrientStress: typeof raw.nutrientStress === "number" ? raw.nutrientStress : 0,
-      wound: typeof raw.wound === "number" ? raw.wound : 0,
-      phase: raw.phase === "stressed" || raw.phase === "dormant" || raw.phase === "dead" ? raw.phase : "active",
-      attached: raw.attached === true,
-      cue: typeof raw.cue === "number" && Number.isFinite(raw.cue) ? raw.cue : 0.24,
-      genes: raw.genes?.a ? raw.genes : encodeTraits(g),
-      parentId: typeof raw.parentId === "number" ? raw.parentId : -1,
-      bornAt: typeof raw.bornAt === "number" ? raw.bornAt : 0,
-      upkeep: typeof raw.upkeep === "number" ? raw.upkeep : 1,
-      migrations: typeof raw.migrations === "number" ? raw.migrations : 0,
-      lastZone: typeof raw.lastZone === "string" ? raw.lastZone : "",
-      physio: raw.physio === "stressed" || raw.physio === "dormant" || raw.physio === "reviving" || raw.physio === "persister" ? raw.physio : "active",
-      quorumOn: raw.quorumOn === true,
-      revivalLeft: typeof raw.revivalLeft === "number" ? raw.revivalLeft : 0,
-      lysogenic: raw.lysogenic === true,
-      infection: raw.infection?.genome ? raw.infection : null,
-      aggregate: typeof raw.aggregate === "number" ? raw.aggregate : 0,
-      phys: normalizePhys(raw.phys),
-    };
+    return persistence.revive(this, raw);
   }
 
   private sowLine(preset: Genome, n: number, amp: number) {
@@ -2986,35 +2305,15 @@ export class World {
   }
 
   private tickLight() {
-    if (!this.orbit) return;
-    const a = this.time * ((Math.PI * 2) / 48);
-    const rr = BASE_R * this.volume * 0.58;
-    this.light.x = CX + Math.cos(a) * rr;
-    this.light.y = CY + Math.sin(a) * rr * 0.86;
+    return climate.tickLight(this);
   }
 
   private lightAt(x: number, y: number) {
-    const d = Math.hypot(x - this.light.x, y - this.light.y);
-    const reach = (210 + this.lightPower * 120) * (0.72 + 0.2 * Math.min(this.volume, 2.4));
-    const beam = Math.max(0, 1 - d / reach);
-    const murk = 1 - this.silt * 0.62;
-    const day = 0.14 + this.lightPower * 0.36;
-    const open = day + beam * beam * this.lightPower * 0.82;
-    const depth = (y - CY) / (this.membraneRadius(Math.PI / 2) + 1);
-    const bent = depth > 0.42 ? clamp(1 - (depth - 0.42) * 0.85, 0.32, 1) : 1;
-    const dim = Math.exp(-0.32 * this.shadeAt(x, y));
-    const lit = open * murk * bent * dim;
-    return Number.isFinite(lit) ? lit : day * murk;
+    return climate.lightAt(this, x, y);
   }
 
   private shadeAt(x: number, y: number) {
-    const ix = Math.floor(x / CELL);
-    const iy = Math.floor(y / CELL);
-    let s = 0;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) s += this.shade.get(ix + dx + (iy + dy) * 2048) ?? 0;
-    }
-    return s;
+    return climate.shadeAt(this, x, y);
   }
 
   private think(o: Organism, dt: number) {
@@ -3763,15 +3062,7 @@ export class World {
   }
 
   private hgtView(): HgtView {
-    let dna = 0;
-    let phage = 0;
-    let vesicles = 0;
-    for (const parcel of this.parcels) {
-      if (parcel.kind === "dna") dna++;
-      else if (parcel.kind === "phage") phage++;
-      else vesicles++;
-    }
-    return { ...this.hgtCounts, dna, phage, vesicles };
+    return views.hgtView(this);
   }
 
   private fadePili(dt: number) {
@@ -4307,7 +3598,8 @@ export class World {
     this.burst(parent.x, parent.y, g.hue);
   }
 
-  private reline(o: Organism, _reference: Genome, announce: boolean) {
+  /** @internal world module */
+  reline(o: Organism, _reference: Genome, announce: boolean) {
     const current = this.lineages.get(o.lineage);
     const proto = current?.proto;
     const dist =
@@ -4394,7 +3686,8 @@ export class World {
     return id;
   }
 
-  private ancestryOf(lineageId: number) {
+  /** @internal world module */
+  ancestryOf(lineageId: number) {
     const names: string[] = [];
     let id: number | null = this.lineages.get(lineageId)?.parent ?? null;
     let guard = 0;
@@ -4409,38 +3702,7 @@ export class World {
   }
 
   private pedigreeView(focusId: number | null): PedigreeNode[] {
-    const focus = focusId != null ? this.lineages.get(focusId) : undefined;
-    if (!focus) return [];
-    const chain: Lineage[] = [];
-    const seen = new Set<number>();
-    let cur: Lineage | undefined = focus;
-    while (cur && !seen.has(cur.id)) {
-      seen.add(cur.id);
-      chain.push(cur);
-      cur = cur.parent != null ? this.lineages.get(cur.parent) : undefined;
-    }
-    chain.reverse();
-    const node = (l: Lineage, depth: number, kind: PedigreeNode["kind"]): PedigreeNode => ({
-      id: l.id,
-      name: l.name,
-      hue: l.hue,
-      role: roleOf(l.proto),
-      alive: l.alive,
-      extinct: l.extinct || l.alive === 0,
-      depth,
-      kind,
-    });
-    const nodes = chain.map((l, i) => node(l, i, l.id === focus.id ? "focus" : "ancestor"));
-    const depth = chain.length - 1;
-    if (focus.parent != null) {
-      for (const l of this.lineages.values()) {
-        if (l.parent === focus.parent && l.id !== focus.id && l.alive > 0) nodes.push(node(l, depth, "sibling"));
-      }
-    }
-    for (const l of this.lineages.values()) {
-      if (l.parent === focus.id && l.alive > 0) nodes.push(node(l, depth + 1, "child"));
-    }
-    return nodes;
+    return views.pedigreeView(this, focusId);
   }
 
   private seed(base: Genome, lineage: number, generation: number, amp: number) {
@@ -4455,7 +3717,8 @@ export class World {
     this.orgs.push(o);
   }
 
-  private makeOrg(g: Genome, lineage: number, generation: number, genes?: PackedGenome): Organism {
+  /** @internal world module */
+  makeOrg(g: Genome, lineage: number, generation: number, genes?: PackedGenome): Organism {
     return {
       ...g,
       id: this.nextOrg++,
@@ -4506,7 +3769,8 @@ export class World {
     o.density = densityOf(o.photo, o.spore);
   }
 
-  private contain(o: Organism) {
+  /** @internal world module */
+  contain(o: Organism) {
     if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) {
       o.x = CX;
       o.y = CY;
@@ -4537,61 +3801,15 @@ export class World {
   }
 
   private tickClimate(dt: number) {
-    if (this.protocolLock) {
-      if (this.dryLock || this.labEvaporate) this.integrateWater(dt);
-      return;
-    }
-    const season = seasonOf(this.time);
-    const seasonChanged = season !== this.season;
-    this.season = season;
-    this.weatherLeft -= dt;
-    const rolled = this.weatherLeft <= 0;
-    if (rolled) this.rollWeather();
-    if ((seasonChanged || rolled) && this.time > 1.5) this.announceSky();
-
-    const rising = this.weather === "rain";
-    const dry = this.weather === "drought" || this.weather === "dust" || this.temp > 1.12;
-    const floodRate = rising ? 0.055 * (0.4 + this.exposure) : dry ? 0.08 : 0.03;
-    this.flood = clamp(this.flood + (this.floodGoal() - this.flood) * (1 - Math.exp(-dt * floodRate)), 0, 1);
-
-    const goal = this.climateGoal();
-    const k = 1 - Math.exp(-dt * 0.05 * this.exposure);
-    this.skyHold.light -= dt;
-    this.skyHold.temp -= dt;
-    this.skyHold.chem -= dt;
-    this.skyHold.vol -= dt;
-    if (this.skyHold.light <= 0) this.lightPower = clamp(this.lightPower + (goal.light - this.lightPower) * k, 0.2, 1.35);
-    if (this.skyHold.temp <= 0) this.temp = clamp(this.temp + (goal.temp - this.temp) * k, 0.5, 1.55);
-    this.temperature.airC = temperatureCFromLegacy(goal.temp);
-    if (this.airflowLeft > 0) {
-      this.airflowLeft -= dt;
-      if (this.airflowLeft <= 0 && !this.dryLock) {
-        this.airflow = 0;
-        this.windX = 0;
-        this.windY = 0;
-      }
-    }
-    if (this.skyHold.chem <= 0) this.chemistry = clamp(this.chemistry + (goal.chem - this.chemistry) * k, -1, 1);
-    if (this.skyHold.vol <= 0) this.integrateWater(dt);
-    this.lastVolume = this.volume;
-    this.mixMedium(dt);
-    if (this.weather === "snow") this.snowBank = Math.min(48, this.snowBank + dt * (0.4 + this.exposure));
-    this.narrateFlood();
-    this.seepFromSky(dt);
-    this.settleBiology(dt);
+    return climate.tickClimate(this, dt);
   }
 
   private floodGoal() {
-    if (this.weather !== "rain") return 0;
-    if (this.exposure < 0.18) return 0.05;
-    return clamp((this.exposure - 0.15) / 0.58, 0, 1);
+    return climate.floodGoal(this);
   }
 
   private volumeGoal() {
-    const base = SEASON_BASE[this.season];
-    const shift = WEATHER_SHIFT[this.weather];
-    const seasonal = clamp(base.vol + shift.vol, 0.84, 1.08);
-    return clamp(seasonal + this.flood * (DROP_RADIUS_MAX - seasonal), VOL_MIN, DROP_RADIUS_MAX);
+    return climate.volumeGoal(this);
   }
 
   private rememberSolutes() {
@@ -4610,7 +3828,8 @@ export class World {
     this.silt = clamp(this.siltMass / v, 0, 1);
   }
 
-  private integrateWater(dt: number) {
+  /** @internal world module */
+  integrateWater(dt: number) {
     const slices = Math.min(6, Math.max(1, Math.ceil(dt / 0.05)));
     const h = dt / slices;
     for (let i = 0; i < slices; i++) this.integrateWaterSlice(h);
@@ -4818,12 +4037,14 @@ export class World {
     return Math.max(40, Math.min(TECHNICAL_CAP, space + nutrients + air));
   }
 
-  private viscosityNow() {
+  /** @internal world module */
+  viscosityNow() {
     const dissolved = this.salt * 0.6 + this.silt * 0.25 + this.organic * 0.15;
     return waterViscosity(this.temperatureC, dissolved) * (1 + this.chemicals.eps.mean() * 0.85);
   }
 
-  private flowAt(x: number, y: number, z = 0) {
+  /** @internal world module */
+  flowAt(x: number, y: number, z = 0) {
     const base = this.velocityField.sample(x, y, z, {
       cx: CX,
       cy: CY,
@@ -4866,7 +4087,8 @@ export class World {
     return { x: base.x + ax, y: base.y + ay, z: base.z };
   }
 
-  private tensionAt(x: number, y: number, radial: number) {
+  /** @internal world module */
+  tensionAt(x: number, y: number, radial: number) {
     const foot = this.geometry.footprintRadiusWorld;
     const height = this.geometry.heightUm;
     const uv = this.chemicals.coords(x, y, height * 0.9, CX, CY, foot, height);
@@ -4877,7 +4099,8 @@ export class World {
     return surfaceTension(local, solids, eps);
   }
 
-  private mixMedium(dt: number) {
+  /** @internal world module */
+  mixMedium(dt: number) {
     if (this.exchange !== "open") return;
     const recipe = this.mediumRecipe();
     const k = 1 - Math.exp(-dt * 0.014 * (0.35 + this.exposure));
@@ -4911,97 +4134,27 @@ export class World {
   }
 
   private announceSky() {
-    if (this.weather === "snow") this.pushEvent("Снег лёг на каплю. Холод запирает обмен.");
-    else if (this.weather === "dust") this.pushEvent("Пыль села на воду. Мутнее, соль и минералы растут.");
-    else if (this.weather === "rain") this.pushEvent("Дождь. Снаружи пришла вода, капля может разлиться.");
-    else this.pushEvent(`Снаружи: ${SEASON_LABEL[this.season]}, ${WEATHER_LABEL[this.weather]}`);
+    return climate.announceSky(this);
   }
 
   private narrateFlood() {
-    const area = this.volume * this.volume;
-    if (this.weather === "rain" && this.flood > 0.16 && this.floodMark === "none") {
-      this.pushEvent("Вода прибывает. Соли и муть расходятся по капле.");
-      this.floodMark = "rise";
-    }
-    if (area > 8.4 && this.floodMark !== "full") {
-      this.pushEvent("Капля выросла почти в десять раз. Жизнь разошлась по большой воде.");
-      this.floodMark = "full";
-    }
-    if (this.weather !== "rain" && area < 2.1 && (this.floodMark === "rise" || this.floodMark === "full")) {
-      this.pushEvent("Вода ушла. Капля сжимается, соли снова густеют.");
-      this.floodMark = "ebb";
-    }
-    if (this.flood < 0.06 && this.weather !== "rain") this.floodMark = "none";
+    return climate.narrateFlood(this);
   }
 
   private climateGoal() {
-    const base = SEASON_BASE[this.season];
-    const shift = WEATHER_SHIFT[this.weather];
-    let chem = base.chem + shift.chem + (this.organic - this.mineralRich) * 0.45 + this.salt * 0.08;
-    if (this.weather === "rain") chem *= 0.55;
-    return {
-      light: clamp(base.light + shift.light, 0.2, 1.35),
-      temp: clamp(base.temp + shift.temp, 0.5, 1.55),
-      chem: clamp(chem, -1, 1),
-      vol: this.volumeGoal(),
-    };
+    return climate.climateGoal(this);
   }
 
   private rollWeather() {
-    const prev = this.weather;
-    const table = WEATHER_WEIGHTS[this.season];
-    let total = 0;
-    for (const [, w] of table) total += w;
-    let pick = simRandom() * total;
-    let next: WeatherId = table[0]![0];
-    for (const [id, w] of table) {
-      pick -= w;
-      if (pick <= 0) {
-        next = id;
-        break;
-      }
-    }
-    if (next === prev) next = table[(table.findIndex((row) => row[0] === next) + 1) % table.length]![0];
-    if (this.exchange === "open" && prev === "snow" && next !== "snow" && this.snowBank > 4) {
-      this.flood = Math.min(1, this.flood + Math.min(0.32, this.snowBank / 80));
-      this.influx = Math.min(1, this.influx + 0.42);
-      this.mineralRich = Math.min(1, this.mineralRich + 0.14);
-      const docIn = Math.min(1, this.organic + 0.08) - this.organic;
-      this.organic = Math.min(1, this.organic + docIn);
-      this.chemicals.doc.addUniform(docIn);
-      this.chemicals.books.carbonIn += docIn * Math.max(1e-6, this.geometry.volumeUl);
-      this.salt *= 0.7;
-      this.chemicals.syncSolids(this.salt);
-      this.pushEvent("Снег стаял. Талая вода принесла минералы и чужие споры.");
-      this.snowBank = 0;
-    }
-    this.weather = next;
-    this.weatherLeft = 70 + simRandom() * 80;
+    return climate.rollWeather(this);
   }
 
   private seepFromSky(dt: number) {
-    if (this.exchange !== "open") return;
-    this.outsideAcc += dt * (0.2 + this.exposure);
-    if (this.outsideAcc < 7 || this.exposure < 0.12) return;
-    this.outsideAcc = 0;
-    const arrive = this.flux.organismInput > 0;
-    if (this.weather === "rain") {
-      this.seepMinerals(4);
-      if (arrive) this.seedPlankton(3);
-      this.seepDetritus(1);
-    } else if (this.weather === "dust") {
-      this.seepMinerals(3);
-      this.seepDetritus(2);
-    } else if (this.weather === "snow") {
-      if (arrive && simRandom() < 0.4) this.seedPlankton(1);
-    } else if (this.weather === "bloom") {
-      this.seepMinerals(2);
-      if (arrive) this.seedPlankton(3);
-    } else if (this.weather === "haze") this.seepHaze();
-    else if (this.weather === "drought" && this.nectar.length > 2) this.nectar.pop();
+    return climate.seepFromSky(this, dt);
   }
 
-  private settleBiology(dt: number) {
+  /** @internal world module */
+  settleBiology(dt: number) {
     if (this.exchange !== "open" || this.flux.organismInput <= 0) return;
     if (this.influx < 0.12 || this.living() >= this.birthCap - 12) return;
     const pace = this.weather === "dust" ? 0.42 : this.weather === "rain" ? 0.14 : 0.18;
@@ -5074,7 +4227,8 @@ export class World {
     }
   }
 
-  private rimInside() {
+  /** @internal world module */
+  rimInside() {
     const a = simRandom() * Math.PI * 2;
     const r = this.membraneRadius(a) * 0.9;
     const x = CX + Math.cos(a) * r;
@@ -5083,271 +4237,55 @@ export class World {
   }
 
   private seepMinerals(n: number) {
-    if (this.seepOrigin !== "open-input") return;
-    for (let i = 0; i < n; i++) {
-      if (this.motes.length >= MAX_MOTES) return;
-      const p = this.rimInside();
-      if (!p) continue;
-      this.motes.push({
-        x: p.x,
-        y: p.y,
-        vx: (CX - p.x) * 0.03,
-        vy: (CY - p.y) * 0.03,
-        e: 8,
-        life: 999,
-      });
-    }
+    return particles.seepMinerals(this, n);
   }
 
   private seepDetritus(n: number) {
-    for (let i = 0; i < n; i++) {
-      if (this.detritus.length >= MAX_DET) return;
-      const p = this.rimInside();
-      if (!p) continue;
-      this.detritus.push({
-        x: p.x,
-        y: p.y,
-        vx: (CX - p.x) * 0.02,
-        vy: (CY - p.y) * 0.02,
-        e: 9 + simRandom() * 5,
-        life: 16 + simRandom() * 14,
-      });
-    }
+    return particles.seepDetritus(this, n);
   }
 
   private seepHaze() {
-    if (this.toxins.length >= 2) return;
-    const p = this.rimInside();
-    if (!p) return;
-    this.toxins.push({ x: p.x, y: p.y, r: 52, power: 6.5, life: 6, max: 6 });
+    return particles.seepHaze(this);
   }
 
   private spawnMinerals(dt: number) {
-    if (this.mineralMoteOrigin !== "closed-cycle") return;
-    this.mineralAcc += dt;
-    const cap = Math.floor(48 + 40 * this.volume);
-    let interval = this.motes.length < cap ? 0.2 : 0.85;
-    if (this.motes.length < 16) interval = 0.1;
-    if (this.mineralAcc < interval || this.motes.length >= MAX_MOTES || this.mineralRich < 0.16) return;
-    this.mineralAcc = 0;
-    const burst = this.motes.length < 18 ? 2 : 1;
-    this.mineralRich = clamp(this.mineralRich - 0.0011 * burst, 0, 1);
-    for (let i = 0; i < burst; i++) {
-      const a = simRandom() * Math.PI * 2;
-      const r = this.membraneRadius(a) * (0.2 + simRandom() * 0.7);
-      this.motes.push({
-        x: CX + Math.cos(a) * r,
-        y: CY + Math.sin(a) * r,
-        vx: 0,
-        vy: 0,
-        e: 8,
-        life: 999,
-      });
-    }
+    return particles.spawnMinerals(this, dt);
   }
 
   private seedPlankton(n: number) {
-    for (let i = 0; i < n && this.plankton.length < MAX_PLANK; i++) {
-      const a = simRandom() * Math.PI * 2;
-      const r = this.membraneRadius(a) * (0.15 + simRandom() * 0.7);
-      const x = CX + Math.cos(a) * r;
-      const y = CY + Math.sin(a) * r;
-      if (!this.contains(x, y, 8)) continue;
-      this.plankton.push({
-        x,
-        y,
-        vx: (simRandom() - 0.5) * 8,
-        vy: (simRandom() - 0.5) * 8,
-        e: 4 + simRandom() * 2.5,
-        life: 18 + simRandom() * 12,
-      });
-    }
+    return particles.seedPlankton(this, n);
   }
 
   private dropNectarNearLight() {
-    const a = simRandom() * Math.PI * 2;
-    const r = 30 + simRandom() * 80;
-    this.nectar.push({
-      x: this.light.x + Math.cos(a) * r,
-      y: this.light.y + Math.sin(a) * r,
-      vx: 0,
-      vy: 0,
-      e: 7,
-      life: 12 + simRandom() * 8,
-    });
+    return particles.dropNectarNearLight(this);
   }
 
   private tickPlankton(dt: number) {
-    const cap = Math.min(MAX_PLANK, Math.floor(78 + 48 * this.volume * (0.55 + this.lightPower * 0.45)));
-    const born: Mote[] = [];
-    for (const p of this.plankton) {
-      const light = this.lightAt(p.x, p.y);
-      if (light < 0.55) {
-        const dx = this.light.x - p.x;
-        const dy = this.light.y - p.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        p.vx += (dx / dist) * dt * 22;
-        p.vy += (dy / dist) * dt * 22;
-      }
-      if (light < 0.16) p.life -= dt * 0.2;
-      else p.life = Math.min(36, p.life + dt * 0.15);
-      const scarce = this.plankton.length < 40 ? 2.2 : 1;
-      if (this.plankton.length + born.length < cap && light > 0.32 && simRandom() < dt * 0.7 * scarce * Math.max(light, 0.45) * (0.8 + this.temp * 0.2)) {
-        born.push({
-          x: p.x + (simRandom() - 0.5) * 18,
-          y: p.y + (simRandom() - 0.5) * 18,
-          vx: (simRandom() - 0.5) * 12,
-          vy: (simRandom() - 0.5) * 12,
-          e: 4 + simRandom() * 2,
-          life: 16 + simRandom() * 10,
-        });
-      }
-    }
-    for (const b of born) {
-      if (this.contains(b.x, b.y, 8)) this.plankton.push(b);
-    }
-    if (!this.bloomed && this.plankton.length > 100) {
-      this.bloomed = true;
-      this.pushEvent("Цветение планктона");
-    }
-    if (this.plankton.length < 40) this.bloomed = false;
-    if (this.simulationAssist && this.plankton.length < 28) {
-      const trickle = (28 - this.plankton.length) * dt * 0.22;
-      if (simRandom() < trickle) {
-        const a = simRandom() * Math.PI * 2;
-        const r = 24 + simRandom() * 70;
-        const x = this.light.x + Math.cos(a) * r;
-        const y = this.light.y + Math.sin(a) * r;
-        if (this.contains(x, y, 8) && this.plankton.length < MAX_PLANK) {
-          this.plankton.push({
-            x,
-            y,
-            vx: (simRandom() - 0.5) * 8,
-            vy: (simRandom() - 0.5) * 8,
-            e: 4.5,
-            life: 20,
-          });
-        }
-      }
-    }
+    return particles.tickPlankton(this, dt);
   }
 
   private tickSpores(dt: number) {
-    const floor = CY + this.membraneRadius(Math.PI / 2) * 0.5;
-    for (const s of this.spores) {
-      if (s.life <= 0) continue;
-      s.age += dt;
-      const sink =
-        settlingVelocityUmPerSec(
-          5,
-          densityOf(s.genome.photo, Math.max(s.genome.spore, 0.7)),
-          this.viscosityNow(),
-          fluidDensityKgM3(this.salt, this.organic, this.chemicals.eps.mean()),
-        ) * SETTLE_CLOCK;
-      const terminal = sink / UM_PER_WORLD;
-      s.vy += (terminal - s.vy) * Math.min(1, dt * 1.4);
-      s.vx *= 0.992;
-      if (s.y > floor) s.banked = true;
-      s.life -= dt * (s.banked ? 0.28 : 1);
-      if (s.life <= 0) {
-        this.chemicals.bury(s.carbon || 0, s.n || 0, s.p || 0);
-        s.carbon = 0;
-        s.n = 0;
-        s.p = 0;
-        this.bury(0.00045);
-        continue;
-      }
-      const ripe = s.age > s.hatch;
-      const cold = this.weather === "snow" || this.weather === "frost" || this.temp < 0.78;
-      const fertile = this.mineralRich > 0.08 || this.organic > 0.06;
-      if (!ripe || cold || !fertile || this.living() >= this.birthCap - 4) continue;
-      const o = this.makeOrg(s.genome, s.lineage, s.generation, s.genes);
-      o.x = s.x;
-      o.y = s.y;
-      o.structuralC = s.carbon || 0;
-      o.structuralN = s.n || 0;
-      o.structuralP = s.p || 0;
-      o.reduced = 0;
-      o.reducedN = 0;
-      o.reducedP = 0;
-      s.carbon = 0;
-      s.n = 0;
-      s.p = 0;
-      o.energy = 26;
-      o.minerals = Math.max(0.55, 0.35 + this.mineralRich * 0.45);
-      this.contain(o);
-      this.reline(o, s.origin, true);
-      this.markBirth(o.lineage);
-      this.pending.push(o);
-      this.burst(s.x, s.y, s.genome.hue);
-      if (this.producers < 8 && this.time - this.lastHatch > 24) {
-        this.pushEvent("Из осадка проросли споры");
-        this.lastHatch = this.time;
-      }
-      s.life = 0;
-    }
+    return particles.tickSpores(this, dt);
   }
 
   private moveMotes(list: Mote[], dt: number, decay: boolean, convert: boolean) {
-    for (const m of list) {
-      const flow = this.flowAt(m.x, m.y);
-      m.vx += flow.x * dt * 0.8 + (simRandom() - 0.5) * 8 * dt;
-      m.vy += flow.y * dt * 0.8 + (simRandom() - 0.5) * 8 * dt;
-      m.vx *= 0.98;
-      m.vy *= 0.98;
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      const radial = Math.hypot(m.x - CX, m.y - CY) / Math.max(1, this.geometry.footprintRadiusWorld);
-      const sit = depositionChance({
-        radial,
-        heightFrac: 0.08,
-        speed: Math.hypot(m.vx, m.vy),
-        adhesion: substrateOf(this.substrate).adhesion,
-        eps: this.chemicals.eps.mean(),
-        shear: this.stirPower,
-      });
-      if (sit > 0.55 && resuspensionRate(this.stirPower, substrateOf(this.substrate).adhesion) < 0.25) {
-        m.vx *= 0.25;
-        m.vy *= 0.25;
-      }
-      if (!this.contains(m.x, m.y, 6)) {
-        const dx = m.x - CX;
-        const dy = m.y - CY;
-        const d = Math.hypot(dx, dy) || 1;
-        const a = Math.atan2(dy, dx);
-        const max = this.membraneRadius(a) - 8;
-        m.x = CX + (dx / d) * max;
-        m.y = CY + (dy / d) * max;
-      }
-      if (decay) {
-        m.life -= dt * (this.temp > 1.05 ? 1.25 : 0.7);
-        if (m.life <= 0 && convert) {
-          const bite = m.e * 0.00022;
-          this.organic = clamp(this.organic + bite, 0, 1);
-          this.mineralRich = clamp(this.mineralRich + bite * 0.45, 0, 1);
-          this.bury(bite * 0.18);
-        }
-      }
-    }
+    return particles.moveMotes(this, list, dt, decay, convert);
   }
 
   private fadeToxins(dt: number) {
-    for (const t of this.toxins) t.life -= dt;
-    this.toxins = this.toxins.filter((t) => t.life > 0);
+    return particles.fadeToxins(this, dt);
   }
 
   private fadePuffs(dt: number) {
-    for (const t of this.puffs) t.life -= dt;
-    this.puffs = this.puffs.filter((t) => t.life > 0);
+    return particles.fadePuffs(this, dt);
   }
 
   private fadeSparks(dt: number) {
-    for (const s of this.sparks) s.life -= dt;
-    if (this.sparks.length > 40) this.sparks.splice(0, this.sparks.length - 40);
-    this.sparks = this.sparks.filter((s) => s.life > 0);
+    return particles.fadeSparks(this, dt);
   }
 
-  private burst(x: number, y: number, hue: number) {
+  /** @internal world module */
+  burst(x: number, y: number, hue: number) {
     if (this.sparks.length > 48) this.sparks.shift();
     this.sparks.push({ x, y, hue, life: 0.45, max: 0.45 });
   }
@@ -5362,7 +4300,8 @@ export class World {
     this.orgs.length = w;
   }
 
-  private recount() {
+  /** @internal world module */
+  recount() {
     for (const l of this.lineages.values()) l.alive = 0;
     for (const o of this.orgs) {
       if (o.dead) continue;
@@ -5426,7 +4365,8 @@ export class World {
     this.producers = n;
   }
 
-  private bury(amount: number) {
+  /** @internal world module */
+  bury(amount: number) {
     if (!Number.isFinite(amount) || amount <= 0) return;
     this.sediment = clamp(this.sediment + amount, 0, 1);
   }
@@ -5446,7 +4386,8 @@ export class World {
     this.organic = clamp(this.organic + release * 0.34, 0, 1);
   }
 
-  private sample(dt: number) {
+  /** @internal world module */
+  sample(dt: number) {
     this.sampleAcc += dt;
     if (this.sampleAcc < 1.4 && this.history.length > 0) return;
     this.sampleAcc = 0;
@@ -5462,12 +4403,14 @@ export class World {
     return this.lineages.get(id)?.name ?? "";
   }
 
-  private pushEvent(text: string) {
+  /** @internal world module */
+  pushEvent(text: string) {
     this.events.push({ id: this.eventSeq++, text });
     if (this.events.length > 14) this.events.shift();
   }
 
-  private find(id: number | null) {
+  /** @internal world module */
+  find(id: number | null) {
     if (id == null) return null;
     for (const o of this.orgs) if (o.id === id && !o.dead) return o;
     return null;
@@ -5488,59 +4431,19 @@ export class World {
   }
 
   private indexFood() {
-    this.foodPoolN = 0;
-    this.fillFood(this.motes, this.moteMap);
-    this.fillFood(this.detritus, this.detMap);
-    this.fillFood(this.plankton, this.planMap);
-    this.fillFood(this.nectar, this.necMap);
+    return particles.indexFood(this);
   }
 
   private fillFood(list: Mote[], map: Map<number, Mote[]>) {
-    map.clear();
-    for (const m of list) {
-      if (m.life <= 0) continue;
-      const k = Math.floor(m.x / CELL) + Math.floor(m.y / CELL) * 2048;
-      let bucket = map.get(k);
-      if (!bucket) {
-        bucket = this.foodPool[this.foodPoolN];
-        if (!bucket) {
-          bucket = [];
-          this.foodPool[this.foodPoolN] = bucket;
-        } else bucket.length = 0;
-        this.foodPoolN++;
-        map.set(k, bucket);
-      }
-      bucket.push(m);
-    }
+    return particles.fillFood(this, list, map);
   }
 
   private nearestIn(map: Map<number, Mote[]>, x: number, y: number, rad: number): Mote | null {
-    let best: Mote | null = null;
-    let bestD = rad;
-    const x0 = Math.floor((x - rad) / CELL);
-    const x1 = Math.floor((x + rad) / CELL);
-    const y0 = Math.floor((y - rad) / CELL);
-    const y1 = Math.floor((y + rad) / CELL);
-    for (let iy = y0; iy <= y1; iy++) {
-      for (let ix = x0; ix <= x1; ix++) {
-        const cell = map.get(ix + iy * 2048);
-        if (!cell) continue;
-        for (const m of cell) {
-          if (m.life <= 0) continue;
-          const dx = m.x - x;
-          const dy = m.y - y;
-          const d = Math.hypot(dx, dy);
-          if (d < bestD) {
-            best = m;
-            bestD = d;
-          }
-        }
-      }
-    }
-    return best;
+    return particles.nearestIn(this, map, x, y, rad);
   }
 
-  private living() {
+  /** @internal world module */
+  living() {
     let n = this.pending.length;
     for (const o of this.orgs) if (!o.dead) n++;
     return n;

@@ -16,7 +16,8 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 2. **Scientific tasks.** The model changes only within the named phase. A shift of the fingerprint or the verdict
    goes into its own commit with an explanation, together with the update of `scripts/check-baselines.mjs`
    (and the baseline files). Earlier scientific tests are never weakened.
-3. Never delete or weaken a scientific test; never add `.skip` / `.todo`.
+3. `src/sim/world-golden.test.ts` is the golden master: in a non-scientific task its hashes do not change.
+   Never delete or weaken a scientific test; never add `.skip` / `.todo`.
 4. Do not delete platform code (`.grok/`, `src/lib/auth`, `src/lib/og`, `src/lib/multiplayer`, `src/lib/app-data`,
    `migrations/`, PWA scripts) without an explicit decision.
 
@@ -26,7 +27,7 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim          # scientific tests, 151 pass expected
+npm run test:sim          # scientific tests, 156 pass expected (151 + 5 golden)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
 npm run test:platform     # platform/shell tests
