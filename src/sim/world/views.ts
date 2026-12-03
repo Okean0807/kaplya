@@ -10,6 +10,7 @@ import type { World } from "../world.ts";
 import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, roleOf } from "./shared.ts";
 import type { EcologyView, FieldView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot } from "./shared.ts";
 import * as climate from "./climate.ts";
+import { substanceByView } from "../chemistry/substances.ts";
 
 export function conservation(w: World) {
   const stores = w.stores();
@@ -86,6 +87,10 @@ export function fieldRaster(w: World) {
   }
   if (w.fieldView === "temp" || w.fieldView === "evap" || w.fieldView === "tension" || w.fieldView === "deposit") {
     return { nx, ny, values: physicsRaster(w, nx, ny, w.fieldView), kind: w.fieldView };
+  }
+  if (w.fieldView === "ammonium" || w.fieldView === "nitrate" || w.fieldView === "phosphate" || w.fieldView === "salt") {
+    const id = substanceByView(w.fieldView)?.id ?? "phosphate";
+    return { nx, ny, values: columnMeanOf(w.chemicals.fieldById(id)), kind: w.fieldView };
   }
   const name =
     w.fieldView === "co2" ? "carbonDioxide" : w.fieldView === "ph" ? "pH" : w.fieldView === "doc" ? "doc" : "oxygen";
@@ -482,6 +487,10 @@ export function fieldVolume(w: World): FieldVolume | null {
   else if (view === "doc") for (let i = 0; i < n; i++) values[i] = c.doc.values[i] ?? 0;
   else if (view === "ph") for (let i = 0; i < n; i++) values[i] = c.pH[i] ?? 7;
   else if (view === "eps") for (let i = 0; i < n; i++) values[i] = c.eps.values[i] ?? 0;
+  else if (view === "ammonium" || view === "nitrate" || view === "phosphate" || view === "salt") {
+    const field = c.fieldById(substanceByView(view)?.id ?? "phosphate");
+    for (let i = 0; i < n; i++) values[i] = field.values[i] ?? 0;
+  }
   else if (view === "nutrient") {
     for (let i = 0; i < n; i++) {
       const nitrogen = (c.ammonium.values[i] ?? 0) + (c.nitrate.values[i] ?? 0);

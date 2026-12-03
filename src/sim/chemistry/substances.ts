@@ -1,0 +1,307 @@
+/**
+ * Registry of the dissolved substances the model already has (stage A1).
+ *
+ * One place for what a substance IS: name, formula, unit, diffusion coefficient, reference concentration,
+ * element content, display range and palette. The numbers here are the ones that used to be literals in
+ * `ChemicalEnvironment`, `render.ts` and `view3d/volume.ts`; they moved without changing. Formulas and
+ * step order stay where they were. A new substance with new chemistry is a scientific stage (A2), not an entry here.
+ *
+ * Concentrations are in "pool units": mass = mean concentration × droplet volume (µL).
+ */
+
+export type SubstanceKind = "gas" | "nutrient" | "organic" | "salt" | "matrix" | "signal";
+
+/** Field names of ChemicalEnvironment that are diffused ScalarFields. */
+export type SubstanceId =
+  | "oxygen"
+  | "carbonDioxide"
+  | "doc"
+  | "ammonium"
+  | "nitrate"
+  | "phosphate"
+  | "dissolvedSolids"
+  | "eps"
+  | "signalA"
+  | "signalB"
+  | "signalC";
+
+/** Linear colour ramp: channel = round(a + b·t), t in 0..1. Same for the 2D map and the 3D slice. */
+export type Ramp = { r: [number, number]; g: [number, number]; b: [number, number] };
+
+export type VolumeTransfer = {
+  low: [number, number, number];
+  high: [number, number, number];
+  gain: number;
+  curve: number;
+  cloud: number;
+};
+
+export type SubstanceDisplay = {
+  /** FieldView name that shows this substance ("signalA/B/C" share "signal", which shows their sum). */
+  view: string;
+  /** Short label of the field menu. */
+  menu: string;
+  /** Fixed colour range of the 3D slice and legend (values outside are clamped). */
+  range: [number, number];
+  digits: number;
+  palette: Ramp;
+  transfer: VolumeTransfer;
+};
+
+export type SubstanceDef = {
+  id: SubstanceId;
+  /** Russian name. */
+  name: string;
+  /** Formula or short mark. */
+  formula: string;
+  /** Unit label and what it honestly is. */
+  unit: string;
+  unitNote: string;
+  /** Diffusion coefficient on the 16×16×4 grid (µm²/s, model units). */
+  diffusionUm2PerS: number;
+  /** Reference (initial, well-mixed) concentration. */
+  reference: number;
+  /** Atoms of C, N, P per concentration unit (accounting). */
+  elements: { C: number; N: number; P: number };
+  /** Exchanged with the air through the free surface. */
+  volatile: boolean;
+  kind: SubstanceKind;
+  display: SubstanceDisplay;
+  /** Entries of the assumptions registry (validate/registry.ts). */
+  assumptions: string[];
+  /** The pipette may add it (nutrient, organic, salt, gas only). */
+  pipette: boolean;
+};
+
+const UNIT_REL = "отн. ед.";
+const UNIT_NOTE =
+  "Относительная концентрация модели (безразмерная: 1 = условный максимум растворимости). Это не молярность; перевод в µМ в модели не задан.";
+
+export const SUBSTANCES: readonly SubstanceDef[] = [
+  {
+    id: "oxygen",
+    name: "Кислород",
+    formula: "O₂",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE,
+    diffusionUm2PerS: 2000,
+    reference: 0.72,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: true,
+    kind: "gas",
+    display: {
+      view: "oxygen",
+      menu: "O₂",
+      range: [0.3, 1.0],
+      digits: 2,
+      palette: { r: [120, -40], g: [40, 150], b: [70, 140] },
+      transfer: { low: [0.1, 0.25, 0.4], high: [0.35, 0.85, 1.0], gain: 2.3, curve: 1.6, cloud: 0.25 },
+    },
+    assumptions: ["A005"],
+    pipette: true,
+  },
+  {
+    id: "carbonDioxide",
+    name: "Углекислый газ (неорганический углерод)",
+    formula: "CO₂",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE + " Один пул с растворённым неорганическим углеродом (DIC).",
+    diffusionUm2PerS: 1800,
+    reference: 0.3,
+    elements: { C: 1, N: 0, P: 0 },
+    volatile: true,
+    kind: "gas",
+    display: {
+      view: "co2",
+      menu: "CO₂",
+      range: [0, 0.6],
+      digits: 2,
+      palette: { r: [120, 100], g: [110, -40], b: [60, -20] },
+      transfer: { low: [0.3, 0.3, 0.1], high: [0.85, 0.6, 0.2], gain: 2.6, curve: 1.4, cloud: 0.5 },
+    },
+    assumptions: ["A001", "A005"],
+    pipette: true,
+  },
+  {
+    id: "doc",
+    name: "Растворённый органический углерод",
+    formula: "DOC",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE,
+    diffusionUm2PerS: 800,
+    reference: 0.24,
+    elements: { C: 1, N: 0, P: 0 },
+    volatile: false,
+    kind: "organic",
+    display: {
+      view: "doc",
+      menu: "DOC",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [70, 40], g: [90, 120], b: [40, 20] },
+      transfer: { low: [0.5, 0.3, 0.05], high: [1.0, 0.72, 0.18], gain: 3.2, curve: 1.3, cloud: 0.7 },
+    },
+    assumptions: ["A005"],
+    pipette: true,
+  },
+  {
+    id: "ammonium",
+    name: "Аммоний",
+    formula: "NH₄⁺",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE + " Единица = один атом N.",
+    diffusionUm2PerS: 1600,
+    reference: 0.22,
+    elements: { C: 0, N: 1, P: 0 },
+    volatile: false,
+    kind: "nutrient",
+    display: {
+      view: "ammonium",
+      menu: "NH₄⁺",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [60, 50], g: [110, 100], b: [150, 90] },
+      transfer: { low: [0.15, 0.3, 0.5], high: [0.5, 0.8, 1.0], gain: 2.6, curve: 1.3, cloud: 0.5 },
+    },
+    assumptions: ["A005"],
+    pipette: true,
+  },
+  {
+    id: "nitrate",
+    name: "Нитрат",
+    formula: "NO₃⁻",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE + " Единица = один атом N.",
+    diffusionUm2PerS: 1500,
+    reference: 0.18,
+    elements: { C: 0, N: 1, P: 0 },
+    volatile: false,
+    kind: "nutrient",
+    display: {
+      view: "nitrate",
+      menu: "NO₃⁻",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [90, 80], g: [90, 60], b: [150, 80] },
+      transfer: { low: [0.3, 0.3, 0.55], high: [0.75, 0.65, 1.0], gain: 2.6, curve: 1.3, cloud: 0.5 },
+    },
+    assumptions: ["A005", "A008"],
+    pipette: true,
+  },
+  {
+    id: "phosphate",
+    name: "Фосфат",
+    formula: "PO₄³⁻",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE + " Единица = один атом P.",
+    diffusionUm2PerS: 1100,
+    reference: 0.3,
+    elements: { C: 0, N: 0, P: 1 },
+    volatile: false,
+    kind: "nutrient",
+    display: {
+      view: "phosphate",
+      menu: "PO₄³⁻",
+      range: [0, 0.6],
+      digits: 2,
+      palette: { r: [40, 200], g: [40, 190], b: [90, -70] },
+      transfer: { low: [0.15, 0.15, 0.35], high: [1.0, 0.9, 0.1], gain: 2.8, curve: 1.2, cloud: 0.55 },
+    },
+    assumptions: ["A005"],
+    pipette: true,
+  },
+  {
+    id: "dissolvedSolids",
+    name: "Растворённые соли",
+    formula: "соли",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE + " Суммарная солёность (осмолярность); элементов C/N/P не несёт.",
+    diffusionUm2PerS: 1400,
+    reference: 0.18,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "salt",
+    display: {
+      view: "salt",
+      menu: "соли",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [120, 90], g: [140, 90], b: [160, 70] },
+      transfer: { low: [0.4, 0.45, 0.5], high: [0.95, 0.95, 1.0], gain: 2.4, curve: 1.3, cloud: 0.4 },
+    },
+    assumptions: ["A002"],
+    pipette: true,
+  },
+  {
+    id: "eps",
+    name: "Внеклеточный матрикс (EPS)",
+    formula: "EPS",
+    unit: UNIT_REL,
+    unitNote: UNIT_NOTE + " Углерод матрикса учитывается в пуле C.",
+    diffusionUm2PerS: 220,
+    reference: 0,
+    elements: { C: 1, N: 0, P: 0 },
+    volatile: false,
+    kind: "matrix",
+    display: {
+      view: "eps",
+      menu: "EPS",
+      range: [0, 0.05],
+      digits: 3,
+      palette: { r: [40, 30], g: [90, 80], b: [70, 40] },
+      transfer: { low: [0.2, 0.4, 0.3], high: [0.75, 0.9, 0.45], gain: 2.2, curve: 1.3, cloud: 0.4 },
+    },
+    assumptions: ["A006"],
+    pipette: false,
+  },
+  ...(["signalA", "signalB", "signalC"] as const).map(
+    (id, n): SubstanceDef => ({
+      id,
+      name: `Сигнальная молекула ${"ABC"[n]}`,
+      formula: `S${"ABC"[n]}`,
+      unit: UNIT_REL,
+      unitNote: UNIT_NOTE + " Углерод сигнала учитывается в пуле C. Поле «сигнал» показывает сумму A+B+C.",
+      diffusionUm2PerS: 900,
+      reference: 0,
+      elements: { C: 1, N: 0, P: 0 },
+      volatile: false,
+      kind: "signal",
+      display: {
+        view: "signal",
+        menu: "сигнал",
+        range: [0, 0.02],
+        digits: 3,
+        palette: { r: [180, 40], g: [140, -60], b: [210, 0] },
+        transfer: { low: [0.5, 0.2, 0.7], high: [1.0, 0.45, 0.95], gain: 3.2, curve: 1.2, cloud: 0.6 },
+      },
+      assumptions: ["A006"],
+      pipette: false,
+    }),
+  ),
+];
+
+const BY_ID = new Map<string, SubstanceDef>(SUBSTANCES.map((s) => [s.id, s]));
+
+export function substanceOf(id: string): SubstanceDef | undefined {
+  return BY_ID.get(id);
+}
+
+/** Substance by its FieldView name ("signal" returns signalA: the three share a display). */
+export function substanceByView(view: string): SubstanceDef | undefined {
+  return SUBSTANCES.find((s) => s.display.view === view);
+}
+
+/** Substances the pipette may add. */
+export function pipetteSubstances(): SubstanceDef[] {
+  return SUBSTANCES.filter((s) => s.pipette);
+}
+
+/** Ramp → rgb at t (0..1), the exact arithmetic of the old per-field formulas. */
+export function rampRgb(ramp: Ramp, t: number): [number, number, number] {
+  return [Math.round(ramp.r[0] + ramp.r[1] * t), Math.round(ramp.g[0] + ramp.g[1] * t), Math.round(ramp.b[0] + ramp.b[1] * t)];
+}
+
+/** Largest pipette dose, as a rise of the whole-drop mean concentration. */
+export const PIPETTE_MAX_MEAN = 0.05;
+/** The three dose levels of the interface, same unit (rise of the whole-drop mean concentration). */
+export const PIPETTE_DOSES = [0.005, 0.015, 0.04] as const;

@@ -1,3 +1,5 @@
+import { rampRgb, substanceByView, SUBSTANCES } from "../sim/chemistry/substances.ts";
+
 /** Trilinear sampling of a regular grid, same convention as ScalarField.sample (index = i + nx*(j + ny*k)). */
 export function sampleVolume(
   values: ArrayLike<number>,
@@ -40,19 +42,14 @@ export function layerToW(layer: number, nz: number): number {
 export function sliceColor(kind: string, t: number): [number, number, number, number] {
   const a = 0.45 + t * 0.35;
   const r = Math.round;
+  const sub = substanceByView(kind);
+  if (sub) {
+    const [cr, cg, cb] = rampRgb(sub.display.palette, t);
+    return [cr, cg, cb, a];
+  }
   switch (kind) {
-    case "oxygen":
-      return [r(80 + 40 * (1 - t)), r(40 + 150 * t), r(70 + 140 * t), a];
-    case "co2":
-      return [r(120 + 100 * t), r(110 - 40 * t), r(40 + 20 * (1 - t)), a];
     case "ph":
       return [r(210 - 120 * t), r(90 + 110 * (1 - Math.abs(t - 0.5) * 2)), r(40 + 160 * t), a];
-    case "doc":
-      return [r(70 + 40 * t), r(90 + 120 * t), r(40 + 20 * t), a];
-    case "eps":
-      return [r(40 + 30 * t), r(90 + 80 * t), r(70 + 40 * t), a];
-    case "signal":
-      return [r(180 + 40 * t), r(80 + 60 * (1 - t)), 210, a];
     case "phage":
       return [210, r(70 + 40 * t), 120, a];
     case "temp":
@@ -70,19 +67,23 @@ export function sliceColor(kind: string, t: number): [number, number, number, nu
 
 export type FieldMeta = { label: string; unit: string; lo: number; hi: number; digits: number };
 
+const SUBSTANCE_META: Record<string, FieldMeta> = {};
+for (const sub of SUBSTANCES) {
+  if (SUBSTANCE_META[sub.display.view]) continue;
+  const label = sub.kind === "signal" ? "Сигнал" : sub.formula;
+  SUBSTANCE_META[sub.display.view] = { label, unit: sub.unit, lo: sub.display.range[0], hi: sub.display.range[1], digits: sub.display.digits };
+}
+
 /**
  * Fixed colour ranges for each field, so the colour means the same thing from moment to moment (the 2D view
  * rescales to the current min and max every frame; a nearly uniform field then looks like noise or a flat fill).
  * Ranges cover what the model produces in normal play (checked on a sandbox world); values outside are clamped.
+ * Dissolved substances take label, unit and range from the substance registry (chemistry/substances.ts).
  */
 export const FIELD_META: Record<string, FieldMeta> = {
-  oxygen: { label: "O₂", unit: "отн. ед.", lo: 0.3, hi: 1.0, digits: 2 },
-  co2: { label: "CO₂", unit: "отн. ед.", lo: 0, hi: 0.6, digits: 2 },
+  ...SUBSTANCE_META,
   ph: { label: "pH", unit: "pH", lo: 6.5, hi: 8.5, digits: 1 },
-  doc: { label: "DOC", unit: "отн. ед.", lo: 0, hi: 0.5, digits: 2 },
   nutrient: { label: "N/P", unit: "отн. ед. (меньшее из N и P)", lo: 0, hi: 0.6, digits: 2 },
-  eps: { label: "EPS", unit: "отн. ед.", lo: 0, hi: 0.05, digits: 3 },
-  signal: { label: "Сигнал", unit: "отн. ед.", lo: 0, hi: 0.02, digits: 3 },
   phage: { label: "Фаги", unit: "доля", lo: 0, hi: 1, digits: 2 },
   temp: { label: "Температура", unit: "°C", lo: 5, hi: 35, digits: 0 },
   evap: { label: "Испарение", unit: "отн. ед.", lo: 0, hi: 0.004, digits: 4 },
@@ -122,19 +123,13 @@ export function legendStops(kind: string, n = 5): { value: number; color: string
 export type Transfer = { low: [number, number, number]; high: [number, number, number]; gain: number; curve: number; diverging: boolean; cloud: number };
 
 export function transferOf(kind: string): Transfer {
+  const sub = substanceByView(kind);
+  if (sub) return { ...sub.display.transfer, diverging: false };
   switch (kind) {
-    case "oxygen":
-      return { low: [0.1, 0.25, 0.4], high: [0.35, 0.85, 1.0], gain: 2.3, curve: 1.6, diverging: false, cloud: 0.25 };
-    case "doc":
-      return { low: [0.5, 0.3, 0.05], high: [1.0, 0.72, 0.18], gain: 3.2, curve: 1.3, diverging: false, cloud: 0.7 };
     case "ph":
       return { low: [0.2, 0.35, 1.0], high: [1.0, 0.3, 0.25], gain: 2.2, curve: 1.2, diverging: true, cloud: 0.3 };
-    case "co2":
-      return { low: [0.3, 0.3, 0.1], high: [0.85, 0.6, 0.2], gain: 2.6, curve: 1.4, diverging: false, cloud: 0.5 };
     case "temp":
       return { low: [0.15, 0.3, 0.9], high: [1.0, 0.35, 0.15], gain: 1.8, curve: 1.0, diverging: true, cloud: 0.1 };
-    case "signal":
-      return { low: [0.5, 0.2, 0.7], high: [1.0, 0.45, 0.95], gain: 3.2, curve: 1.2, diverging: false, cloud: 0.6 };
     default:
       return { low: [0.2, 0.4, 0.3], high: [0.75, 0.9, 0.45], gain: 2.2, curve: 1.3, diverging: false, cloud: 0.4 };
   }
