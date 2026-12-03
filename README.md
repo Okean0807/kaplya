@@ -15,7 +15,7 @@ Droplet simulation (Vite + TanStack Start + Nitro). Scientific Phase 10 material
 ## Science fingerprint rule
 
 `SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, currently `d82280fe`) and `VERDICT_BASELINE`
-(`src/sim/validate/baselines.ts`, currently `df1c396b`) lock the model's behaviour. Non-science changes must not
+(`src/sim/validate/baselines.ts`, currently `0694e5b4`) lock the model's behaviour. Non-science changes must not
 move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md`.
 
 ## Docs

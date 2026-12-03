@@ -17,6 +17,7 @@ import type { CheckResult, Domain, ScorecardRow, ValidationReport, Verdict } fro
 import { evaporationSensitivity, monteCarlo } from "./uncertainty.ts";
 import { EvaporationModel } from "../physics/evaporation.ts";
 import { VERDICT_BASELINE } from "./baselines.ts";
+import { phase11Checks } from "./phase11-checks.ts";
 
 const DOMAINS: Domain[] = ["physics", "chemistry", "biology", "ecology", "evolution", "numerical", "reproducibility"];
 
@@ -138,6 +139,7 @@ export function collectChecks(): CheckResult[] {
   const checks = [
     ...physicsChecks(),
     ...chemistryChecks(),
+    ...phase11Checks(),
     ...biologyChecks(),
     ...ecologyChecks(),
     ...evolutionChecks(),

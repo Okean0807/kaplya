@@ -10,7 +10,7 @@
 
 ## 2. Базовая линия вердикта аудита
 
-- `src/sim/validate/baselines.ts`: `VERDICT_BASELINE = "df1c396b"`. Она заморожена после первого зелёного аудита.
+- `src/sim/validate/baselines.ts`: `VERDICT_BASELINE = "0694e5b4"`. Она заморожена после первого зелёного аудита.
 - Изменение вердикта (новая проверка, смена статуса) требует сознательной правки этого файла с объяснением. Нельзя обновлять базовую линию, только чтобы снова стало зелёным.
 
 ## 3. Честность формулировок
@@ -61,7 +61,7 @@ npm run lint
 npm run test:sim           # научные тесты (198 после этапа R)
 npm run test:platform      # тесты платформенного слоя
 npm run scientific-audit   # exit 0, без drift вердикта
-npm run check:baselines    # литералы d82280fe и df1c396b на месте
+npm run check:baselines    # литералы d82280fe и 0694e5b4 на месте
 ```
 
 `npm test` запускает оба набора и падает, если упал любой. CI (`.github/workflows/ci.yml`) гоняет то же на каждый push и PR.

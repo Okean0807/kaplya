@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const EXPECTED = [
   { file: "src/sim/perf/baselines.ts", name: "SCIENCE_FINGERPRINT", value: "d82280fe" },
-  { file: "src/sim/validate/baselines.ts", name: "VERDICT_BASELINE", value: "df1c396b" },
+  { file: "src/sim/validate/baselines.ts", name: "VERDICT_BASELINE", value: "0694e5b4" },
 ];
 
 let failed = false;
