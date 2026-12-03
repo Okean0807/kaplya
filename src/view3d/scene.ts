@@ -142,7 +142,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const c = document.createElement("canvas");
     c.width = c.height = 256;
     const g = c.getContext("2d")!;
-    const grad = g.createRadialGradient(128, 108, 4, 128, 128, 190);
+    const grad = g.createRadialGradient(128, 108, 4, 128, 128, 290);
     grad.addColorStop(0, near);
     grad.addColorStop(1, far);
     g.fillStyle = grad;

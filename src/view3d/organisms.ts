@@ -74,6 +74,8 @@ function patchCellMaterial(mat: THREE.MeshStandardMaterial, u: CellUniforms) {
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * vFx.x * uGain;
+        float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2);
+        totalEmissiveRadiance += diffuseColor.rgb * rim * 0.5;
         float flick = 0.55 + 0.45 * sin(uTime * 15.0);
         totalEmissiveRadiance += vec3(1.0, 0.18, 0.1) * (vFx.y * 0.7 * flick + pow(vFx.y, 8.0) * 3.0);`,
       );
@@ -163,15 +165,16 @@ export class OrganismLayer {
       }
     }
     // Thin selection ring: the tube is 2.5% of its radius, so it stays a line at every zoom.
-    const ringGeom = new THREE.TorusGeometry(1, 0.012, 6, 72);
+    const ringGeom = new THREE.TorusGeometry(1, 0.02, 6, 72);
     ringGeom.rotateX(Math.PI / 2);
     this.halo = new THREE.InstancedMesh(
       ringGeom,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false }),
       HALO_CAPACITY,
     );
     this.halo.count = 0;
     this.halo.frustumCulled = false;
+    this.halo.renderOrder = 9;
     this.halo.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(HALO_CAPACITY * 3), 3);
     this.group.add(this.halo);
 

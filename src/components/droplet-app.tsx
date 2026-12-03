@@ -445,11 +445,11 @@ function DropletMain() {
         aria-hidden="true"
       />
       <div className="pointer-events-none absolute inset-0 flex flex-col">
-        <div ref={topRef} className="pointer-events-auto p-3">
+        <div ref={topRef} className={`pointer-events-auto ${fold ? "p-2" : "p-3"}`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h1 className="font-display text-3xl leading-none tracking-tight">Капля</h1>
-              <p className="mt-1 text-sm text-muted">
+              <p className={`mt-1 text-sm text-muted ${fold ? "hidden" : ""}`}>
                 {snap ? (
                   <>
                     день {snap.day}
@@ -703,7 +703,7 @@ function DropletMain() {
 
         <div
           ref={botRef}
-          className={`pointer-events-auto flex flex-col gap-2 p-3 ${
+          className={`pointer-events-auto flex flex-col gap-2 ${show3d ? "p-2" : "p-3"} ${
             envOpen || speciesOpen || genesOpen ? "max-h-[74%]" : "max-h-1/2"
           }`}
         >
@@ -1364,7 +1364,7 @@ function DropletMain() {
             </div>
           ) : null}
 
-          <p className="text-sm text-muted">
+          <p className={`text-sm text-muted ${show3d && snap?.selected ? "hidden" : ""}`}>
             {cam.follow
               ? snap?.selected
                 ? "Камера держит выбранную клетку. Имя рода стоит над ней."

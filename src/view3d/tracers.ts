@@ -58,7 +58,9 @@ function spawn(s: TracerState, i: number, footprint: number) {
 
 /** Seconds a tracer lives before it restarts, and the length of its streak in seconds of flow. */
 const LIFE = 14;
-const STREAK = 0.9;
+const STREAK = 3;
+/** Visual speed-up of tracer motion (the model's flow is slow at the scale of the drop). Documented in the UI hint. */
+export const TRACER_GAIN = 6;
 
 /**
  * Advance `count` tracers by the model time elapsed since the last call and fill head/tail scene positions.
@@ -81,8 +83,8 @@ export function stepTracers(s: TracerState, world: World, count: number): void {
   for (let i = 0; i < n; i++) {
     const fx = s.flow[i * 2]!;
     const fy = s.flow[i * 2 + 1]!;
-    s.xy[i * 2] += fx * dt;
-    s.xy[i * 2 + 1] += fy * dt;
+    s.xy[i * 2] += fx * dt * TRACER_GAIN;
+    s.xy[i * 2 + 1] += fy * dt * TRACER_GAIN;
     s.age[i] += dt;
     const x = s.xy[i * 2]!;
     const y = s.xy[i * 2 + 1]!;

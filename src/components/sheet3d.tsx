@@ -4,7 +4,7 @@ type Stage = "min" | "peek" | "full";
 const ORDER: Stage[] = ["min", "peek", "full"];
 
 /**
- * Bottom sheet for the cell card in the 3D view: 20% of the screen height by default, up to 40% when pulled up,
+ * Bottom sheet for the cell card in the 3D view: about 12% of the screen height by default (header + a few lines), up to 40% when pulled up,
  * folded to a thin strip when swiped down. With `active` false it is transparent (the 2D layout is unchanged).
  */
 export function Sheet3D({ active, resetKey, title, children }: { active: boolean; resetKey: unknown; title: string; children: ReactNode }) {
@@ -13,7 +13,7 @@ export function Sheet3D({ active, resetKey, title, children }: { active: boolean
   useEffect(() => setStage("peek"), [resetKey]);
   if (!active) return <>{children}</>;
   const step = (d: 1 | -1) => setStage((s) => ORDER[Math.min(2, Math.max(0, ORDER.indexOf(s) + d))]!);
-  const height = stage === "min" ? "0px" : stage === "peek" ? "20vh" : "40vh";
+  const height = stage === "min" ? "0px" : stage === "peek" ? "7vh" : "40vh";
   return (
     <div className="flex flex-col overflow-hidden rounded-t-2xl border border-line bg-ink-2/80 backdrop-blur-md">
       <button

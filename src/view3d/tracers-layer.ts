@@ -24,7 +24,7 @@ export class TracerLayer {
       this.pos.set(s.head.subarray(i * 3, i * 3 + 3), i * 6);
       this.pos.set(s.tail.subarray(i * 3, i * 3 + 3), i * 6 + 3);
       const sp = s.speed[i]!;
-      this.c.setHSL(0.58 - 0.5 * sp, 0.85, 0.45 + 0.2 * sp);
+      this.c.setHSL(0.55 - 0.5 * sp, 0.95, 0.6 + 0.15 * sp);
       this.col.set([this.c.r, this.c.g, this.c.b, this.c.r * 0.15, this.c.g * 0.15, this.c.b * 0.15], i * 6);
     }
     const g = this.lines.geometry;
