@@ -1,6 +1,7 @@
 import { ScalarField } from "../physics/diffusion.ts";
 import { GasExchangeModel, type GasState } from "./gas.ts";
 import { monod, phFromCo2, temperatureResponse } from "./rates.ts";
+import { PIPETTE_MAX_MEAN, substanceOf, type SubstanceId } from "./substances.ts";
 
 export type DissolvedName =
   | "oxygen"
@@ -68,13 +69,12 @@ export type CommitResult = {
   respired: number;
 };
 
-const REF_DOC = 0.24;
-const REF_NH4 = 0.22;
-const REF_NO3 = 0.18;
-const REF_P = 0.3;
-const REF_SALT = 0.18;
-const REF_CO2 = 0.3;
-const REF_O2 = 0.72;
+/** A diffused field with the coefficient and reference concentration from the substance registry. */
+function fieldOf(id: SubstanceId, nx: number, ny: number, nz: number) {
+  const def = substanceOf(id);
+  if (!def) throw new Error(`unknown substance ${id}`);
+  return new ScalarField(nx, ny, nz, def.reference, def.diffusionUm2PerS);
+}
 
 /** Structural carbon in the same pool units as concentration × µL. */
 export function poolCarbon(biomassPg: number) {
@@ -116,17 +116,17 @@ export class ChemicalEnvironment {
 
   constructor() {
     const n = this.nx * this.ny * this.nz;
-    this.oxygen = new ScalarField(this.nx, this.ny, this.nz, REF_O2, 2000);
-    this.carbonDioxide = new ScalarField(this.nx, this.ny, this.nz, REF_CO2, 1800);
-    this.doc = new ScalarField(this.nx, this.ny, this.nz, REF_DOC, 800);
-    this.ammonium = new ScalarField(this.nx, this.ny, this.nz, REF_NH4, 1600);
-    this.nitrate = new ScalarField(this.nx, this.ny, this.nz, REF_NO3, 1500);
-    this.phosphate = new ScalarField(this.nx, this.ny, this.nz, REF_P, 1100);
-    this.dissolvedSolids = new ScalarField(this.nx, this.ny, this.nz, REF_SALT, 1400);
-    this.eps = new ScalarField(this.nx, this.ny, this.nz, 0, 220);
-    this.signalA = new ScalarField(this.nx, this.ny, this.nz, 0, 900);
-    this.signalB = new ScalarField(this.nx, this.ny, this.nz, 0, 900);
-    this.signalC = new ScalarField(this.nx, this.ny, this.nz, 0, 900);
+    this.oxygen = fieldOf("oxygen", this.nx, this.ny, this.nz);
+    this.carbonDioxide = fieldOf("carbonDioxide", this.nx, this.ny, this.nz);
+    this.doc = fieldOf("doc", this.nx, this.ny, this.nz);
+    this.ammonium = fieldOf("ammonium", this.nx, this.ny, this.nz);
+    this.nitrate = fieldOf("nitrate", this.nx, this.ny, this.nz);
+    this.phosphate = fieldOf("phosphate", this.nx, this.ny, this.nz);
+    this.dissolvedSolids = fieldOf("dissolvedSolids", this.nx, this.ny, this.nz);
+    this.eps = fieldOf("eps", this.nx, this.ny, this.nz);
+    this.signalA = fieldOf("signalA", this.nx, this.ny, this.nz);
+    this.signalB = fieldOf("signalB", this.nx, this.ny, this.nz);
+    this.signalC = fieldOf("signalC", this.nx, this.ny, this.nz);
     this.pH = new Float64Array(n);
     this.refreshPH(1);
   }
@@ -551,6 +551,58 @@ export class ChemicalEnvironment {
     pull(this.nitrate, recipe.nitrate, "nitrogen");
     pull(this.phosphate, recipe.phosphate, "phosphorus");
     pull(this.dissolvedSolids, recipe.solids, "solids");
+  }
+
+  /** The diffused field of a registry substance. */
+  fieldById(id: SubstanceId): ScalarField {
+    return this[id];
+  }
+
+  /**
+   * Pipette: add `amount` (pool units, mass = concentration × µL) of a dissolved substance around the point
+   * (u, v, w in 0..1 of the grid). A truncated Gaussian kernel (σ = 1 cell, radius 2) spreads it over a few cells.
+   * Deterministic, no random numbers. Only nutrient / organic / salt / gas; at most PIPETTE_MAX_MEAN × volume per call.
+   * The change of the field mean times the volume is booked as external input of C, N, P or O₂.
+   * Returns the booked amount (0 when refused).
+   */
+  addSubstance(id: SubstanceId, amount: number, u: number, v: number, w: number, volumeUl: number): number {
+    const def = substanceOf(id);
+    if (!def || !def.pipette || !Number.isFinite(amount) || amount <= 0) return 0;
+    const vol = Math.max(1e-6, volumeUl);
+    const dose = Math.min(amount, PIPETTE_MAX_MEAN * vol);
+    const ci = Math.min(this.nx - 1, Math.max(0, Math.floor(u * this.nx)));
+    const cj = Math.min(this.ny - 1, Math.max(0, Math.floor(v * this.ny)));
+    const ck = Math.min(this.nz - 1, Math.max(0, Math.floor(w * this.nz)));
+    const cells: number[] = [];
+    const weights: number[] = [];
+    let total = 0;
+    for (let k = Math.max(0, ck - 2); k <= Math.min(this.nz - 1, ck + 2); k++) {
+      for (let j = Math.max(0, cj - 2); j <= Math.min(this.ny - 1, cj + 2); j++) {
+        for (let i = Math.max(0, ci - 2); i <= Math.min(this.nx - 1, ci + 2); i++) {
+          const d2 = (i - ci) ** 2 + (j - cj) ** 2 + (k - ck) ** 2;
+          if (d2 > 4) continue;
+          const g = Math.exp(-d2 / 2);
+          cells.push(i + this.nx * (j + this.ny * k));
+          weights.push(g);
+          total += g;
+        }
+      }
+    }
+    const field = this.fieldById(id);
+    const before = field.mean();
+    const perCell = (dose / vol) * this.cells();
+    for (let n = 0; n < cells.length; n++) {
+      const idx = cells[n]!;
+      field.values[idx] = (field.values[idx] ?? 0) + (perCell * weights[n]!) / total;
+    }
+    field.touch();
+    const booked = (field.mean() - before) * vol;
+    const { C, N, P } = def.elements;
+    if (id === "oxygen") this.books.oxygenIn += booked;
+    if (C > 0) this.books.carbonIn += booked * C;
+    if (N > 0) this.books.nitrogenIn += booked * N;
+    if (P > 0) this.books.phosphorusIn += booked * P;
+    return booked;
   }
 
   /** Transport only. Reactions belong in commit, decompose, nitrify and exchangeGases. */

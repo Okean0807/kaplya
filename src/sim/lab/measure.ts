@@ -1,6 +1,7 @@
 import type { World } from "../world.ts";
 import type { MeasurementPoint, SimulationEvent, SimulationEventType, TimeSeries } from "./model.ts";
 import { downsample } from "./stats.ts";
+import { substanceOf, type SubstanceId } from "../chemistry/substances.ts";
 
 export const MAX_SERIES_POINTS = 240;
 
@@ -136,6 +137,9 @@ export type MeasurementSpec = {
   read: (s: LabReading) => number;
 };
 
+/** Name of a dissolved substance measurement: the registry formula (O₂, CO₂, DOC, EPS). */
+const formulaOf = (id: SubstanceId) => substanceOf(id)?.formula ?? id;
+
 export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "volume", name: "Объём", unit: "µL", group: "physical", read: (s) => s.volumeUl },
   { id: "radius", name: "Радиус", unit: "масштаб", group: "physical", read: (s) => s.radius },
@@ -146,9 +150,9 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "evaporation", name: "Испарение", unit: "µL/s", group: "physical", read: (s) => s.evaporationUlPerSec },
   { id: "humidity", name: "Влажность", unit: "1", group: "physical", read: (s) => s.humidity },
   { id: "flow", name: "Скорость течения", unit: "мир/с", group: "physical", read: (s) => s.flow },
-  { id: "oxygen", name: "O₂", unit: "1", group: "chemical", read: (s) => s.oxygen },
-  { id: "co2", name: "CO₂", unit: "1", group: "chemical", read: (s) => s.co2 },
-  { id: "doc", name: "DOC", unit: "1", group: "chemical", read: (s) => s.doc },
+  { id: "oxygen", name: formulaOf("oxygen"), unit: "1", group: "chemical", read: (s) => s.oxygen },
+  { id: "co2", name: formulaOf("carbonDioxide"), unit: "1", group: "chemical", read: (s) => s.co2 },
+  { id: "doc", name: formulaOf("doc"), unit: "1", group: "chemical", read: (s) => s.doc },
   { id: "pH", name: "pH", unit: "pH", group: "chemical", read: (s) => s.pH },
   { id: "nitrogen", name: "Азот", unit: "1", group: "chemical", read: (s) => s.nitrogen },
   { id: "phosphorus", name: "Фосфор", unit: "1", group: "chemical", read: (s) => s.phosphorus },
@@ -170,7 +174,7 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "genomeSize", name: "Размер генома", unit: "локусы", group: "evolutionary", read: (s) => s.genomeSize },
   { id: "mutation", name: "Темп мутаций", unit: "×", group: "evolutionary", read: (s) => s.mutation },
   { id: "hgt", name: "Переносы генов", unit: "события", group: "evolutionary", read: (s) => s.hgt },
-  { id: "eps", name: "EPS", unit: "1", group: "biofilm", read: (s) => s.eps },
+  { id: "eps", name: formulaOf("eps"), unit: "1", group: "biofilm", read: (s) => s.eps },
   { id: "biofilm", name: "Плёнка", unit: "pg", group: "biofilm", read: (s) => s.biofilm },
   { id: "attached", name: "Прикреплённые", unit: "pg", group: "biofilm", read: (s) => s.attached },
   { id: "signal", name: "Сигнал", unit: "1", group: "biofilm", read: (s) => s.signal },

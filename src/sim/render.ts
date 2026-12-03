@@ -1,5 +1,6 @@
 import { CX, CY, roleOf, WORLD, type Organism, type World } from "@/sim/world";
 import { advancePond } from "@/sim/perf/clock";
+import { rampRgb, substanceByView } from "@/sim/chemistry/substances";
 import { paintThisFrame, visualLod } from "@/sim/perf/lod";
 
 export type Insets = { top: number; bottom: number };
@@ -262,12 +263,12 @@ function drawField(ctx: CanvasRenderingContext2D, world: World) {
 
 function fieldColor(kind: string, t: number) {
   const a = 0.28 + t * 0.28;
-  if (kind === "oxygen") return `rgba(${Math.round(80 + 40 * (1 - t))}, ${Math.round(40 + 150 * t)}, ${Math.round(70 + 140 * t)}, ${a})`;
-  if (kind === "co2") return `rgba(${Math.round(120 + 100 * t)}, ${Math.round(110 - 40 * t)}, ${Math.round(40 + 20 * (1 - t))}, ${a})`;
+  const sub = substanceByView(kind);
+  if (sub) {
+    const [r, g, b] = rampRgb(sub.display.palette, t);
+    return `rgba(${r}, ${g}, ${b}, ${a})`;
+  }
   if (kind === "ph") return `rgba(${Math.round(210 - 120 * t)}, ${Math.round(90 + 110 * (1 - Math.abs(t - 0.5) * 2))}, ${Math.round(40 + 160 * t)}, ${a})`;
-  if (kind === "doc") return `rgba(${Math.round(70 + 40 * t)}, ${Math.round(90 + 120 * t)}, ${Math.round(40 + 20 * t)}, ${a})`;
-  if (kind === "eps") return `rgba(${Math.round(40 + 30 * t)}, ${Math.round(90 + 80 * t)}, ${Math.round(70 + 40 * t)}, ${a})`;
-  if (kind === "signal") return `rgba(${Math.round(180 + 40 * t)}, ${Math.round(80 + 60 * (1 - t))}, ${Math.round(210)}, ${a})`;
   if (kind === "phage") return `rgba(${Math.round(210)}, ${Math.round(70 + 40 * t)}, ${Math.round(120)}, ${a})`;
   if (kind === "temp") return `rgba(${Math.round(40 + 200 * t)}, ${Math.round(120 - 40 * t)}, ${Math.round(200 - 150 * t)}, ${a})`;
   if (kind === "evap") return `rgba(${Math.round(180 + 40 * t)}, ${Math.round(210)}, ${Math.round(230)}, ${a})`;

@@ -1,4 +1,5 @@
-import { PRESETS, World } from "../world.ts";
+import { CX, CY, PRESETS, World } from "../world.ts";
+import { substanceOf } from "../chemistry/substances.ts";
 import type { DisturbanceKind } from "../ecology/disturbance.ts";
 import type { LabControls } from "./controls.ts";
 import { hashValue } from "./hash.ts";
@@ -184,6 +185,10 @@ function applyIntervention(world: World, iv: ExperimentIntervention) {
   else if (iv.type === "CHANGE_GRAVITY_ORIENTATION") world.nudge("tilt");
   else if (iv.type === "DISTURBANCE") world.disturb((typeof p.kind === "string" ? p.kind : "dilution") as DisturbanceKind);
   else if (iv.type === "CHANGE_SUBSTRATE") world.applyLabControls({ substrate: typeof p.substrate === "string" ? p.substrate : "plastic", book: false });
+  else if (iv.type === "ADD_SUBSTANCE") {
+    const id = typeof p.substance === "string" ? substanceOf(p.substance) : undefined;
+    if (id) world.addSubstance(id.id, num("amount", 0.015) * Math.max(1e-6, world.geometry.volumeUl), num("x", CX), num("y", CY));
+  }
   world.logLab("intervention", iv.type);
 }
 

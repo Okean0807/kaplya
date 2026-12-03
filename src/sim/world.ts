@@ -24,6 +24,7 @@ import { legacyTempFromC, temperatureCFromLegacy } from "./physics/units.ts";
 import { VelocityField } from "./physics/velocity.ts";
 import { mobilityFactor, waterViscosity } from "./physics/viscosity.ts";
 import { ChemicalEnvironment } from "./chemistry/environment.ts";
+import { substanceOf, type SubstanceId } from "./chemistry/substances.ts";
 import { type DeathCause } from "./chemistry/metabolism.ts";
 import type { ResourceOrigin } from "./physics/resources.ts";
 import { encodeTraits, geneticDistance, mutate as mutateGenes, recombine, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
@@ -573,6 +574,24 @@ export class World {
     }
     if (this.toxins.length >= 7) this.toxins.shift();
     this.toxins.push({ x, y, r: 78, power: 16, life: 7.5, max: 7.5 });
+  }
+
+  /**
+   * Pipette (stage A1): add `amount` of a registry substance (pool units; see chemistry/substances.ts) at world
+   * point (x, y) at height `zUm` above the substrate (default: mid-height). Instant, into the cells of the 16×16×4
+   * grid around the point (assumption A010). Uses no random numbers. Returns the booked amount (0 if refused:
+   * point outside the drop, unknown or non-pipette substance, amount ≤ 0).
+   */
+  addSubstance(id: SubstanceId, amount: number, x: number, y: number, zUm?: number): number {
+    const def = substanceOf(id);
+    if (!def || !def.pipette || !this.contains(x, y, 0)) return 0;
+    const foot = this.geometry.footprintRadiusWorld;
+    const height = this.geometry.heightUm;
+    const uv = this.chemicals.coords(x, y, zUm ?? height * 0.5, CX, CY, foot, height);
+    const booked = this.chemicals.addSubstance(id, amount, uv.u, uv.v, uv.w, this.geometry.volumeUl);
+    if (booked > 0 && id === "dissolvedSolids") this.salt = clamp(this.chemicals.dissolvedSolids.mean(), 0, 1);
+    if (booked > 0) this.logLab("pipette", id);
+    return booked;
   }
 
   /** @internal world module */

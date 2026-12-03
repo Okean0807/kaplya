@@ -1,0 +1,23 @@
+{
+ "evaporation": "478724bf",
+ "temperature": "10952db1",
+ "temperature-control": "30a56f00",
+ "nutrients": "76fd67a3",
+ "phage": "a1578c74",
+ "phage-none": "6edbd348",
+ "drying": "e42721f0",
+ "lifecycle": "f38e77f0",
+ "biofilm": "6bffd28b",
+ "salt": "6a10f437",
+ "brownian": "1e3aa513",
+ "sediment": "48d69547",
+ "coffee": "966a8103",
+ "marangoni": "614eba5b",
+ "headline": "7815b7bf",
+ "oxygen-gradient": "63eedaee",
+ "nutrient-pulse": "c3ca0001",
+ "motility-tradeoff": "c0ebf264",
+ "eps-tradeoff": "3c5b2c1c",
+ "phage-resistance": "8095dbdd",
+ "cross-feeding": "50d7db35"
+}
