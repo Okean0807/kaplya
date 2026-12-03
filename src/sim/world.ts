@@ -1,3 +1,4 @@
+import * as hgt from "./world/hgt.ts";
 import * as particles from "./world/particles.ts";
 import * as climate from "./world/climate.ts";
 import * as persistence from "./world/persistence.ts";
@@ -21,7 +22,7 @@ import type { ResourceOrigin } from "./physics/resources.ts";
 import { canMate, encodeTraits, geneticDistance, locusIndex, allele, mutate as mutateGenes, recombine, reproductiveCompatibility, type Locus, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
 import { extinctionState } from "./genetics/population.ts";
 import { NEUTRAL, realize, type ExpressionContext } from "./genetics/realize.ts";
-import { conjugateMobile, transferAllele, type TransferKind } from "./genetics/transfer.ts";
+import { transferAllele } from "./genetics/transfer.ts";
 import { adhesionChance, detachChance, matrixResistance, matrixShelter } from "./microbial/biofilm.ts";
 import { MicrobialProcesses } from "./microbial/processes.ts";
 import { cheatsSignal, producesSignal } from "./microbial/signals.ts";
@@ -80,7 +81,7 @@ export const MAX_PLANK = 150;
 const MAX_NECTAR = 90;
 const MAX_SPORES = 72;
 const MAX_PUFFS = 12;
-const MAX_PARCELS = 56;
+export const MAX_PARCELS = 56;
 const SPEC = 0.24;
 export const SAVE_KEY = "kaplya-world-v2";
 export const SAVE_KEY_V1 = "kaplya-world-v1";
@@ -850,7 +851,7 @@ export function roleOf(g: Pick<Genome, Role>): Role {
   return best;
 }
 
-function cloneGenome(g: Genome): Genome {
+export function cloneGenome(g: Genome): Genome {
   return { ...g };
 }
 
@@ -867,12 +868,12 @@ export function emptyHgt(): Record<HgtKind, number> {
   return { transform: 0, conjugate: 0, transduce: 0, vesicle: 0, parasite: 0 };
 }
 
-function traitLabel(key: keyof Genome) {
+export function traitLabel(key: keyof Genome) {
   for (const t of TRAITS) if (t.key === key) return t.label.toLowerCase();
   return "ген";
 }
 
-function pickFragment(g: Genome): keyof Genome {
+export function pickFragment(g: Genome): keyof Genome {
   if (simRandom() < 0.38) return GENE_KEYS[Math.floor(simRandom() * GENE_KEYS.length)]!;
   let best: keyof Genome = "photo";
   let score = -1;
@@ -885,7 +886,7 @@ function pickFragment(g: Genome): keyof Genome {
   return best;
 }
 
-function surplusGene(donor: Genome, recip: Genome, bias: { armor: number; photo: number }): keyof Genome | null {
+export function surplusGene(donor: Genome, recip: Genome, bias: { armor: number; photo: number }): keyof Genome | null {
   let best: keyof Genome | null = null;
   let score = 0.12;
   for (const k of GENE_KEYS) {
@@ -934,7 +935,7 @@ function asEco(o: Organism): EcoBody {
   };
 }
 
-function edibility(a: Organism, b: Organism) {
+export function edibility(a: Organism, b: Organism) {
   return biteScore(asEco(a), asEco(b));
 }
 
@@ -2025,11 +2026,13 @@ export class World {
     this.birthSum++;
   }
 
-  private geneRng(): RngLike {
+  /** @internal world module */
+  geneRng(): RngLike {
     return { next: () => simRandom(), gauss: () => simGauss() };
   }
 
-  private expressionAt(o: Organism): ExpressionContext {
+  /** @internal world module */
+  expressionAt(o: Organism): ExpressionContext {
     const foot = this.geometry.footprintRadiusWorld;
     const height = this.geometry.heightUm;
     const uv = this.chemicals.coords(o.x, o.y, o.z, CX, CY, foot, height);
@@ -2046,7 +2049,8 @@ export class World {
     };
   }
 
-  private ensureGenes(o: Organism) {
+  /** @internal world module */
+  ensureGenes(o: Organism) {
     if (!o.genes?.a) o.genes = encodeTraits(o);
   }
 
@@ -2096,7 +2100,8 @@ export class World {
     };
   }
 
-  private paintPhenotype(o: Organism, env: ExpressionContext) {
+  /** @internal world module */
+  paintPhenotype(o: Organism, env: ExpressionContext) {
     this.ensureGenes(o);
     const ph = realize(o.genes, env);
     const prev = o.size;
@@ -2308,7 +2313,8 @@ export class World {
     return climate.tickLight(this);
   }
 
-  private lightAt(x: number, y: number) {
+  /** @internal world module */
+  lightAt(x: number, y: number) {
     return climate.lightAt(this, x, y);
   }
 
@@ -2868,82 +2874,23 @@ export class World {
   }
 
   private maybeConjugate(a: Organism, b: Organism, dt: number) {
-    if (a.dormant || b.dormant) return;
-    if (edibility(a, b) > 0.72 || edibility(b, a) > 0.72) return;
-    const rate = 0.08 * this.mutation * (0.45 + (a.mutate + b.mutate) * 0.45);
-    if (simRandom() > rate * dt) return;
-    const donor = a.mutate + simRandom() * 0.12 >= b.mutate ? a : b;
-    const recip = donor === a ? b : a;
-    this.ensureGenes(donor);
-    this.ensureGenes(recip);
-    const gene = surplusGene(donor, recip, {
-      armor: this.touchingToxin(recip) ? 0.42 : 0,
-      photo: this.lightAt(recip.x, recip.y) > 0.55 ? 0.22 : 0,
-    });
-    if (!gene) return;
-    const alike = Math.exp(-0.7 * geneticDistance(donor.genes, recip.genes));
-    if (simRandom() > 0.78 * alike) return;
-    const at = locusIndex(gene as Locus);
-    const value = at >= 0 ? (donor.genes.a[at] ?? donor[gene]) : donor[gene];
-    const moved = this.integrate(recip, gene, value, donor.lineage, donor.hue, "conjugate", gene);
-    if (!moved) return;
-    recip.genes = conjugateMobile(recip.genes, donor.genes, this.geneRng());
-    donor.energy = Math.max(2, donor.energy - 1.05);
-    if (this.pili.length > 18) this.pili.shift();
-    this.pili.push({
-      x1: donor.x,
-      y1: donor.y,
-      x2: recip.x,
-      y2: recip.y,
-      life: 0.7,
-      max: 0.7,
-      hue: donor.hue,
-    });
+    return hgt.maybeConjugate(this, a, b, dt);
   }
 
   private shedGenes(o: Organism, lysis: boolean) {
-    if (simRandom() < 0.62) this.spawnParcel(o, "dna", 7 + simRandom() * 5, 0.45);
-    const phage = lysis ? 0.3 : 0.05;
-    if (simRandom() < phage) this.spawnParcel(o, "phage", 5.5 + simRandom() * 3, 1.15);
+    return hgt.shedGenes(this, o, lysis);
   }
 
   private spawnParcel(o: Organism, kind: ParcelKind, life: number, speed: number) {
-    if (this.parcels.length >= MAX_PARCELS) this.parcels.shift();
-    const gene = pickFragment(o);
-    this.ensureGenes(o);
-    const locus = gene as Locus;
-    const at = locusIndex(locus);
-    const allele = at >= 0 ? (o.genes.a[at] ?? o[gene]) : o[gene];
-    const ang = simRandom() * Math.PI * 2;
-    const spd = (10 + simRandom() * 16) * speed;
-    this.parcels.push({
-      x: o.x + Math.cos(ang) * (o.radius + 3),
-      y: o.y + Math.sin(ang) * (o.radius + 3),
-      vx: Math.cos(ang) * spd + o.vx * 0.25,
-      vy: Math.sin(ang) * spd + o.vy * 0.25,
-      life,
-      max: life,
-      kind,
-      gene,
-      value: o[gene],
-      donor: cloneGenome(o),
-      donorLineage: o.lineage,
-      hue: o.hue,
-      locus: gene,
-      allele,
-    });
+    return hgt.spawnParcel(this, o, kind, life, speed);
   }
 
   private competence(o: Organism) {
-    let c = 0.04 + o.mutate * 0.05;
-    if (o.energy < 30) c += 0.3;
-    if (o.scavenge > 0.45) c += 0.1;
-    if (this.temp > 1.22 || this.temp < 0.78) c += 0.12;
-    if (this.touchingToxin(o)) c += 0.4 * (1 - o.armor * 0.35);
-    return Math.min(0.92, c);
+    return hgt.competence(this, o);
   }
 
-  private touchingToxin(o: Organism) {
+  /** @internal world module */
+  touchingToxin(o: Organism) {
     for (const tox of this.toxins) {
       if (Math.hypot(o.x - tox.x, o.y - tox.y) < tox.r) return true;
     }
@@ -2951,65 +2898,11 @@ export class World {
   }
 
   private tickParcels(dt: number) {
-    for (const parcel of this.parcels) {
-      const flow = this.flowAt(parcel.x, parcel.y);
-      parcel.vx += flow.x * dt * 0.8 + (simRandom() - 0.5) * 10 * dt;
-      parcel.vy += flow.y * dt * 0.8 + (simRandom() - 0.5) * 10 * dt;
-      parcel.vx *= 0.985;
-      parcel.vy *= 0.985;
-      parcel.x += parcel.vx * dt;
-      parcel.y += parcel.vy * dt;
-      if (!this.contains(parcel.x, parcel.y, 6)) {
-        const dx = parcel.x - CX;
-        const dy = parcel.y - CY;
-        const d = Math.hypot(dx, dy) || 1;
-        const a = Math.atan2(dy, dx);
-        const max = this.membraneRadius(a) - 8;
-        parcel.x = CX + (dx / d) * max;
-        parcel.y = CY + (dy / d) * max;
-      }
-      let decay = 1;
-      if (parcel.kind === "dna") decay += Math.max(0, this.temp - 1) * 0.9 - this.chemistry * 0.15;
-      parcel.life -= dt * decay;
-    }
-
-    if (this.parcels.length > 0) {
-      for (const o of this.orgs) {
-        if (o.dead || o.dormant) continue;
-        for (const parcel of this.parcels) {
-          if (parcel.life <= 0) continue;
-          const reach = o.radius + (parcel.kind === "phage" ? 7 : 5);
-          if (Math.hypot(parcel.x - o.x, parcel.y - o.y) > reach) continue;
-          if (this.tryUptake(o, parcel, dt)) {
-            parcel.life = 0;
-            break;
-          }
-        }
-      }
-    }
-    if (this.parcels.length > 0) this.parcels = this.parcels.filter((p) => p.life > 0);
+    return hgt.tickParcels(this, dt);
   }
 
   private tryUptake(o: Organism, parcel: GeneParcel, dt: number) {
-    const dist = genomeDistance(parcel.donor, o);
-    if (parcel.donorLineage === o.lineage && dist < 0.08) return false;
-    if (parcel.kind === "dna") {
-      const rate = this.competence(o) * 1.7 * this.mutation;
-      if (simRandom() > rate * dt) return false;
-      if (simRandom() > Math.exp(-3.6 * dist)) return simRandom() < 0.7;
-      return this.integrate(o, parcel.gene, parcel.allele ?? parcel.value, parcel.donorLineage, parcel.hue, "transform", parcel.locus);
-    }
-    if (parcel.kind === "phage") {
-      if (dist > 0.72) return false;
-      const rate = (1 - dist / 0.72) * 2.4 * this.mutation;
-      if (simRandom() > rate * dt) return false;
-      o.energy = Math.max(1, o.energy - 0.7);
-      this.integrate(o, parcel.gene, parcel.allele ?? parcel.value, parcel.donorLineage, parcel.hue, "transduce", parcel.locus);
-      return true;
-    }
-    const rate = 1.6 * Math.exp(-0.85 * dist) * (0.45 + o.mutate * 0.3) * this.mutation;
-    if (simRandom() > rate * dt) return false;
-    return this.integrate(o, parcel.gene, parcel.allele ?? parcel.value, parcel.donorLineage, parcel.hue, "vesicle", parcel.locus);
+    return hgt.tryUptake(this, o, parcel, dt);
   }
 
   private integrate(
@@ -3021,44 +2914,11 @@ export class World {
     kind: HgtKind,
     locus?: string,
   ) {
-    this.ensureGenes(o);
-    const name = (locus && locusIndex(locus as Locus) >= 0 ? locus : gene) as Locus;
-    const kindName: TransferKind = kind === "parasite" || kind === "conjugate" ? "conjugate" : kind === "transduce" ? "transduce" : kind === "vesicle" ? "vesicle" : "transform";
-    const moved = transferAllele(o.genes, name, value, kindName);
-    if (!moved.ok) return false;
-    o.genes = moved.genome;
-    this.paintPhenotype(o, this.expressionAt(o));
-    o.energy = Math.max(1, o.energy - 0.35);
-    this.hgtCounts[kind]++;
-    this.announceHgt(o, donorLineage, gene, kind);
-    this.burst(o.x, o.y, hue);
-    return true;
+    return hgt.integrate(this, o, gene, value, donorLineage, hue, kind, locus);
   }
 
   private announceHgt(recipient: Organism, donorLineage: number, gene: keyof Genome, kind: HgtKind) {
-    if (this.time - this.hgtClock[kind] < 11) return;
-    this.hgtClock[kind] = this.time;
-    this.lastHgt = this.time;
-    const rn = this.lineages.get(recipient.lineage)?.name ?? "клетка";
-    const dn = this.lineages.get(donorLineage)?.name ?? "чужой";
-    const label = traitLabel(gene);
-    const same = donorLineage === recipient.lineage;
-    const text = same
-      ? kind === "transform"
-        ? `Трансформация внутри ${rn}: ген «${label}»`
-        : kind === "conjugate"
-          ? `Конъюгация внутри ${rn}: ген «${label}»`
-          : kind === "transduce"
-            ? `Трансдукция внутри ${rn}: ген «${label}»`
-            : `Везикула внутри ${rn}: ген «${label}»`
-      : kind === "transform"
-        ? `Трансформация: ${rn} встроил «${label}» из ДНК ${dn}`
-        : kind === "conjugate"
-          ? `Конъюгация: ${dn} → ${rn}, ген «${label}»`
-          : kind === "transduce"
-            ? `Трансдукция: фаг внёс «${label}» из ${dn} в ${rn}`
-            : `Везикула: ${rn} принял «${label}» от ${dn}`;
-    this.pushEvent(text);
+    return hgt.announceHgt(this, recipient, donorLineage, gene, kind);
   }
 
   private hgtView(): HgtView {
@@ -3066,8 +2926,7 @@ export class World {
   }
 
   private fadePili(dt: number) {
-    for (const pilus of this.pili) pilus.life -= dt;
-    if (this.pili.length > 0) this.pili = this.pili.filter((p) => p.life > 0);
+    return hgt.fadePili(this, dt);
   }
 
   private toxinLoad(o: Organism) {
