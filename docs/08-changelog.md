@@ -8,9 +8,9 @@
 |---|---|
 | main | `96d5ff1` — слиты PR #1–#8 (этапы 0/0b, 1a, V1, V2, R, 1b, A1 и документы); CI (sim, platform) и деплой Vercel зелёные |
 | Открытые PR | нет |
-| Научная фаза | 10.4 (модель не менялась) |
-| Отпечаток / вердикт | `d82280fe` / `df1c396b` |
-| Тесты | test:sim 217/217, test:platform 252/252 (на main) |
+| Научная фаза | 11 в ветке `phase-11-substances` (PR на проверке); на main — 10.4 |
+| Отпечаток / вердикт | `d82280fe` / `df1c396b` на main; ветка Phase 11: `d82280fe` / `0694e5b4` |
+| Тесты | test:sim 217/217, test:platform 252/252 (на main); ветка Phase 11: test:sim 252/252 |
 | world.ts | 2 147 строк (было 5 582) + 12 модулей в `src/sim/world/` (shared, organisms, interactions, reproduction, hgt, particles, climate, water, microbes, chemistry-step, persistence, views) |
 | 3D-вид | V2 в ветке #4; превью: https://kaplya-git-stage-v2-visuals-okean0807.vercel.app, бенчмарк: тот же адрес + `?bench=1` |
 | Вещества | Реестр 11 полей (`src/sim/chemistry/substances.ts`), пипетка для 7 (O₂, CO₂, DOC, NH₄⁺, NO₃⁻, PO₄³⁻, соли), вмешательство `ADD_SUBSTANCE`, допущение A010 |
@@ -18,6 +18,14 @@
 | Открытые вопросы | 1) Удалить на GitHub слитые ветки `ccr-19d56557-77oij9`, `stage-1a-world-split`, `stage-v1-3d-view`, `stage-v2-visuals`, `stage-r-exact-resume`, `stage-1b-world-split`, `stage-a1-substances`, `docs-project` (прокси сессии запрещает удаление) и включить «Automatically delete head branches». 2) FPS 3D-вида на реальных устройствах не измерен. |
 
 ---
+
+## 2026-12-03 · Phase 11: глюкоза, антибиотик, медь (ветка `phase-11-substances`)
+
+- Научная задача. Три «ленивых» вещества (поле создаётся при первой дозе), допущения A011–A014, пипетка и `ADD_SUBSTANCE`, меню полей, измерения лаборатории, `initial.eps`, 13 новых экспериментов в четырёх семействах (глюкоза против DOC; антибиотик, шесть доз; персистеры; медь и слизь), `lab/dose-response.ts`.
+- Старые миры побитово прежние: отпечаток `d82280fe`, golden (`legacy*`, `restored === continuous`), 23 хеша пресетов — тестами `chemistry/phase11.test.ts` (35 тестов).
+- Отдельный коммит «Phase 11: new audit checks»: пять проверок, `VERDICT_BASELINE` `df1c396b` → `0694e5b4`, `scripts/check-baselines.mjs` обновлён.
+- Проверки: typecheck и lint чистые; test:sim 252/252; test:platform 252/252; аудит exit 0; check:baselines OK; build OK.
+- Отчёт: `docs/reports/phase-11-report.md`. Предложения на Phase 12: генная устойчивость, сульфат и нитрат как акцепторы, калибровка единиц в µМ.
 
 ## 2026-12-03 · Документы проекта в репозитории
 

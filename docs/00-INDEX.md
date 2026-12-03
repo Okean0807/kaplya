@@ -29,7 +29,7 @@
 | 06-stage-v2-visuals.md | V2: зрелищность, исправления V1, бенчмарк | принят, слит (PR #4) |
 | 07-stage-1b-world-split.md | 1b: завершение разделения world.ts, разрыв циклического импорта | принят, слит (PR #6) |
 | 08-stage-a1-substances.md | A1: реестр веществ, пипетка, ADD_SUBSTANCE | принят, слит (PR #7) |
-| 09-stage-a2-phase11-substances.md | A2 = Phase 11: глюкоза, антибиотик, медь | ждёт выполнения |
+| 09-stage-a2-phase11-substances.md | A2 = Phase 11: глюкоза, антибиотик, медь | выполнен, ветка `phase-11-substances` (PR на проверке), отчёт `reports/phase-11-report.md` |
 
 ## Порядок работы
 
