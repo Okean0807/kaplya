@@ -111,4 +111,4 @@ GPU: ANGLE (Vulkan, SwiftShader Device), 1280×800. На реальной вид
 
 ## Превью
 
-Ссылка Vercel Preview — в PR.
+https://kaplya-git-stage-v2-visuals-okean0807.vercel.app (CI sim/platform зелёные, Vercel success).
