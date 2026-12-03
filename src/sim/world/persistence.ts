@@ -1,0 +1,367 @@
+import { biomassPg } from "../physics/biomass.ts";
+import { densityOf } from "../physics/sediment.ts";
+import { ChemicalEnvironment, poolCarbon } from "../chemistry/environment.ts";
+import { encodeTraits } from "../genetics/genome.ts";
+import { MicrobialProcesses } from "../microbial/processes.ts";
+import { substrateOf, type SubstrateId } from "../physics/surface.ts";
+import { normalizePhys } from "../physiology/model.ts";
+import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, nearestSpeed, radiusOf, seasonOf } from "../world.ts";
+import type { ExchangeMode, FieldView, HgtKind, Lineage, Mote, Organism, SeasonId, SimMode, Spore, WeatherId, World, WorldEvent } from "../world.ts";
+
+export function capture(w: World) {
+  return {
+      v: 4,
+      time: w.time,
+      nextOrg: w.nextOrg,
+      nextLineage: w.nextLineage,
+      nameSerial: w.nameSerial,
+      eventSeq: w.eventSeq,
+      temp: w.temp,
+      mutation: w.mutation,
+      chemistry: w.chemistry,
+      volume: w.volume,
+      lightPower: w.lightPower,
+      orbit: w.orbit,
+      season: w.season,
+      weather: w.weather,
+      exposure: w.exposure,
+      mineralRich: w.mineralRich,
+      organic: w.organic,
+      salt: w.salt,
+      silt: w.silt,
+      influx: w.influx,
+      flood: w.flood,
+      sediment: w.sediment,
+      weatherLeft: w.weatherLeft,
+      rngState: w.rng.state,
+      mode: w.mode,
+      exchange: w.exchange,
+      simulationAssist: w.simulationAssist,
+      fieldView: w.fieldView,
+      chem: w.chemicals.pack(),
+      speed: w.speed,
+      paused: w.paused,
+      light: w.light,
+      selectedId: w.selectedId,
+      highlightLineage: w.highlightLineage,
+      events: w.events,
+      orgs: w.orgs.filter((o) => !o.dead),
+      motes: w.motes,
+      detritus: w.detritus,
+      plankton: w.plankton,
+      nectar: w.nectar,
+      spores: w.spores,
+      lineages: [...w.lineages.values()],
+      hgt: w.hgtCounts,
+      phages: w.microbes.capture(),
+      substrate: w.substrate,
+      contactAngle: w.contactAngle,
+      incline: w.incline,
+      dryLock: w.dryLock,
+      surfaceC: w.temperature.surfaceC,
+      bulkC: w.temperature.celsius,
+      airC: w.temperature.airC,
+      substrateC: w.temperature.substrateC,
+      protocolLock: w.protocolLock,
+      labEvaporate: w.labEvaporate,
+      labHumidity: w.labHumidity,
+      birthCap: w.birthCap,
+      evapBoost: w.evapBoost,
+      airflow: w.airflow,
+      airflowLeft: w.airflowLeft,
+      lastLossRate: w.lastLossRate,
+      netWaterRate: w.netWaterRate,
+      arriveClock: w.arriveClock,
+      lastHgt: w.lastHgt,
+      hgtClock: w.hgtClock,
+      microClock: w.microClock,
+      rateClock: w.rateClock,
+      photoSum: w.photoSum,
+      respSum: w.respSum,
+      birthSum: w.birthSum,
+      deathSum: w.deathSum,
+    };
+}
+
+export function persist(w: World) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(capture(w)));
+  } catch {
+    /* quota or private mode */
+  }
+}
+
+export function restore(w: World) {
+  try {
+    let raw = localStorage.getItem(SAVE_KEY);
+    let fromOld = false;
+    if (!raw) {
+      raw = localStorage.getItem(SAVE_KEY_V1);
+      fromOld = true;
+    }
+    if (!raw) return false;
+    return applyCapture(w, raw, fromOld);
+  } catch {
+    w.genesis();
+    return false;
+  }
+}
+
+export function applyCapture(w: World, raw: string, fromOld = false) {
+  try {
+    const data = JSON.parse(raw) as {
+      v?: number;
+      orgs?: Organism[];
+      motes?: Mote[];
+      detritus?: Mote[];
+      plankton?: Mote[];
+      nectar?: Mote[];
+      spores?: Spore[];
+      lineages?: Lineage[];
+      time?: number;
+      nextOrg?: number;
+      nextLineage?: number;
+      nameSerial?: number;
+      eventSeq?: number;
+      temp?: number;
+      mutation?: number;
+      chemistry?: number;
+      volume?: number;
+      lightPower?: number;
+      orbit?: boolean;
+      season?: SeasonId;
+      weather?: WeatherId;
+      exposure?: number;
+      mineralRich?: number;
+      organic?: number;
+      salt?: number;
+      silt?: number;
+      influx?: number;
+      flood?: number;
+      sediment?: number;
+      weatherLeft?: number;
+      rngState?: number;
+      mode?: SimMode;
+      exchange?: ExchangeMode;
+      simulationAssist?: boolean;
+      fieldView?: FieldView | null;
+      chem?: ReturnType<ChemicalEnvironment["pack"]>;
+      speed?: number;
+      paused?: boolean;
+      light?: { x: number; y: number };
+      selectedId?: number | null;
+      highlightLineage?: number | null;
+      events?: WorldEvent[];
+      hgt?: Partial<Record<HgtKind, number>>;
+      phages?: ReturnType<MicrobialProcesses["capture"]>;
+      substrate?: SubstrateId;
+      contactAngle?: number;
+      incline?: number;
+      dryLock?: boolean;
+      surfaceC?: number;
+      bulkC?: number;
+      airC?: number;
+      substrateC?: number;
+      protocolLock?: boolean;
+      labEvaporate?: boolean;
+      labHumidity?: number | null;
+      birthCap?: number;
+      evapBoost?: number;
+      airflow?: number;
+      airflowLeft?: number;
+      lastLossRate?: number;
+      netWaterRate?: number;
+      arriveClock?: number;
+      lastHgt?: number;
+      hgtClock?: Record<HgtKind, number>;
+      microClock?: Record<string, number>;
+      rateClock?: number;
+      photoSum?: number;
+      respSum?: number;
+      birthSum?: number;
+      deathSum?: number;
+    };
+    if ((data.v !== 1 && data.v !== 2 && data.v !== 3 && data.v !== 4) || !data.orgs || data.orgs.length === 0 || !data.lineages) return false;
+    w.genesis();
+    w.orgs = data.orgs.map((o) => revive(w, o));
+    w.motes = data.motes ?? [];
+    w.detritus = data.detritus ?? [];
+    w.plankton = data.plankton ?? [];
+    w.nectar = data.nectar ?? [];
+    w.spores = (data.spores ?? []).map((s) => ({
+      ...s,
+      genome: finishGenome(s.genome ?? {}),
+      origin: finishGenome(s.origin ?? s.genome ?? {}),
+      banked: Boolean(s.banked),
+      carbon: typeof s.carbon === "number" ? s.carbon : 0,
+      n: typeof s.n === "number" ? s.n : 0,
+      p: typeof s.p === "number" ? s.p : 0,
+      genes: s.genes,
+    }));
+    w.lineages.clear();
+    for (const l of data.lineages) {
+      w.lineages.set(l.id, {
+        ...l,
+        proto: finishGenome(l.proto ?? {}),
+        parent: typeof l.parent === "number" ? l.parent : null,
+        born: typeof l.born === "number" ? l.born : 0,
+        births: typeof l.births === "number" ? l.births : 0,
+        deaths: typeof l.deaths === "number" ? l.deaths : 0,
+        anchor: l.anchor ?? encodeTraits(finishGenome(l.proto ?? {})),
+        extinctAt: typeof l.extinctAt === "number" ? l.extinctAt : 0,
+        extinctCause: typeof l.extinctCause === "string" ? l.extinctCause : "",
+        lastDeath: typeof l.lastDeath === "string" ? l.lastDeath : "",
+      });
+    }
+    w.time = data.time ?? 0;
+    w.nextOrg = data.nextOrg ?? w.orgs.reduce((m, o) => Math.max(m, o.id + 1), 1);
+    w.nextLineage = data.nextLineage ?? data.lineages.reduce((m, l) => Math.max(m, l.id + 1), 1);
+    w.nameSerial = data.nameSerial ?? 1;
+    w.eventSeq = data.eventSeq ?? 1;
+    w.temp = data.temp ?? 1;
+    w.mutation = data.mutation ?? 1;
+    w.chemistry = data.chemistry ?? 0;
+    w.lightPower = data.lightPower ?? 1;
+    w.orbit = data.orbit ?? true;
+    w.season = seasonOf(w.time);
+    w.weather = data.weather && data.weather in WEATHER_LABEL ? data.weather : "clear";
+    w.exposure = clamp(data.exposure ?? 0.72, 0, 1);
+    w.mineralRich = clamp(data.mineralRich ?? 0.42, 0, 1);
+    w.organic = clamp(data.organic ?? 0.24, 0, 1);
+    w.salt = clamp(data.salt ?? 0.18, 0, 1);
+    w.silt = clamp(data.silt ?? 0.06, 0, 1);
+    w.influx = clamp(data.influx ?? 0.05, 0, 1);
+    w.flood = clamp(data.flood ?? 0, 0, 1);
+    w.sediment = clamp(data.sediment ?? 0.08, 0, 1);
+    if (data.substrate && data.substrate in { glass: 1, plastic: 1, metal: 1, mineral: 1, organic: 1, biofilm: 1 }) {
+      w.substrate = data.substrate;
+    }
+    w.contactAngle = typeof data.contactAngle === "number" ? data.contactAngle : substrateOf(w.substrate).contactAngle;
+    w.incline = typeof data.incline === "number" ? data.incline : 0;
+    w.dryLock = data.dryLock === true;
+    w.evapBoost = typeof data.evapBoost === "number" ? data.evapBoost : w.dryLock ? 8 : 1;
+    w.labEvaporate = data.labEvaporate === true;
+    w.labHumidity = typeof data.labHumidity === "number" ? data.labHumidity : null;
+    w.airflow = typeof data.airflow === "number" ? data.airflow : 0;
+    w.airflowLeft = typeof data.airflowLeft === "number" ? data.airflowLeft : 0;
+    w.adoptVolume(clamp(data.volume ?? 1, VOL_MIN, DROP_RADIUS_MAX), false);
+    w.lastVolume = w.volume;
+    w.weatherLeft = data.weatherLeft ?? 80;
+    w.speed = nearestSpeed(data.speed);
+    if (typeof data.rngState === "number" && Number.isFinite(data.rngState)) w.rng.state = data.rngState >>> 0;
+    if (data.mode === "sandbox" || data.mode === "laboratory") w.mode = data.mode;
+    if (data.exchange === "open" || data.exchange === "closed") w.exchange = data.exchange;
+    if (typeof data.simulationAssist === "boolean") w.simulationAssist = data.simulationAssist;
+    w.fieldView = data.fieldView ?? null;
+    if (data.chem) w.chemicals.unpack(data.chem);
+    else {
+      w.chemicals.syncSolids(w.salt);
+      w.chemicals.doc.scaleToMean(w.organic);
+    }
+    w.paused = Boolean(data.paused);
+    if (data.light) w.light = data.light;
+    w.selectedId = data.selectedId ?? null;
+    w.highlightLineage = data.highlightLineage ?? null;
+    w.events = data.events ?? [];
+    if (data.hgt) {
+      const base = emptyHgt();
+      for (const k of Object.keys(base) as HgtKind[]) {
+        const n = data.hgt[k];
+        if (typeof n === "number" && Number.isFinite(n)) base[k] = n;
+      }
+      w.hgtCounts = base;
+    }
+    w.history = [];
+    w.microbes.restore(data.phages);
+    if (typeof data.bulkC === "number") w.temperature.celsius = data.bulkC;
+    if (typeof data.airC === "number") w.temperature.airC = data.airC;
+    if (typeof data.surfaceC === "number") w.temperature.surfaceC = data.surfaceC;
+    if (typeof data.substrateC === "number") w.temperature.substrateC = data.substrateC;
+    if (typeof data.birthCap === "number") w.setBirthCap(data.birthCap);
+    w.setProtocolLock(data.protocolLock === true);
+    w.lastLossRate = typeof data.lastLossRate === "number" ? data.lastLossRate : 0;
+    w.netWaterRate = typeof data.netWaterRate === "number" ? data.netWaterRate : 0;
+    w.arriveClock = typeof data.arriveClock === "number" ? data.arriveClock : -30;
+    w.lastHgt = typeof data.lastHgt === "number" ? data.lastHgt : -20;
+    if (data.hgtClock) w.hgtClock = { ...w.hgtClock, ...data.hgtClock };
+    w.microClock = data.microClock && typeof data.microClock === "object" ? { ...data.microClock } : {};
+    w.rateClock = typeof data.rateClock === "number" ? data.rateClock : 0;
+    w.photoSum = typeof data.photoSum === "number" ? data.photoSum : 0;
+    w.respSum = typeof data.respSum === "number" ? data.respSum : 0;
+    w.birthSum = typeof data.birthSum === "number" ? data.birthSum : 0;
+    w.deathSum = typeof data.deathSum === "number" ? data.deathSum : 0;
+    w.resetWaterBook();
+    if (fromOld) w.seedPlankton(22);
+    w.recount();
+    w.sample(0);
+    w.markBooks();
+    return true;
+  } catch {
+    w.genesis();
+    return false;
+  }
+}
+
+export function revive(w: World, raw: Partial<Organism>): Organism  {
+  const g = finishGenome(raw);
+  return {
+    ...g,
+    id: raw.id ?? w.nextOrg++,
+    x: raw.x ?? CX,
+    y: raw.y ?? CY,
+    z: typeof raw.z === "number" ? raw.z : 300,
+    vx: raw.vx ?? 0,
+    vy: raw.vy ?? 0,
+    vz: typeof raw.vz === "number" ? raw.vz : 0,
+    angle: raw.angle ?? 0,
+    wander: raw.wander ?? 0,
+    energy: raw.energy ?? 24,
+    age: raw.age ?? 0,
+    minerals: raw.minerals ?? 0.6,
+    generation: raw.generation ?? 1,
+    lineage: raw.lineage ?? 1,
+    children: raw.children ?? 0,
+    favored: Boolean(raw.favored),
+    dead: false,
+    radius: radiusOf(g.size),
+    focus: raw.focus ?? -1,
+    dash: raw.dash ?? 0,
+    host: typeof raw.host === "number" ? raw.host : -1,
+    hostX: 0,
+    hostY: 0,
+    dormant: false,
+    sated: typeof raw.sated === "number" ? raw.sated : 0,
+    biomass: biomassPg(radiusOf(g.size)),
+    density: typeof raw.density === "number" ? raw.density : densityOf(g.photo, g.spore),
+    ...bodyStores(biomassPg(radiusOf(g.size))),
+    structuralC: typeof raw.structuralC === "number" ? raw.structuralC : Math.min(poolCarbon(biomassPg(radiusOf(g.size))), Math.max(0, raw.reduced ?? 0)),
+    structuralN: typeof raw.structuralN === "number" ? raw.structuralN : Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.16, Math.max(0, raw.reducedN ?? 0)),
+    structuralP: typeof raw.structuralP === "number" ? raw.structuralP : Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.03, Math.max(0, raw.reducedP ?? 0)),
+    reduced: typeof raw.structuralC === "number" ? Math.max(0, raw.reduced ?? 0) : Math.max(0, (raw.reduced ?? 0) - Math.min(poolCarbon(biomassPg(radiusOf(g.size))), Math.max(0, raw.reduced ?? 0))),
+    reducedN: typeof raw.structuralN === "number" ? Math.max(0, raw.reducedN ?? 0) : Math.max(0, (raw.reducedN ?? 0) - Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.16, Math.max(0, raw.reducedN ?? 0))),
+    reducedP: typeof raw.structuralP === "number" ? Math.max(0, raw.reducedP ?? 0) : Math.max(0, (raw.reducedP ?? 0) - Math.min(poolCarbon(biomassPg(radiusOf(g.size))) * 0.03, Math.max(0, raw.reducedP ?? 0))),
+    hypoxia: typeof raw.hypoxia === "number" ? raw.hypoxia : 0,
+    osmoticHurt: typeof raw.osmoticHurt === "number" ? raw.osmoticHurt : 0,
+    heatHurt: typeof raw.heatHurt === "number" ? raw.heatHurt : 0,
+    phHurt: typeof raw.phHurt === "number" ? raw.phHurt : 0,
+    toxinStress: typeof raw.toxinStress === "number" ? raw.toxinStress : 0,
+    nutrientStress: typeof raw.nutrientStress === "number" ? raw.nutrientStress : 0,
+    wound: typeof raw.wound === "number" ? raw.wound : 0,
+    phase: raw.phase === "stressed" || raw.phase === "dormant" || raw.phase === "dead" ? raw.phase : "active",
+    attached: raw.attached === true,
+    cue: typeof raw.cue === "number" && Number.isFinite(raw.cue) ? raw.cue : 0.24,
+    genes: raw.genes?.a ? raw.genes : encodeTraits(g),
+    parentId: typeof raw.parentId === "number" ? raw.parentId : -1,
+    bornAt: typeof raw.bornAt === "number" ? raw.bornAt : 0,
+    upkeep: typeof raw.upkeep === "number" ? raw.upkeep : 1,
+    migrations: typeof raw.migrations === "number" ? raw.migrations : 0,
+    lastZone: typeof raw.lastZone === "string" ? raw.lastZone : "",
+    physio: raw.physio === "stressed" || raw.physio === "dormant" || raw.physio === "reviving" || raw.physio === "persister" ? raw.physio : "active",
+    quorumOn: raw.quorumOn === true,
+    revivalLeft: typeof raw.revivalLeft === "number" ? raw.revivalLeft : 0,
+    lysogenic: raw.lysogenic === true,
+    infection: raw.infection?.genome ? raw.infection : null,
+    aggregate: typeof raw.aggregate === "number" ? raw.aggregate : 0,
+    phys: normalizePhys(raw.phys),
+  };
+}

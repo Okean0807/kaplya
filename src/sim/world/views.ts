@@ -1,65 +1,13 @@
-import {
-  zoneAt,
-} from "../physics/boundary.ts";
-import {
-  humidityOf,
-} from "../physics/evaporation.ts";
-import {
-  genomeSize as locusCount,
-  type PackedGenome,
-} from "../genetics/genome.ts";
-import {
-  alleleMean,
-  effectiveSize,
-  geneDiversity,
-  heterozygosity,
-} from "../genetics/population.ts";
-import {
-  depositionChance,
-  dropletPhase,
-  edgeEvapWeight,
-  phaseLabel,
-  substrateOf,
-  surfaceTension,
-  waterGap,
-} from "../physics/surface.ts";
-import {
-  webEdges,
-  type WebNode,
-} from "../ecology/foodweb.ts";
-import {
-  evenness,
-  growthRate,
-  shannon,
-  simpson,
-  type Population,
-} from "../ecology/metrics.ts";
-import {
-  defaultPhys,
-  describePhysiology,
-  distribution,
-  type PhysiologyCard,
-} from "../physiology/model.ts";
-import {
-  CX,
-  CY,
-  TRAITS,
-  behaviorsOf,
-  columnMeanOf,
-  emptyHist,
-  roleOf,
-} from "../world.ts";
-import type {
-  EcologyView,
-  GeneticsView,
-  HgtView,
-  Lineage,
-  MediumView,
-  PedigreeNode,
-  PhysicsView,
-  Snapshot,
-  World,
-} from "../world.ts";
+import { zoneAt } from "../physics/boundary.ts";
+import { humidityOf } from "../physics/evaporation.ts";
+import { genomeSize as locusCount, type PackedGenome } from "../genetics/genome.ts";
+import { alleleMean, effectiveSize, geneDiversity, heterozygosity } from "../genetics/population.ts";
+import { depositionChance, dropletPhase, edgeEvapWeight, phaseLabel, substrateOf, surfaceTension, waterGap } from "../physics/surface.ts";
+import { webEdges, type WebNode } from "../ecology/foodweb.ts";
+import { evenness, growthRate, shannon, simpson, type Population } from "../ecology/metrics.ts";
+import { defaultPhys, describePhysiology, distribution, type PhysiologyCard } from "../physiology/model.ts";
+import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, roleOf } from "../world.ts";
+import type { EcologyView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot, World } from "../world.ts";
 
 export function conservation(w: World) {
   const stores = w.stores();
