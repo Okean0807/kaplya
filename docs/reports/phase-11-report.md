@@ -148,10 +148,10 @@
 |---|---|
 | `npm run typecheck`, `npm run lint` | чисто |
 | `npm run test:sim` | 252/252 (217 прежних + 35 новых) |
-| `npm run test:platform` | см. итог в PR |
+| `npm run test:platform` | 252/252 |
 | `npm run scientific-audit` | exit 0, вердикт `0694e5b4` |
 | `npm run check:baselines` | OK (`d82280fe`, `0694e5b4`) |
-| `npm run build` | см. итог в PR |
+| `npm run build` | OK |
 
 ## 8. Ограничения (честно)
 
