@@ -1,4 +1,4 @@
-# Kaplya — Phase 10.3R hardened
+# Kaplya — Phase 10.4
 
 Droplet simulation (Vite + TanStack Start + Nitro). Scientific Phase 10 material-accounting model with fingerprint lock in `src/sim/perf/baselines.ts`.
 
@@ -6,8 +6,21 @@ Droplet simulation (Vite + TanStack Start + Nitro). Scientific Phase 10 material
 
 - `npm run dev` — local dev (`0.0.0.0:8080`)
 - `npm run build` — production build (+ optional `DATABASE_URL` migrate)
-- `npm test` — unit suite (phases 2–10 + app-data/auth helpers)
+- `npm run test:sim` — scientific tests (foundation + phases 2–10); always run
+- `npm run test:platform` — platform/shell tests (`scripts/`, `src/lib`); some are known-red, see CI
+- `npm test` — runs both; `test:sim` always executes, exit is non-zero if either fails
+- `npm run scientific-audit` — model audit; fails on baseline drift
 - `npm run typecheck` / `npm run lint`
+
+## Science fingerprint rule
+
+`SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, currently `d82280fe`) and `VERDICT_BASELINE`
+(`src/sim/validate/baselines.ts`, currently `df1c396b`) lock the model's behaviour. Non-science changes must not
+move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md`.
+
+## Docs
+
+Project documentation: `docs/00-INDEX.md` (to be added).
 
 ## Deploy
 
