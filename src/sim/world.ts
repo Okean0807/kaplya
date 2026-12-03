@@ -1,3 +1,4 @@
+import * as particles from "./world/particles.ts";
 import * as climate from "./world/climate.ts";
 import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
@@ -116,13 +117,11 @@ import type {
 } from "./microbial/types.ts";
 import {
   coffeeSpeed,
-  depositionChance,
   edgeEvapWeight,
   evaporativeCooling,
   livingAngle,
   marangoniVelocity,
   relaxTemperature,
-  resuspensionRate,
   slopeDrift,
   substrateOf,
   surfaceTension,
@@ -190,9 +189,9 @@ export const CELL = 56;
 /** FPS safety limit. Ecological room is carryingCapacity(). */
 const TECHNICAL_CAP = 520;
 const HARD_CAP = TECHNICAL_CAP;
-const MAX_MOTES = 210;
-const MAX_DET = 170;
-const MAX_PLANK = 150;
+export const MAX_MOTES = 210;
+export const MAX_DET = 170;
+export const MAX_PLANK = 150;
 const MAX_NECTAR = 90;
 const MAX_SPORES = 72;
 const MAX_PUFFS = 12;
@@ -1142,8 +1141,10 @@ export class World {
   readonly rng: Rng;
   /** Mean of the oxygen field, 0–1. Feeds carrying capacity, not the old metabolic formulas. */
   private oxygenMean = 0.72;
-  private mineralMoteOrigin: ResourceOrigin = "closed-cycle";
-  private seepOrigin: ResourceOrigin = "open-input";
+  /** @internal world module */
+  mineralMoteOrigin: ResourceOrigin = "closed-cycle";
+  /** @internal world module */
+  seepOrigin: ResourceOrigin = "open-input";
   /** @internal world module */
   journal: SimEvent[] = [];
   /** @internal world module */
@@ -1189,7 +1190,8 @@ export class World {
   /** @internal world module */
   shade = new Map<number, number>();
   private lastFace = -40;
-  private lastHatch = -40;
+  /** @internal world module */
+  lastHatch = -40;
   speed: SimSpeed = 1;
   paused = false;
   time = 0;
@@ -1299,23 +1301,33 @@ export class World {
     vesicle: -30,
     parasite: -30,
   };
-  private mineralAcc = 0;
+  /** @internal world module */
+  mineralAcc = 0;
   private sampleAcc = 0;
   /** @internal world module */
   stirPower = 0;
   private spatial = new UniformGrid<Organism>(CELL);
   private near: Organism[] = [];
-  private pending: Organism[] = [];
-  private moteMap = new Map<number, Mote[]>();
-  private detMap = new Map<number, Mote[]>();
-  private planMap = new Map<number, Mote[]>();
-  private necMap = new Map<number, Mote[]>();
-  private foodPool: Mote[][] = [];
-  private foodPoolN = 0;
+  /** @internal world module */
+  pending: Organism[] = [];
+  /** @internal world module */
+  moteMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  detMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  planMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  necMap = new Map<number, Mote[]>();
+  /** @internal world module */
+  foodPool: Mote[][] = [];
+  /** @internal world module */
+  foodPoolN = 0;
   private mated = new Set<number>();
-  private bloomed = false;
+  /** @internal world module */
+  bloomed = false;
   private planRescue = 0;
-  private producers = 0;
+  /** @internal world module */
+  producers = 0;
   private latchers = 0;
   private venoms = 0;
   private headcount = 0;
@@ -2121,7 +2133,8 @@ export class World {
     return views.snapshot(this);
   }
 
-  private markBirth(id: number) {
+  /** @internal world module */
+  markBirth(id: number) {
     const line = this.lineages.get(id);
     if (line) line.births++;
     this.birthSum++;
@@ -2410,7 +2423,8 @@ export class World {
     return climate.tickLight(this);
   }
 
-  private lightAt(x: number, y: number) {
+  /** @internal world module */
+  lightAt(x: number, y: number) {
     return climate.lightAt(this, x, y);
   }
 
@@ -3700,7 +3714,8 @@ export class World {
     this.burst(parent.x, parent.y, g.hue);
   }
 
-  private reline(o: Organism, _reference: Genome, announce: boolean) {
+  /** @internal world module */
+  reline(o: Organism, _reference: Genome, announce: boolean) {
     const current = this.lineages.get(o.lineage);
     const proto = current?.proto;
     const dist =
@@ -3818,7 +3833,8 @@ export class World {
     this.orgs.push(o);
   }
 
-  private makeOrg(g: Genome, lineage: number, generation: number, genes?: PackedGenome): Organism {
+  /** @internal world module */
+  makeOrg(g: Genome, lineage: number, generation: number, genes?: PackedGenome): Organism {
     return {
       ...g,
       id: this.nextOrg++,
@@ -3869,7 +3885,8 @@ export class World {
     o.density = densityOf(o.photo, o.spore);
   }
 
-  private contain(o: Organism) {
+  /** @internal world module */
+  contain(o: Organism) {
     if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) {
       o.x = CX;
       o.y = CY;
@@ -4136,12 +4153,14 @@ export class World {
     return Math.max(40, Math.min(TECHNICAL_CAP, space + nutrients + air));
   }
 
-  private viscosityNow() {
+  /** @internal world module */
+  viscosityNow() {
     const dissolved = this.salt * 0.6 + this.silt * 0.25 + this.organic * 0.15;
     return waterViscosity(this.temperatureC, dissolved) * (1 + this.chemicals.eps.mean() * 0.85);
   }
 
-  private flowAt(x: number, y: number, z = 0) {
+  /** @internal world module */
+  flowAt(x: number, y: number, z = 0) {
     const base = this.velocityField.sample(x, y, z, {
       cx: CX,
       cy: CY,
@@ -4324,7 +4343,8 @@ export class World {
     }
   }
 
-  private rimInside() {
+  /** @internal world module */
+  rimInside() {
     const a = simRandom() * Math.PI * 2;
     const r = this.membraneRadius(a) * 0.9;
     const x = CX + Math.cos(a) * r;
@@ -4334,274 +4354,58 @@ export class World {
 
   /** @internal world module */
   seepMinerals(n: number) {
-    if (this.seepOrigin !== "open-input") return;
-    for (let i = 0; i < n; i++) {
-      if (this.motes.length >= MAX_MOTES) return;
-      const p = this.rimInside();
-      if (!p) continue;
-      this.motes.push({
-        x: p.x,
-        y: p.y,
-        vx: (CX - p.x) * 0.03,
-        vy: (CY - p.y) * 0.03,
-        e: 8,
-        life: 999,
-      });
-    }
+    return particles.seepMinerals(this, n);
   }
 
   /** @internal world module */
   seepDetritus(n: number) {
-    for (let i = 0; i < n; i++) {
-      if (this.detritus.length >= MAX_DET) return;
-      const p = this.rimInside();
-      if (!p) continue;
-      this.detritus.push({
-        x: p.x,
-        y: p.y,
-        vx: (CX - p.x) * 0.02,
-        vy: (CY - p.y) * 0.02,
-        e: 9 + simRandom() * 5,
-        life: 16 + simRandom() * 14,
-      });
-    }
+    return particles.seepDetritus(this, n);
   }
 
   /** @internal world module */
   seepHaze() {
-    if (this.toxins.length >= 2) return;
-    const p = this.rimInside();
-    if (!p) return;
-    this.toxins.push({ x: p.x, y: p.y, r: 52, power: 6.5, life: 6, max: 6 });
+    return particles.seepHaze(this);
   }
 
   private spawnMinerals(dt: number) {
-    if (this.mineralMoteOrigin !== "closed-cycle") return;
-    this.mineralAcc += dt;
-    const cap = Math.floor(48 + 40 * this.volume);
-    let interval = this.motes.length < cap ? 0.2 : 0.85;
-    if (this.motes.length < 16) interval = 0.1;
-    if (this.mineralAcc < interval || this.motes.length >= MAX_MOTES || this.mineralRich < 0.16) return;
-    this.mineralAcc = 0;
-    const burst = this.motes.length < 18 ? 2 : 1;
-    this.mineralRich = clamp(this.mineralRich - 0.0011 * burst, 0, 1);
-    for (let i = 0; i < burst; i++) {
-      const a = simRandom() * Math.PI * 2;
-      const r = this.membraneRadius(a) * (0.2 + simRandom() * 0.7);
-      this.motes.push({
-        x: CX + Math.cos(a) * r,
-        y: CY + Math.sin(a) * r,
-        vx: 0,
-        vy: 0,
-        e: 8,
-        life: 999,
-      });
-    }
+    return particles.spawnMinerals(this, dt);
   }
 
   /** @internal world module */
   seedPlankton(n: number) {
-    for (let i = 0; i < n && this.plankton.length < MAX_PLANK; i++) {
-      const a = simRandom() * Math.PI * 2;
-      const r = this.membraneRadius(a) * (0.15 + simRandom() * 0.7);
-      const x = CX + Math.cos(a) * r;
-      const y = CY + Math.sin(a) * r;
-      if (!this.contains(x, y, 8)) continue;
-      this.plankton.push({
-        x,
-        y,
-        vx: (simRandom() - 0.5) * 8,
-        vy: (simRandom() - 0.5) * 8,
-        e: 4 + simRandom() * 2.5,
-        life: 18 + simRandom() * 12,
-      });
-    }
+    return particles.seedPlankton(this, n);
   }
 
   private dropNectarNearLight() {
-    const a = simRandom() * Math.PI * 2;
-    const r = 30 + simRandom() * 80;
-    this.nectar.push({
-      x: this.light.x + Math.cos(a) * r,
-      y: this.light.y + Math.sin(a) * r,
-      vx: 0,
-      vy: 0,
-      e: 7,
-      life: 12 + simRandom() * 8,
-    });
+    return particles.dropNectarNearLight(this);
   }
 
   private tickPlankton(dt: number) {
-    const cap = Math.min(MAX_PLANK, Math.floor(78 + 48 * this.volume * (0.55 + this.lightPower * 0.45)));
-    const born: Mote[] = [];
-    for (const p of this.plankton) {
-      const light = this.lightAt(p.x, p.y);
-      if (light < 0.55) {
-        const dx = this.light.x - p.x;
-        const dy = this.light.y - p.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        p.vx += (dx / dist) * dt * 22;
-        p.vy += (dy / dist) * dt * 22;
-      }
-      if (light < 0.16) p.life -= dt * 0.2;
-      else p.life = Math.min(36, p.life + dt * 0.15);
-      const scarce = this.plankton.length < 40 ? 2.2 : 1;
-      if (this.plankton.length + born.length < cap && light > 0.32 && simRandom() < dt * 0.7 * scarce * Math.max(light, 0.45) * (0.8 + this.temp * 0.2)) {
-        born.push({
-          x: p.x + (simRandom() - 0.5) * 18,
-          y: p.y + (simRandom() - 0.5) * 18,
-          vx: (simRandom() - 0.5) * 12,
-          vy: (simRandom() - 0.5) * 12,
-          e: 4 + simRandom() * 2,
-          life: 16 + simRandom() * 10,
-        });
-      }
-    }
-    for (const b of born) {
-      if (this.contains(b.x, b.y, 8)) this.plankton.push(b);
-    }
-    if (!this.bloomed && this.plankton.length > 100) {
-      this.bloomed = true;
-      this.pushEvent("Цветение планктона");
-    }
-    if (this.plankton.length < 40) this.bloomed = false;
-    if (this.simulationAssist && this.plankton.length < 28) {
-      const trickle = (28 - this.plankton.length) * dt * 0.22;
-      if (simRandom() < trickle) {
-        const a = simRandom() * Math.PI * 2;
-        const r = 24 + simRandom() * 70;
-        const x = this.light.x + Math.cos(a) * r;
-        const y = this.light.y + Math.sin(a) * r;
-        if (this.contains(x, y, 8) && this.plankton.length < MAX_PLANK) {
-          this.plankton.push({
-            x,
-            y,
-            vx: (simRandom() - 0.5) * 8,
-            vy: (simRandom() - 0.5) * 8,
-            e: 4.5,
-            life: 20,
-          });
-        }
-      }
-    }
+    return particles.tickPlankton(this, dt);
   }
 
   private tickSpores(dt: number) {
-    const floor = CY + this.membraneRadius(Math.PI / 2) * 0.5;
-    for (const s of this.spores) {
-      if (s.life <= 0) continue;
-      s.age += dt;
-      const sink =
-        settlingVelocityUmPerSec(
-          5,
-          densityOf(s.genome.photo, Math.max(s.genome.spore, 0.7)),
-          this.viscosityNow(),
-          fluidDensityKgM3(this.salt, this.organic, this.chemicals.eps.mean()),
-        ) * SETTLE_CLOCK;
-      const terminal = sink / UM_PER_WORLD;
-      s.vy += (terminal - s.vy) * Math.min(1, dt * 1.4);
-      s.vx *= 0.992;
-      if (s.y > floor) s.banked = true;
-      s.life -= dt * (s.banked ? 0.28 : 1);
-      if (s.life <= 0) {
-        this.chemicals.bury(s.carbon || 0, s.n || 0, s.p || 0);
-        s.carbon = 0;
-        s.n = 0;
-        s.p = 0;
-        this.bury(0.00045);
-        continue;
-      }
-      const ripe = s.age > s.hatch;
-      const cold = this.weather === "snow" || this.weather === "frost" || this.temp < 0.78;
-      const fertile = this.mineralRich > 0.08 || this.organic > 0.06;
-      if (!ripe || cold || !fertile || this.living() >= this.birthCap - 4) continue;
-      const o = this.makeOrg(s.genome, s.lineage, s.generation, s.genes);
-      o.x = s.x;
-      o.y = s.y;
-      o.structuralC = s.carbon || 0;
-      o.structuralN = s.n || 0;
-      o.structuralP = s.p || 0;
-      o.reduced = 0;
-      o.reducedN = 0;
-      o.reducedP = 0;
-      s.carbon = 0;
-      s.n = 0;
-      s.p = 0;
-      o.energy = 26;
-      o.minerals = Math.max(0.55, 0.35 + this.mineralRich * 0.45);
-      this.contain(o);
-      this.reline(o, s.origin, true);
-      this.markBirth(o.lineage);
-      this.pending.push(o);
-      this.burst(s.x, s.y, s.genome.hue);
-      if (this.producers < 8 && this.time - this.lastHatch > 24) {
-        this.pushEvent("Из осадка проросли споры");
-        this.lastHatch = this.time;
-      }
-      s.life = 0;
-    }
+    return particles.tickSpores(this, dt);
   }
 
   private moveMotes(list: Mote[], dt: number, decay: boolean, convert: boolean) {
-    for (const m of list) {
-      const flow = this.flowAt(m.x, m.y);
-      m.vx += flow.x * dt * 0.8 + (simRandom() - 0.5) * 8 * dt;
-      m.vy += flow.y * dt * 0.8 + (simRandom() - 0.5) * 8 * dt;
-      m.vx *= 0.98;
-      m.vy *= 0.98;
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
-      const radial = Math.hypot(m.x - CX, m.y - CY) / Math.max(1, this.geometry.footprintRadiusWorld);
-      const sit = depositionChance({
-        radial,
-        heightFrac: 0.08,
-        speed: Math.hypot(m.vx, m.vy),
-        adhesion: substrateOf(this.substrate).adhesion,
-        eps: this.chemicals.eps.mean(),
-        shear: this.stirPower,
-      });
-      if (sit > 0.55 && resuspensionRate(this.stirPower, substrateOf(this.substrate).adhesion) < 0.25) {
-        m.vx *= 0.25;
-        m.vy *= 0.25;
-      }
-      if (!this.contains(m.x, m.y, 6)) {
-        const dx = m.x - CX;
-        const dy = m.y - CY;
-        const d = Math.hypot(dx, dy) || 1;
-        const a = Math.atan2(dy, dx);
-        const max = this.membraneRadius(a) - 8;
-        m.x = CX + (dx / d) * max;
-        m.y = CY + (dy / d) * max;
-      }
-      if (decay) {
-        m.life -= dt * (this.temp > 1.05 ? 1.25 : 0.7);
-        if (m.life <= 0 && convert) {
-          const bite = m.e * 0.00022;
-          this.organic = clamp(this.organic + bite, 0, 1);
-          this.mineralRich = clamp(this.mineralRich + bite * 0.45, 0, 1);
-          this.bury(bite * 0.18);
-        }
-      }
-    }
+    return particles.moveMotes(this, list, dt, decay, convert);
   }
 
   private fadeToxins(dt: number) {
-    for (const t of this.toxins) t.life -= dt;
-    this.toxins = this.toxins.filter((t) => t.life > 0);
+    return particles.fadeToxins(this, dt);
   }
 
   private fadePuffs(dt: number) {
-    for (const t of this.puffs) t.life -= dt;
-    this.puffs = this.puffs.filter((t) => t.life > 0);
+    return particles.fadePuffs(this, dt);
   }
 
   private fadeSparks(dt: number) {
-    for (const s of this.sparks) s.life -= dt;
-    if (this.sparks.length > 40) this.sparks.splice(0, this.sparks.length - 40);
-    this.sparks = this.sparks.filter((s) => s.life > 0);
+    return particles.fadeSparks(this, dt);
   }
 
-  private burst(x: number, y: number, hue: number) {
+  /** @internal world module */
+  burst(x: number, y: number, hue: number) {
     if (this.sparks.length > 48) this.sparks.shift();
     this.sparks.push({ x, y, hue, life: 0.45, max: 0.45 });
   }
@@ -4681,7 +4485,8 @@ export class World {
     this.producers = n;
   }
 
-  private bury(amount: number) {
+  /** @internal world module */
+  bury(amount: number) {
     if (!Number.isFinite(amount) || amount <= 0) return;
     this.sediment = clamp(this.sediment + amount, 0, 1);
   }
@@ -4746,56 +4551,15 @@ export class World {
   }
 
   private indexFood() {
-    this.foodPoolN = 0;
-    this.fillFood(this.motes, this.moteMap);
-    this.fillFood(this.detritus, this.detMap);
-    this.fillFood(this.plankton, this.planMap);
-    this.fillFood(this.nectar, this.necMap);
+    return particles.indexFood(this);
   }
 
   private fillFood(list: Mote[], map: Map<number, Mote[]>) {
-    map.clear();
-    for (const m of list) {
-      if (m.life <= 0) continue;
-      const k = Math.floor(m.x / CELL) + Math.floor(m.y / CELL) * 2048;
-      let bucket = map.get(k);
-      if (!bucket) {
-        bucket = this.foodPool[this.foodPoolN];
-        if (!bucket) {
-          bucket = [];
-          this.foodPool[this.foodPoolN] = bucket;
-        } else bucket.length = 0;
-        this.foodPoolN++;
-        map.set(k, bucket);
-      }
-      bucket.push(m);
-    }
+    return particles.fillFood(this, list, map);
   }
 
   private nearestIn(map: Map<number, Mote[]>, x: number, y: number, rad: number): Mote | null {
-    let best: Mote | null = null;
-    let bestD = rad;
-    const x0 = Math.floor((x - rad) / CELL);
-    const x1 = Math.floor((x + rad) / CELL);
-    const y0 = Math.floor((y - rad) / CELL);
-    const y1 = Math.floor((y + rad) / CELL);
-    for (let iy = y0; iy <= y1; iy++) {
-      for (let ix = x0; ix <= x1; ix++) {
-        const cell = map.get(ix + iy * 2048);
-        if (!cell) continue;
-        for (const m of cell) {
-          if (m.life <= 0) continue;
-          const dx = m.x - x;
-          const dy = m.y - y;
-          const d = Math.hypot(dx, dy);
-          if (d < bestD) {
-            best = m;
-            bestD = d;
-          }
-        }
-      }
-    }
-    return best;
+    return particles.nearestIn(this, map, x, y, rad);
   }
 
   /** @internal world module */
