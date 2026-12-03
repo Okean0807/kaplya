@@ -1,3 +1,4 @@
+import * as chemistryStep from "./world/chemistry-step.ts";
 import * as microbes from "./world/microbes.ts";
 import * as water from "./world/water.ts";
 import * as organisms from "./world/organisms.ts";
@@ -25,7 +26,7 @@ import type { ResourceOrigin } from "./physics/resources.ts";
 import { encodeTraits, geneticDistance, mutate as mutateGenes, recombine, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
 import { extinctionState } from "./genetics/population.ts";
 import { NEUTRAL, realize, type ExpressionContext } from "./genetics/realize.ts";
-import { adhesionChance, detachChance, matrixResistance, matrixShelter } from "./microbial/biofilm.ts";
+import { adhesionChance, detachChance, matrixShelter } from "./microbial/biofilm.ts";
 import { MicrobialProcesses } from "./microbial/processes.ts";
 import { cheatsSignal, producesSignal } from "./microbial/signals.ts";
 import type { Infection, MicrobialView, PhysioState } from "./microbial/types.ts";
@@ -41,7 +42,7 @@ import {
   type SubstrateId,
   type WaterLedger,
 } from "./physics/surface.ts";
-import { oxygenCrashScale, decompMultiplier, DISTURBANCES, type DisturbanceKind } from "./ecology/disturbance.ts";
+import { oxygenCrashScale, DISTURBANCES, type DisturbanceKind } from "./ecology/disturbance.ts";
 import {
   biteScore,
   type EcoBody,
@@ -960,10 +961,14 @@ export class World {
   flood = 0;
   sediment = 0.08;
   /** Bulk solute masses (concentration × µL). Volume change does not create or destroy them. */
-  private saltMass = 0.18;
-  private mineralMass = 0.42;
-  private organicMass = 0.24;
-  private siltMass = 0.06;
+  /** @internal world module */
+  saltMass = 0.18;
+  /** @internal world module */
+  mineralMass = 0.42;
+  /** @internal world module */
+  organicMass = 0.24;
+  /** @internal world module */
+  siltMass = 0.06;
   /** @internal world module */
   geometry: DropletGeometry = geometryFromRadiusScale(1);
   /** @internal world module */
@@ -1020,7 +1025,8 @@ export class World {
   flux = { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 };
   readonly rng: Rng;
   /** Mean of the oxygen field, 0–1. Feeds carrying capacity, not the old metabolic formulas. */
-  private oxygenMean = 0.72;
+  /** @internal world module */
+  oxygenMean = 0.72;
   /** @internal world module */
   mineralMoteOrigin: ResourceOrigin = "closed-cycle";
   /** @internal world module */
@@ -1037,14 +1043,16 @@ export class World {
   deathSum = 0;
   /** @internal world module */
   predationSum = 0;
-  private decompSum = 0;
+  /** @internal world module */
+  decompSum = 0;
   /** @internal world module */
   predationRate = 0;
   /** @internal world module */
   decompositionRate = 0;
   private mutationLog: MutationEvent[] = [];
   /** Temporary pH shock. Climate relaxes it. */
-  private alkalinityBias = 0;
+  /** @internal world module */
+  alkalinityBias = 0;
   /** @internal world module */
   rateClock = 0;
   /** @internal world module */
@@ -2647,19 +2655,11 @@ export class World {
   }
 
   private rememberSolutes() {
-    const v = Math.max(1e-6, this.geometry.volumeUl);
-    this.saltMass = this.salt * v;
-    this.mineralMass = this.mineralRich * v;
-    this.organicMass = this.organic * v;
-    this.siltMass = this.silt * v;
+    return chemistryStep.rememberSolutes(this);
   }
 
   private projectSolutes() {
-    const v = Math.max(1e-6, this.geometry.volumeUl);
-    this.salt = clamp(this.saltMass / v, 0, 1);
-    this.mineralRich = clamp(this.mineralMass / v, 0, 1);
-    this.organic = clamp(this.organicMass / v, 0, 1);
-    this.silt = clamp(this.siltMass / v, 0, 1);
+    return chemistryStep.projectSolutes(this);
   }
 
   /** @internal world module */
@@ -2684,71 +2684,7 @@ export class World {
   }
 
   private tickChemistry(dt: number) {
-    const spacing = (this.geometry.footprintRadiusUm * 2) / this.chemicals.nx;
-    const vol = Math.max(1e-6, this.geometry.volumeUl);
-    this.chemicals.alkalinity = Math.max(0.2, 1 - this.chemistry * 0.15 + this.alkalinityBias);
-    this.alkalinityBias *= Math.exp(-dt * 0.12);
-    let decompPg = 0;
-    for (const o of this.orgs) if (!o.dead && o.scavenge > 0.35) decompPg += o.biomass || 0;
-    this.decompSum += this.chemicals.decompose(dt, this.temperatureC, vol, decompMultiplier(decompPg));
-    this.chemicals.relaxEps(dt);
-    this.chemicals.relaxSignals(dt);
-    this.chemicals.nitrify(dt, this.temperatureC, vol);
-    const open = this.exchange === "open" && this.flux.gasExchange;
-    this.chemicals.exchangeGases(dt, {
-      temperatureC: this.temperatureC,
-      dissolvedSolids: this.chemicals.dissolvedSolids.mean(),
-      mixing: 0.3 + Math.min(1.2, this.stirPower / 36) + (this.weather === "rain" ? 0.4 : 0),
-      surfaceAreaUm2: this.geometry.surfaceAreaUm2,
-      volumeUl: vol,
-      open,
-    });
-    if (this.exchange === "open" && this.flux.nutrientInput > 0) {
-      const recipe = this.mediumRecipe();
-      this.chemicals.externalNutrients(
-        dt,
-        {
-          doc: Math.min(1, Math.max(0, recipe.organic + this.chemistry * 0.2)),
-          ammonium: recipe.mineral * 0.45,
-          nitrate: recipe.mineral * 0.28,
-          phosphate: recipe.mineral * 0.55,
-          solids: this.chemicals.dissolvedSolids.mean(),
-        },
-        this.exposure,
-        vol,
-        true,
-      );
-    }
-    const loss = this.lastLossRate * vol;
-    const lift = Math.min(0.06, (loss * dt) / Math.max(0.05, vol));
-    const gel = this.chemicals.eps.mean();
-    const docD = this.chemicals.doc.diffusion;
-    this.chemicals.doc.diffusion = docD / (1 + gel * 2);
-    const resist = matrixResistance(this.chemicals.eps);
-    this.chemicals.diffuse(dt, spacing, lift, resist);
-    this.chemicals.doc.diffusion = docD;
-    this.organic = clamp(this.chemicals.doc.mean(), 0, 1);
-    this.salt = clamp(this.chemicals.dissolvedSolids.mean(), 0, 1);
-    this.oxygenMean = clamp(this.chemicals.oxygen.mean(), 0, 1.8);
-    this.rateClock += dt;
-    if (this.rateClock >= 1) {
-      const w = this.rateClock;
-      this.rates = {
-        birth: this.birthSum / w,
-        death: this.deathSum / w,
-        photo: this.photoSum / w,
-        resp: this.respSum / w,
-      };
-      this.predationRate = this.predationSum / w;
-      this.decompositionRate = this.decompSum / w;
-      this.birthSum = 0;
-      this.deathSum = 0;
-      this.photoSum = 0;
-      this.respSum = 0;
-      this.predationSum = 0;
-      this.decompSum = 0;
-      this.rateClock = 0;
-    }
+    return chemistryStep.tickChemistry(this, dt);
   }
 
   carryingCapacity() {
@@ -2827,7 +2763,8 @@ export class World {
     return water.mixMedium(this, dt);
   }
 
-  private mediumRecipe() {
+  /** @internal world module */
+  mediumRecipe() {
     return water.mediumRecipe(this);
   }
 
