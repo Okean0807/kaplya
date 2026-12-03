@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main, stage-0-infra]
   pull_request:
 
 jobs:
