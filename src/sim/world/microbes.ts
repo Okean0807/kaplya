@@ -1,6 +1,6 @@
 import { simGauss, simRandom } from "../physics/rng.ts";
-import { CELL, CX, CY, GENE_KEYS } from "../world.ts";
 import type { World } from "../world.ts";
+import { CELL, CX, CY, GENE_KEYS } from "./shared.ts";
 
 export function microSay(w: World, kind: string, text: string) {
   const prev = w.microClock[kind] ?? -99;

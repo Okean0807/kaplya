@@ -1,7 +1,7 @@
 import { matrixResistance } from "../microbial/biofilm.ts";
 import { decompMultiplier } from "../ecology/disturbance.ts";
-import { clamp } from "../world.ts";
 import type { World } from "../world.ts";
+import { clamp } from "./shared.ts";
 
 export function rememberSolutes(w: World) {
   const v = Math.max(1e-6, w.geometry.volumeUl);

@@ -19,8 +19,9 @@ import {
   defaultPhys,
   planPhysiology,
 } from "../physiology/model.ts";
-import { CX, CY, GENE_KEYS, MAX_NECTAR, MAX_PARCELS, clamp, edibility, radiusOf, traitLabel } from "../world.ts";
-import type { GeneParcel, Mote, Organism, Spore, Toxin, World } from "../world.ts";
+import type { World } from "../world.ts";
+import { CX, CY, GENE_KEYS, MAX_NECTAR, MAX_PARCELS, clamp, edibility, radiusOf, traitLabel } from "./shared.ts";
+import type { GeneParcel, Mote, Organism, Spore, Toxin } from "./shared.ts";
 
 export function think(w: World, o: Organism, dt: number) {
   if (o.host >= 0) {

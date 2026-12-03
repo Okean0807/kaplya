@@ -4,8 +4,9 @@ import {
   encounterWeight,
   partitionMeal,
 } from "../ecology/foodweb.ts";
-import { MAX_PUFFS, asEco, edibility } from "../world.ts";
-import type { Organism, Spore, World } from "../world.ts";
+import type { World } from "../world.ts";
+import { MAX_PUFFS, asEco, edibility } from "./shared.ts";
+import type { Organism, Spore } from "./shared.ts";
 
 export function resolvePairs(w: World, dt: number) {
   for (const a of w.orgs) {

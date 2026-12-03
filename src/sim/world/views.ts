@@ -6,9 +6,10 @@ import { depositionChance, dropletPhase, edgeEvapWeight, phaseLabel, substrateOf
 import { webEdges, type WebNode } from "../ecology/foodweb.ts";
 import { evenness, growthRate, shannon, simpson, type Population } from "../ecology/metrics.ts";
 import { defaultPhys, describePhysiology, distribution, type PhysiologyCard } from "../physiology/model.ts";
+import type { World } from "../world.ts";
+import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, roleOf } from "./shared.ts";
+import type { EcologyView, FieldView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot } from "./shared.ts";
 import * as climate from "./climate.ts";
-import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, roleOf } from "../world.ts";
-import type { EcologyView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot, FieldView, World } from "../world.ts";
 
 export function conservation(w: World) {
   const stores = w.stores();

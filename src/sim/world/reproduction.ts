@@ -5,8 +5,9 @@ import { canMate, encodeTraits, geneticDistance, reproductiveCompatibility, type
 import {
   reserveCanBuild,
 } from "../physiology/model.ts";
-import { GENE_KEYS, MAX_DET, MAX_NECTAR, MAX_SPORES, ROLE_LABEL, ROOTS, SPEC, clamp, cloneGenome, emptyHist, genomeDistance, radiusOf, roleOf } from "../world.ts";
-import type { Genome, Lineage, Organism, Spore, World } from "../world.ts";
+import type { World } from "../world.ts";
+import { GENE_KEYS, MAX_DET, MAX_NECTAR, MAX_SPORES, ROLE_LABEL, ROOTS, SPEC, clamp, cloneGenome, emptyHist, genomeDistance, radiusOf, roleOf } from "./shared.ts";
+import type { Genome, Lineage, Organism, Spore } from "./shared.ts";
 
 export function reap(w: World) {
   for (const o of w.orgs) {

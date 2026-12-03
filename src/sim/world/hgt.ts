@@ -1,8 +1,9 @@
 import { simRandom } from "../physics/rng.ts";
 import { geneticDistance, locusIndex, type Locus } from "../genetics/genome.ts";
 import { conjugateMobile, transferAllele, type TransferKind } from "../genetics/transfer.ts";
-import { CX, CY, MAX_PARCELS, cloneGenome, edibility, genomeDistance, pickFragment, surplusGene, traitLabel } from "../world.ts";
-import type { GeneParcel, Genome, HgtKind, Organism, ParcelKind, World } from "../world.ts";
+import type { World } from "../world.ts";
+import { CX, CY, MAX_PARCELS, cloneGenome, edibility, genomeDistance, pickFragment, surplusGene, traitLabel } from "./shared.ts";
+import type { GeneParcel, Genome, HgtKind, Organism, ParcelKind } from "./shared.ts";
 
 export function maybeConjugate(w: World, a: Organism, b: Organism, dt: number) {
   if (a.dormant || b.dormant) return;

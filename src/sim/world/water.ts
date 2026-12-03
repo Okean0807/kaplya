@@ -8,8 +8,8 @@ import {
   relaxTemperature,
   substrateOf,
 } from "../physics/surface.ts";
-import { CX, CY, DROP_RADIUS_MAX, PRESETS, VOL_MIN, clamp } from "../world.ts";
 import type { World } from "../world.ts";
+import { CX, CY, DROP_RADIUS_MAX, PRESETS, VOL_MIN, clamp } from "./shared.ts";
 
 /** @internal world module */
 export function integrateWater(w: World, dt: number) {

@@ -3,8 +3,9 @@ import { simRandom } from "../physics/rng.ts";
 import { densityOf, fluidDensityKgM3, SETTLE_CLOCK, settlingVelocityUmPerSec } from "../physics/sediment.ts";
 import { UM_PER_WORLD } from "../physics/units.ts";
 import { depositionChance, resuspensionRate, substrateOf } from "../physics/surface.ts";
-import { CELL, CX, CY, MAX_DET, MAX_MOTES, MAX_PLANK, clamp } from "../world.ts";
-import type { Mote, World } from "../world.ts";
+import type { World } from "../world.ts";
+import { CELL, CX, CY, MAX_DET, MAX_MOTES, MAX_PLANK, clamp } from "./shared.ts";
+import type { Mote } from "./shared.ts";
 
 /** @internal world module */
 export function seepMinerals(w: World, n: number) {

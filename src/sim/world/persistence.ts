@@ -6,8 +6,9 @@ import { encodeTraits } from "../genetics/genome.ts";
 import { MicrobialProcesses } from "../microbial/processes.ts";
 import { substrateOf, type SubstrateId } from "../physics/surface.ts";
 import { normalizePhys } from "../physiology/model.ts";
-import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, nearestSpeed, radiusOf, seasonOf } from "../world.ts";
-import type { ExchangeMode, FieldView, HgtKind, Lineage, Mote, Organism, SeasonId, SimMode, Spore, WeatherId, World, WorldEvent } from "../world.ts";
+import type { World } from "../world.ts";
+import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, nearestSpeed, radiusOf, seasonOf } from "./shared.ts";
+import type { ExchangeMode, FieldView, HgtKind, Lineage, Mote, Organism, SeasonId, SimMode, Spore, WeatherId, WorldEvent } from "./shared.ts";
 
 export function capture(w: World) {
   return {
