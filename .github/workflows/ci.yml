@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, stage-0-infra]
+  pull_request:
+
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:sim
+      - run: npm run scientific-audit
+      # Reuses the existing fingerprint test (phase9); fails if the science drifted.
+      - name: Science fingerprint
+        run: >-
+          node --experimental-strip-types --test
+          --test-name-pattern="keeps the pond that was measured"
+          src/sim/perf/phase9.test.ts
+
+  platform:
+    runs-on: ubuntu-latest
+    # Known-red until the platform-layer decision (stage-0 report, item 5).
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:platform
