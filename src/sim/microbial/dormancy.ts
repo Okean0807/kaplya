@@ -16,6 +16,8 @@ export type RestBody = {
   phHurt: number;
   ros?: number;
   phys?: { ros?: number };
+  /** Phase 11: a drug is acting on the cell; it does not wake up. Absent = no drug. */
+  drugHold?: boolean;
 };
 
 export function stressLevel(o: RestBody): number {
@@ -51,7 +53,7 @@ export function stepPhysio(o: RestBody, harsh: boolean, dt: number, rng: () => n
   if (o.physio === "persister") {
     o.dormant = false;
     o.energy = Math.max(0, o.energy - dt * 0.05);
-    if (ros < 0.25 && stress < 0.35 && o.energy > 10 && !harsh) {
+    if (ros < 0.25 && stress < 0.35 && o.energy > 10 && !harsh && !o.drugHold) {
       o.physio = "active";
       return "woke";
     }
@@ -72,7 +74,7 @@ export function stepPhysio(o: RestBody, harsh: boolean, dt: number, rng: () => n
     o.revivalLeft = 0;
     return "slept";
   }
-  if (o.dormant && o.physio !== "reviving" && pressure < 0.2 && !harsh) {
+  if (o.dormant && o.physio !== "reviving" && pressure < 0.2 && !harsh && !o.drugHold) {
     o.physio = "reviving";
     o.revivalLeft = 1.6 + (1 - Math.min(1, o.life)) * 2.2;
     return "none";

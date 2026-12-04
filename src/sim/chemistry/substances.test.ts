@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { ScalarField } from "../physics/diffusion.ts";
 import { ChemicalEnvironment } from "./environment.ts";
-import { PIPETTE_DOSES, PIPETTE_MAX_MEAN, SUBSTANCES, pipetteSubstances, rampRgb, substanceByView, substanceOf, type SubstanceId } from "./substances.ts";
+import { PIPETTE_DOSES, PIPETTE_MAX_MEAN, SUBSTANCES, type BaseSubstanceId, pipetteSubstances, rampRgb, substanceByView, substanceOf, type SubstanceId } from "./substances.ts";
 import { ExperimentRunner, experimentHash } from "../lab/runner.ts";
-import { headlineExperiment, presetById, presetList } from "../lab/presets.ts";
+import { PHASE11_PRESET_IDS, headlineExperiment, presetById, presetList } from "../lab/presets.ts";
 import { MEASUREMENTS } from "../lab/measure.ts";
 import { ASSUMPTIONS } from "../validate/registry.ts";
 import { sliceColor, fieldMeta, transferOf } from "../../view3d/volume.ts";
@@ -42,9 +42,10 @@ describe("substance registry", () => {
   it("lists every diffused ChemicalEnvironment field, and only those", () => {
     const env = new ChemicalEnvironment();
     const fields = Object.keys(env).filter((k) => (env as unknown as Record<string, unknown>)[k] instanceof ScalarField).sort();
-    assert.deepEqual(SUBSTANCES.map((s) => s.id).sort(), fields);
+    // Phase 11: lazy substances have no field until the first dose, so they are not in the constructor's fields
+    assert.deepEqual(SUBSTANCES.filter((s) => !s.lazy).map((s) => s.id).sort(), fields);
     assert.deepEqual(Object.keys(FORMER).sort(), fields);
-    for (const s of SUBSTANCES) assert.equal(env.fieldById(s.id), (env as unknown as Record<string, ScalarField>)[s.id]);
+    for (const s of SUBSTANCES.filter((x) => !x.lazy)) assert.equal(env.fieldById(s.id as BaseSubstanceId), (env as unknown as Record<string, ScalarField>)[s.id]);
   });
 
   it("keeps the former diffusion coefficients and reference concentrations", () => {
@@ -54,7 +55,7 @@ describe("substance registry", () => {
       assert.ok(def, id);
       assert.equal(def.diffusionUm2PerS, diffusion, `${id} diffusion`);
       assert.equal(def.reference, fill, `${id} reference`);
-      const field = env.fieldById(id as SubstanceId);
+      const field = env.fieldById(id as BaseSubstanceId);
       assert.equal(field.diffusion, diffusion);
       assert.ok(field.values.every((v) => v === fill), `${id} starts at ${fill}`);
     }
@@ -68,7 +69,7 @@ describe("substance registry", () => {
       assert.equal(s.pipette, s.kind !== "signal" && s.kind !== "matrix", `${s.id} pipette follows kind`);
       assert.equal(s.volatile, s.kind === "gas", `${s.id} volatile follows kind`);
     }
-    assert.deepEqual(pipetteSubstances().map((s) => s.id), ["oxygen", "carbonDioxide", "doc", "ammonium", "nitrate", "phosphate", "dissolvedSolids"]);
+    assert.deepEqual(pipetteSubstances().map((s) => s.id), ["oxygen", "carbonDioxide", "doc", "ammonium", "nitrate", "phosphate", "dissolvedSolids", "glucose", "antibiotic", "copper"]);
     assert.ok(ASSUMPTIONS.some((a) => a.id === "A010"));
   });
 
@@ -128,8 +129,8 @@ describe("existing presets are untouched", () => {
     }
   });
 
-  it("the new phosphate pair is the only addition", () => {
-    const ids = presetList().map((p) => p.id).filter((id) => !(id in pinned));
+  it("the new phosphate pair is the only addition (besides the Phase 11 families, pinned in phase11.test.ts)", () => {
+    const ids = presetList().map((p) => p.id).filter((id) => !(id in pinned) && !PHASE11_PRESET_IDS.includes(id));
     assert.deepEqual(ids.sort(), ["phosphate-pulse", "phosphate-pulse-control"]);
   });
 });

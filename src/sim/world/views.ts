@@ -12,6 +12,9 @@ import type { EcologyView, FieldView, GeneticsView, HgtView, Lineage, MediumView
 import * as climate from "./climate.ts";
 import { substanceByView } from "../chemistry/substances.ts";
 
+/** Views that show one dissolved substance of the registry (the older ones have their own branches above). */
+const SUBSTANCE_VIEWS = new Set<string>(["ammonium", "nitrate", "phosphate", "salt", "glucose", "antibiotic", "copper"]);
+
 export function conservation(w: World) {
   const stores = w.stores();
   const gap = w.chemicals.audit(w.geometry.volumeUl, stores.c, stores.n, stores.p);
@@ -88,9 +91,10 @@ export function fieldRaster(w: World) {
   if (w.fieldView === "temp" || w.fieldView === "evap" || w.fieldView === "tension" || w.fieldView === "deposit") {
     return { nx, ny, values: physicsRaster(w, nx, ny, w.fieldView), kind: w.fieldView };
   }
-  if (w.fieldView === "ammonium" || w.fieldView === "nitrate" || w.fieldView === "phosphate" || w.fieldView === "salt") {
-    const id = substanceByView(w.fieldView)?.id ?? "phosphate";
-    return { nx, ny, values: columnMeanOf(w.chemicals.fieldById(id)), kind: w.fieldView };
+  if (SUBSTANCE_VIEWS.has(w.fieldView)) {
+    const field = w.chemicals.anyField(substanceByView(w.fieldView)?.id ?? "phosphate");
+    // a lazy substance that was never dosed is simply absent: show zeros
+    return { nx, ny, values: field ? columnMeanOf(field) : new Float64Array(nx * ny), kind: w.fieldView };
   }
   const name =
     w.fieldView === "co2" ? "carbonDioxide" : w.fieldView === "ph" ? "pH" : w.fieldView === "doc" ? "doc" : "oxygen";
@@ -487,9 +491,9 @@ export function fieldVolume(w: World): FieldVolume | null {
   else if (view === "doc") for (let i = 0; i < n; i++) values[i] = c.doc.values[i] ?? 0;
   else if (view === "ph") for (let i = 0; i < n; i++) values[i] = c.pH[i] ?? 7;
   else if (view === "eps") for (let i = 0; i < n; i++) values[i] = c.eps.values[i] ?? 0;
-  else if (view === "ammonium" || view === "nitrate" || view === "phosphate" || view === "salt") {
-    const field = c.fieldById(substanceByView(view)?.id ?? "phosphate");
-    for (let i = 0; i < n; i++) values[i] = field.values[i] ?? 0;
+  else if (SUBSTANCE_VIEWS.has(view)) {
+    const field = c.anyField(substanceByView(view)?.id ?? "phosphate");
+    if (field) for (let i = 0; i < n; i++) values[i] = field.values[i] ?? 0;
   }
   else if (view === "nutrient") {
     for (let i = 0; i < n; i++) {

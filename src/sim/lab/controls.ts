@@ -15,6 +15,8 @@ export type LabControls = {
   mineral?: number;
   nitrogen?: number;
   phosphorus?: number;
+  /** Starting mean of EPS (slime), Phase 11. */
+  eps?: number;
   oxygen?: number;
   co2?: number;
   contactAngleDeg?: number;

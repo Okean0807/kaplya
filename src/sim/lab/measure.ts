@@ -60,11 +60,46 @@ export type LabReading = {
   biofilm: number;
   carbonIn: number;
   carbonOut: number;
+  /** Phase 11. Zero while the pipette substance has never been added (the field does not exist). */
+  glucose: number;
+  antibiotic: number;
+  copper: number;
+  copperInCells: number;
+  copperOnEps: number;
+  persisters: number;
+  cellDamage: number;
+  drugGrowth: number;
+  divisions: number;
+  /** Mean energy of the live cells. */
+  cellEnergy: number;
   rng: number;
 };
 
+function cellStats(world: World): { persisters: number; damage: number; growth: number; cu: number; divisions: number; energy: number } {
+  let live = 0;
+  let energy = 0;
+  let persisters = 0;
+  let damage = 0;
+  let growthSum = 0;
+  let cu = 0;
+  for (const o of world.orgs) {
+    if (o.dead) continue;
+    live++;
+    energy += o.energy;
+    if (o.physio === "persister") persisters++;
+    damage += o.phys?.damage ?? 0;
+    growthSum += o.growthMult ?? 1;
+    cu += o.cu ?? 0;
+  }
+  let divisions = 0;
+  for (const l of world.lineages.values()) divisions += l.births;
+  return { persisters, damage: live ? damage / live : 0, growth: live ? growthSum / live : 1, cu, divisions, energy: live ? energy / live : 0 };
+}
+
 export function readWorld(world: World): LabReading {
   const snap = world.snapshot();
+  const lazy = world.chemicals.lazy;
+  const cells = cellStats(world);
   const books = world.conservation();
   const flow = world.sampleFlow(500, 500);
   const hgt = Object.values(snap.hgt).reduce((s, n) => s + (typeof n === "number" ? n : 0), 0);
@@ -125,6 +160,16 @@ export function readWorld(world: World): LabReading {
     biofilm: snap.microbial.biofilmBiomass,
     carbonIn: books.carbon.input,
     carbonOut: books.carbon.output,
+    glucose: lazy?.fields.glucose?.mean() ?? 0,
+    antibiotic: lazy?.fields.antibiotic?.mean() ?? 0,
+    copper: lazy?.fields.copper?.mean() ?? 0,
+    copperInCells: cells.cu / world.geometry.volumeUl,
+    copperOnEps: lazy?.copperEps?.mean() ?? 0,
+    persisters: cells.persisters,
+    cellDamage: cells.damage,
+    drugGrowth: cells.growth,
+    divisions: cells.divisions,
+    cellEnergy: cells.energy,
     rng: world.rng.state >>> 0,
   };
 }
@@ -167,6 +212,7 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "evenness", name: "Ровность", unit: "1", group: "ecological", read: (s) => s.evenness },
   { id: "richness", name: "Виды", unit: "роды", group: "ecological", read: (s) => s.richness },
   { id: "trophicPhoto", name: "Фототрофы", unit: "pg", group: "ecological", read: (s) => s.trophicPhoto },
+  { id: "trophicHetero", name: "Гетеротрофы", unit: "pg", group: "ecological", read: (s) => s.trophicHetero },
   { id: "trophicPredator", name: "Хищники", unit: "pg", group: "ecological", read: (s) => s.trophicPredator },
   { id: "fitness", name: "Приспособленность", unit: "1", group: "evolutionary", read: (s) => s.fitness },
   { id: "diversity", name: "Генетическое разнообразие", unit: "1", group: "evolutionary", read: (s) => s.diversity },
@@ -185,6 +231,16 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "waterGap", name: "Остаток воды", unit: "µL", group: "balance", read: (s) => s.waterGap },
   { id: "photosynthesis", name: "Фотосинтез", unit: "1/с", group: "biological", read: (s) => s.photosynthesis },
   { id: "respiration", name: "Дыхание", unit: "1/с", group: "biological", read: (s) => s.respiration },
+  { id: "glucose", name: "C₆H₁₂O₆", unit: "отн. ед.", group: "chemical", read: (s) => s.glucose },
+  { id: "antibiotic", name: "Антибиотик", unit: "отн. ед.", group: "chemical", read: (s) => s.antibiotic },
+  { id: "copper", name: "Cu²⁺", unit: "отн. ед.", group: "chemical", read: (s) => s.copper },
+  { id: "copperInCells", name: "Cu в клетках", unit: "отн. ед.", group: "chemical", read: (s) => s.copperInCells },
+  { id: "copperOnEps", name: "Cu на слизи", unit: "отн. ед.", group: "chemical", read: (s) => s.copperOnEps },
+  { id: "persisters", name: "Персистеры", unit: "клетки", group: "biological", read: (s) => s.persisters },
+  { id: "cellDamage", name: "Повреждения клеток", unit: "1", group: "biological", read: (s) => s.cellDamage },
+  { id: "drugGrowth", name: "Скорость роста под препаратом", unit: "×", group: "biological", read: (s) => s.drugGrowth },
+  { id: "cellEnergy", name: "Энергия клетки (средняя)", unit: "энергия", group: "biological", read: (s) => s.cellEnergy },
+  { id: "divisions", name: "Деления (накоплено)", unit: "события", group: "biological", read: (s) => s.divisions },
 ];
 
 const BY_ID = new Map(MEASUREMENTS.map((m) => [m.id, m]));

@@ -913,6 +913,10 @@ export class World {
       this.organic = clamp(c.organic, 0, 1);
       this.chemicals.doc.scaleToMean(this.organic);
     }
+    if (typeof c.eps === "number" && Number.isFinite(c.eps) && c.eps >= 0) {
+      // Phase 11: starting slime (EPS) level for the copper experiments; booked by markBooks() below
+      this.chemicals.eps.addUniform(clamp(c.eps, 0, 1) - this.chemicals.eps.mean());
+    }
     if (typeof c.mineral === "number" && Number.isFinite(c.mineral)) this.mineralRich = clamp(c.mineral, 0, 1);
     if (typeof c.nitrogen === "number" && Number.isFinite(c.nitrogen)) {
       const n = clamp(c.nitrogen, 0, 1);
@@ -994,6 +998,24 @@ export class World {
 
   conservation() {
     return views.conservation(this);
+  }
+
+  /**
+   * Phase 11: balance of the lazy substances that have their own books (copper, antibiotic). Pool units
+   * (mean concentration x uL). Null while no such substance was ever added.
+   */
+  lazyBalance(): { copper: number; antibiotic: number; copperIn: number; antibioticIn: number } | null {
+    const lazy = this.chemicals.lazy;
+    if (!lazy) return null;
+    let inCells = 0;
+    for (const o of this.orgs) if (!o.dead && o.cu) inCells += o.cu;
+    const v = this.geometry.volumeUl;
+    return {
+      copper: lazy.copperResidual(v, inCells),
+      antibiotic: lazy.drugResidual(v),
+      copperIn: lazy.books.copperIn,
+      antibioticIn: lazy.books.antibioticIn,
+    };
   }
 
   /** Visible numerical failures. Nothing here is repaired. */

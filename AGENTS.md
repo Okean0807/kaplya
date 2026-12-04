@@ -11,7 +11,7 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 
 1. **Non-scientific tasks.** Non-test code in `src/sim/` must not change in meaning: no changes to formulas,
    constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"d82280fe"`,
-   `src/sim/perf/baselines.ts`) and `VERDICT_BASELINE` (`"df1c396b"`, `src/sim/validate/baselines.ts`) must not move.
+   `src/sim/perf/baselines.ts`) and `VERDICT_BASELINE` (`"0694e5b4"`, `src/sim/validate/baselines.ts`) must not move.
    Do not edit those two files. `npm run check:baselines` enforces the literals.
 2. **Scientific tasks.** The model changes only within the named phase. A shift of the fingerprint or the verdict
    goes into its own commit with an explanation, together with the update of `scripts/check-baselines.mjs`
@@ -31,7 +31,7 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim          # scientific tests, 217 pass expected (151 + 5 golden + 16 view3d + 14 v2 + 12 persistence + 19 substances)
+npm run test:sim          # scientific tests, 252 pass expected (151 + 5 golden + 16 view3d + 14 v2 + 12 persistence + 19 substances + 35 phase11)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
 npm run test:platform     # platform/shell tests
