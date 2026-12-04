@@ -1,3 +1,4 @@
+import { MASS_PER_ENERGY_HETERO, MASS_PER_ENERGY_PHOTO } from "./phase12.ts";
 import { ScalarField } from "../physics/diffusion.ts";
 import { GasExchangeModel, type GasState } from "./gas.ts";
 import { monod, phFromCo2, temperatureResponse } from "./rates.ts";
@@ -319,7 +320,7 @@ export class ChemicalEnvironment {
 
     let photoOut = 0;
     if (req.photo > 0) {
-      const cellWant = cellOf(req.photo * 3.2e-6 * dt * rest);
+      const cellWant = cellOf(req.photo * MASS_PER_ENERGY_PHOTO * dt * rest);
       const co2 = this.takeCell(this.carbonDioxide, idx, cellWant);
       const retainedCarbon = co2 * 0.84;
       const pNeed = retainedCarbon * 0.03;
@@ -354,7 +355,7 @@ export class ChemicalEnvironment {
     const heteroFerm = req.hetero * fermentFrac;
     let heteroOut = 0;
     if (heteroAerobic > 0) {
-      const cell = cellOf(heteroAerobic * 4e-6 * dt * rest);
+      const cell = cellOf(heteroAerobic * MASS_PER_ENERGY_HETERO * dt * rest);
       const doc = this.takeCell(this.doc, idx, cell);
       const o2Need = doc * 0.9;
       const o2 = this.takeCell(this.oxygen, idx, o2Need);
@@ -376,7 +377,7 @@ export class ChemicalEnvironment {
       heteroOut += heteroAerobic * (cell > 0 ? used / cell : 0);
     }
     if (heteroFerm > 0) {
-      const cell = cellOf(heteroFerm * 4e-6 * dt * rest);
+      const cell = cellOf(heteroFerm * MASS_PER_ENERGY_HETERO * dt * rest);
       const doc = this.takeCell(this.doc, idx, cell);
       const nutrientFactor = this.takeInorganicNutrients(idx, doc * 0.22);
       const used = doc * nutrientFactor;
@@ -399,7 +400,7 @@ export class ChemicalEnvironment {
       const aerobicG = glucoseRate * (1 - fermentFrac);
       const fermG = glucoseRate * fermentFrac;
       if (aerobicG > 0) {
-        const cell = cellOf(aerobicG * 4e-6 * dt * rest);
+        const cell = cellOf(aerobicG * MASS_PER_ENERGY_HETERO * dt * rest);
         const taken = this.takeCell(glucoseField, idx, cell);
         const o2Need = taken * 0.9;
         const o2 = this.takeCell(this.oxygen, idx, o2Need);
@@ -419,7 +420,7 @@ export class ChemicalEnvironment {
         glucoseOut += aerobicG * (cell > 0 ? used / cell : 0);
       }
       if (fermG > 0) {
-        const cell = cellOf(fermG * 4e-6 * dt * rest);
+        const cell = cellOf(fermG * MASS_PER_ENERGY_HETERO * dt * rest);
         const taken = this.takeCell(glucoseField, idx, cell);
         const nutrientFactor = this.takeInorganicNutrients(idx, taken * 0.22);
         const used = taken * nutrientFactor;

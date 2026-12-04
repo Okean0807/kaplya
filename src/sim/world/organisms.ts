@@ -7,6 +7,8 @@ import { UM_PER_WORLD } from "../physics/units.ts";
 import { mobilityFactor } from "../physics/viscosity.ts";
 import { poolCarbon } from "../chemistry/environment.ts";
 import { assimilate } from "../chemistry/metabolism.ts";
+import { PERSISTER_AGE_RATE, domainSensitivity } from "../chemistry/phase12.ts";
+import { metabolismScale } from "../microbial/dormancy.ts";
 import {
   ABX_BIND_RATE,
   ABX_COST,
@@ -449,6 +451,8 @@ export function metabolize(w: World, o: Organism, dt: number) {
   if (o.latch > 0.5 && o.host < 0) maintenance *= 1.02;
   if (o.infection && !o.lysogenic) maintenance *= 1.18;
   maintenance *= o.upkeep || 1;
+  // Phase 12 (A016): a persister's low metabolism lowers its upkeep as well as its intake
+  if (o.physio === "persister") maintenance *= metabolismScale(o.physio);
   const crowd = w.countNear(o, 22);
   if (crowd > 5) maintenance *= 1 + (crowd - 5) * 0.035;
   const nutrient = Math.min(sample.nitrogen, sample.phosphorus);
@@ -510,13 +514,14 @@ export function metabolize(w: World, o: Organism, dt: number) {
   maintenance += plan.maintenanceAdd;
   if (drugHere > 1e-9) {
     // Bacteriostatic drug (A012): slows division, costs a futile cycle, binds to the cell; resting cells hardly feel it
-    const sens = drugSensitivity(o.physio, o.dormant);
+    const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.photo);
+    const effective = drugHere * domainSensitivity(o.photo);
     const growth = antibioticGrowth(drugHere, sens);
     o.growthMult = growth;
-    o.drugHold = drugHere >= ABX_IC50 * 0.5;
+    o.drugHold = effective >= ABX_IC50 * 0.5;
     maintenance += ABX_COST * (1 - growth);
     w.chemicals.bindDrug(uv.u, uv.v, uv.w, ABX_BIND_RATE * dt * sens, w.geometry.volumeUl);
-    const ratio = drugHere / ABX_IC50;
+    const ratio = effective / ABX_IC50;
     if (!o.dormant && (o.physio === "active" || o.physio === "stressed") && ratio >= 1 && simRandom() < dt * ABX_PERSIST_RATE * Math.min(3, ratio)) {
       o.physio = "persister";
     }
@@ -585,7 +590,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.wound = Math.max(0, o.wound - dt);
   w.photoSum += photo * pScale * dt;
   w.respSum += (hetero * hScale + paid.respired + (glucose > 0 ? glucose * gScale : 0)) * dt;
-  const ageRate = temperatureResponse(w.temperatureC) * 1.05 * (o.favored ? 0.62 : 1) * (o.dormant ? 0.32 : 1);
+  const ageRate = temperatureResponse(w.temperatureC) * 1.05 * (o.favored ? 0.62 : 1) * (o.dormant ? 0.32 : 1) * (o.physio === "persister" ? PERSISTER_AGE_RATE : 1);
   o.age += dt * ageRate;
   if (!o.dormant && o.photo > 0.2 && o.minerals < 0.86 && Number.isFinite(dissolved)) {
     const uptake = dt * o.photo * dissolved * (0.86 - o.minerals) * 0.42;

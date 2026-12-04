@@ -118,7 +118,8 @@ export function deathCause(w: World, o: Organism): DeathCause | null  {
   if (o.osmoticHurt > 1) return "osmoticStress";
   if (o.heatHurt > 1) return "temperature";
   if (o.phHurt > 1) return "pH";
-  const span = o.dormant ? 48 + o.life * 300 : 20 + o.life * 64;
+  // Phase 12 (A016): a persister is a resting cell and has the lifespan of a dormant one
+  const span = o.dormant || o.physio === "persister" ? 48 + o.life * 300 : 20 + o.life * 64;
   if (o.energy <= 0) {
     if (o.wound > 0) return "predation";
     if (o.toxinStress > 0.55) return "toxicity";
