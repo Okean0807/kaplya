@@ -244,10 +244,10 @@ describe("glucose", () => {
 });
 
 describe("antibiotic", () => {
-  /** 16 algae with a full reserve (so division is limited by the energy threshold, which the drug raises). */
-  function divisions(dose: number, seed: number, state?: "persister" | "dormant") {
+  /** 16 cells with a full reserve (so division is limited by the energy threshold, which the drug raises). */
+  function divisions(dose: number, seed: number, state?: "persister" | "dormant", preset: (typeof PRESETS)[keyof typeof PRESETS] = PRESETS.algae) {
     const w = emptyLab(seed);
-    ring(w, PRESETS.algae, 16, 100);
+    ring(w, preset, 16, 100);
     for (const o of live(w)) {
       o.energy = 88;
       o.reduced = o.structuralC * 2;
@@ -271,13 +271,24 @@ describe("antibiotic", () => {
   const DOSES = [0, 0.01, 0.025, 0.05, 0.1, 0.2];
 
   it("division falls monotonically with dose and the IC50 is recovered within a factor of two", () => {
-    const counts = DOSES.map((d) => [1, 2, 3].reduce((s, seed) => s + divisions(d, seed), 0));
+    // Phase 12: the drug acts on prokaryotes (A012, A017). The Phase 11 series was measured on algae, which are
+    // eukaryotes; the protocol (16 cells, full reserve, uniform dose, 14 s) is unchanged, the cells are the
+    // prokaryotic scavenger and the five seeds make the control as large as three algae seeds were (>= 120).
+    const counts = DOSES.map((d) => [1, 2, 3, 4, 5].reduce((s, seed) => s + divisions(d, seed, undefined, PRESETS.scavenger), 0));
     assert.ok(counts[0]! >= 120, `control divides: ${counts[0]}`);
     assert.ok(counts[counts.length - 1]! <= counts[0]! * 0.05, `highest dose stops division: ${counts.join(",")}`);
     const rel = relativeTo(counts);
     assert.ok(isMonotoneDecreasing(rel, 0.03), rel.join(","));
     const fit = fitHill(DOSES, rel);
     assert.ok(fit.ic50 > ABX_IC50 / 2 && fit.ic50 < ABX_IC50 * 2, `fitted IC50 ${fit.ic50.toFixed(3)} (model ${ABX_IC50})`);
+  });
+
+  it("eukaryotes (algae) are hardly slowed by the same doses (A017)", () => {
+    const counts = DOSES.map((d) => [1, 2, 3].reduce((s, seed) => s + divisions(d, seed), 0));
+    const rel = relativeTo(counts);
+    assert.ok(counts[0]! >= 120, `control divides: ${counts[0]}`);
+    assert.ok(rel[rel.length - 1]! >= 0.75, `4 x IC50 slows algae by less than a quarter: ${rel.join(",")}`);
+    assert.ok(rel[3]! >= 0.9, `at IC50 algae divide almost as the control: ${rel.join(",")}`);
   });
 
   it("the growth multiplier is exactly 1 / (1 + (A/IC50)^h)", () => {

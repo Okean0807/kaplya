@@ -199,6 +199,7 @@ export function presetList(): ExperimentDefinition[] {
     ...physiologyExperiments(),
     ...phosphatePulse(),
     ...phase11Presets(),
+    ...phase12Presets(),
   ];
 }
 
@@ -362,6 +363,14 @@ export const PHASE11_PRESET_IDS = [
 ];
 export const ABX_DOSES = [0, 0.01, 0.025, 0.05, 0.1, 0.2];
 
+/** Ids of the Phase 12 experiments (all new; every earlier preset keeps its hash). */
+export const PHASE12_PRESET_IDS = [
+  ...ABX_DOSES.map((d) => `antibiotic-dose-bacteria-${d}`),
+  "persisters-bacteria",
+  "persisters-bacteria-control",
+  "growth-curve",
+];
+
 /** The pipette refuses more than 0.05 of rise of the mean per call, so a bigger dose is several calls at the same moment. */
 function pulses(substance: string, total: number, time: number): ExperimentDefinition["interventions"] {
   const rows: ExperimentDefinition["interventions"] = [];
@@ -500,6 +509,107 @@ function phase11Presets(): ExperimentDefinition[] {
       interventions: pulses("copper", 0.1, 3),
     }),
     worldBase({ ...copperCommon, id: "copper-control", name: "Медь и слизь: контроль без меди", group: "control", parameters: copperParams(0) }),
+  );
+  return out;
+}
+
+/**
+ * The same dose delivered at 61 points of a Vogel spiral (radius 340 of the 392-unit footprint), so that cells
+ * everywhere meet it. One pipette point never reaches the rim of the drop in a 70 s run (diffusion), which is why the
+ * Phase 11 family, dosed at the centre, measured a mixture of dosed and undosed cells.
+ */
+function spread(substance: string, total: number, time: number): ExperimentDefinition["interventions"] {
+  const sites = 61;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const rows: ExperimentDefinition["interventions"] = [];
+  for (let i = 0; i < sites; i++) {
+    const r = 340 * Math.sqrt((i + 0.5) / sites);
+    const a = i * golden;
+    rows.push({
+      time,
+      type: "ADD_SUBSTANCE",
+      parameters: { substance, amount: total / sites, x: 500 + r * Math.cos(a), y: 500 + r * Math.sin(a) },
+    });
+  }
+  return rows;
+}
+
+/**
+ * Phase 12. The Phase 11 antibiotic family was run on algae; since the drug acts on prokaryotes (A012, A017) the same
+ * dose series is repeated on bacteria (the old ids stay and are now the eukaryote series). Bacteria need a rich
+ * medium to divide inside a lab window (A015), so these runs start from 0.7 of dissolved organics.
+ */
+function phase12Presets(): ExperimentDefinition[] {
+  const rich = { "initial.organic": 0.7, "setup.replace": 1, "phage.count": 0 };
+  const out: ExperimentDefinition[] = [];
+  for (const dose of ABX_DOSES) {
+    out.push(
+      worldBase({
+        id: `antibiotic-dose-bacteria-${dose}`,
+        name: dose === 0 ? "Антибиотик на бактериях: контроль (0)" : `Антибиотик на бактериях: доза ${dose}`,
+        description: dose === 0 ? "Без препарата, 16 бактерий в богатой среде." : "Бактериостатик на бактерии (прокариоты) в центре капли на 5 с; кривая доза-эффект по делениям.",
+        group: dose === 0 ? "control" : "treatment",
+        seed: 3302,
+        duration: 70,
+        timestep: 0.1,
+        sampleInterval: 5,
+        parameters: { ...rich, "population.bacteria": 16 },
+        measurements: [...CORE, "antibiotic", "drugGrowth", "persisters", "divisions"],
+        hypothesis:
+          dose === 0
+            ? undefined
+            : {
+                statement: "Доля делений прокариот падает с дозой по кривой 1/(1+(A/IC50)^h); IC50 восстанавливается из серии.",
+                independentVariables: ["ADD_SUBSTANCE antibiotic"],
+                dependentVariables: ["divisions", "drugGrowth"],
+                expectedDirection: { divisions: "decrease", drugGrowth: "decrease" },
+              },
+        interventions: dose === 0 ? [] : spread("antibiotic", dose, 1),
+      }),
+    );
+  }
+  const persisters = {
+    seed: 3305,
+    duration: 150,
+    timestep: 0.1,
+    sampleInterval: 5,
+    parameters: { ...rich, "population.bacteria": 24 },
+    measurements: [...CORE, "antibiotic", "persisters", "drugGrowth", "divisions"],
+  };
+  out.push(
+    worldBase({
+      ...persisters,
+      id: "persisters-bacteria",
+      name: "Персистеры на бактериях",
+      description: "Высокая доза на бактерии в богатой среде. Активные клетки платят цену цикла и частью становятся персистерами, которые почти не чувствуют препарат и держат малый обмен.",
+      group: "treatment",
+      hypothesis: {
+        statement: "Под долгой дозой доля выживших персистеров выше доли выживших активных клеток: кривая гибели двухфазная.",
+        independentVariables: ["ADD_SUBSTANCE antibiotic"],
+        dependentVariables: ["persisters", "population"],
+        expectedDirection: { persisters: "increase" },
+      },
+      interventions: spread("antibiotic", 0.2, 10),
+    }),
+    worldBase({ ...persisters, id: "persisters-bacteria-control", name: "Персистеры на бактериях, контроль", group: "control" }),
+    worldBase({
+      id: "growth-curve",
+      name: "Кривая роста",
+      description: "Четыре бактерии на богатой среде DOC: лаг, экспоненциальный рост, стационарная фаза (азот и кислород кончаются), спад.",
+      group: "single",
+      seed: 77,
+      duration: 360,
+      timestep: 0.1,
+      sampleInterval: 10,
+      parameters: { ...rich, "population.bacteria": 4 },
+      measurements: [...CORE, "doc", "nitrogen", "divisions"],
+      hypothesis: {
+        statement: "Население бактерий проходит четыре фазы: лаг, экспонента, стационарная фаза, спад.",
+        independentVariables: [],
+        dependentVariables: ["population"],
+        expectedDirection: {},
+      },
+    }),
   );
   return out;
 }
