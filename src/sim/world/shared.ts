@@ -2,6 +2,7 @@ import { simRandom } from "../physics/rng.ts";
 import { poolCarbon } from "../chemistry/environment.ts";
 import { type LifePhase } from "../chemistry/metabolism.ts";
 import { type PackedGenome } from "../genetics/genome.ts";
+import type { Domain } from "../chemistry/phase12.ts";
 import type { Infection, MicrobialView, PhysioState } from "../microbial/types.ts";
 import {
   type DropletPhase,
@@ -163,6 +164,8 @@ export type Organism = Genome & {
   cu?: number;
   growthMult?: number;
   drugHold?: boolean;
+  /** Phase 12 (A017): prokaryote or eukaryote. Set by the founding preset, inherited vertically only. Not a locus. */
+  domain: Domain;
 };
 
 export type Mote = {
@@ -186,6 +189,7 @@ export type Spore = Mote & {
   n: number;
   p: number;
   genes?: PackedGenome;
+  domain: Domain;
 };
 
 export type Toxin = {
@@ -664,6 +668,57 @@ export const PRESETS: Record<string, Genome> = {
     hue: 18,
   }),
 };
+
+/**
+ * Domain of each founding preset (A017). Domain is not a genome trait: it is a property of the founding lineage,
+ * inherited vertically only. The reason is the ecological role, since the role sets what the cell can be:
+ * - eukaryote: algae (oxygenic alga), spore (an encysting phototroph, ambiguous: bacterial endospores exist, but a
+ *   photoautotroph that forms cysts is taken as an alga), grazer / school / filter (phagotrophy and ciliary
+ *   filtering are eukaryotic), hunter / ambush / jelly (large phagotrophic predators; Bdellovibrio-like bacterial
+ *   hunters exist, ambiguous, the large body size decides), omnivore (a mixotrophic protist).
+ * - prokaryote: sip (osmotroph, small), scavenger (saprotroph, the bacteria of the laboratory), symbiont
+ *   (ambiguous: photo 0.4 with sip 0.82 reads as a small photoheterotroph, prokaryote by size and uptake mode),
+ *   parasite (ambiguous: the smallest body, attaches; a rickettsia-like parasite, prokaryote).
+ */
+export const PRESET_DOMAIN: Record<string, Domain> = {
+  algae: "eukaryote",
+  spore: "eukaryote",
+  grazer: "eukaryote",
+  school: "eukaryote",
+  filter: "eukaryote",
+  sip: "prokaryote",
+  symbiont: "prokaryote",
+  scavenger: "prokaryote",
+  hunter: "eukaryote",
+  ambush: "eukaryote",
+  jelly: "eukaryote",
+  parasite: "prokaryote",
+  omnivore: "eukaryote",
+};
+
+const PRESET_BY_OBJECT = new Map<Genome, Domain>(Object.entries(PRESETS).map(([name, g]) => [g, PRESET_DOMAIN[name] ?? "prokaryote"]));
+
+/** Domain of a founding preset object; an unknown genome object is a prokaryote (documented default). */
+export function presetDomain(g: Genome): Domain {
+  return PRESET_BY_OBJECT.get(g) ?? "prokaryote";
+}
+
+/**
+ * Old saves have no domain. It is derived once, from the preset nearest to the lineage founder's traits;
+ * if no preset is close (distance > 0.35), the cell is a prokaryote.
+ */
+export function inferDomain(proto: Genome): Domain {
+  let best: Domain = "prokaryote";
+  let d = 0.35;
+  for (const [name, g] of Object.entries(PRESETS)) {
+    const x = genomeDistance(g, proto);
+    if (x < d) {
+      d = x;
+      best = PRESET_DOMAIN[name] ?? "prokaryote";
+    }
+  }
+  return best;
+}
 
 export const ROOTS = [
   "Люмен",

@@ -193,7 +193,7 @@ export function releaseBody(w: World, o: Organism) {
 }
 
 export function placeChild(w: World, parent: Organism, g: Genome, generation: number, energy: number, genes?: PackedGenome) {
-  const o = w.makeOrg(g, parent.lineage, generation, genes);
+  const o = w.makeOrg(g, parent.lineage, generation, genes, parent.domain);
   o.parentId = parent.id;
   const ang = simRandom() * Math.PI * 2;
   o.x = parent.x + Math.cos(ang) * (parent.radius + 4);
@@ -278,6 +278,7 @@ export function launchSpore(w: World, parent: Organism, g: Genome, genes?: Packe
     n: share("reducedN"),
     p: share("reducedP"),
     genes,
+    domain: parent.domain,
   });
   w.burst(parent.x, parent.y, g.hue);
 }

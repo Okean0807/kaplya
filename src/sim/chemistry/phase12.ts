@@ -22,15 +22,15 @@ export const MASS_PER_ENERGY_HETERO = 4e-6 * GROWTH_CLOCK;
 export const PERSISTER_AGE_RATE = 0.32;
 
 /**
- * A017 (domain of life, assumption). The genome has no domain locus and Phase 12 adds none.
- * The model's only oxygenic phototrophs are the eukaryotic algae; every other preset is a heterotrophic
- * prokaryote-like cell. So the antibiotic (a 70S-ribosome inhibitor, A012) acts on a cell with
- * sensitivity falling smoothly with the `photo` trait: ~1 below 0.3, EUKARYOTE_SENS above 0.6.
- * Honest limit: a hypothetical phototrophic bacterium would be misclassified; Phase 13 may add an explicit trait.
+ * A017 (domain of life). Antibiotics of the modelled kind (bacteriostatic ribosome inhibitors, A012) act on
+ * prokaryotes. A cell carries an explicit `domain`, set by its founding preset and inherited only vertically
+ * (division, spores). It is not a genome locus, does not mutate and is not moved by horizontal transfer, and it is
+ * independent of photosynthesis (cyanobacteria are phototrophic prokaryotes).
+ * Eukaryotic cells keep a small residual sensitivity: their cytosolic 80S ribosomes are insensitive, but organelle
+ * (70S-like) ribosomes and non-specific toxicity still cost something, ~10% of the prokaryote effect.
  */
-export const EUKARYOTE_SENS = 0.12;
-export function domainSensitivity(photo: number): number {
-  const t = Math.min(1, Math.max(0, (photo - 0.3) / 0.3));
-  const s = t * t * (3 - 2 * t);
-  return 1 - (1 - EUKARYOTE_SENS) * s;
+export type Domain = "prokaryote" | "eukaryote";
+export const ABX_SENS_EUKARYOTE = 0.1;
+export function domainSensitivity(domain: Domain): number {
+  return domain === "eukaryote" ? ABX_SENS_EUKARYOTE : 1;
 }

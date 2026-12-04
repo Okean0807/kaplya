@@ -514,8 +514,8 @@ export function metabolize(w: World, o: Organism, dt: number) {
   maintenance += plan.maintenanceAdd;
   if (drugHere > 1e-9) {
     // Bacteriostatic drug (A012): slows division, costs a futile cycle, binds to the cell; resting cells hardly feel it
-    const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.photo);
-    const effective = drugHere * domainSensitivity(o.photo);
+    const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.domain);
+    const effective = drugHere * domainSensitivity(o.domain);
     const growth = antibioticGrowth(drugHere, sens);
     o.growthMult = growth;
     o.drugHold = effective >= ABX_IC50 * 0.5;
