@@ -25,7 +25,7 @@ import {
   toxinHarm,
 } from "../ecology/foodweb.ts";
 import { lightAvoid } from "../ecology/taxis.ts";
-import { uptakeFactor } from "../ecology/trophic.ts";
+import { uptakeCapacity, uptakeFactor } from "../ecology/trophic.ts";
 import {
   defaultPhys,
   planPhysiology,
@@ -461,7 +461,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   let glucose = meta.heteroGlucose ?? 0;
   if (glucose > 0) {
     if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;
-    if (o.photo < 0.5) glucose *= uptakeFactor(o, glucoseHere, 0.24);
+    if (o.photo < 0.5) glucose *= uptakeCapacity(o);
   }
   const genes = o.genes;
   const plan = planPhysiology({

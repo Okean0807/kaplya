@@ -165,7 +165,7 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
   if (m.glucose !== undefined && m.glucose > 0) {
     const glucoseL = relativeMonod(m.glucose, GLUCOSE_HALF, GLUCOSE_REF);
     const glucoseBase =
-      (input.scavenge * 2.4 + input.filter * 1.15) * m.glucose * q * Math.min(1.6, o2L) * Math.min(1.5, glucoseL) * phF * osmoGain * GLUCOSE_VMAX_RATIO;
+      (input.scavenge * 2.4 + input.filter * 1.15) * GLUCOSE_REF * q * Math.min(1.6, o2L) * glucoseL * phF * osmoGain * GLUCOSE_VMAX_RATIO;
     heteroGlucose = input.dormant ? glucoseBase * 0.04 : glucoseBase;
   }
 
