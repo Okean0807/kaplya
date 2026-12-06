@@ -870,7 +870,9 @@ export function roleOf(g: Pick<Genome, Role>): Role {
 }
 
 export function cloneGenome(g: Genome): Genome {
-  return { ...g };
+  const out = finishGenome(g);
+  if (typeof g.hue === "number" && g.hue >= 0 && g.hue < 360) out.hue = g.hue;
+  return out;
 }
 
 export function genomeDistance(a: Genome, b: Genome) {
