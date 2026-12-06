@@ -95,7 +95,8 @@ const PINNED_23: Record<string, string> = {
 
 describe("worlds without the new substances are bit-identical", () => {
   it("scientific fingerprint is the pinned literal", () => {
-    assert.equal(SCIENCE_FINGERPRINT, "d82280fe");
+    // Phase 12: intentional scientific shift from d82280fe to b24060e2 (A015-A017).
+    assert.equal(SCIENCE_FINGERPRINT, "b24060e2");
     assert.equal(fingerprint(), SCIENCE_FINGERPRINT);
   });
 
