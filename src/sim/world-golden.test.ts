@@ -102,15 +102,15 @@ const interventions: Record<number, (w: World) => void> = {
 
 type Pinned = Omit<Hashes, "restored">;
 
-// golden master before stage 1; change only in a scientific phase.
-// `legacyCapture` / `legacyContinuous` and `snapshot` are the values pinned before stage R and never moved.
-// `capture` / `continuous` include the stage R `exact` block (format change only, see the header).
+// Phase 12 golden master (A015 GROWTH_CLOCK = 8, A016 persisters, A017 explicit cell domain).
+// Previous Phase 10/11 golden hashes were pinned before Phase 12; `legacyCapture` / `legacyContinuous` still hash
+// capture() without the trailing stage-R `exact` block. `restored === continuous` holds for all five scenarios.
 const GOLDEN: Record<string, Pinned> = {
-  "sandbox-1": { capture: "737782b3", snapshot: "7a8d5351", continuous: "41cc31d2", legacyCapture: "34b76981", legacyContinuous: "79f9f72c" },
-  "sandbox-7": { capture: "d4c0a1d3", snapshot: "bc639224", continuous: "6b020019", legacyCapture: "5593a9e6", legacyContinuous: "cc26a0b5" },
-  "sandbox-42": { capture: "f1b5f8fc", snapshot: "083dced7", continuous: "35c12575", legacyCapture: "6e7ab120", legacyContinuous: "90dc2e4e" },
-  "laboratory-7": { capture: "2fe806b9", snapshot: "b8cfe3fb", continuous: "d96bbce7", legacyCapture: "e487e698", legacyContinuous: "50017bbb" },
-  "sandbox-7-interventions": { capture: "20d3fede", snapshot: "2168d14c", continuous: "0b1dba72", legacyCapture: "70aa038a", legacyContinuous: "c8c72e9a" },
+  "sandbox-1": { capture: "d3a4c332", snapshot: "40d3f62c", continuous: "55d22c82", legacyCapture: "f048695f", legacyContinuous: "8a71fbaa" },
+  "sandbox-7": { capture: "137e3d6b", snapshot: "b481eceb", continuous: "e6b95761", legacyCapture: "76939cf7", legacyContinuous: "fdc23fd0" },
+  "sandbox-42": { capture: "79203f5d", snapshot: "ca2322d1", continuous: "b7ba2ea3", legacyCapture: "c100a4e4", legacyContinuous: "483fbbfe" },
+  "laboratory-7": { capture: "a84c7f01", snapshot: "f93008b4", continuous: "9278662e", legacyCapture: "05582dc8", legacyContinuous: "5df3d4a6" },
+  "sandbox-7-interventions": { capture: "736cf688", snapshot: "6936dde1", continuous: "9e3b3626", legacyCapture: "f6689143", legacyContinuous: "e358e63d" },
 };
 
 const CASES: Record<string, () => Hashes> = {
