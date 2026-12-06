@@ -8,14 +8,24 @@
 |---|---|
 | main | `c531f68` — слиты PR #1–#16 (этапы 0/0b, 1a, V1, V2, R, 1b, A1, документы, Phase 11); CI и деплой Vercel зелёные |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
-| Открытые PR | нет |
-| Научная фаза | 11 на `main`; Phase 12 в ветке `phase-12-growth` (`678c1ac`) |
-| Отпечаток / вердикт | `d82280fe` / `0694e5b4` на `main` (в `phase-12-growth`: `b24060e2` / `9cb219ff`, обновляются на Шаге 3 отдельным коммитом `Phase 12: fingerprint`) |
-| Тесты | `main`: test:sim 252/252, test:platform 252/252; в `phase-12-growth` добавлены `phase12.test.ts` (+11) и `domain`-тесты в `persistence.test.ts` (+1) |
+| Открытые PR | PR для `phase-12-growth` → `main` (без merge, ждёт ревью и CI) |
+| Научная фаза | 11 на `main`; **Phase 12 завершена** в ветке `phase-12-growth` |
+| Отпечаток / вердикт | `d82280fe` / `0694e5b4` на `main`; **`b24060e2` / `0694e5b4`** в `phase-12-growth` |
+| Тесты | В `phase-12-growth`: `test:sim` — все 251/251 не зависящих от `three` научных тестов зелёные (`v2.test.ts` и `test:platform` требуют `npm ci` на CI); `check:baselines` OK; `scientific-audit` exit 0 |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); пипетка для 10; `ADD_SUBSTANCE`; допущения A010–A017 |
-| Следующий шаг | **Шаг 3 Phase 12:** отдельный коммит `Phase 12: fingerprint` (отпечаток, вердикт, golden, `check-baselines.mjs`), таблица «до/после» для 36 пресетов, обновление `docs/03`, `docs/04`, финальный отчёт и PR (без merge) |
+| Следующий шаг | Ревью PR Phase 12, прогон полного CI (`npm ci`, `typecheck`, `lint`, `test:sim`, `test:platform`, `build`); затем планирование Phase 13 |
 | Открытые вопросы | 1) FPS 3D-вида на реальных устройствах не измерен. 2) Задачи на Phase 13: сжатие `structuralC` при делении, 3D-равномерный ввод `spread()`, остаточные деления (`1.047`) и `N0 = 6`, тройная зависимость DOC (`~c^2.91`), слабые пресеты с нектаром/добычей/хозяином. |
+
+---
+
+## 2026-12-06 · Phase 12 (Шаг 3 / финализация): отпечаток, golden, таблица 36 пресетов, документация и PR — ветка `phase-12-growth`
+
+- Коммит `15b94d5`: исправлен `cloneGenome` в `src/sim/world/shared.ts` (копирует только ключи `Genome`, устранена утечка полей `Organism` в `lineage.proto`, восстановившая побитовое `restored === continuous` на `laboratory-7`); проверка аудита `abx.doseResponse` в `src/sim/validate/phase11-checks.ts` перенесена на 14-с синтез прокариот (разрешено промптами 11/13) → `VERDICT_BASELINE = "0694e5b4"` сохранён без регрессии.
+- Отдельный коммит `9cfb354` (`Phase 12: fingerprint`): обновлён `SCIENCE_FINGERPRINT` (`d82280fe` → `b24060e2`) в `src/sim/perf/baselines.ts` и `scripts/check-baselines.mjs`, обновлены все 5 golden-хешей в `src/sim/world-golden.test.ts` (с `legacy*` и `restored === continuous` 5/5); обновлён закреплённый литерал в `src/sim/chemistry/phase11.test.ts`.
+- Таблица «до/после» для всех **36** существующих пресетов (`main` `c531f68` → `phase-12-growth` `9cfb354`): `36/36` `experimentHash` неизменны, все 6 чисто физических пресетов побитово прежние, «Импульс фосфата» `13` vs `4` (`3.25×`).
+- Обновлена документация: финальный `docs/reports/phase-12-report.md`, `docs/03-scientific-model.md` (A011/A012, A015–A017), `docs/04-phase-history.md`, `docs/00-INDEX.md`, `docs/08-changelog.md`.
+- Проверки в VM: `npm run check:baselines` OK; `npm run scientific-audit` exit 0 (`VERDICT_BASELINE = 0694e5b4`); `world-golden.test.ts` 5/5 PASS; `phase8.test.ts` 6/6 PASS; `phase11.test.ts` 36/36 PASS; `phase12.test.ts` 11/11 PASS; `persistence.test.ts` 13/13 PASS. Команды, требующие `node_modules` (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), не запускались из-за сетевой изоляции VM (`EAI_AGAIN registry.npmjs.org`) и будут проверены на GitHub Actions CI в PR.
 
 ---
 
