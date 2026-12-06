@@ -62,6 +62,8 @@ export type CommitRequest = {
   ferment?: number;
   /** Phase 11: part of the heterotrophic energy request paid from glucose instead of DOC. Absent or 0 = none. */
   heteroGlucose?: number;
+  /** Phase 12 (A012): bacteriostatic multiplier on biomass synthesis (reduced C/N/P). Absent or >= 1 = unchanged. */
+  synthesisScale?: number;
 };
 
 export type CommitResult = {
@@ -317,10 +319,14 @@ export class ChemicalEnvironment {
 
     const massOf = (cellDelta: number) => (cellDelta / n) * vol;
     const cellOf = (mass: number) => (mass / vol) * n;
+    // Phase 12 (A012): bacteriostatic drug slows biomass synthesis (anabolic uptake into reduced C/N/P).
+    // Absent or >= 1 leaves the arithmetic untouched so drug-free worlds stay bitwise identical.
+    const synth = req.synthesisScale !== undefined && req.synthesisScale < 1 ? Math.max(0, req.synthesisScale) : 1;
 
     let photoOut = 0;
     if (req.photo > 0) {
-      const cellWant = cellOf(req.photo * MASS_PER_ENERGY_PHOTO * dt * rest);
+      const base = req.photo * MASS_PER_ENERGY_PHOTO * dt * rest;
+      const cellWant = cellOf(synth < 1 ? base * synth : base);
       const co2 = this.takeCell(this.carbonDioxide, idx, cellWant);
       const retainedCarbon = co2 * 0.84;
       const pNeed = retainedCarbon * 0.03;
@@ -355,7 +361,8 @@ export class ChemicalEnvironment {
     const heteroFerm = req.hetero * fermentFrac;
     let heteroOut = 0;
     if (heteroAerobic > 0) {
-      const cell = cellOf(heteroAerobic * MASS_PER_ENERGY_HETERO * dt * rest);
+      const base = heteroAerobic * MASS_PER_ENERGY_HETERO * dt * rest;
+      const cell = cellOf(synth < 1 ? base * synth : base);
       const doc = this.takeCell(this.doc, idx, cell);
       const o2Need = doc * 0.9;
       const o2 = this.takeCell(this.oxygen, idx, o2Need);
@@ -377,7 +384,8 @@ export class ChemicalEnvironment {
       heteroOut += heteroAerobic * (cell > 0 ? used / cell : 0);
     }
     if (heteroFerm > 0) {
-      const cell = cellOf(heteroFerm * MASS_PER_ENERGY_HETERO * dt * rest);
+      const base = heteroFerm * MASS_PER_ENERGY_HETERO * dt * rest;
+      const cell = cellOf(synth < 1 ? base * synth : base);
       const doc = this.takeCell(this.doc, idx, cell);
       const nutrientFactor = this.takeInorganicNutrients(idx, doc * 0.22);
       const used = doc * nutrientFactor;
@@ -400,7 +408,8 @@ export class ChemicalEnvironment {
       const aerobicG = glucoseRate * (1 - fermentFrac);
       const fermG = glucoseRate * fermentFrac;
       if (aerobicG > 0) {
-        const cell = cellOf(aerobicG * MASS_PER_ENERGY_HETERO * dt * rest);
+        const base = aerobicG * MASS_PER_ENERGY_HETERO * dt * rest;
+        const cell = cellOf(synth < 1 ? base * synth : base);
         const taken = this.takeCell(glucoseField, idx, cell);
         const o2Need = taken * 0.9;
         const o2 = this.takeCell(this.oxygen, idx, o2Need);
@@ -420,7 +429,8 @@ export class ChemicalEnvironment {
         glucoseOut += aerobicG * (cell > 0 ? used / cell : 0);
       }
       if (fermG > 0) {
-        const cell = cellOf(fermG * MASS_PER_ENERGY_HETERO * dt * rest);
+        const base = fermG * MASS_PER_ENERGY_HETERO * dt * rest;
+        const cell = cellOf(synth < 1 ? base * synth : base);
         const taken = this.takeCell(glucoseField, idx, cell);
         const nutrientFactor = this.takeInorganicNutrients(idx, taken * 0.22);
         const used = taken * nutrientFactor;

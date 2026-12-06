@@ -38,9 +38,7 @@ export function reproduce(w: World) {
     const latchTax = o.latch > 0.55 ? (onHost ? 0.8 : 1.12) : 1;
     const packed = neighbors * (1 + pressure * 0.2);
     const local = onHost ? Math.min(packed, 3) : packed;
-    let threshold = (24 + o.size * 12 + local * 4.5) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16);
-    // Phase 11: a bacteriostatic drug slows division (growth multiplier < 1); absent = unchanged
-    if (o.growthMult !== undefined && o.growthMult < 1) threshold /= o.growthMult;
+    const threshold = (24 + o.size * 12 + local * 4.5) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16);
     let room = Math.max(4, (o.latch > 0.55 ? 12 : 7) - pressure * 0.85);
     if (scarce) room += 5;
     if (alive > 80 && shares[roleOf(o)] / alive > 0.42) room = Math.max(1.5, room * 0.5);

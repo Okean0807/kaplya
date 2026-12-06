@@ -513,7 +513,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   if (glucose > 0) glucose *= plan.heteroScale;
   maintenance += plan.maintenanceAdd;
   if (drugHere > 1e-9) {
-    // Bacteriostatic drug (A012): slows division, costs a futile cycle, binds to the cell; resting cells hardly feel it
+    // Bacteriostatic drug (A012): slows biomass synthesis, costs a futile cycle, binds to the cell; resting cells hardly feel it
     const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.domain);
     const effective = drugHere * domainSensitivity(o.domain);
     const growth = antibioticGrowth(drugHere, sens);
@@ -560,6 +560,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     dormant: false,
     ferment: plan.ferment,
     ...(glucose > 0 ? { heteroGlucose: glucose } : {}),
+    ...(o.growthMult !== undefined && o.growthMult < 1 ? { synthesisScale: o.growthMult } : {}),
   });
   const repairC = Math.min(Math.max(0, paid.reduced), Math.max(0, plan.repair.carbon));
   const repairN = Math.min(Math.max(0, paid.reducedN), Math.max(0, plan.repair.nitrogen));
