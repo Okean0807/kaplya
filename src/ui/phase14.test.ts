@@ -29,12 +29,19 @@ import {
   buildEventFeed,
   classifyEventText,
   classifyJournalType,
+  eventFeedEqual,
   formatJournalEntry,
   readWorldEventFeed,
 } from "./events.ts";
 import { readCellDetails } from "./inspect.ts";
 import { MATURE_FRACTION } from "../sim/world/reproduction.ts";
 import { formatUm, niceScaleBar } from "./scale-bar.ts";
+import {
+  UI_INTERACTION_MIN_MS,
+  UI_POLL_MS,
+  cameraHudEqual,
+  createThrottleGate,
+} from "./throttle.ts";
 import {
   SHORTCUT_GROUPS,
   buildCursorPreview2D,
@@ -435,3 +442,80 @@ describe("Phase 14 event feed & droplet size helpers", () => {
     assert.ok(allKeys.some((k) => k.includes("Esc")));
   });
 });
+
+describe("Phase 14 Step 5 UI throttling and deduplication", () => {
+  it("keeps polling and continuous gesture gates inside 4-6 Hz bounds over 60 FPS input bursts", () => {
+    assert.ok(UI_POLL_MS >= 167 && UI_POLL_MS <= 250, `UI_POLL_MS=${UI_POLL_MS}`);
+    assert.ok(
+      UI_INTERACTION_MIN_MS >= 160 && UI_INTERACTION_MIN_MS <= 250,
+      `UI_INTERACTION_MIN_MS=${UI_INTERACTION_MIN_MS}`,
+    );
+
+    const gate = createThrottleGate(UI_INTERACTION_MIN_MS);
+    let fires = 0;
+    for (let f = 0; f < 60; f++) {
+      const nowMs = f * (1000 / 60);
+      if (gate.shouldRun(nowMs, false)) fires++;
+    }
+    assert.ok(fires >= 4 && fires <= 6, `expected 4..6 updates over 1s 60 FPS burst, got ${fires}`);
+
+    // Forced discrete action updates immediately and resets window via mark()
+    assert.equal(gate.shouldRun(990, true), true);
+    assert.equal(gate.shouldRun(1010, false), false);
+    gate.mark(1050);
+    assert.equal(gate.shouldRun(1100, false), false);
+    assert.equal(gate.shouldRun(1050 + UI_INTERACTION_MIN_MS, false), true);
+    gate.reset();
+    assert.equal(gate.shouldRun(1060, false), true);
+  });
+
+  it("deduplicates unchanged camera HUD snapshots", () => {
+    const base = { zoom: 4.0, follow: false, umPerPixel: 0.75 };
+    assert.equal(
+      cameraHudEqual(base, { zoom: 4.005, follow: false, umPerPixel: 0.755 }),
+      true,
+    );
+    assert.equal(
+      cameraHudEqual(base, { zoom: 4.02, follow: false, umPerPixel: 0.75 }),
+      false,
+    );
+    assert.equal(
+      cameraHudEqual(base, { zoom: 4.0, follow: true, umPerPixel: 0.75 }),
+      false,
+    );
+    assert.equal(
+      cameraHudEqual(base, { zoom: 4.0, follow: false, umPerPixel: 0.77 }),
+      false,
+    );
+  });
+
+  it("deduplicates identical event feeds across polling ticks", () => {
+    const a = [
+      {
+        key: "ev-1",
+        source: "chronicle" as const,
+        category: "ecology" as const,
+        text: "Деление клетки",
+        time: null,
+        day: null,
+        count: 1,
+      },
+      {
+        key: "jr-0",
+        source: "journal" as const,
+        category: "lab" as const,
+        text: "Пипетка: PO₄³⁻ ×2",
+        time: 12.5,
+        day: 1,
+        count: 2,
+      },
+    ];
+    const same = a.map((item) => ({ ...item }));
+    assert.equal(eventFeedEqual(a, same), true);
+
+    const changedCount = [{ ...a[0]! }, { ...a[1]!, count: 3, text: "Пипетка: PO₄³⁻ ×3" }];
+    assert.equal(eventFeedEqual(a, changedCount), false);
+    assert.equal(eventFeedEqual(a, [a[0]!]), false);
+  });
+});
+

@@ -56,12 +56,20 @@ import { PIPETTE_DOSES, type SubstanceId } from "@/sim/chemistry/substances";
 import { MICROSCOPE_ZOOM_2D, panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
 import {
+  eventFeedEqual,
   readWorldEventFeed,
   type EventCategory,
   type EventFeedItem,
   type EventFeedMode,
 } from "@/ui/events";
 import { readCellDetails, type CellDetails } from "@/ui/inspect";
+import {
+  UI_INTERACTION_MIN_MS,
+  UI_POLL_MS,
+  cameraHudEqual,
+  createThrottleGate,
+  type ThrottleGate,
+} from "@/ui/throttle";
 import {
   buildCursorPreview2D,
   resolveEscapeAction,
@@ -180,6 +188,8 @@ function DropletMain() {
   const lastHoverWorldRef = useRef<{ x: number; y: number } | null>(null);
   const refreshCursorPreviewRef = useRef<() => void>(() => {});
   const escapeRef = useRef<() => void>(() => {});
+  const uiGateRef = useRef<ThrottleGate | null>(null);
+  const camGateRef = useRef<ThrottleGate | null>(null);
 
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
@@ -234,10 +244,16 @@ function DropletMain() {
     const world = new World();
     world.restore();
     worldRef.current = world;
-    setSnap(world.snapshot());
-    setCellDetails(readCellDetails(world, world.selectedId));
-    setDropletGeom(world.droplet);
-    setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
+    const uiGate = (uiGateRef.current ??= createThrottleGate(UI_INTERACTION_MIN_MS));
+    const camGate = (camGateRef.current ??= createThrottleGate(UI_INTERACTION_MIN_MS));
+    const syncWorldLocal = (force = true) => {
+      if (!uiGate.shouldRun(performance.now(), force)) return;
+      setSnap(world.snapshot());
+      setCellDetails(readCellDetails(world, world.selectedId));
+      setDropletGeom(world.droplet);
+      const nextFeed = readWorldEventFeed(world, eventFilterRef.current);
+      setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
+    };
 
     const gl = webgl2Available();
     setGlOk(gl);
@@ -254,25 +270,23 @@ function DropletMain() {
 
     const runner = runnerRef.current;
     stop2dRef.current = bindCanvas(canvas, world, () => insetsRef.current);
-    const readCam = () => {
+    const readCam = (force = false) => {
+      if (!camGate.shouldRun(performance.now(), force)) return;
       const next = getCamera();
-      setCam((prev) =>
-        Math.abs(prev.zoom - next.zoom) < 0.01 &&
-        prev.follow === next.follow &&
-        Math.abs(prev.umPerPixel - next.umPerPixel) < 0.01
-          ? prev
-          : { zoom: next.zoom, follow: next.follow, umPerPixel: next.umPerPixel },
-      );
+      const nextHud = {
+        zoom: next.zoom,
+        follow: next.follow,
+        umPerPixel: next.umPerPixel,
+      };
+      setCam((prev) => (cameraHudEqual(prev, nextHud) ? prev : nextHud));
     };
-    readCam();
+    syncWorldLocal(true);
+    readCam(true);
 
     const poll = window.setInterval(() => {
       if (runner.status === "running") runner.advance(world, runner.stepsPerFrame);
-      setSnap(world.snapshot());
-      setCellDetails(readCellDetails(world, world.selectedId));
-      setDropletGeom(world.droplet);
-      setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
-      readCam();
+      syncWorldLocal(true);
+      readCam(true);
       const v = view3dRef.current;
       if (v) {
         const st = v.state();
@@ -292,7 +306,7 @@ function DropletMain() {
           });
         setV3((prev) => (prev && key(prev) === key(st) ? prev : st));
       }
-    }, 250);
+    }, UI_POLL_MS);
 
     const save = window.setInterval(() => {
       if (stashRef.current) return;
@@ -317,7 +331,7 @@ function DropletMain() {
           view3dRef.current.panByScreen(dx, dy);
         } else {
           panByScreenSmooth(canvas, dx, dy);
-          readCam();
+          readCam(false);
         }
       }
       panRafRef.current = requestAnimationFrame(stepKeyPan);
@@ -385,6 +399,7 @@ function DropletMain() {
         startKeyPanLoop();
         return;
       }
+      let handled = true;
       if (e.key >= "1" && e.key <= "6") {
         const speed = SPEEDS[Number(e.key) - 1];
         if (speed) world.setSpeed(speed);
@@ -417,12 +432,12 @@ function DropletMain() {
           view3dRef.current.setFollow(!view3dRef.current.state().follow);
           setV3(view3dRef.current.state());
         } else setFollowEnabled(!getCamera().follow);
+      } else {
+        handled = false;
       }
-      setSnap(world.snapshot());
-      setCellDetails(readCellDetails(world, world.selectedId));
-      setDropletGeom(world.droplet);
-      setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
-      readCam();
+      if (!handled) return;
+      syncWorldLocal(true);
+      readCam(true);
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
@@ -439,9 +454,7 @@ function DropletMain() {
         view3dRef.current?.setPanModifier({ space: false });
         if (!usedPan && !isEditable(e.target)) {
           world.togglePause();
-          setSnap(world.snapshot());
-          setDropletGeom(world.droplet);
-          setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
+          syncWorldLocal(true);
         }
         return;
       }
@@ -467,7 +480,7 @@ function DropletMain() {
             ? e.deltaY * canvas.clientHeight
             : e.deltaY;
       zoomAt(canvas, e.clientX, e.clientY, Math.exp(-dy * 0.00115), insetsRef.current);
-      readCam();
+      readCam(false);
     };
 
     canvas.addEventListener("wheel", onWheel, { passive: false });
@@ -509,10 +522,12 @@ function DropletMain() {
           onPoint: (p, fromMove) => applyRef.current(p, fromMove),
           onDoubleClickCell: (p) => {
             world.selectAt(p.x, p.y);
+            uiGateRef.current?.mark(performance.now());
             setSnap(world.snapshot());
             setCellDetails(readCellDetails(world, world.selectedId));
             setDropletGeom(world.droplet);
-            setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
+            const nextFeed = readWorldEventFeed(world, eventFilterRef.current);
+            setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
           },
           getInsets: () => insetsRef.current,
           quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
@@ -547,9 +562,12 @@ function DropletMain() {
     setView(next);
   }
 
-  function syncCam() {
+  function syncCam(force = true) {
+    const camGate = (camGateRef.current ??= createThrottleGate(UI_INTERACTION_MIN_MS));
+    if (!camGate.shouldRun(performance.now(), force)) return;
     const next = getCamera();
-    setCam({ zoom: next.zoom, follow: next.follow, umPerPixel: next.umPerPixel });
+    const nextHud = { zoom: next.zoom, follow: next.follow, umPerPixel: next.umPerPixel };
+    setCam((prev) => (cameraHudEqual(prev, nextHud) ? prev : nextHud));
   }
 
   function applyFollow(on: boolean) {
@@ -671,13 +689,16 @@ function DropletMain() {
     }
   };
 
-  function sync() {
+  function sync(force = true) {
     const world = worldRef.current;
     if (!world) return;
+    const uiGate = (uiGateRef.current ??= createThrottleGate(UI_INTERACTION_MIN_MS));
+    if (!uiGate.shouldRun(performance.now(), force)) return;
     setSnap(world.snapshot());
     setCellDetails(readCellDetails(world, world.selectedId));
     setDropletGeom(world.droplet);
-    setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
+    const nextFeed = readWorldEventFeed(world, eventFilterRef.current);
+    setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
     refreshCursorPreviewRef.current();
   }
 
@@ -716,7 +737,7 @@ function DropletMain() {
     else if (current === "favor") world.favorAt(p.x, p.y);
     else if (current === "cross") world.crossAt(p.x, p.y);
     else world.selectAt(p.x, p.y);
-    sync();
+    sync(!fromMove);
   }
   applyRef.current = apply;
 
@@ -787,7 +808,7 @@ function DropletMain() {
       const pdy = my - pinchRef.current.y;
       if (pdx * pdx + pdy * pdy > 9) panByScreen(canvas, pdx, pdy);
       pinchRef.current = { dist, x: mx, y: my };
-      syncCam();
+      syncCam(false);
       return;
     }
     if (panDrag.current && canvas) {
@@ -799,7 +820,7 @@ function DropletMain() {
       panByScreen(canvas, dx, dy);
       panDrag.current.x = e.clientX;
       panDrag.current.y = e.clientY;
-      syncCam();
+      syncCam(false);
       return;
     }
     if (watchDrag.current && canvas) {
@@ -810,7 +831,7 @@ function DropletMain() {
       panByScreen(canvas, dx, dy);
       watchDrag.current.x = e.clientX;
       watchDrag.current.y = e.clientY;
-      syncCam();
+      syncCam(false);
       return;
     }
     if (!dragRef.current) return;
@@ -821,6 +842,14 @@ function DropletMain() {
 
   function endPointer(e: React.PointerEvent<HTMLCanvasElement>, selectIfTap: boolean) {
     const wasWatch = watchDrag.current;
+    const hadContinuousBrush =
+      dragRef.current === "light" ||
+      dragRef.current === "nutrient" ||
+      dragRef.current === "toxin";
+    const hadPinch = pointers.current.size >= 2 && pinchRef.current != null;
+    const hadCamGesture = Boolean(
+      panDrag.current || (wasWatch && wasWatch.moved) || pinchRef.current,
+    );
     if (selectIfTap && wasWatch && !wasWatch.moved) {
       const p = point(e);
       const world = worldRef.current;
@@ -835,6 +864,10 @@ function DropletMain() {
       dragRef.current = null;
       watchDrag.current = null;
       panDrag.current = null;
+      if (hadContinuousBrush) sync(true);
+      if (hadCamGesture) syncCam(true);
+    } else if (hadPinch && pointers.current.size < 2) {
+      syncCam(true);
     }
   }
 
@@ -1201,11 +1234,12 @@ function DropletMain() {
                   setEventMode(nextMode);
                   const w = worldRef.current;
                   if (w) {
-                    setEventFeed(
-                      readWorldEventFeed(w, {
-                        mode: nextMode,
-                        category: eventCategory,
-                      }),
+                    const nextFeed = readWorldEventFeed(w, {
+                      mode: nextMode,
+                      category: eventCategory,
+                    });
+                    setEventFeed((prev) =>
+                      eventFeedEqual(prev, nextFeed) ? prev : nextFeed,
                     );
                   }
                 }}
@@ -1213,11 +1247,12 @@ function DropletMain() {
                   setEventCategory(nextCategory);
                   const w = worldRef.current;
                   if (w) {
-                    setEventFeed(
-                      readWorldEventFeed(w, {
-                        mode: eventMode,
-                        category: nextCategory,
-                      }),
+                    const nextFeed = readWorldEventFeed(w, {
+                      mode: eventMode,
+                      category: nextCategory,
+                    });
+                    setEventFeed((prev) =>
+                      eventFeedEqual(prev, nextFeed) ? prev : nextFeed,
                     );
                   }
                 }}

@@ -181,3 +181,26 @@ export function readWorldEventFeed(
 ): EventFeedItem[] {
   return buildEventFeed(world.events, world.journal, opts);
 }
+
+export function eventFeedEqual(
+  a: readonly EventFeedItem[],
+  b: readonly EventFeedItem[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!;
+    const y = b[i]!;
+    if (
+      x.key !== y.key ||
+      x.count !== y.count ||
+      x.text !== y.text ||
+      x.time !== y.time ||
+      x.category !== y.category ||
+      x.source !== y.source
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
