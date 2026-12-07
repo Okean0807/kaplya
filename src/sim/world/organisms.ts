@@ -7,6 +7,8 @@ import { UM_PER_WORLD } from "../physics/units.ts";
 import { mobilityFactor } from "../physics/viscosity.ts";
 import { poolCarbon } from "../chemistry/environment.ts";
 import { assimilate } from "../chemistry/metabolism.ts";
+import { PERSISTER_AGE_RATE, domainSensitivity } from "../chemistry/phase12.ts";
+import { metabolismScale } from "../microbial/dormancy.ts";
 import {
   ABX_BIND_RATE,
   ABX_COST,
@@ -23,7 +25,7 @@ import {
   toxinHarm,
 } from "../ecology/foodweb.ts";
 import { lightAvoid } from "../ecology/taxis.ts";
-import { uptakeFactor } from "../ecology/trophic.ts";
+import { uptakeCapacity, uptakeFactor } from "../ecology/trophic.ts";
 import {
   defaultPhys,
   planPhysiology,
@@ -449,15 +451,17 @@ export function metabolize(w: World, o: Organism, dt: number) {
   if (o.latch > 0.5 && o.host < 0) maintenance *= 1.02;
   if (o.infection && !o.lysogenic) maintenance *= 1.18;
   maintenance *= o.upkeep || 1;
+  // Phase 12 (A016): a persister's low metabolism lowers its upkeep as well as its intake
+  if (o.physio === "persister") maintenance *= metabolismScale(o.physio);
   const crowd = w.countNear(o, 22);
   if (crowd > 5) maintenance *= 1 + (crowd - 5) * 0.035;
   const nutrient = Math.min(sample.nitrogen, sample.phosphorus);
   photo *= uptakeFactor(o, nutrient, 0.3);
-  if (o.photo < 0.5) hetero *= uptakeFactor(o, sample.doc, 0.24);
+  if (o.photo < 0.5) hetero *= uptakeCapacity(o);
   let glucose = meta.heteroGlucose ?? 0;
   if (glucose > 0) {
     if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;
-    if (o.photo < 0.5) glucose *= uptakeFactor(o, glucoseHere, 0.24);
+    if (o.photo < 0.5) glucose *= uptakeCapacity(o);
   }
   const genes = o.genes;
   const plan = planPhysiology({
@@ -509,14 +513,15 @@ export function metabolize(w: World, o: Organism, dt: number) {
   if (glucose > 0) glucose *= plan.heteroScale;
   maintenance += plan.maintenanceAdd;
   if (drugHere > 1e-9) {
-    // Bacteriostatic drug (A012): slows division, costs a futile cycle, binds to the cell; resting cells hardly feel it
-    const sens = drugSensitivity(o.physio, o.dormant);
+    // Bacteriostatic drug (A012): slows biomass synthesis, costs a futile cycle, binds to the cell; resting cells hardly feel it
+    const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.domain);
+    const effective = drugHere * domainSensitivity(o.domain);
     const growth = antibioticGrowth(drugHere, sens);
     o.growthMult = growth;
-    o.drugHold = drugHere >= ABX_IC50 * 0.5;
+    o.drugHold = effective >= ABX_IC50 * 0.5;
     maintenance += ABX_COST * (1 - growth);
     w.chemicals.bindDrug(uv.u, uv.v, uv.w, ABX_BIND_RATE * dt * sens, w.geometry.volumeUl);
-    const ratio = drugHere / ABX_IC50;
+    const ratio = effective / ABX_IC50;
     if (!o.dormant && (o.physio === "active" || o.physio === "stressed") && ratio >= 1 && simRandom() < dt * ABX_PERSIST_RATE * Math.min(3, ratio)) {
       o.physio = "persister";
     }
@@ -555,6 +560,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     dormant: false,
     ferment: plan.ferment,
     ...(glucose > 0 ? { heteroGlucose: glucose } : {}),
+    ...(o.growthMult !== undefined && o.growthMult < 1 ? { synthesisScale: o.growthMult } : {}),
   });
   const repairC = Math.min(Math.max(0, paid.reduced), Math.max(0, plan.repair.carbon));
   const repairN = Math.min(Math.max(0, paid.reducedN), Math.max(0, plan.repair.nitrogen));
@@ -565,6 +571,22 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.structuralC += repairC;
   o.structuralN += repairN;
   o.structuralP += repairP;
+  // Phase 13 (A018): immature daughter cells and germinated spores mature structuralC/N/P up to adult poolCarbon(biomass)
+  // from already-synthesized C/N/P reserves in strict 1 : 0.16 : 0.03 stoichiometry (only when undamaged so Phase 10 repair is untouched).
+  const targetC = poolCarbon(o.biomass || 0);
+  if (!(o.phys && o.phys.damage > 1e-6) && o.structuralC < targetC && o.reduced > 0 && o.reducedN > 0 && o.reducedP > 0) {
+    const matureC = Math.min(targetC - o.structuralC, o.reduced, o.reducedN / 0.16, o.reducedP / 0.03);
+    if (matureC > 0) {
+      const matureN = matureC * 0.16;
+      const matureP = matureC * 0.03;
+      o.reduced = Math.max(0, o.reduced - matureC);
+      o.reducedN = Math.max(0, o.reducedN - matureN);
+      o.reducedP = Math.max(0, o.reducedP - matureP);
+      o.structuralC += matureC;
+      o.structuralN += matureN;
+      o.structuralP += matureP;
+    }
+  }
   const pScale = photo > 1e-8 ? paid.photo / photo : 0;
   const hScale = hetero > 1e-8 ? paid.hetero / hetero : 0;
   let gain = photo * pScale + hetero * hScale;
@@ -585,7 +607,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.wound = Math.max(0, o.wound - dt);
   w.photoSum += photo * pScale * dt;
   w.respSum += (hetero * hScale + paid.respired + (glucose > 0 ? glucose * gScale : 0)) * dt;
-  const ageRate = temperatureResponse(w.temperatureC) * 1.05 * (o.favored ? 0.62 : 1) * (o.dormant ? 0.32 : 1);
+  const ageRate = temperatureResponse(w.temperatureC) * 1.05 * (o.favored ? 0.62 : 1) * (o.dormant ? 0.32 : 1) * (o.physio === "persister" ? PERSISTER_AGE_RATE : 1);
   o.age += dt * ageRate;
   if (!o.dormant && o.photo > 0.2 && o.minerals < 0.86 && Number.isFinite(dissolved)) {
     const uptake = dt * o.photo * dissolved * (0.86 - o.minerals) * 0.42;

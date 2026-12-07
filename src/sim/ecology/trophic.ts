@@ -60,3 +60,8 @@ export function uptakeFactor(
   const r = (REF_TRAIT.vmax * refC) / (REF_TRAIT.half + refC);
   return r > 1e-8 ? u / r : 0;
 }
+
+/** Phase 12: the cell's maximum uptake relative to the reference cell, without a second saturation (used for glucose, A011). */
+export function uptakeCapacity(g: { size: number; sense: number; filter: number }): number {
+  return resourceTrait(g).vmax / REF_TRAIT.vmax;
+}

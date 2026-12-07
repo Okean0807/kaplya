@@ -45,6 +45,9 @@ export default function View3DBar({
         <button type="button" aria-pressed={state.preset === "top"} className={chip(state.preset === "top")} onClick={act(() => view.setPreset("top"))}>
           Сверху
         </button>
+        <button type="button" aria-pressed={state.preset === "iso"} className={chip(state.preset === "iso")} onClick={act(() => view.setPreset("iso"))}>
+          Изометрия
+        </button>
         <button type="button" aria-pressed={state.preset === "side"} className={chip(state.preset === "side")} onClick={act(() => view.setPreset("side"))}>
           Сбоку
         </button>

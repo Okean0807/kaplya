@@ -10,7 +10,8 @@ import * as climate from "./world/climate.ts";
 import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
 export * from "./world/shared.ts";
-import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, GENE_KEYS, HARD_CAP, MAX_MOTES, PRESETS, SAVE_KEY, SAVE_KEY_V1, TECHNICAL_CAP, VOL_MIN, bodyStores, clamp, emptyHgt, emptyHist, freshPhysio, radiusOf, roleOf } from "./world/shared.ts";
+import type { Domain } from "./chemistry/phase12.ts";
+import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, GENE_KEYS, HARD_CAP, MAX_MOTES, PRESETS, SAVE_KEY, SAVE_KEY_V1, TECHNICAL_CAP, VOL_MIN, bodyStores, clamp, emptyHgt, emptyHist, freshPhysio, presetDomain, radiusOf, roleOf } from "./world/shared.ts";
 import type { EcologyView, ExchangeMode, FieldView, GeneParcel, GeneticsView, Genome, HgtKind, HgtView, HistSample, Lineage, MediumView, Mote, Organism, ParcelKind, PedigreeNode, PhysicsView, Pilus, SeasonId, SimEvent, SimMode, SimSpeed, Snapshot, Spark, Spore, Toxin, WeatherId, WorldEvent } from "./world/shared.ts";
 import type { LabControls, LabPopulation } from "./lab/controls.ts";
 import { biomassPg } from "./physics/biomass.ts";
@@ -594,18 +595,31 @@ export class World {
     return booked;
   }
 
+  /**
+   * Phase 13: add a pipette substance uniformly across the entire 16×16×4 droplet grid (well-mixed laboratory dose).
+   * Uses no random numbers and books exact C/N/P/O₂ and lazy substance mass.
+   */
+  addSubstanceUniform(id: SubstanceId, amount: number): number {
+    const def = substanceOf(id);
+    if (!def || !def.pipette) return 0;
+    const booked = this.chemicals.addSubstanceUniform(id, amount, this.geometry.volumeUl);
+    if (booked > 0 && id === "dissolvedSolids") this.salt = clamp(this.chemicals.dissolvedSolids.mean(), 0, 1);
+    if (booked > 0) this.logLab("pipette", id);
+    return booked;
+  }
+
   /** @internal world module */
-  inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome } {
+  inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome; domain: Domain } {
     const born = mutateGenes(encodeTraits(preset), amp, this.geneRng(), 0);
     const ph = realize(born.genome, NEUTRAL);
-    return { traits: this.traitsFromPhenotype(preset, ph), genes: born.genome };
+    return { traits: this.traitsFromPhenotype(preset, ph), genes: born.genome, domain: presetDomain(preset) };
   }
 
   sow(preset: Genome, x: number, y: number) {
     if (!this.contains(x, y, 12) || this.living() >= this.birthCap) return;
     const born = this.inoculate(preset, 0.05);
     const id = this.foundLineage(born.traits, 1, true, null, born.genes);
-    const o = this.makeOrg(born.traits, id, 1, born.genes);
+    const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain);
     o.x = x;
     o.y = y;
     o.energy = 34;
@@ -751,7 +765,7 @@ export class World {
     if (this.living() >= this.birthCap) return -1;
     const born = this.inoculate(preset, 0.04);
     const id = this.foundLineage(born.traits, 1, true, null, born.genes);
-    const o = this.makeOrg(born.traits, id, 1, born.genes);
+    const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain);
     o.x = x;
     o.y = y;
     o.energy = 36;
@@ -1710,7 +1724,7 @@ export class World {
 
   private seed(base: Genome, lineage: number, generation: number, amp: number) {
     const born = this.inoculate(base, amp);
-    const o = this.makeOrg(born.traits, lineage, generation, born.genes);
+    const o = this.makeOrg(born.traits, lineage, generation, born.genes, born.domain);
     const p = this.randomPoint(o.radius + 8);
     o.x = p.x;
     o.y = p.y;
@@ -1721,7 +1735,7 @@ export class World {
   }
 
   /** @internal world module */
-  makeOrg(g: Genome, lineage: number, generation: number, genes?: PackedGenome): Organism {
+  makeOrg(g: Genome, lineage: number, generation: number, genes: PackedGenome | undefined, domain: Domain): Organism {
     return {
       ...g,
       id: this.nextOrg++,
@@ -1761,6 +1775,7 @@ export class World {
       migrations: 0,
       lastZone: "",
       ...freshPhysio(),
+      domain,
     };
   }
 

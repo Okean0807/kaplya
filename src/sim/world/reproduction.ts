@@ -1,5 +1,6 @@
 import { maintenanceFactor } from "../physics/biomass.ts";
 import { simRandom } from "../physics/rng.ts";
+import { poolCarbon } from "../chemistry/environment.ts";
 import { type DeathCause } from "../chemistry/metabolism.ts";
 import { canMate, encodeTraits, geneticDistance, reproductiveCompatibility, type PackedGenome } from "../genetics/genome.ts";
 import {
@@ -8,6 +9,9 @@ import {
 import type { World } from "../world.ts";
 import { GENE_KEYS, MAX_DET, MAX_NECTAR, MAX_SPORES, ROLE_LABEL, ROOTS, SPEC, clamp, cloneGenome, emptyHist, genomeDistance, radiusOf, roleOf } from "./shared.ts";
 import type { Genome, Lineage, Organism, Spore } from "./shared.ts";
+
+/** Phase 13 (A018): minimum fraction of adult structuralC required before a cell may divide. */
+export const MATURE_FRACTION = 0.95;
 
 export function reap(w: World) {
   for (const o of w.orgs) {
@@ -38,14 +42,14 @@ export function reproduce(w: World) {
     const latchTax = o.latch > 0.55 ? (onHost ? 0.8 : 1.12) : 1;
     const packed = neighbors * (1 + pressure * 0.2);
     const local = onHost ? Math.min(packed, 3) : packed;
-    let threshold = (24 + o.size * 12 + local * 4.5) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16);
-    // Phase 11: a bacteriostatic drug slows division (growth multiplier < 1); absent = unchanged
-    if (o.growthMult !== undefined && o.growthMult < 1) threshold /= o.growthMult;
+    const threshold = (24 + o.size * 12 + local * 4.5) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16);
     let room = Math.max(4, (o.latch > 0.55 ? 12 : 7) - pressure * 0.85);
     if (scarce) room += 5;
     if (alive > 80 && shares[roleOf(o)] / alive > 0.42) room = Math.max(1.5, room * 0.5);
     const minAge = o.latch > 0.55 ? 6.5 : 5.5;
     if (o.energy < threshold || o.age < minAge || (!onHost && neighbors > room)) continue;
+    const targetC = Math.max(1e-12, poolCarbon(o.biomass || 0));
+    if (o.structuralC + 1e-12 < targetC * MATURE_FRACTION) continue;
     const childReserveFraction = o.genes?.mode === "fission" ? 0.46 : 0.34;
     if (!reserveCanBuild(childReserveFraction, o.reduced, o.reducedN, o.reducedP, Math.max(1e-12, o.structuralC))) continue;
     const childEnergy = onHost ? Math.max(22, o.energy * 0.4) : o.energy * 0.42;
@@ -118,7 +122,8 @@ export function deathCause(w: World, o: Organism): DeathCause | null  {
   if (o.osmoticHurt > 1) return "osmoticStress";
   if (o.heatHurt > 1) return "temperature";
   if (o.phHurt > 1) return "pH";
-  const span = o.dormant ? 48 + o.life * 300 : 20 + o.life * 64;
+  // Phase 12 (A016): a persister is a resting cell and has the lifespan of a dormant one
+  const span = o.dormant || o.physio === "persister" ? 48 + o.life * 300 : 20 + o.life * 64;
   if (o.energy <= 0) {
     if (o.wound > 0) return "predation";
     if (o.toxinStress > 0.55) return "toxicity";
@@ -192,7 +197,7 @@ export function releaseBody(w: World, o: Organism) {
 }
 
 export function placeChild(w: World, parent: Organism, g: Genome, generation: number, energy: number, genes?: PackedGenome) {
-  const o = w.makeOrg(g, parent.lineage, generation, genes);
+  const o = w.makeOrg(g, parent.lineage, generation, genes, parent.domain);
   o.parentId = parent.id;
   const ang = simRandom() * Math.PI * 2;
   o.x = parent.x + Math.cos(ang) * (parent.radius + 4);
@@ -277,6 +282,7 @@ export function launchSpore(w: World, parent: Organism, g: Genome, genes?: Packe
     n: share("reducedN"),
     p: share("reducedP"),
     genes,
+    domain: parent.domain,
   });
   w.burst(parent.x, parent.y, g.hue);
 }

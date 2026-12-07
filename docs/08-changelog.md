@@ -2,32 +2,209 @@
 
 Сюда записывается каждый этап: что сделано, где, чем проверено, что осталось. Новые записи добавляются сверху.
 
-## Текущее состояние (на 2026-12-04)
+## Текущее состояние (на 2026-12-07)
 
 | | |
 |---|---|
-| main | `37e62a4` — слиты PR #1–#10 (этапы 0/0b, 1a, V1, V2, R, 1b, A1, документы, Phase 11); CI и деплой Vercel зелёные |
+| main | `c531f68` — слиты PR #1–#16; CI и деплой Vercel зелёные |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
-| Открытые PR | нет |
-| Научная фаза | 11 (новые вещества: глюкоза, антибиотик, медь) |
-| Отпечаток / вердикт | `d82280fe` / `0694e5b4` |
-| Тесты | test:sim 252/252, test:platform 252/252 |
+| Открытые PR | [PR #18](https://github.com/Okean0807/kaplya/pull/18) (`release/v1.0` → `main`, `MERGEABLE` / `CLEAN`, CI `47861873739` зелёный; заменяет PR #17 `phase-12-growth` → `main`) |
+| Научная фаза | Phase 12, **Phase 13** (`7dd09c49` / `0694e5b4`) и **Phase 14** (не-научная: UX/UI, камера, «Микроскоп») интегрированы в `release/v1.0` |
+| Отпечаток / вердикт | **`7dd09c49`** / **`0694e5b4`** (не менялись в Phase 14 и при интеграции `release/v1.0`) |
+| Тесты (CI) | `test:sim` **279/279 PASS**, `test:platform` **267/267 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
-| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); пипетка для 10; `ADD_SUBSTANCE`; допущения A010–A014 |
-| Следующий шаг | Phase 12 в ветке `phase-12-growth`: решение по механизму бактериостатика — промпт 13; пункты 2–4 промпта 12 продолжаются |
-| Открытые вопросы | 1) FPS 3D-вида на реальных устройствах не измерен. 2) Научные проблемы жизненного цикла SCI-1…SCI-5 (см. 01-status-report) — Phase 12. |
+| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов |
+| Следующий шаг | Ревью и merge **PR #18** в `main`, закрытие устаревшего **PR #17**, тег `v1.0.0` и публикация релиза v1.0 |
+| Открытые вопросы | 1) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) и наблюдение по `World.sow()` (`bindSimRng`) остаются в бэклоге Phase 15. 2) Отдельный пресет для `jelly` по желанию позже. |
 
----|---|
-| main | `96d5ff1` — слиты PR #1–#8 (этапы 0/0b, 1a, V1, V2, R, 1b, A1 и документы); CI (sim, platform) и деплой Vercel зелёные |
-| Открытые PR | нет |
-| Научная фаза | 11 в ветке `phase-11-substances` (PR на проверке); на main — 10.4 |
-| Отпечаток / вердикт | `d82280fe` / `df1c396b` на main; ветка Phase 11: `d82280fe` / `0694e5b4` |
-| Тесты | test:sim 217/217, test:platform 252/252 (на main); ветка Phase 11: test:sim 252/252 |
-| world.ts | 2 147 строк (было 5 582) + 12 модулей в `src/sim/world/` (shared, organisms, interactions, reproduction, hgt, particles, climate, water, microbes, chemistry-step, persistence, views) |
-| 3D-вид | V2 в ветке #4; превью: https://kaplya-git-stage-v2-visuals-okean0807.vercel.app, бенчмарк: тот же адрес + `?bench=1` |
-| Вещества | Реестр 11 полей (`src/sim/chemistry/substances.ts`), пипетка для 7 (O₂, CO₂, DOC, NH₄⁺, NO₃⁻, PO₄³⁻, соли), вмешательство `ADD_SUBSTANCE`, допущение A010 |
-| Следующий шаг | Промпт 9: этап A2 = научная Phase 11 (глюкоза, антибиотик, медь). Владельцу: запустить `?bench=1` на телефоне |
-| Открытые вопросы | 1) Удалить на GitHub слитые ветки `ccr-19d56557-77oij9`, `stage-1a-world-split`, `stage-v1-3d-view`, `stage-v2-visuals`, `stage-r-exact-resume`, `stage-1b-world-split`, `stage-a1-substances`, `docs-project` (прокси сессии запрещает удаление) и включить «Automatically delete head branches». 2) FPS 3D-вида на реальных устройствах не измерен. |
+---
+
+## 2026-12-07 · Предрелизная финализация v1.0: интеграция `release/v1.0` (PR #18), зелёный CI и документация — ветка `release/v1.0`
+
+- **Интеграция и тестовый CI (`3b5383a`, `e51b7c8`, `6d867ae`):**
+  - Ветка `release/v1.0` создана от `phase-14-ux-microscope` (`7c7f6f7`), выполнено слияние `origin/main` (`c531f68`) с безпотерьным разрешением конфликтов в `docs/{00-INDEX,07-roadmap,08-changelog}.md` (сохранены `docs/05-dev-rules.md` раздел `8a`, промпты `11..13`, записи `2026-12-04` и все секции Phases 12–14).
+  - Устранены тестовые несоответствия TypeScript в `src/sim/chemistry/phase12.test.ts` и `src/sim/chemistry/phase13.test.ts` (поля `AssimilationInput`, `limitation: "multiplicative"`, `w.lightPower`, арность `relativeTo`) без изменения расчётной логики и строгости проверок; в `.github/workflows/ci.yml` добавлен шаг `npm run build`.
+  - Полный прогон GitHub Actions [CI #47861873739](https://github.com/Okean0807/kaplya/actions/runs/47861873739) на `6d867ae` завершён с итоговым статусом **`success`**: `sim` (`7m 31s`: `npm ci`, `typecheck`, `lint`, `test:sim` `279/279`, `scientific-audit`, `check:baselines` `7dd09c49`/`0694e5b4`) и `platform` (`1m 7s`: `npm ci`, `test:platform` `267/267`, `npm run build`).
+- **Предрелизная актуализация документации (`release/v1.0`):**
+  - Обновлён `README.md` под v1.0 (модель Phases 1–13, 57 пресетов, статус модели «ПРИБЛИЖЕНИЕ», режимы 2D/3D, «Микроскоп» `M`, камера и горячие клавиши `?`/`Esc`, команды и правила базовых линий).
+  - В `AGENTS.md` и `docs/05-dev-rules.md` синхронизированы ссылки на актуальный отпечаток `7dd09c49` и число тестов `279`.
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 5 / финализация): троттлинг React-UI 4–6 Гц, полная верификация и индексные документы — ветка `phase-14-ux-microscope`
+
+- **Read-only граница (вся Phase 14, коммиты `764add4`..`47ef730`):** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..47ef730 -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, 57 `experimentHash`, `SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"` и все 5 golden-хешей не менялись; платформенный слой (`.grok/`, `src/lib/`, `migrations/`, `scripts/`, `public/`) не затронут.
+- **Код Шага 5 (`47ef730`):**
+  - `src/ui/throttle.ts`, `src/ui/events.ts`: добавлены `UI_POLL_MS = 220` (~4,5 Гц), `UI_INTERACTION_MIN_MS = 180` (≤ 5,5 Гц), `createThrottleGate`, `cameraHudEqual` и `eventFeedEqual`.
+  - `src/components/droplet-app.tsx`: фоновый опрос переведён на `220 мс`, непрерывные 60 FPS жесты (`stepKeyPan`, `onWheel`, `pinch`/`panDrag`/`watchDrag`, протяжка `light`/`nutrient`/`toxin` в `apply(p, true)`) троттлятся до `180 мс` с немедленной финализацией на `endPointer`, посторонние клавиши в `onKeyDown` не вызывают `snapshot()`/`readCellDetails()`, лента событий и состояние камеры дедуплицируются без лишних ре-рендеров React.
+  - `src/ui/phase14.test.ts`: добавлены 3 теста троттлинга (симуляция 60 FPS за 1 с → `4..6` срабатываний) и дедупликации (`15/15 PASS`).
+- **Проверки на `47ef730`:**
+  - `npm run check:baselines` **OK** (`7dd09c49` / `0694e5b4`); `npm run scientific-audit` **exit 0** (`0694e5b4`); `PRESETS_COUNT = 57` (`src/sim/lab/` diff пуст).
+  - Офлайн-набор `test:sim` (18 файлов без `three`): **265/265 PASS** (`world-golden` `5/5` с `restored === continuous` `5/5` + `readonly` `4/4` + `view3d` `15/15` = `24/24`; `foundation..phase9 + persistence + substances` = `161/161`; `phase12 + phase13` = `22/22`; `phase11` = `36/36`; `phase10` = `22/22` на холостом CPU за `670.68 мс` после срабатывания известного порога на строке 427 при пакетной нагрузке).
+  - Офлайн `test:platform`: **218/218 PASS** (включая `phase14.test.ts` `15/15`); статический аудит по 24 файлам Phase 14 = `0` проблем, `0` запрещённых формулировок. (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)
+- **Документация:** финализирован `docs/reports/phase-14-report.md`, обновлены `docs/00-INDEX.md`, `docs/04-phase-history.md`, `docs/07-roadmap.md` и `docs/08-changelog.md`.
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 4): 2D-предпросмотр инструментов, режим пипетки `uniform: 1`, справка `?` / `Esc` и контраст HUD — ветка `phase-14-ux-microscope`
+
+- **Read-only граница:** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..HEAD -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, `SCIENCE_FINGERPRINT = "7dd09c49"` и `VERDICT_BASELINE = "0694e5b4"` не менялись.
+- **Код Шага 4 (`2847fe4`):**
+  - `src/ui/tool-preview.ts`, `src/sim/render.ts`: расчёт и 2D-рендеринг визуального предпросмотра под курсором (кольцо дисперсии `spread` или общекапельное распределение `uniform: 1` и плашка вещества/дозы для пипетки, силуэт клетки для посева, пунктирная связь от первого родителя `mateId` для `cross`, контуры кистей `Свет`/`Корм`/`Яд`/`Отбор`), живой слушатель `prefers-reduced-motion` в `bindCanvas`, чистый резолвер `resolveEscapeAction` и справочник `SHORTCUT_GROUPS`.
+  - `src/components/hud/shortcuts-modal.tsx`, `src/components/hud/top-hud.tsx`, `src/components/hud/tool-dock.tsx`, `src/components/microscope/microscope-overlay.tsx`, `src/styles.css`, `src/components/droplet-app.tsx`: модалка горячих клавиш `?`, приоритетный обработчик `Esc`, переключатель пипетки `Точечно` vs `Равномерно 3D` (`addSubstanceUniform`), высококонтрастный стиль `.kaplya-hud-surface` + `[data-optics="bright" | "phase"]`, расширенный `prefers-reduced-motion` и адаптация `375px`/`1280px+`; восстановлен импорт `ROLE_LABEL` в `droplet-app.tsx`.
+  - `src/ui/phase14.test.ts`: добавлены тесты `buildCursorPreview2D`, `pipetteDispersionRadiusWorld`, `resolveEscapeAction` и `SHORTCUT_GROUPS` (`12/12` PASS).
+- **Проверки:** `check:baselines` OK (`7dd09c49`/`0694e5b4`), `scientific-audit` exit 0 (`0694e5b4`), офлайн-набор `test:sim` `265/265 PASS` (`world-golden` `5/5` с `restored === continuous` `5/5`, `readonly` `4/4`, `view3d` `15/15`, 14 наборов `219/219`, `phase10` `22/22`; без `v2.test.ts`), офлайн `test:platform` `215/215 PASS` (включая `phase14.test.ts` `12/12`). Отчёт: `docs/reports/phase-14-report.md`.
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 3): сквозной режим «Микроскоп» (2D/3D), 3-вкладочный `CellInspector` и 300-шаговое доказательство неизменности — ветка `phase-14-ux-microscope`
+
+- **Read-only граница:** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..HEAD -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, `SCIENCE_FINGERPRINT = "7dd09c49"` и `VERDICT_BASELINE = "0694e5b4"` не менялись.
+- **Код Шага 3 (`088a27f`):**
+  - `src/ui/inspect.ts`: чистый read-only селектор `readCellDetails(world, cellId)` (без `simRandom`, `ensureLazy`, `ensureGenes`, `countNear`): биометрия, зона, A018 структурное созревание (`95%`), запас `C:N:P`, 6 ворот деления, лимиты Либиха, стрессы/ROS/антибиотик/Cu/фаги, 23 локуса с категориями и локальный 3D-воксель среды (`chemicals.anyField`).
+  - `src/components/microscope/microscope-overlay.tsx`, `src/components/microscope/cell-inspector.tsx`, `src/components/sheet3d.tsx`, `src/components/hud/top-hud.tsx`, `src/components/droplet-app.tsx`, `src/sim/render.ts`: сквозной режим «Микроскоп» (`M` / кнопка в шапке / кнопка в карточке; оптические фильтры `sky`/`bright`/`dark`/`phase`, прицел, масштаб клеток 3D `×1..×4`, фокус на клетке) и 3-вкладочный инспектор клетки поверх кросс-режимного адаптивного контейнера `Sheet3D` (заменил прежний встроенный `Inspector`); в `render.ts` добавлен светлопольный контраст для `drawRings`.
+  - `src/view3d/readonly.test.ts`, `src/ui/phase14.test.ts`: доказательство неизменности `capture`, `snapshot`, `rng.state` и отсутствия аллокации `chemicals.lazy` при 300-шаговом вызове `readCellDetails` и `readWorldEventFeed` + 60-шаговый тест с дозированными веществами + тесты порога зрелости A018.
+- **Проверки:** `check:baselines` OK (`7dd09c49`/`0694e5b4`), `scientific-audit` exit 0 (`0694e5b4`), `world-golden` + `phase14` + `readonly` + `view3d` `34/34` PASS (`5/5` golden `restored === continuous`), остальные офлайн-тесты `test:sim` `219/219` PASS (`81/81 suites`; `phase10` 21/22 из-за холодного JIT `22.65 ms > 20.0` на строке 427), офлайн `test:platform` `213/213` PASS. Отчёт: `docs/reports/phase-14-report.md`.
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 2): камера 2D/3D (до 18×, изометрия, демпфирование), жесты панорамирования и масштабная линейка `µm` — ветка `phase-14-ux-microscope`
+
+- **Read-only граница:** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..HEAD -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, `SCIENCE_FINGERPRINT = "7dd09c49"` и `VERDICT_BASELINE = "0694e5b4"` не менялись.
+- **Код Шага 2 (`4b9dd24`):**
+  - `src/ui/camera-math.ts`, `src/ui/phase14.test.ts`, `src/view3d/view3d.test.ts`: чистые хелперы `presetPose3D` (`"top" | "iso" | "side"`), `panDeltaFromKeys` и тесты математической согласованности линейки/камеры с геометрией капли.
+  - `src/sim/render.ts`: зум 2D увеличен до `18×`, добавлено плавное демпфирование (`damp`), снят жёсткий скачок у `1×`, добавлены `panByScreenSmooth`, `focusOnWorld`, задел под 2D-оптику/прицел/курсор (`setMicroscope2D`, `setReticle2D`, `setCursorPreview2D`) и `umPerPixel` в `getCamera()`.
+  - `src/view3d/camera.ts`, `src/view3d/scene.ts`, `src/components/view3d-bar.tsx`: снижен `minDistance` до `0.16`, добавлен пресет `"iso"` («Изометрия»), плавные переходы с учётом `prefers-reduced-motion`, панорамирование в любом инструменте (`Space+ЛКМ` / `СКМ` / `Shift+ПКМ`), двойной клик по клетке (`onDoubleClickCell`), `focusSelected`, `umPerPixel` и `magnification` в `View3DState`.
+  - `src/components/hud/camera-hud.tsx`, `src/components/hud/top-hud.tsx`, `src/components/droplet-app.tsx`: вынесен виджет `CameraHud` с масштабной линейкой `мкм`/`мм`, реальным зумом `×N` в 2D/3D, ракурсами и `Следить`; добавлены `WASD`/стрелки (через `e.code`), удержание `Пробел` для пана vs тап для паузы, `ПКМ`/`СКМ` панорамирование и синхронный `applyFollow` для родов.
+- **Проверки:** `check:baselines` OK (`7dd09c49`/`0694e5b4`), `scientific-audit` exit 0 (`0694e5b4`), `phase14` + `view3d` + `readonly` + `world-golden` `30/30` PASS (`5/5` golden `restored === continuous`), остальные офлайн-тесты `test:sim` `219/219` PASS (`phase10` 21/22 из-за холодного JIT `23.89 ms > 20.0` на строке 427), офлайн `test:platform` `211/211` PASS. Отчёт: `docs/reports/phase-14-report.md`.
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 1): чистый слой `src/ui`, декомпозиция HUD/ящиков, «Хроника» и настройки размера капли — ветка `phase-14-ux-microscope`
+
+- **Классификация:** не-научная задача (UI / UX / визуализация); ядро `src/sim/` и `World.snapshot()` не затрагивались (`git diff --name-only 84a0b12..HEAD -- src/sim/` пуст).
+- **Чистый DOM-независимый слой (`764add4`):**
+  - `src/ui/camera-math.ts`, `src/ui/scale-bar.ts`, `src/ui/events.ts` (`readWorldEventFeed`, режимы «События» и «Журнал» с группировкой и фильтрами категорий), `src/ui/droplet-presets.ts` (геометрия `µL`, логарифмический ползунок, пресеты размера капли).
+  - `src/ui/phase14.test.ts`: 7/7 тестов (включая 120-шаговую read-only проверку `readWorldEventFeed`); подключён к `test:platform` в `package.json`.
+- **Декомпозиция HUD и ящиков (`src/components/`):**
+  - `src/components/hud/{types.ts,top-hud.tsx,tool-dock.tsx,event-feed.tsx}`, `src/components/drawers/{droplet-size-panel.tsx,environment-drawer.tsx}`, рефакторинг `src/components/droplet-app.tsx` (`1789 → 1417` строк): сворачиваемая верхняя панель в 2D и 3D, политика одного открытого ящика (`activeDrawer`), выделенная «Хроника» и панель размера капли (`µL`, диаметр/высота/угол, выбор `conserve` для `world.adoptVolume`).
+- **Проверки:** `npm run check:baselines` (`7dd09c49` / `0694e5b4`) OK; `npm run scientific-audit` exit 0 (`0694e5b4`); `phase14.test.ts` 7/7 PASS; офлайн `test:sim` (`foundation`, `phase2..9`, `world-golden` 5/5, `readonly`, `view3d`, `persistence`, `substances`, `phase11..13`) 240/240 PASS; `phase10.test.ts` отпечаток PASS, 21/22 (на холодном JIT VM строка 427 `stepMs < 20.0 ms` показала `20.34 ms`, пункт бэклога `docs/07-roadmap.md:113`); офлайн `test:platform` 210/210 PASS (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI). Отчёт: `docs/reports/phase-14-report.md`.
+
+---
+
+## 2026-12-07 · Phase 13 (Шаг 4 / финализация): калибровка `1,8×`/`2,5×`, 12 пресетов, `phase13.test.ts`, перф и `Phase 13: fingerprint` — ветка `phase-13-lifecycle-kinetics`
+
+- **Калибровка однократного Моно DOC (`b69d953`):**
+  - `src/sim/chemistry/metabolism.ts`: экспортирован `HETERO_VMAX_SCALE = 1.8` в `assimilate()` для `heteroBase` и `glucoseBase`.
+  - `src/sim/chemistry/phase11.ts`: `GLUCOSE_VMAX_RATIO = 2.5` (сохраняет преимущество глюкозы `K_half = 0.02` при C-лимитировании `6/6` C, `≥ 5/6` численность).
+  - `src/sim/validate/registry.ts`: уточнены `A011` и `A019`.
+  - `src/sim/chemistry/phase12.test.ts` (правило 8a, с явным обоснованием `A018 + A019`): тест песочницы расширен до `3000` шагов (`minAlive >= 3`, `final >= 5`, факт `min3000 = 4, final = 9`); пик `growth-curve` обновлён `>= start * 4` плюс проверка `divisions >= 40` (факт `4 → 19`, `77` делений, спад до `10`, `carbonGap = -9.4e-15`).
+- **Пресеты и тесты (`aaa661f`):**
+  - `src/sim/lab/model.ts`, `src/sim/lab/runner.ts`, `src/sim/lab/measure.ts`, `src/sim/lab/presets.ts`, `src/sim/chemistry/substances.test.ts`: добавлены параметры `population.sip`/`ambush`/`parasite`, измерение `predation` и **12 новых пресетов** (`antibiotic-dose-uniform-*`, `sip-with-producers`, `sip-isolated`, `predator-hunter-prey`, `predator-ambush-prey`, `parasite-with-host`, `parasite-isolated`). Все **45** прежних пресетов сохранили побитово одинаковые `experimentHash`.
+  - `src/sim/chemistry/phase13.test.ts` и `package.json`: добавлено 11 новых научных тестов (подключены в `test:sim`).
+- **Отдельный коммит базовых линий (`505e0a7`, `Phase 13: fingerprint`):**
+  - Обновлён `SCIENCE_FINGERPRINT` (`b24060e2 → 7dd09c49`) в `src/sim/perf/baselines.ts`, `scripts/check-baselines.mjs` и `src/sim/chemistry/phase11.test.ts`; обновлены 5 golden-хешей в `src/sim/world-golden.test.ts` (`restored === continuous` 5/5); `VERDICT_BASELINE = 0694e5b4` сохранён без изменений.
+- **Итоги проверок:**
+  - `npm run check:baselines` OK; `npm run scientific-audit` exit 0 (`0694e5b4`); офлайн-набор `test:sim`: `151` (Phase 1–10) + `53` (`world-golden`, `view3d`, `readonly`, `persistence`, `substances`) + `36` (`phase11`) + `22` (`phase12` + `phase13`) = **262/262 PASS** (`v2.test.ts`, `typecheck`, `lint`, `test:platform`, `build` не запускались в VM из-за отсутствия сети к `registry.npmjs.org` — подлежат проверке на CI).
+  - Кинетика DOC (`order(0.005) = 0.9420`, `K_half = 0.0800`); все `6/6` точек `spread` IC50 в `[0.021; 0.057]`; остаточные деления `mean = 0.135, max = 0.313` (`spread`) и `0.141 / 0.250` (`uniform: 1`); серия `antibiotic-dose-uniform-*` даёт `IC50 = 0.056`.
+  - Парный бенчмарк на холостой VM (`benchWorld(300)` × 5): `phase-12-growth` медиана `942.1 ms` vs `phase-13-lifecycle-kinetics` `980.1 ms` (**`+4.03%`** ≤ `+15%` PASS).
+- Обновлена документация: `docs/reports/phase-13/ic50-stability.md`, `docs/reports/phase-13-report.md`, `docs/03-scientific-model.md`, `docs/04-phase-history.md`, `docs/07-roadmap.md`, `docs/00-INDEX.md`, `docs/08-changelog.md`.
+
+---
+
+## 2026-12-07 · Phase 13 (Шаг 3): однократное насыщение Моно для DOC (`A019`) — ветка `phase-13-lifecycle-kinetics`
+
+- Коммит `5f82381` («Phase 13: single-Monod DOC uptake (A019)»):
+  - `src/sim/chemistry/metabolism.ts`: `m.doc * Math.min(1.5, docL)` → `0.24 * docL` (однократное Моно с `K = 0.08`, опорная точка `0.24`).
+  - `src/sim/world/organisms.ts`: `uptakeFactor(o, sample.doc, 0.24)` → `uptakeCapacity(o)`.
+  - `src/sim/validate/registry.ts`: добавлено допущение `A019`.
+- **Проверки:**
+  - Кинетика DOC: порядок при `c = 0.005` снизился с `2.9075` до **`0.9385`**, эффективное **`K_half = 0.0800`** (точно равно номиналу `0.08`); глюкоза `K_half = 0.0200`, отношение `4.06×` при `c = 0.02`.
+  - Глюкоза vs DOC при C-лимитировании (6 seed, `dose = 0.08`): глюкоза выигрывает **`6/6`** по `deltaC` и **`6/6`** по численности.
+  - Песочница (5 seed × 3000): все 5 выживают (`seed 7` восстановился до `min = 10`, `final = 87`); `restored === continuous` = `true`; невязки материи `~1e-15`.
+  - **Находка по `vmax` DOC в богатой среде:** `0.24 * docL` насыщается на `0.32` против прежних `1.24` при `doc = 0.7` (~3.9× медленнее в богатой среде), из-за чего в `phase11/12.test.ts` (62/69 pass) замедлились богатые бактериальные прогоны (`control synth 0.00755 < 0.01`, `growth-curve peak = 17`, лаб IC50 `0.011`). Зафиксировано для решения перед Шагом 4.
+
+---
+
+## 2026-12-07 · Phase 13 (Шаг 2): 3D-равномерный ввод `ADD_SUBSTANCE` (`uniform: 1`) — ветка `phase-13-lifecycle-kinetics`
+
+- Коммит `299ac23` («Phase 13: 3D-uniform ADD_SUBSTANCE (world.addSubstanceUniform)»):
+  - `src/sim/chemistry/environment.ts` + `src/sim/world.ts`: добавлен `addSubstanceUniform(id, amount)` с равномерным распределением по сетке `16×16×4` и точным учётом в `MatterBooks` / `LazySubstances.books`.
+  - `src/sim/lab/runner.ts`: опциональные `uniform: 1` и `z` в `ADD_SUBSTANCE` (обратная совместимость 100%).
+- **Проверки:**
+  - `45/45` существующих пресетов сохранили побитово одинаковый `experimentHash`; `restored === continuous` = `true`.
+  - Невязки книг материи и ленивых веществ `< 1e-14` (`abxGap = 9.85e-16`, `cuGap = 8.81e-16`, `C/N/P ~ 1e-15`).
+  - Остаточные деления с `uniform: 1` (12 seed): **`mean = 0.146`**, **`max = 0.250`**.
+  - 6-точечная сетка IC50 с `uniform: 1` (`docs/reports/phase-13/ic50-stability.md`): полная инвариантность по `organic` и `N0` (`0.009–0.012`, `high = 0.00`, монотонность `true`); ступенчатый срез первого деления при `T50 ≈ t_div` зафиксирован для перепроверки после Шага 3.
+
+---
+
+## 2026-12-06 · Phase 13 (Шаг 1): созревание `structuralC` перед делением (`A018`) — ветка `phase-13-lifecycle-kinetics`
+
+- Коммит `3c38d00` («Phase 13: cell structural maturation before division (A018)»):
+  - `src/sim/world/organisms.ts`: неповреждённые незрелые клетки (`damage ≤ 1e-6`, `structuralC < poolCarbon(biomass)`) переводят запас `reduced/N/P` в `structuralC/N/P` в стехиометрии `1 : 0.16 : 0.03` без потери материи.
+  - `src/sim/world/reproduction.ts`: порог зрелости `MATURE_FRACTION = 0.95` перед делением.
+  - `src/sim/validate/registry.ts`: добавлено допущение `A018`.
+- **Проверки:**
+  - Баланс материи: `C/N/P` residual `~1e-15` (`growth-curve` `carbonGap = -1.32e-14`).
+  - 6-точечная сетка IC50 (`docs/reports/phase-13/ic50-stability.md`, 12 seed): эффект инокулята устранён — `organic = 0.7` даёт `0.023 (N0=16), 0.024 (N0=6), 0.025 (N0=40)` (3/3 PASS, `high = 0.00`), `organic = 0.5` даёт `0.017, 0.020, 0.021` (`high = 0.00`, у нижней границы `0.020` до Шага 3).
+  - Остаточные деления (`dose = 0.2`, 12 seed): **`mean = 0.844 ≤ 1.0`** (`max = 1.063`, было `1.047 / 1.875`).
+  - Песочница (5 seed × 3000 шагов): все 5 выживают (`min = 2..8`, `final = 3..440`); `restored === continuous` `true`; `phase10.test.ts` все инварианты ремонта/физиологии зелёные; в `phase12.test.ts` `9/11` pass (`growth-curve` пик `21` и `sandbox seed=7 min=2` — ожидаемое замедление второго поколения до Шага 3 по DOC).
+- Подробности: `docs/reports/phase-13-report.md`, `docs/reports/phase-13/ic50-stability.md`.
+
+---
+
+## 2026-12-06 · Phase 12 (Шаг 3 / финализация): отпечаток, golden, таблица 36 пресетов, документация и PR — ветка `phase-12-growth`
+
+- Коммит `15b94d5`: исправлен `cloneGenome` в `src/sim/world/shared.ts` (копирует только ключи `Genome`, устранена утечка полей `Organism` в `lineage.proto`, восстановившая побитовое `restored === continuous` на `laboratory-7`); проверка аудита `abx.doseResponse` в `src/sim/validate/phase11-checks.ts` перенесена на 14-с синтез прокариот (разрешено промптами 11/13) → `VERDICT_BASELINE = "0694e5b4"` сохранён без регрессии.
+- Отдельный коммит `9cfb354` (`Phase 12: fingerprint`): обновлён `SCIENCE_FINGERPRINT` (`d82280fe` → `b24060e2`) в `src/sim/perf/baselines.ts` и `scripts/check-baselines.mjs`, обновлены все 5 golden-хешей в `src/sim/world-golden.test.ts` (с `legacy*` и `restored === continuous` 5/5); обновлён закреплённый литерал в `src/sim/chemistry/phase11.test.ts`.
+- Таблица «до/после» для всех **36** существующих пресетов (`main` `c531f68` → `phase-12-growth` `9cfb354`): `36/36` `experimentHash` неизменны, все 6 чисто физических пресетов побитово прежние, «Импульс фосфата» `13` vs `4` (`3.25×`).
+- Обновлена документация: финальный `docs/reports/phase-12-report.md`, `docs/03-scientific-model.md` (A011/A012, A015–A017), `docs/04-phase-history.md`, `docs/00-INDEX.md`, `docs/08-changelog.md`.
+- Проверки в VM: `npm run check:baselines` OK; `npm run scientific-audit` exit 0 (`VERDICT_BASELINE = 0694e5b4`); `world-golden.test.ts` 5/5 PASS; `phase8.test.ts` 6/6 PASS; `phase11.test.ts` 36/36 PASS; `phase12.test.ts` 11/11 PASS; `persistence.test.ts` 13/13 PASS. Команды, требующие `node_modules` (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), не запускались из-за сетевой изоляции VM (`EAI_AGAIN registry.npmjs.org`) и будут проверены на GitHub Actions CI в PR.
+
+---
+
+## 2026-12-06 · Phase 12 (Шаг 2): персистеры (изоляция A016), медь/слизь (12 seed), глюкоза при C-лимите, тесты и перф — ветка `phase-12-growth`
+
+- Коммит тестов `678c1ac` («Phase 12: phase12.test.ts, persistence domain tests, Phase 11 protocol updates»):
+  - Добавлен `src/sim/chemistry/phase12.test.ts` (11 тестов: A015 часы роста, A017 домен, A016 персистеры и бактериальные пресеты, A012 синтез биомассы, A011 кинетика глюкозы и C-лимитированный рост, «Кривая роста», точное продолжение) и зарегистрирован в `package.json` (`test:sim`).
+  - В `src/sim/persistence.test.ts` добавлены проверка сохранения `domain` через `capture`/`applyCapture` и проверка вывода `domain` при загрузке старого сейва `save-v4-seed7-200.json` (13/13 pass).
+  - В `src/sim/chemistry/phase11.test.ts` выполнены разрешённые смены протокола (п. 8a правил, строгость сохранена или повышена):
+    - юнит-тест антибиотика переведён с `o.reduced = 2 * structuralC` на 14-с синтез с `o.reduced = 0` на прокариотах (`IC50 = 0.0516` при модельном `0.05`, монотонность, высшая доза `0.079`);
+    - семейство доза–эффект перенесено на бактерии (`organic = 0.7`, `N0 = 16`, `t = 0` равномерная доза, `T50 = 48 с`, 12 seed, `IC50 = 0.074`), при этом у пресетов Phase 11 сохранена проверка закрытия книг C;
+    - медь и слизь усилена до 12 фиксированных seed (`3304..3315`);
+    - глюкоза против DOC проверяется при C-лимитировании (избыток N, P, O₂), при сохранении проверки книг у пресетов Phase 11.
+- **Персистеры и изоляция A016:**
+  - `persisters-bacteria`: пик и финал `24` персистера (`pop = 76`, `div = 139`) против `persisters-bacteria-control`: `0` персистеров (`pop = 199`, `div = 392`).
+  - При равномерной дозе `0.2` (стандартная среда, `E = 34`, 48 клеток на 3 seed): к `80 с` живы `42` персистера против `18` активных (`2.33×`), к `120 с` — `26` против `11` (`2.36×`).
+  - Полный прогон `test:sim` с A016 vs без A016: **единственный** тест во всём наборе, зависящий от A016 — `phase12.test.ts › persisters survive a long high antibiotic dose` (PASS с A016, FAIL без A016); все остальные тесты Phase 1–12 инвариантны.
+- **Медь и слизь (12 seed `3304..3315`):**
+  - `copperInCells` ниже при сильной слизи в **12/12** (порог ≥ 11/12): `weak` среднее `1.956e-4` (медиана `1.955e-4`, IQR `5.289e-5`) vs `strong` `8.575e-5` (медиана `7.851e-5`, IQR `2.507e-5`).
+  - Пик `cellDamage` ниже в **10/12** (порог ≥ 9/12); контроль без меди = `0`.
+  - Аномалия `0.228 vs 0.022` **подтверждена как реальная** (не опечатка): `weak` mean `0.2277`, median `0.2237`, Q1 `0.1345`, Q3 `0.3552`, IQR `0.2207`, max `0.4087`; `strong` mean `0.0219`, median `0.0171`, Q1 `0.0010`, Q3 `0.0348`, IQR `0.0339`, max `0.0639` (медиана в 13× ниже; 2 прогона из 12 лежали у шумового пола).
+- **Глюкоза против DOC при C-лимитировании:**
+  - При равной дозе C (`0.15`, избыток N/P/O₂) глюкоза выигрывает **6/6** по приросту углерода биомассы (`+4.62e-3` vs `-2.56e-2`) и **6/6** по численности (`14.7` vs `6.3`); при `0.08` C-лимитирование подтверждено `limitationsOf` в обоих плечах, невязка C `< 1e-14`.
+  - Находка на Phase 13 (`docs/reports/phase-12/uptake-curves.json`): у DOC сохраняется тройная зависимость от концентрации (порядок при `c = 0.005` равен `2.91`, эффективное `K = 0.596` вместо `0.08`); у исправленной глюкозы порядок `0.79`, эффективное `K = 0.0195` (номинал `0.02`).
+- **Производительность (парный `benchWorld(300)` × 5):** `main` (`c531f68`) медиана `929.5 ms` vs `phase-12-growth` медиана `1017.3 ms` → **`+9.4%`** (в пределах бюджета `≤ +15%`).
+- **Находки Шага 1 (`N0 = 6`: сжатие `structuralC`, 3D-профиль `spread()`, длина окна `T50` / стартовый запас / распад; остаточные деления `1.047`)** зафиксированы как задачи на **Phase 13** без ослабления порогов.
+
+---
+
+## 2026-12-06 · Phase 12 (Шаг 1 / Промпт 13): бактериостатик на синтезе биомассы (A012) — ветка `phase-12-growth`
+
+- Коммит `f923d4c` («Phase 12: bacteriostatic acts on synthesis (A012)»):
+  - `src/sim/world/reproduction.ts`: убрано `threshold /= o.growthMult` (порог деления не меняется).
+  - `src/sim/chemistry/environment.ts`: добавлен опциональный `synthesisScale` в `CommitRequest` и `ChemicalEnvironment.commit`, масштабирующий анаболический синтез (`reduced`/`reducedN`/`reducedP`) с точным сохранением материи; при отсутствии препарата арифметика побитово прежняя.
+  - `src/sim/world/organisms.ts`: передача `synthesisScale: o.growthMult` в `commit()` только при `o.growthMult < 1`.
+  - `src/sim/validate/registry.ts`: обновлено допущение A012 (было → стало, причина).
+- **Побитовая неизменность миров без препарата (до vs после `f923d4c`):** все 6 контрольных прогонов совпали побитово (`sandbox` seed 3/7/11: `052bb02f117c83fa`, `4c8efd28bebeb204`, `bfa97a6bfb66b19d`; пресеты `growth-curve` `9753693e`, `persisters-bacteria-control` `86a75808`, `antibiotic-dose-bacteria-0` `a2b54337`).
+- **Сетка устойчивости кажущегося IC50 (12 seed, `t = 0`, равномерная доза, удельная скорость роста до `T50` контроля, `docs/reports/phase-12/ic50-apparent.md`):**
+  - Буфер запаса энергии устранён: `organic = 0.7, N0 = 16` → `IC50 = 0.074` (было `0.123`); `organic = 0.5, N0 = 16` → `0.087` (было `0.082`); `organic = 0.7, N0 = 40` → `0.029`; `organic = 0.5, N0 = 40` → `0.022` — все 4 точки проходят (×2.5, высшая доза < 0.35, монотонность).
+  - **Сработало стоп-условие на `N0 = 6`:** `organic = 0.7, N0 = 6` → `IC50 = 0.187` (высшая доза `0.53`); `organic = 0.5, N0 = 6` → `0.317` (высшая доза `0.74`).
+  - **Остаточные деления** (доза `0.2` при `t = 15 с` → `55 с`, 12 seed): среднее `1.047`, максимум `1.875` (5/12 seed > 1.0).
+  - **Причина (диагноз по трассе клеток):** (1) геометрическое сжатие `structuralC` в `reproduction.ts:214-228` (`×0.46` на поколение, у спор до `×0.015`) при независимой от `structuralC` скорости синтеза в `commit()`; (2) вертикальный/радиальный градиент `spread()` (ввод в `z = height * 0.5`, `r ≤ 340`, клетки на дне/поверхности видят `growthMult = 0.25–0.85` вместо `0.111`); (3) длинное окно `T50 = 60–62 с` при `N0 = 6` + стартовый запас `0.20` + распад `T½ = 90 с`.
+- **Побочные эффекты (`phase11.test.ts`):** 31/36 pass; 7/8 тестов `antibiotic` (персистеры, спящие, распад, связывание, точное продолжение, книги материи) прошли. Упал юнит-тест `antibiotic › division falls monotonically` (`168..121`), т.к. он искусственно выдавал клеткам `o.reduced = structuralC * 2` под старый механизм порога энергии. Остальные 4 падения ожидаемые из предыдущих коммитов Phase 12 (литерал отпечатка `b24060e2 ≠ d82280fe` и 3 пресета Phase 11 до их переноса на Шаге 2).
+- Работа остановлена по правилу промпта 13 до решения по источникам побега на `N0 = 6`.
 
 ---
 

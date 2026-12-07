@@ -10,7 +10,7 @@ Tasks are of two kinds. A **scientific task** is a new model phase that the task
 Everything else (infrastructure, refactoring, performance, UI, documentation) is a **non-scientific task**.
 
 1. **Non-scientific tasks.** Non-test code in `src/sim/` must not change in meaning: no changes to formulas,
-   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"d82280fe"`,
+   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"7dd09c49"`,
    `src/sim/perf/baselines.ts`) and `VERDICT_BASELINE` (`"0694e5b4"`, `src/sim/validate/baselines.ts`) must not move.
    Do not edit those two files. `npm run check:baselines` enforces the literals.
 2. **Scientific tasks.** The model changes only within the named phase. A shift of the fingerprint or the verdict
@@ -31,10 +31,10 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim          # scientific tests, 252 pass expected (151 + 5 golden + 16 view3d + 14 v2 + 12 persistence + 19 substances + 35 phase11)
+npm run test:sim          # scientific tests, 279 pass expected (151 + 5 golden + 19 view3d + 14 v2 + 13 persistence + 19 substances + 36 phase11 + 11 phase12 + 11 phase13)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
-npm run test:platform     # platform/shell tests
+npm run test:platform     # platform/shell tests (267 pass expected, incl. phase14 UI tests)
 ```
 
 ## Execution loop

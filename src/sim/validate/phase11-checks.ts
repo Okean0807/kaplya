@@ -27,31 +27,33 @@ function ring(w: World, preset: (typeof PRESETS)[keyof typeof PRESETS], n: numbe
   }
 }
 
-function divisions(dose: number, seed: number): number {
+function synthesis(dose: number, seed: number): number {
   const w = emptyLab(seed);
-  ring(w, PRESETS.algae, 12, 100);
+  w.chemicals.doc.values.fill(0.7);
+  w.chemicals.ammonium.values.fill(0.9);
+  w.chemicals.phosphate.values.fill(0.9);
+  w.chemicals.oxygen.values.fill(0.9);
+  ring(w, PRESETS.scavenger, 12, 100);
   for (const o of w.orgs) {
     if (o.dead) continue;
     o.energy = 88;
-    o.reduced = o.structuralC * 2;
-    o.reducedN = o.structuralN * 2;
-    o.reducedP = o.structuralP * 2;
+    o.reduced = 0;
+    o.reducedN = 0;
+    o.reducedP = 0;
   }
   w.markBooks();
   if (dose > 0) w.chemicals.ensureLazy("antibiotic").addUniform(dose);
-  const seen = new Set<number>();
-  for (let i = 0; i < 30 * 12; i++) {
-    w.step(DT);
-    for (const o of w.orgs) seen.add(o.id);
-  }
-  return seen.size - 12;
+  const startC = w.orgs.reduce((s, o) => s + (o.dead ? 0 : o.structuralC + o.reduced), 0);
+  for (let i = 0; i < 30 * 14; i++) w.step(DT);
+  const endC = w.orgs.reduce((s, o) => s + (o.dead ? 0 : o.structuralC + o.reduced), 0);
+  return Math.max(0, endC - startC);
 }
 
 export function phase11Checks(): CheckResult[] {
   const out: CheckResult[] = [];
 
   const doses = [0, 0.01, 0.025, 0.05, 0.1, 0.2];
-  const counts = doses.map((d) => divisions(d, 1) + divisions(d, 2));
+  const counts = doses.map((d) => synthesis(d, 1) + synthesis(d, 2));
   const rel = relativeTo(counts);
   const fit = fitHill(doses, rel);
   out.push({
@@ -61,7 +63,7 @@ export function phase11Checks(): CheckResult[] {
     name: "Антибиотик: доза–эффект",
     verdict:
       isMonotoneDecreasing(rel, 0.05) && rel[rel.length - 1]! < 0.1 && fit.ic50 > ABX_IC50 / 2 && fit.ic50 < ABX_IC50 * 2 ? "PASS" : "FAIL",
-    detail: "Число делений не растёт с дозой, на высокой дозе деление встаёт, а IC50 из серии лежит в пределах двух раз от заданного.",
+    detail: "Синтез биомассы прокариот не растёт с дозой, на высокой дозе подавляется (< 10%), а IC50 из серии лежит в пределах двух раз от заданного.",
     evidence: { control: counts[0]!, top: counts[counts.length - 1]!, ic50: fit.ic50, modelIc50: ABX_IC50 },
   });
 

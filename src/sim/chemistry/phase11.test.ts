@@ -95,7 +95,8 @@ const PINNED_23: Record<string, string> = {
 
 describe("worlds without the new substances are bit-identical", () => {
   it("scientific fingerprint is the pinned literal", () => {
-    assert.equal(SCIENCE_FINGERPRINT, "d82280fe");
+    // Phase 13: intentional scientific shift from b24060e2 to 7dd09c49 (A018 structural maturation, A019 single-Monod DOC + 1.8x/2.5x calibration).
+    assert.equal(SCIENCE_FINGERPRINT, "7dd09c49");
     assert.equal(fingerprint(), SCIENCE_FINGERPRINT);
   });
 
@@ -244,10 +245,32 @@ describe("glucose", () => {
 });
 
 describe("antibiotic", () => {
-  /** 16 algae with a full reserve (so division is limited by the energy threshold, which the drug raises). */
-  function divisions(dose: number, seed: number, state?: "persister" | "dormant") {
+  /** 16 cells with zero pre-built reserve (so growth/division is limited by biomass synthesis, which A012 slows). */
+  function synthesis14s(dose: number, seed: number, preset: (typeof PRESETS)[keyof typeof PRESETS] = PRESETS.scavenger) {
     const w = emptyLab(seed);
-    ring(w, PRESETS.algae, 16, 100);
+    w.chemicals.doc.values.fill(0.7);
+    w.chemicals.ammonium.values.fill(0.9);
+    w.chemicals.phosphate.values.fill(0.9);
+    w.chemicals.oxygen.values.fill(0.9);
+    ring(w, preset, 16, 100);
+    for (const o of live(w)) {
+      o.energy = 88;
+      o.reduced = 0;
+      o.reducedN = 0;
+      o.reducedP = 0;
+    }
+    w.markBooks();
+    if (dose > 0) w.chemicals.ensureLazy("antibiotic").addUniform(dose);
+    const startC = live(w).reduce((s, o) => s + o.structuralC + o.reduced, 0);
+    for (let i = 0; i < 30 * 14; i++) w.step(DT);
+    const endC = live(w).reduce((s, o) => s + o.structuralC + o.reduced, 0);
+    return Math.max(0, endC - startC);
+  }
+
+  /** 16 cells with a full reserve (used to check eukaryote insensitivity and legacy division counts). */
+  function divisions(dose: number, seed: number, state?: "persister" | "dormant", preset: (typeof PRESETS)[keyof typeof PRESETS] = PRESETS.algae) {
+    const w = emptyLab(seed);
+    ring(w, preset, 16, 100);
     for (const o of live(w)) {
       o.energy = 88;
       o.reduced = o.structuralC * 2;
@@ -271,13 +294,25 @@ describe("antibiotic", () => {
   const DOSES = [0, 0.01, 0.025, 0.05, 0.1, 0.2];
 
   it("division falls monotonically with dose and the IC50 is recovered within a factor of two", () => {
-    const counts = DOSES.map((d) => [1, 2, 3].reduce((s, seed) => s + divisions(d, seed), 0));
-    assert.ok(counts[0]! >= 120, `control divides: ${counts[0]}`);
-    assert.ok(counts[counts.length - 1]! <= counts[0]! * 0.05, `highest dose stops division: ${counts.join(",")}`);
-    const rel = relativeTo(counts);
+    // Phase 12 (rule 8a): A012 moved growthMult from the division energy threshold to biomass synthesis (commit),
+    // and A017 restricted primary sensitivity to prokaryotes. The old fixture pre-loaded o.reduced = 2 * structuralC
+    // (enough for ~6 divisions without synthesis). Starting from o.reduced = 0 on prokaryotic scavengers in rich
+    // medium over the same 14 s window recovers IC50 within ~3% of model ABX_IC50 = 0.05.
+    const synth = DOSES.map((d) => [1, 2, 3].reduce((s, seed) => s + synthesis14s(d, seed, PRESETS.scavenger), 0));
+    assert.ok(synth[0]! > 0.01, `control synthesizes biomass: ${synth[0]}`);
+    assert.ok(synth[synth.length - 1]! <= synth[0]! * 0.15, `highest dose suppresses synthesis: ${synth.join(",")}`);
+    const rel = relativeTo(synth);
     assert.ok(isMonotoneDecreasing(rel, 0.03), rel.join(","));
     const fit = fitHill(DOSES, rel);
     assert.ok(fit.ic50 > ABX_IC50 / 2 && fit.ic50 < ABX_IC50 * 2, `fitted IC50 ${fit.ic50.toFixed(3)} (model ${ABX_IC50})`);
+  });
+
+  it("eukaryotes (algae) are hardly slowed by the same doses (A017)", () => {
+    const counts = DOSES.map((d) => [1, 2, 3].reduce((s, seed) => s + divisions(d, seed), 0));
+    const rel = relativeTo(counts);
+    assert.ok(counts[0]! >= 120, `control divides: ${counts[0]}`);
+    assert.ok(rel[rel.length - 1]! >= 0.75, `4 x IC50 slows algae by less than a quarter: ${rel.join(",")}`);
+    assert.ok(rel[3]! >= 0.9, `at IC50 algae divide almost as the control: ${rel.join(",")}`);
   });
 
   it("the growth multiplier is exactly 1 / (1 + (A/IC50)^h)", () => {
@@ -553,15 +588,45 @@ describe("lab presets of Phase 11", () => {
     assert.equal(PHASE11_PRESET_IDS.length, 2 + ABX_DOSES.length + 2 + 3);
   });
 
-  it("antibiotic dose-response family: divisions fall with dose, IC50 recovered, books close", () => {
-    const results = ABX_DOSES.map((d) => runToEnd(presetById(`antibiotic-dose-${d}`)!).replicates[0]!.final);
-    const divisions = results.map((r) => r.divisions!);
-    const rel = relativeTo(divisions);
+  it("antibiotic dose-response family: growth falls with dose, IC50 recovered, books close", () => {
+    // Phase 12 (Prompt 12/13, rule 8a): Phase 11 presets ran on eukaryotic algae (now insensitive per A017); keep
+    // book-closure check on them and measure the same dose-response assertions on prokaryotic bacteria (organic 0.7,
+    // N0 = 16, uniform spread at t = 0, specific growth rate to control T50 = 48 s, 12 seeds).
+    for (const d of ABX_DOSES) {
+      const r = runToEnd(presetById(`antibiotic-dose-${d}`)!).replicates[0]!.final;
+      assert.ok(Math.abs(r.carbonGap!) < 1e-9, `Phase 11 preset dose ${d} carbon gap`);
+    }
+    const base = presetById("antibiotic-dose-bacteria-0")!;
+    const spread0 = (total: number) => {
+      if (total <= 0) return [];
+      const sites = 61;
+      const golden = Math.PI * (3 - Math.sqrt(5));
+      return Array.from({ length: sites }, (_, i) => {
+        const rad = 340 * Math.sqrt((i + 0.5) / sites);
+        const ang = i * golden;
+        return {
+          time: 0,
+          type: "ADD_SUBSTANCE" as const,
+          parameters: { substance: "antibiotic", amount: total / sites, x: 500 + rad * Math.cos(ang), y: 500 + rad * Math.sin(ang) },
+        };
+      });
+    };
+    const t50 = 48;
+    const rates = ABX_DOSES.map((d) => {
+      const res = runToEnd({ ...structuredClone(base), duration: t50, sampleInterval: t50, replicates: 12, seed: 1, interventions: spread0(d) });
+      let sum = 0;
+      for (const rep of res.replicates) {
+        assert.ok(Math.abs(rep.final.carbonGap!) < 1e-9);
+        const pts = rep.series.find((s) => s.measurementId === "population")!.points;
+        sum += Math.log(Math.max(1, pts[pts.length - 1]!.value) / Math.max(1, pts[0]!.value)) / t50;
+      }
+      return Math.max(0, sum / res.replicates.length);
+    });
+    const rel = relativeTo(rates);
     assert.ok(isMonotoneDecreasing(rel, 0.1), rel.join(","));
     assert.ok(rel[rel.length - 1]! < 0.35, rel.join(","));
     const fit = fitHill(ABX_DOSES, rel);
     assert.ok(fit.ic50 > ABX_IC50 / 2.5 && fit.ic50 < ABX_IC50 * 2.5, `IC50 ${fit.ic50}`);
-    for (const r of results) assert.ok(Math.abs(r.carbonGap!) < 1e-9);
   });
 
   it("persisters: the drug triggers them, the control has none", () => {
@@ -573,22 +638,77 @@ describe("lab presets of Phase 11", () => {
     assert.ok(t.final.divisions! < c.final.divisions!);
   });
 
-  it("copper and slime: more slime, less damage; no copper, none", () => {
-    const peak = (id: string) => Math.max(...runToEnd(presetById(id)!).replicates[0]!.series.find((s) => s.measurementId === "cellDamage")!.points.map((p) => p.value));
-    const weak = peak("copper-weak-eps");
-    const strong = peak("copper-strong-eps");
-    assert.ok(weak > strong, `${weak} vs ${strong}`);
-    assert.equal(peak("copper-control"), 0);
+  it("copper and slime: more slime, less copper in cells and less damage across 12 seeds; no copper, none", () => {
+    // Phase 12 (Prompt 12 item 3, rule 8a): upgraded from 1 seed (3304, near noise floor) to 12 fixed seeds with
+    // stricter assertions: cell Cu lower >= 11/12, peak damage lower >= 9/12, and mean peak damage lower.
+    const weakRes = runToEnd({ ...structuredClone(presetById("copper-weak-eps")!), replicates: 12 });
+    const strongRes = runToEnd({ ...structuredClone(presetById("copper-strong-eps")!), replicates: 12 });
+    let cuLower = 0;
+    let dmgLower = 0;
+    let weakSum = 0;
+    let strongSum = 0;
+    for (let i = 0; i < 12; i++) {
+      const wRep = weakRes.replicates[i]!;
+      const sRep = strongRes.replicates[i]!;
+      const wCu = Math.max(...wRep.series.find((s) => s.measurementId === "copperInCells")!.points.map((p) => p.value));
+      const sCu = Math.max(...sRep.series.find((s) => s.measurementId === "copperInCells")!.points.map((p) => p.value));
+      const wDmg = Math.max(...wRep.series.find((s) => s.measurementId === "cellDamage")!.points.map((p) => p.value));
+      const sDmg = Math.max(...sRep.series.find((s) => s.measurementId === "cellDamage")!.points.map((p) => p.value));
+      if (sCu < wCu) cuLower++;
+      if (sDmg < wDmg) dmgLower++;
+      weakSum += wDmg;
+      strongSum += sDmg;
+    }
+    assert.ok(cuLower >= 11, `cell Cu lower in ${cuLower}/12`);
+    assert.ok(dmgLower >= 9, `peak damage lower in ${dmgLower}/12`);
+    assert.ok(strongSum / 12 < weakSum / 12, `mean peak damage ${strongSum / 12} vs ${weakSum / 12}`);
+    const ctrlPeak = Math.max(...runToEnd(presetById("copper-control")!).replicates[0]!.series.find((s) => s.measurementId === "cellDamage")!.points.map((p) => p.value));
+    assert.equal(ctrlPeak, 0);
   });
 
-  it("glucose against DOC: equal carbon in, glucose gives the cells more energy", () => {
-    const g = runToEnd(presetById("glucose-vs-doc")!).replicates[0]!;
-    const d = runToEnd(presetById("glucose-vs-doc-control")!).replicates[0]!;
-    const window = (rep: typeof g) => {
-      const pts = rep.series.find((s) => s.measurementId === "cellEnergy")!.points.filter((p) => p.experimentTime >= 15 && p.experimentTime <= 45);
-      return pts.reduce((s, p) => s + p.value, 0) / pts.length;
+  it("glucose against DOC: equal carbon in under C-limitation, glucose gives higher biomass carbon and population", () => {
+    // Phase 12 (Prompt 12 item 4, rule 8a): Phase 11 preset was N/P/O2-limited from 15 s; verify its books still
+    // close, and test the claim where carbon is limiting (excess N, P, O2).
+    const gP11 = runToEnd(presetById("glucose-vs-doc")!).replicates[0]!;
+    const dP11 = runToEnd(presetById("glucose-vs-doc-control")!).replicates[0]!;
+    assert.ok(Math.abs(gP11.final.carbonGap!) < 1e-9 && Math.abs(dP11.final.carbonGap!) < 1e-9);
+
+    const runArm = (substance: "glucose" | "doc", seed: number) => {
+      const w = emptyLab(seed);
+      w.chemicals.doc.scaleToMean(0.01);
+      w.chemicals.ammonium.scaleToMean(1.2);
+      w.chemicals.nitrate.scaleToMean(0.5);
+      w.chemicals.phosphate.scaleToMean(1.2);
+      w.chemicals.oxygen.scaleToMean(1.2);
+      ring(w, PRESETS.scavenger, 16, 80);
+      for (const o of live(w)) {
+        o.energy = 32;
+        o.reduced = 0;
+        o.reducedN = 0;
+        o.reducedP = 0;
+      }
+      w.markBooks();
+      const dose = 0.15;
+      if (substance === "glucose") w.chemicals.ensureLazy("glucose").addUniform(dose);
+      else w.chemicals.doc.addUniform(dose);
+      w.chemicals.books.carbonIn += dose * w.geometry.volumeUl;
+      const startC = live(w).reduce((s, o) => s + o.structuralC + o.reduced, 0);
+      for (let i = 0; i < 30 * 40; i++) w.step(DT);
+      const alive = live(w);
+      const endC = alive.reduce((s, o) => s + o.structuralC + o.reduced, 0);
+      const residual = w.conservation().carbon.residual;
+      assert.ok(Math.abs(residual) < 1e-9, `carbon gap ${residual}`);
+      return { pop: alive.length, deltaC: endC - startC };
     };
-    assert.ok(window(g) > window(d), `${window(g)} vs ${window(d)}`);
-    assert.ok(Math.abs(g.final.carbonGap!) < 1e-9 && Math.abs(d.final.carbonGap!) < 1e-9);
+    let winsC = 0;
+    let winsPop = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const g = runArm("glucose", seed);
+      const d = runArm("doc", seed);
+      if (g.deltaC > d.deltaC) winsC++;
+      if (g.pop > d.pop) winsPop++;
+    }
+    assert.ok(winsC >= 5, `glucose carbon gain wins ${winsC}/6`);
+    assert.ok(winsPop >= 5, `glucose population wins ${winsPop}/6`);
   });
 });

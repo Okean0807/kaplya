@@ -155,7 +155,7 @@ export function settleBiology(w: World, dt: number) {
     genes.a[life] = clamp((genes.a[life] ?? 0) + 0.12, 0, 1);
   }
   const id = w.foundLineage(g, 1, false, null, genes);
-  const o = w.makeOrg(g, id, 1, genes);
+  const o = w.makeOrg(g, id, 1, genes, born.domain);
   const p = w.rimInside();
   if (!p) return;
   o.x = p.x;

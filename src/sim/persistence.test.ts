@@ -158,6 +158,9 @@ describe("old save formats", () => {
     const w = new World(2);
     assert.equal(w.applyCapture(fixture), true);
     assert.equal(w.orgs.filter((o) => !o.dead).length, (JSON.parse(fixture) as { orgs: unknown[] }).orgs.length);
+    for (const o of w.orgs) {
+      assert.ok(o.domain === "prokaryote" || o.domain === "eukaryote", `inferred domain for org ${o.id}: ${o.domain}`);
+    }
     run(w, 300);
     finite(w);
     // the old save has no exact block: it still loads, and from here on the new save is exact
@@ -166,6 +169,19 @@ describe("old save formats", () => {
     run(w, 40);
     run(again, 40);
     assert.equal(json(again), json(w));
+  });
+
+  it("preserves explicit cell domain (A017) across capture and applyCapture", () => {
+    const a = new World(7);
+    a.sow(PRESETS.scavenger, 520, 500);
+    a.sow(PRESETS.algae, 480, 500);
+    run(a, 60);
+    const before = a.orgs.filter((o) => !o.dead).map((o) => [o.id, o.domain]);
+    assert.ok(before.some(([, d]) => d === "prokaryote") && before.some(([, d]) => d === "eukaryote"));
+    const b = new World(99);
+    assert.equal(b.applyCapture(json(a)), true);
+    const after = b.orgs.filter((o) => !o.dead).map((o) => [o.id, o.domain]);
+    assert.deepEqual(after, before);
   });
 
   it("loads the fixture as v2 without genes, chemistry, phages or hgt", () => {

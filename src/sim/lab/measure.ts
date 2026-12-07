@@ -214,6 +214,7 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "trophicPhoto", name: "Фототрофы", unit: "pg", group: "ecological", read: (s) => s.trophicPhoto },
   { id: "trophicHetero", name: "Гетеротрофы", unit: "pg", group: "ecological", read: (s) => s.trophicHetero },
   { id: "trophicPredator", name: "Хищники", unit: "pg", group: "ecological", read: (s) => s.trophicPredator },
+  { id: "predation", name: "Хищничество", unit: "C/с", group: "ecological", read: (s) => s.predation },
   { id: "fitness", name: "Приспособленность", unit: "1", group: "evolutionary", read: (s) => s.fitness },
   { id: "diversity", name: "Генетическое разнообразие", unit: "1", group: "evolutionary", read: (s) => s.diversity },
   { id: "heterozygosity", name: "Гетерозиготность", unit: "1", group: "evolutionary", read: (s) => s.heterozygosity },

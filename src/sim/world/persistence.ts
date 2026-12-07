@@ -7,7 +7,7 @@ import { MicrobialProcesses } from "../microbial/processes.ts";
 import { substrateOf, type SubstrateId } from "../physics/surface.ts";
 import { normalizePhys } from "../physiology/model.ts";
 import type { World } from "../world.ts";
-import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, nearestSpeed, radiusOf, seasonOf } from "./shared.ts";
+import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, inferDomain, nearestSpeed, radiusOf, seasonOf } from "./shared.ts";
 import type { ExchangeMode, FieldView, HgtKind, Lineage, Mote, Organism, SeasonId, SimMode, Spore, WeatherId, WorldEvent } from "./shared.ts";
 
 export function capture(w: World) {
@@ -282,22 +282,6 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     };
     if ((data.v !== 1 && data.v !== 2 && data.v !== 3 && data.v !== 4) || !data.orgs || data.orgs.length === 0 || !data.lineages) return false;
     w.genesis();
-    w.orgs = data.orgs.map((o) => revive(w, o));
-    w.motes = data.motes ?? [];
-    w.detritus = data.detritus ?? [];
-    w.plankton = data.plankton ?? [];
-    w.nectar = data.nectar ?? [];
-    w.spores = (data.spores ?? []).map((s) => ({
-      ...s,
-      genome: exactGenome(s.genome ?? {}),
-      // capture() writes the whole parent organism here; keep it as it was, genes made exact
-      origin: { ...(s.origin ?? {}), ...exactGenome(s.origin ?? s.genome ?? {}) },
-      banked: Boolean(s.banked),
-      carbon: typeof s.carbon === "number" ? s.carbon : 0,
-      n: typeof s.n === "number" ? s.n : 0,
-      p: typeof s.p === "number" ? s.p : 0,
-      genes: s.genes,
-    }));
     w.lineages.clear();
     for (const l of data.lineages) {
       w.lineages.set(l.id, {
@@ -313,6 +297,26 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
         lastDeath: typeof l.lastDeath === "string" ? l.lastDeath : "",
       });
     }
+    w.orgs = data.orgs.map((o) => revive(w, o));
+    w.motes = data.motes ?? [];
+    w.detritus = data.detritus ?? [];
+    w.plankton = data.plankton ?? [];
+    w.nectar = data.nectar ?? [];
+    w.spores = (data.spores ?? []).map((s) => ({
+      ...s,
+      genome: exactGenome(s.genome ?? {}),
+      // capture() writes the whole parent organism here; keep it as it was, genes made exact
+      origin: { ...(s.origin ?? {}), ...exactGenome(s.origin ?? s.genome ?? {}) },
+      banked: Boolean(s.banked),
+      carbon: typeof s.carbon === "number" ? s.carbon : 0,
+      n: typeof s.n === "number" ? s.n : 0,
+      p: typeof s.p === "number" ? s.p : 0,
+      genes: s.genes,
+      domain:
+        s.domain === "eukaryote" || s.domain === "prokaryote"
+          ? s.domain
+          : (s.origin as Partial<Organism> | undefined)?.domain ?? inferDomain(w.lineages.get(s.lineage)?.proto ?? exactGenome(s.genome ?? {})),
+    }));
     w.time = data.time ?? 0;
     w.nextOrg = data.nextOrg ?? w.orgs.reduce((m, o) => Math.max(m, o.id + 1), 1);
     w.nextLineage = data.nextLineage ?? data.lineages.reduce((m, l) => Math.max(m, l.id + 1), 1);
@@ -481,6 +485,8 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     infection: raw.infection?.genome ? raw.infection : null,
     aggregate: typeof raw.aggregate === "number" ? raw.aggregate : 0,
     phys: normalizePhys(raw.phys),
+    // Phase 12 (A017): an old save has no domain; it is derived once from the founder's traits of the lineage
+    domain: raw.domain === "eukaryote" || raw.domain === "prokaryote" ? raw.domain : inferDomain(w.lineages.get(raw.lineage ?? 1)?.proto ?? g),
     // Phase 11: only present in worlds that had copper / a drug
     ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
     ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),

@@ -199,6 +199,8 @@ export function presetList(): ExperimentDefinition[] {
     ...physiologyExperiments(),
     ...phosphatePulse(),
     ...phase11Presets(),
+    ...phase12Presets(),
+    ...phase13Presets(),
   ];
 }
 
@@ -362,6 +364,25 @@ export const PHASE11_PRESET_IDS = [
 ];
 export const ABX_DOSES = [0, 0.01, 0.025, 0.05, 0.1, 0.2];
 
+/** Ids of the Phase 12 experiments (all new; every earlier preset keeps its hash). */
+export const PHASE12_PRESET_IDS = [
+  ...ABX_DOSES.map((d) => `antibiotic-dose-bacteria-${d}`),
+  "persisters-bacteria",
+  "persisters-bacteria-control",
+  "growth-curve",
+];
+
+/** Ids of the Phase 13 experiments (uniform antibiotic dosing and ecological pairs for dependent roles). */
+export const PHASE13_PRESET_IDS = [
+  ...ABX_DOSES.map((d) => `antibiotic-dose-uniform-${d}`),
+  "sip-with-producers",
+  "sip-isolated",
+  "predator-hunter-prey",
+  "predator-ambush-prey",
+  "parasite-with-host",
+  "parasite-isolated",
+];
+
 /** The pipette refuses more than 0.05 of rise of the mean per call, so a bigger dose is several calls at the same moment. */
 function pulses(substance: string, total: number, time: number): ExperimentDefinition["interventions"] {
   const rows: ExperimentDefinition["interventions"] = [];
@@ -503,3 +524,296 @@ function phase11Presets(): ExperimentDefinition[] {
   );
   return out;
 }
+
+/**
+ * The same dose delivered at 61 points of a Vogel spiral (radius 340 of the 392-unit footprint), so that cells
+ * everywhere meet it. One pipette point never reaches the rim of the drop in a 70 s run (diffusion), which is why the
+ * Phase 11 family, dosed at the centre, measured a mixture of dosed and undosed cells.
+ */
+function spread(substance: string, total: number, time: number): ExperimentDefinition["interventions"] {
+  const sites = 61;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const rows: ExperimentDefinition["interventions"] = [];
+  for (let i = 0; i < sites; i++) {
+    const r = 340 * Math.sqrt((i + 0.5) / sites);
+    const a = i * golden;
+    rows.push({
+      time,
+      type: "ADD_SUBSTANCE",
+      parameters: { substance, amount: total / sites, x: 500 + r * Math.cos(a), y: 500 + r * Math.sin(a) },
+    });
+  }
+  return rows;
+}
+
+/**
+ * Phase 12. The Phase 11 antibiotic family was run on algae; since the drug acts on prokaryotes (A012, A017) the same
+ * dose series is repeated on bacteria (the old ids stay and are now the eukaryote series). Bacteria need a rich
+ * medium to divide inside a lab window (A015), so these runs start from 0.7 of dissolved organics.
+ */
+function phase12Presets(): ExperimentDefinition[] {
+  const rich = { "initial.organic": 0.7, "setup.replace": 1, "phage.count": 0 };
+  const out: ExperimentDefinition[] = [];
+  for (const dose of ABX_DOSES) {
+    out.push(
+      worldBase({
+        id: `antibiotic-dose-bacteria-${dose}`,
+        name: dose === 0 ? "Антибиотик на бактериях: контроль (0)" : `Антибиотик на бактериях: доза ${dose}`,
+        description: dose === 0 ? "Без препарата, 16 бактерий в богатой среде." : "Бактериостатик на бактерии (прокариоты) в центре капли на 5 с; кривая доза-эффект по делениям.",
+        group: dose === 0 ? "control" : "treatment",
+        seed: 3302,
+        duration: 70,
+        timestep: 0.1,
+        sampleInterval: 5,
+        parameters: { ...rich, "population.bacteria": 16 },
+        measurements: [...CORE, "antibiotic", "drugGrowth", "persisters", "divisions"],
+        hypothesis:
+          dose === 0
+            ? undefined
+            : {
+                statement: "Доля делений прокариот падает с дозой по кривой 1/(1+(A/IC50)^h); IC50 восстанавливается из серии.",
+                independentVariables: ["ADD_SUBSTANCE antibiotic"],
+                dependentVariables: ["divisions", "drugGrowth"],
+                expectedDirection: { divisions: "decrease", drugGrowth: "decrease" },
+              },
+        interventions: dose === 0 ? [] : spread("antibiotic", dose, 1),
+      }),
+    );
+  }
+  const persisters = {
+    seed: 3305,
+    duration: 150,
+    timestep: 0.1,
+    sampleInterval: 5,
+    parameters: { ...rich, "population.bacteria": 24 },
+    measurements: [...CORE, "antibiotic", "persisters", "drugGrowth", "divisions"],
+  };
+  out.push(
+    worldBase({
+      ...persisters,
+      id: "persisters-bacteria",
+      name: "Персистеры на бактериях",
+      description: "Высокая доза на бактерии в богатой среде. Активные клетки платят цену цикла и частью становятся персистерами, которые почти не чувствуют препарат и держат малый обмен.",
+      group: "treatment",
+      hypothesis: {
+        statement: "Под долгой дозой доля выживших персистеров выше доли выживших активных клеток: кривая гибели двухфазная.",
+        independentVariables: ["ADD_SUBSTANCE antibiotic"],
+        dependentVariables: ["persisters", "population"],
+        expectedDirection: { persisters: "increase" },
+      },
+      interventions: spread("antibiotic", 0.2, 10),
+    }),
+    worldBase({ ...persisters, id: "persisters-bacteria-control", name: "Персистеры на бактериях, контроль", group: "control" }),
+    worldBase({
+      id: "growth-curve",
+      name: "Кривая роста",
+      description: "Четыре бактерии на богатой среде DOC: лаг, экспоненциальный рост, стационарная фаза (азот и кислород кончаются), спад.",
+      group: "single",
+      seed: 77,
+      duration: 360,
+      timestep: 0.1,
+      sampleInterval: 10,
+      parameters: { ...rich, "population.bacteria": 4 },
+      measurements: [...CORE, "doc", "nitrogen", "divisions"],
+      hypothesis: {
+        statement: "Население бактерий проходит четыре фазы: лаг, экспонента, стационарная фаза, спад.",
+        independentVariables: [],
+        dependentVariables: ["population"],
+        expectedDirection: {},
+      },
+    }),
+  );
+  return out;
+}
+
+/**
+ * Phase 13: 3D-uniform antibiotic dosing (uniform: 1 across all vertical layers) and ecological pairs
+ * for specialized roles (sip, hunter, ambush, parasite) that require producers, prey, or hosts.
+ */
+function phase13Presets(): ExperimentDefinition[] {
+  const out: ExperimentDefinition[] = [];
+  for (const dose of ABX_DOSES) {
+    out.push(
+      worldBase({
+        id: `antibiotic-dose-uniform-${dose}`,
+        name: dose === 0 ? "Антибиотик (равномерно 3D): контроль (0)" : `Антибиотик (равномерно 3D): доза ${dose}`,
+        description:
+          dose === 0
+            ? "Без препарата, 16 бактерий в богатой среде (контроль серии равномерного 3D-ввода)."
+            : "Равномерный ввод антибиотика по всей 3D-сетке 16×16×4 на 1 с; устраняет градиент края/слоя при измерении IC50.",
+        group: dose === 0 ? "control" : "treatment",
+        seed: 3302,
+        duration: 70,
+        timestep: 0.1,
+        sampleInterval: 5,
+        parameters: { "initial.organic": 0.7, "population.bacteria": 16, "setup.replace": 1, "phage.count": 0 },
+        measurements: [...CORE, "antibiotic", "drugGrowth", "persisters", "divisions"],
+        hypothesis:
+          dose === 0
+            ? undefined
+            : {
+                statement: "При равномерном 3D-вводе доля делений прокариот монотонно снижается с дозой; IC50 восстанавливается около модельного 0,05.",
+                independentVariables: ["ADD_SUBSTANCE antibiotic uniform=1"],
+                dependentVariables: ["divisions", "drugGrowth"],
+                expectedDirection: { divisions: "decrease", drugGrowth: "decrease" },
+              },
+        interventions: dose === 0 ? [] : [{ time: 1, type: "ADD_SUBSTANCE", parameters: { substance: "antibiotic", amount: dose, uniform: 1 } }],
+      }),
+    );
+  }
+  const sipCommon = {
+    seed: 3401,
+    duration: 90,
+    timestep: 0.1,
+    sampleInterval: 5,
+    measurements: [...CORE, "trophicPhoto", "trophicHetero", "divisions", "cellEnergy"],
+  };
+  out.push(
+    worldBase({
+      ...sipCommon,
+      id: "sip-with-producers",
+      name: "Нектарники (sip) с продуцентами",
+      description: "Сообщество sip рядом с фотосинтетиками (водорослями), дающими нектар и обмен энергией при контакте.",
+      group: "treatment",
+      parameters: {
+        "initial.organic": 0.5,
+        "nutrient.N": 0.4,
+        "nutrient.P": 0.3,
+        "light.intensity": 1.15,
+        "population.sip": 12,
+        "population.algae": 36,
+        "setup.replace": 1,
+        "phage.count": 0,
+      },
+      hypothesis: {
+        statement: "В паре с продуцентами нектар и контактный обмен поддерживают больше делений и биомассы, чем изоляция sip.",
+        independentVariables: ["population.algae"],
+        dependentVariables: ["divisions", "biomass", "trophicPhoto"],
+        expectedDirection: { divisions: "increase", biomass: "increase" },
+      },
+    }),
+    worldBase({
+      ...sipCommon,
+      id: "sip-isolated",
+      name: "Нектарники (sip) в изоляции",
+      description: "Контроль без продуцентов: клетки sip не имеют постоянного источника нектара.",
+      group: "control",
+      parameters: {
+        "initial.organic": 0.5,
+        "nutrient.N": 0.4,
+        "nutrient.P": 0.3,
+        "light.intensity": 1.15,
+        "population.sip": 12,
+        "setup.replace": 1,
+        "phage.count": 0,
+      },
+    }),
+    worldBase({
+      id: "predator-hunter-prey",
+      name: "Активный хищник и добыча",
+      description: "Подвижные хищники (hunter) с продуцентами (водоросли) и бактериями (scavenger) как кормовой базой.",
+      group: "treatment",
+      seed: 3402,
+      duration: 90,
+      timestep: 0.1,
+      sampleInterval: 5,
+      parameters: {
+        "initial.organic": 0.7,
+        "nutrient.N": 0.4,
+        "nutrient.P": 0.3,
+        "light.intensity": 1.1,
+        "population.predator": 6,
+        "population.algae": 36,
+        "population.bacteria": 24,
+        "setup.replace": 1,
+        "phage.count": 0,
+      },
+      measurements: [...CORE, "predation", "trophicPredator", "trophicPhoto", "trophicHetero", "divisions"],
+      hypothesis: {
+        statement: "При наличии добычи фиксируется ненулевой поток хищничества при точном закрытии баланса углерода.",
+        independentVariables: ["population.predator", "population.algae", "population.bacteria"],
+        dependentVariables: ["predation", "trophicPredator", "biomass"],
+        expectedDirection: { predation: "increase" },
+      },
+    }),
+    worldBase({
+      id: "predator-ambush-prey",
+      name: "Засадный хищник и добыча",
+      description: "Засадные хищники (ambush) с продуцентами (водоросли) и бактериями (scavenger).",
+      group: "treatment",
+      seed: 3403,
+      duration: 90,
+      timestep: 0.1,
+      sampleInterval: 5,
+      parameters: {
+        "initial.organic": 0.7,
+        "nutrient.N": 0.4,
+        "nutrient.P": 0.3,
+        "light.intensity": 1.1,
+        "population.ambush": 6,
+        "population.algae": 36,
+        "population.bacteria": 24,
+        "setup.replace": 1,
+        "phage.count": 0,
+      },
+      measurements: [...CORE, "predation", "trophicPredator", "trophicPhoto", "trophicHetero", "divisions"],
+      hypothesis: {
+        statement: "В смешанном сообществе засадные хищники перехватывают подвижную добычу с ненулевым потоком хищничества и закрытым углеродом.",
+        independentVariables: ["population.ambush", "population.algae", "population.bacteria"],
+        dependentVariables: ["predation", "trophicPredator", "biomass"],
+        expectedDirection: { predation: "increase" },
+      },
+    }),
+  );
+  const parasiteCommon = {
+    seed: 3404,
+    duration: 90,
+    timestep: 0.1,
+    sampleInterval: 5,
+    measurements: [...CORE, "trophicPhoto", "trophicHetero", "divisions", "cellEnergy"],
+  };
+  out.push(
+    worldBase({
+      ...parasiteCommon,
+      id: "parasite-with-host",
+      name: "Паразит и хозяева",
+      description: "Паразиты (latch > 0.9) в сообществе с водорослями и бактериями как хозяевами для прикрепления и отбора энергии.",
+      group: "treatment",
+      parameters: {
+        "initial.organic": 0.7,
+        "nutrient.N": 0.4,
+        "nutrient.P": 0.3,
+        "light.intensity": 1.1,
+        "population.parasite": 10,
+        "population.algae": 36,
+        "population.bacteria": 20,
+        "setup.replace": 1,
+        "phage.count": 0,
+      },
+      hypothesis: {
+        statement: "В присутствии хозяев паразиты прикрепляются и отбирают энергию, а сообщество даёт больше делений и биомассы, чем контроль без хозяев.",
+        independentVariables: ["population.algae", "population.bacteria"],
+        dependentVariables: ["divisions", "biomass", "cellEnergy"],
+        expectedDirection: { divisions: "increase", biomass: "increase" },
+      },
+    }),
+    worldBase({
+      ...parasiteCommon,
+      id: "parasite-isolated",
+      name: "Паразит в изоляции",
+      description: "Контроль без объявленных хозяев: паразиты не имеют крупных клеток для прикрепления.",
+      group: "control",
+      parameters: {
+        "initial.organic": 0.7,
+        "nutrient.N": 0.4,
+        "nutrient.P": 0.3,
+        "light.intensity": 1.1,
+        "population.parasite": 10,
+        "setup.replace": 1,
+        "phage.count": 0,
+      },
+    }),
+  );
+  return out;
+}
+
