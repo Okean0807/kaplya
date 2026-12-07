@@ -2,19 +2,39 @@
 
 Сюда записывается каждый этап: что сделано, где, чем проверено, что осталось. Новые записи добавляются сверху.
 
-## Текущее состояние (на 2026-12-06)
+## Текущее состояние (на 2026-12-07)
 
 | | |
 |---|---|
 | main | `c531f68` — слиты PR #1–#16; CI и деплой Vercel зелёные |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
-| Открытые PR | PR #17 (`phase-12-growth` → `main`, `DIRTY` по `docs/`); Phase 13 в работе в `phase-13-lifecycle-kinetics` |
-| Научная фаза | Phase 12 в PR #17; **Phase 13 Шаги 1–3 выполнены** в `phase-13-lifecycle-kinetics` (`3c38d00`, `299ac23`, `5f82381`) |
-| Отпечаток / вердикт | Phase 12: `b24060e2` / `0694e5b4` (текущий в Phase 13: `674de767`, обновится на Шаге 4 отдельным коммитом `Phase 13: fingerprint`) |
+| Открытые PR | PR #17 (`phase-12-growth` → `main`, `DIRTY` по `docs/`); Phase 13 выполнена в ветке `phase-13-lifecycle-kinetics` (без push/PR/слияния по заданию) |
+| Научная фаза | Phase 12 в PR #17; **Phase 13 завершена** в `phase-13-lifecycle-kinetics` (Шаги 1–4 + `Phase 13: fingerprint` `505e0a7`) |
+| Отпечаток / вердикт | Phase 13: **`7dd09c49`** (прежний Phase 12: `b24060e2`) / **`0694e5b4`** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
-| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1`; допущения A010–A019 |
-| Следующий шаг | **Шаг 4 Phase 13:** решение по масштабу `vmax` DOC в богатой среде (`0.32` vs `1.24`), специализированные пресеты, `phase13.test.ts`, перф и `Phase 13: fingerprint` |
-| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Решение по масштабу `vmax` DOC в богатой среде перед Шагом 4. |
+| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов (45 старых + 12 Phase 13) |
+| Следующий шаг | Проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 / подготовка к **Phase 14** |
+| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Задачи Phase 14 (`parasite`/`sip` материальный перенос C/N/P, порядок `isolate` ↔ `replacePopulations`). |
+
+---
+
+## 2026-12-07 · Phase 13 (Шаг 4 / финализация): калибровка `1,8×`/`2,5×`, 12 пресетов, `phase13.test.ts`, перф и `Phase 13: fingerprint` — ветка `phase-13-lifecycle-kinetics`
+
+- **Калибровка однократного Моно DOC (`b69d953`):**
+  - `src/sim/chemistry/metabolism.ts`: экспортирован `HETERO_VMAX_SCALE = 1.8` в `assimilate()` для `heteroBase` и `glucoseBase`.
+  - `src/sim/chemistry/phase11.ts`: `GLUCOSE_VMAX_RATIO = 2.5` (сохраняет преимущество глюкозы `K_half = 0.02` при C-лимитировании `6/6` C, `≥ 5/6` численность).
+  - `src/sim/validate/registry.ts`: уточнены `A011` и `A019`.
+  - `src/sim/chemistry/phase12.test.ts` (правило 8a, с явным обоснованием `A018 + A019`): тест песочницы расширен до `3000` шагов (`minAlive >= 3`, `final >= 5`, факт `min3000 = 4, final = 9`); пик `growth-curve` обновлён `>= start * 4` плюс проверка `divisions >= 40` (факт `4 → 19`, `77` делений, спад до `10`, `carbonGap = -9.4e-15`).
+- **Пресеты и тесты (`aaa661f`):**
+  - `src/sim/lab/model.ts`, `src/sim/lab/runner.ts`, `src/sim/lab/measure.ts`, `src/sim/lab/presets.ts`, `src/sim/chemistry/substances.test.ts`: добавлены параметры `population.sip`/`ambush`/`parasite`, измерение `predation` и **12 новых пресетов** (`antibiotic-dose-uniform-*`, `sip-with-producers`, `sip-isolated`, `predator-hunter-prey`, `predator-ambush-prey`, `parasite-with-host`, `parasite-isolated`). Все **45** прежних пресетов сохранили побитово одинаковые `experimentHash`.
+  - `src/sim/chemistry/phase13.test.ts` и `package.json`: добавлено 11 новых научных тестов (подключены в `test:sim`).
+- **Отдельный коммит базовых линий (`505e0a7`, `Phase 13: fingerprint`):**
+  - Обновлён `SCIENCE_FINGERPRINT` (`b24060e2 → 7dd09c49`) в `src/sim/perf/baselines.ts`, `scripts/check-baselines.mjs` и `src/sim/chemistry/phase11.test.ts`; обновлены 5 golden-хешей в `src/sim/world-golden.test.ts` (`restored === continuous` 5/5); `VERDICT_BASELINE = 0694e5b4` сохранён без изменений.
+- **Итоги проверок:**
+  - `npm run check:baselines` OK; `npm run scientific-audit` exit 0 (`0694e5b4`); офлайн-набор `test:sim`: `151` (Phase 1–10) + `53` (`world-golden`, `view3d`, `readonly`, `persistence`, `substances`) + `36` (`phase11`) + `22` (`phase12` + `phase13`) = **262/262 PASS** (`v2.test.ts`, `typecheck`, `lint`, `test:platform`, `build` не запускались в VM из-за отсутствия сети к `registry.npmjs.org` — подлежат проверке на CI).
+  - Кинетика DOC (`order(0.005) = 0.9420`, `K_half = 0.0800`); все `6/6` точек `spread` IC50 в `[0.021; 0.057]`; остаточные деления `mean = 0.135, max = 0.313` (`spread`) и `0.141 / 0.250` (`uniform: 1`); серия `antibiotic-dose-uniform-*` даёт `IC50 = 0.056`.
+  - Парный бенчмарк на холостой VM (`benchWorld(300)` × 5): `phase-12-growth` медиана `942.1 ms` vs `phase-13-lifecycle-kinetics` `980.1 ms` (**`+4.03%`** ≤ `+15%` PASS).
+- Обновлена документация: `docs/reports/phase-13/ic50-stability.md`, `docs/reports/phase-13-report.md`, `docs/03-scientific-model.md`, `docs/04-phase-history.md`, `docs/07-roadmap.md`, `docs/00-INDEX.md`, `docs/08-changelog.md`.
 
 ---
 
