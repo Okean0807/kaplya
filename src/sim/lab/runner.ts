@@ -68,6 +68,9 @@ export function initialStateOf(def: ExperimentDefinition): InitialState {
         { preset: "scavenger", count: pick("population.bacteria") },
         { preset: "algae", count: pick("population.algae") },
         { preset: "hunter", count: pick("population.predator") },
+        { preset: "sip", count: pick("population.sip") },
+        { preset: "ambush", count: pick("population.ambush") },
+        { preset: "parasite", count: pick("population.parasite") },
       ].filter((row) => row.count > 0)
     : [{ preset: "genesis", count: 0 }];
   return {
