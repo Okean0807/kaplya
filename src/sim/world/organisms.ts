@@ -457,7 +457,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   if (crowd > 5) maintenance *= 1 + (crowd - 5) * 0.035;
   const nutrient = Math.min(sample.nitrogen, sample.phosphorus);
   photo *= uptakeFactor(o, nutrient, 0.3);
-  if (o.photo < 0.5) hetero *= uptakeFactor(o, sample.doc, 0.24);
+  if (o.photo < 0.5) hetero *= uptakeCapacity(o);
   let glucose = meta.heteroGlucose ?? 0;
   if (glucose > 0) {
     if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;

@@ -158,7 +158,8 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
   if (input.weatherSnow) photo *= 0.58 + input.armor * 0.16;
   if (input.dormant) photo *= 0.04;
 
-  const heteroBase = (input.scavenge * 2.4 + input.filter * 1.15) * m.doc * q * Math.min(1.6, o2L) * Math.min(1.5, docL) * phF * osmoGain;
+  // Phase 13 (A019): DOC saturates once by Monod (K = 0.08, reference 0.24), removing the linear m.doc multiplier
+  const heteroBase = (input.scavenge * 2.4 + input.filter * 1.15) * 0.24 * q * Math.min(1.6, o2L) * docL * phF * osmoGain;
   const hetero = input.dormant ? heteroBase * 0.04 : heteroBase;
   // Phase 11 (A011): glucose rides the same heterotrophic path as DOC with a lower half-saturation and a higher maximum
   let heteroGlucose = 0;

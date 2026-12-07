@@ -140,6 +140,15 @@ export const ASSUMPTIONS: ModelAssumption[] = [
       "matureC = min(poolCarbon(biomass) − structuralC, reduced, reducedN/0.16, reducedP/0.03) при damage ≤ 1e-6; деление разрешено при structuralC ≥ 0.95 · poolCarbon(biomass)",
     confidence: "low",
   },
+  {
+    id: "A019",
+    category: "chemistry",
+    description:
+      "Однократное насыщение Моно для DOC. Раньше скорость поглощения DOC зависела от концентрации трижды (линейный множитель m.doc, Моно с K = 0.08 и ещё uptakeFactor с полунасыщением ≈ 0.2), из-за чего при малой концентрации порядок кинетики составлял ≈ 2.91 (~c³), а эффективное K ≈ 0.596 вместо 0.08. В Phase 13 DOC переведён на однократное Моно с K = 0.08 (опорная точка 0.24) и масштабированием vmax клетки через uptakeCapacity, аналогично глюкозе (A011).",
+    approximation:
+      "скорость DOC = 0.24 · Моно(c, K=0.08) · uptakeCapacity клетки (совпадает с прежней формулой в опорной точке c = 0.24; порядок при c = 0.005 < 1, эффективное K ≈ 0.08)",
+    confidence: "low",
+  },
 ];
 
 export const LIMITATIONS: KnownLimitation[] = [
