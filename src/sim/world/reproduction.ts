@@ -1,5 +1,6 @@
 import { maintenanceFactor } from "../physics/biomass.ts";
 import { simRandom } from "../physics/rng.ts";
+import { poolCarbon } from "../chemistry/environment.ts";
 import { type DeathCause } from "../chemistry/metabolism.ts";
 import { canMate, encodeTraits, geneticDistance, reproductiveCompatibility, type PackedGenome } from "../genetics/genome.ts";
 import {
@@ -8,6 +9,9 @@ import {
 import type { World } from "../world.ts";
 import { GENE_KEYS, MAX_DET, MAX_NECTAR, MAX_SPORES, ROLE_LABEL, ROOTS, SPEC, clamp, cloneGenome, emptyHist, genomeDistance, radiusOf, roleOf } from "./shared.ts";
 import type { Genome, Lineage, Organism, Spore } from "./shared.ts";
+
+/** Phase 13 (A018): minimum fraction of adult structuralC required before a cell may divide. */
+export const MATURE_FRACTION = 0.95;
 
 export function reap(w: World) {
   for (const o of w.orgs) {
@@ -44,6 +48,8 @@ export function reproduce(w: World) {
     if (alive > 80 && shares[roleOf(o)] / alive > 0.42) room = Math.max(1.5, room * 0.5);
     const minAge = o.latch > 0.55 ? 6.5 : 5.5;
     if (o.energy < threshold || o.age < minAge || (!onHost && neighbors > room)) continue;
+    const targetC = Math.max(1e-12, poolCarbon(o.biomass || 0));
+    if (o.structuralC + 1e-12 < targetC * MATURE_FRACTION) continue;
     const childReserveFraction = o.genes?.mode === "fission" ? 0.46 : 0.34;
     if (!reserveCanBuild(childReserveFraction, o.reduced, o.reducedN, o.reducedP, Math.max(1e-12, o.structuralC))) continue;
     const childEnergy = onHost ? Math.max(22, o.energy * 0.4) : o.energy * 0.42;

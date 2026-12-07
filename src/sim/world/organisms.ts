@@ -571,6 +571,22 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.structuralC += repairC;
   o.structuralN += repairN;
   o.structuralP += repairP;
+  // Phase 13 (A018): immature daughter cells and germinated spores mature structuralC/N/P up to adult poolCarbon(biomass)
+  // from already-synthesized C/N/P reserves in strict 1 : 0.16 : 0.03 stoichiometry (only when undamaged so Phase 10 repair is untouched).
+  const targetC = poolCarbon(o.biomass || 0);
+  if (!(o.phys && o.phys.damage > 1e-6) && o.structuralC < targetC && o.reduced > 0 && o.reducedN > 0 && o.reducedP > 0) {
+    const matureC = Math.min(targetC - o.structuralC, o.reduced, o.reducedN / 0.16, o.reducedP / 0.03);
+    if (matureC > 0) {
+      const matureN = matureC * 0.16;
+      const matureP = matureC * 0.03;
+      o.reduced = Math.max(0, o.reduced - matureC);
+      o.reducedN = Math.max(0, o.reducedN - matureN);
+      o.reducedP = Math.max(0, o.reducedP - matureP);
+      o.structuralC += matureC;
+      o.structuralN += matureN;
+      o.structuralP += matureP;
+    }
+  }
   const pScale = photo > 1e-8 ? paid.photo / photo : 0;
   const hScale = hetero > 1e-8 ? paid.hetero / hetero : 0;
   let gain = photo * pScale + hetero * hScale;
