@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import { Bell, Dna, Maximize2, Share2, SlidersHorizontal } from "lucide-react";
 import type { Snapshot } from "@/sim/world";
-import { PIPETTE_DOSES, pipetteSubstances, substanceOf, type SubstanceId } from "@/sim/chemistry/substances";
+import {
+  PIPETTE_DOSES,
+  pipetteSubstances,
+  substanceOf,
+  type SubstanceId,
+} from "@/sim/chemistry/substances";
 import type { PipetteDeliveryMode } from "@/ui/tool-preview";
 import { PRESET_LIST, TOOLS, type DrawerId, type Tool } from "@/components/hud/types";
 
@@ -44,7 +49,7 @@ export function ToolDock({
   const sub = substanceOf(pipetteId);
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-2">
+    <div data-tour="dock" className="flex min-w-0 max-w-full flex-col gap-2">
       <div className="flex min-w-0 max-w-full flex-col gap-2">
         {tool === "pipette" ? (
           <div className="kaplya-hud-surface flex min-w-0 max-w-full flex-col gap-2 rounded-2xl p-2.5">
@@ -93,7 +98,9 @@ export function ToolDock({
                   aria-pressed={pipetteMode === "spread"}
                   onClick={() => onPipetteMode("spread")}
                   className={`px-2.5 ${
-                    pipetteMode === "spread" ? "bg-biolume font-medium text-biolume-ink" : "text-mist"
+                    pipetteMode === "spread"
+                      ? "bg-biolume font-medium text-biolume-ink"
+                      : "text-mist"
                   }`}
                 >
                   Точечно
@@ -104,7 +111,9 @@ export function ToolDock({
                   onClick={() => onPipetteMode("uniform")}
                   title="Равномерно по всей 3D-сетке 16×16×4 (uniform: 1)"
                   className={`px-2.5 ${
-                    pipetteMode === "uniform" ? "bg-biolume font-medium text-biolume-ink" : "text-mist"
+                    pipetteMode === "uniform"
+                      ? "bg-biolume font-medium text-biolume-ink"
+                      : "text-mist"
                   }`}
                 >
                   Равномерно 3D

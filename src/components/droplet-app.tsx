@@ -91,6 +91,8 @@ import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
+import { TourOverlay } from "@/components/hud/tour-overlay";
+import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
 import { ToolDock } from "@/components/hud/tool-dock";
 import { TopHud } from "@/components/hud/top-hud";
 import { CellInspector } from "@/components/microscope/cell-inspector";
@@ -171,6 +173,7 @@ function DropletMain() {
   const [news, setNews] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [envTab, setEnvTab] = useState<EnvTab>("medium");
   const [cam, setCam] = useState({ zoom: 1, follow: false, umPerPixel: 0 });
   const [view, setView] = useState<"2d" | "3d">("2d");
@@ -253,6 +256,12 @@ function DropletMain() {
     pondSubmode,
     volumeHeld,
   ]);
+
+  // 30-second tour: once per TOUR_VERSION, only after the first-run hint is dismissed.
+  useEffect(() => {
+    if (hint) return;
+    if (shouldAutoStartTour(window.localStorage, true)) setTourOpen(true);
+  }, [hint]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1747,7 +1756,25 @@ function DropletMain() {
         </div>
       </div>
 
-      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        onStartTour={() => {
+          setShortcutsOpen(false);
+          setTourOpen(true);
+        }}
+      />
+      <TourOverlay
+        open={tourOpen}
+        onFinish={() => {
+          saveTourRecord(window.localStorage, "done");
+          setTourOpen(false);
+        }}
+        onSkip={() => {
+          saveTourRecord(window.localStorage, "skipped");
+          setTourOpen(false);
+        }}
+      />
     </main>
   );
 }
