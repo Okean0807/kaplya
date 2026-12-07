@@ -6,16 +6,26 @@
 
 | | |
 |---|---|
-| main | `b497b42` — релиз `v1.0.0` (PR #17, #18 слиты); ветка `v1.1-env-profiles-pond` (Шаги 1–4) не запушена |
+| main | `59f2dda` — релиз `v1.1.0` (PR #19 слит); ветка `v1.2-tour-scenarios-share` (Шаги 1–4) локально не запушена |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
 | Открытые PR | нет |
-| Научная фаза | Phase 12, **Phase 13** (`7dd09c49` / `0694e5b4`) и **Phase 14** (не-научная: UX/UI, камера, «Микроскоп») интегрированы в `release/v1.0` |
-| Отпечаток / вердикт | **`7dd09c49`** / **`0694e5b4`** (не менялись в Phase 14 и при интеграции `release/v1.0`) |
-| Тесты (локально, v1.1) | `test:sim` **281/281 PASS**, `test:platform` **279/279 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
+| Научная фаза | Phase 12, **Phase 13** (`7dd09c49` / `0694e5b4`), **Phase 14** (UX/Микроскоп), **v1.1** (`59f2dda`) и **v1.2** (не-научная: тур 30 с, сценарии, карточки) |
+| Отпечаток / вердикт | **`7dd09c49`** / **`0694e5b4`** (не менялись в Phase 14, v1.1 и v1.2) |
+| Тесты (локально, v1.2) | `test:sim` **281/281 PASS**, `test:platform` **301/301 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов |
-| Следующий шаг | Ревью, push и PR `v1.1-env-profiles-pond` → `main`, затем тег `v1.1.0` |
-| Открытые вопросы | 1) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) и наблюдение по `World.sow()` (`bindSimRng`) остаются в бэклоге Phase 15. 2) Отдельный пресет для `jelly` по желанию позже. |
+| Следующий шаг | Ревью, push и PR `v1.2-tour-scenarios-share` → `main`, затем тег `v1.2.0` |
+| Открытые вопросы | 1) Научные наблюдения Phase 13 и расширение геометрии (`DROP_RADIUS_MAX`, `nz > 4`, `parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`, `World.sow()` / `bindSimRng`) — в бэклоге `v1.3+` / Phase 15. 2) Отдельный пресет для `jelly` по желанию позже. |
+
+---
+
+## 2026-12-07 · v1.2 Track A+: тур 30 с, сценарии-вызовы и экспорт карточек — ветка `v1.2-tour-scenarios-share`
+
+- **Шаг 1 (`4d915f3`):** интерактивный тур за 30 с (`src/ui/tour.ts`, `src/components/hud/tour-overlay.tsx`, якоря `scale`/`dock`/`microscope`/`help`, пропуск по `Esc`, повтор из `?`, `prefers-reduced-motion`, учёт стартовых карточек/импорта; тесты `src/ui/tour.test.ts` `7/7`).
+- **Шаг 2 (`4bf12a3`):** 6 кураторских сценариев и «Что если…» (`src/ui/scenarios.ts`, `src/components/hud/scenario-panel.tsx`) поверх публичных профилей, `disturb()` и `addSubstanceUniform` с детерминированным расписанием по `world.time` и фиксацией исхода `settled`; тесты `src/ui/scenarios.test.ts` `5/5`.
+- **Шаг 3 (`35f477f`):** воспроизводимые коды `kaplya-exp@1` и экспорт карточек (`src/ui/share-config.ts`, `src/ui/experiment-card.ts`, `src/components/hud/share-panel.tsx`): проверка контрольной суммы `fnv1a`, белый список ключей, проверка версии движка, модалка подтверждения `?exp=`, экспорт в PNG (`960×540`), SVG, JSON и текстовый отчёт с `7dd09c49`/`0694e5b4` и `ПРИБЛИЖЕНИЕ`; тесты `src/ui/share-config.test.ts` (`6/6`) и `src/ui/experiment-card.test.ts` (`4/4`).
+- **Проверки на `v1.2-tour-scenarios-share`:** `prettier --check`, `typecheck`, `lint`, `check:baselines` (`7dd09c49`/`0694e5b4`), `scientific-audit`, `build` OK; `test:platform` **301/301 PASS**; `test:sim` **281/281 PASS** (2 пакета: 223 + 58); `git diff --name-only main -- src/sim/` пуст.
+- **Не менялось:** вся директория `src/sim/`, формулы, константы, ГСЧ, `World.snapshot()`, формат `capture`/`applyCapture`, golden `5/5`, 57 пресетов.
 
 ---
 

@@ -147,11 +147,22 @@
 2. **Визуалы 2D/3D** (`src/view3d/substrate-visuals.ts`, `droplet.ts`, `fx/lens.ts`, `scene.ts`, `render.ts`).
 3. **UI**: выбор подложки, карточки профилей, подтверждение сброса, HUD, камера 3D до `120`.
 
-## Кандидаты на Phase 15 (научные наблюдения Phase 13)
+## v1.2 (Track A+, не-научная: тур 30 с, сценарии-вызовы, экспорт и шаринг карточек)
 
+Статус: **реализована в `v1.2-tour-scenarios-share` (Шаги 1–3 — `4d915f3`, `4bf12a3`, `35f477f`; Шаг 4 — документация и финальная проверка)**. `src/sim/` не затронут (`git diff --name-only main -- src/sim/` пуст), `SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"`, golden `5/5` (`restored === continuous`) и `57` пресетов не менялись.
+
+1. **Интерактивный тур 30 с** (`src/ui/tour.ts`, `src/components/hud/tour-overlay.tsx`): 5 шагов с якорями HUD, пропуск (`Esc`), перезапуск из `?`, учёт `prefers-reduced-motion`, автозапуск один раз после закрытия подсказок/импорта.
+2. **Сценарии-вызовы и «Что если…»** (`src/ui/scenarios.ts`, `src/components/hud/scenario-panel.tsx`): 6 детерминированных сценариев на базе существующих профилей, `disturb` и `addSubstanceUniform`, индикатор прогресса и фиксация исхода без мутации научных тестов.
+3. **Экспорт и шаринг карточек** (`src/ui/share-config.ts`, `src/ui/experiment-card.ts`, `src/components/hud/share-panel.tsx`): коды `kaplya-exp@1` (`?exp=`) с контрольной суммой, белым списком и модалкой подтверждения; PNG (`960×540`), SVG, JSON и текстовый отчёт с базовыми линиями и статусом `ПРИБЛИЖЕНИЕ`.
+
+## Кандидаты на v1.3+ / Phase 15 (требуют научных изменений — вне v1.2)
+
+- **Расширение геометрии и сетки:** увеличение `DROP_RADIUS_MAX` и глубины 3D-сетки `nz > 4`.
 - **Материальный перенос `C/N/P` для `parasite` и `sip` (`interactions.ts:trade`, `organisms.ts:think`):** сейчас передаётся только `energy`, в отличие от хищничества (`partitionMeal`), переводящего `reduced C/N/P`.
-- **Порядок `isolate` и `replacePopulations` в `world.ts:applyLabControls`:** `isolate` очищает `spores` до `replacePopulations`, а пресеты без `setup.isolate = 1` оставляют спящие споры генезиса.
+- **Порядок `isolate` и `replacePopulations` в `world.ts:applyLabControls` и `World.sow()` / `bindSimRng`:** `isolate` очищает `spores` до `replacePopulations`, а пресеты без `setup.isolate = 1` оставляют спящие споры генезиса.
 - **Гены резистентности (на `growthMult`), анаэробная сеть (`L002`) и единицы в `µM`.**
+- **Новые воздействия мира (профиль волны жары, дозирование антибиотика по расписанию ФК/ФД) и отдельный пресет для `jelly`.**
+- **Обмен полными снимками `capture` «капля → капля» и мультиплеер-сценарии (`src/lib/multiplayer`).**
 
 ## Рекомендуемый порядок
 

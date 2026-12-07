@@ -34,7 +34,7 @@ npm run lint
 npm run test:sim          # scientific tests, 281 pass expected (279 до v1.1 + 2 теста визуалов подложек в view3d/readonly и v2)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
-npm run test:platform     # platform/shell tests (279 pass expected, incl. phase14 and v1.1 profile UI tests)
+npm run test:platform     # platform/shell tests (301 pass expected, incl. phase14, v1.1 and v1.2 UI tests)
 ```
 
 ## Execution loop
