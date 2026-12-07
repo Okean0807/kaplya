@@ -4,6 +4,14 @@ import { describe, it } from "node:test";
 import { fnv1a } from "../sim/lab/hash.ts";
 import { SUBSTRATES, substrateOf, type SubstrateId } from "../sim/physics/surface.ts";
 import { PRESETS, World } from "../sim/world.ts";
+import type { MicroscopeMode } from "../view3d/microscope.ts";
+import {
+  SLIDE_SPAN_3D,
+  resolve2DSubstrateStyle,
+  resolveLensVisuals,
+  resolveSlideMaterial,
+  substrateVisualOf,
+} from "../view3d/substrate-visuals.ts";
 import {
   ENVIRONMENT_PROFILES,
   SUBSTRATE_ORDER,
@@ -294,5 +302,42 @@ describe("v1.1 static read-only & purity audit", () => {
     // Ensure every SubstrateId key is strictly typed against core SubstrateId.
     const checkIds: SubstrateId[] = [...SUBSTRATE_ORDER];
     assert.equal(checkIds.length, 6);
+  });
+
+  it("assigns distinct 2D/3D visuals per substrate, preserves brightfield legibility, and keeps render.ts pure", () => {
+    const slideColors = new Set<number>();
+    const patterns = new Set<string>();
+    const modes: readonly MicroscopeMode[] = ["sky", "bright", "dark", "phase"];
+
+    assert.ok(SLIDE_SPAN_3D >= 60);
+
+    for (const id of SUBSTRATE_ORDER) {
+      const spec = substrateVisualOf(id);
+      slideColors.add(spec.slideColor);
+      patterns.add(spec.canvas2d.pattern);
+
+      const brightLens = resolveLensVisuals(id, "bright", true);
+      assert.ok(brightLens.ink[0] < 0.3 && brightLens.ink[1] < 0.4, `${id} bright ink must stay dark`);
+
+      const bright2D = resolve2DSubstrateStyle(id, "bright");
+      assert.equal(bright2D.stageFill, null);
+      assert.equal(bright2D.underlayTint, null);
+
+      for (const m of modes) {
+        assert.equal(resolveLensVisuals(id, m, false).caustic, 0);
+        const slideMat = resolveSlideMaterial(id, m);
+        assert.ok(slideMat.opacity > 0 && slideMat.opacity <= 1);
+      }
+    }
+
+    assert.equal(slideColors.size, 6);
+    assert.equal(patterns.size, 6);
+
+    for (const rel of ["../view3d/substrate-visuals.ts", "../sim/render.ts"]) {
+      const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+      for (const forbidden of ["simRandom", "ensureLazy", "Math.random"]) {
+        assert.equal(src.includes(forbidden), false, `forbidden ${forbidden} in ${rel}`);
+      }
+    }
   });
 });

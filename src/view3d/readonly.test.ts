@@ -8,6 +8,13 @@ import { collectLight, collectOrganisms, collectParticles, createOrgFrame, creat
 import { PoseBuffer } from "./interp.ts";
 import { readWorldEventFeed } from "../ui/events.ts";
 import { readCellDetails } from "../ui/inspect.ts";
+import { SUBSTRATE_ORDER, applySubstrate } from "../ui/environment-profiles.ts";
+import { type MicroscopeMode } from "./microscope.ts";
+import {
+  resolve2DSubstrateStyle,
+  resolveLensVisuals,
+  resolveSlideMaterial,
+} from "./substrate-visuals.ts";
 
 const DT = 1 / 30;
 const STEPS = 300;
@@ -147,6 +154,33 @@ describe("3D view is read-only", () => {
 
     assert.ok(glucoseRead > 0 && abxRead > 0, "dosed lazy substances were observed");
     assert.equal(a.chemicals.anyField("copper"), undefined);
+    assert.deepEqual(digest(a), digest(b));
+  });
+
+  it("resolving 3D and 2D substrate visuals across all 6 substrates and 4 microscope modes leaves World and RNG untouched", () => {
+    const a = new World(19);
+    const b = new World(19);
+    const modes: readonly MicroscopeMode[] = ["sky", "bright", "dark", "phase"];
+
+    for (let i = 0; i < 120; i++) {
+      if (i % 20 === 0) {
+        const sub = SUBSTRATE_ORDER[(i / 20) % SUBSTRATE_ORDER.length]!;
+        applySubstrate(a, sub);
+        applySubstrate(b, sub);
+      }
+      a.step(DT);
+      b.step(DT);
+
+      for (const m of modes) {
+        const slide = resolveSlideMaterial(a.substrate, m);
+        const lens = resolveLensVisuals(a.substrate, m, i % 2 === 0);
+        const c2d = resolve2DSubstrateStyle(a.substrate, m);
+        assert.ok(Number.isFinite(slide.opacity) && Number.isFinite(lens.caustic));
+        assert.ok(typeof c2d.ringStroke === "string");
+      }
+    }
+
+    assert.equal(a.chemicals.lazy, null);
     assert.deepEqual(digest(a), digest(b));
   });
 });

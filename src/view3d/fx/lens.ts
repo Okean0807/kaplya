@@ -7,6 +7,9 @@
  * carries the caustics: a procedural light pattern under the drop, shifted away from the lamp, animated by time only.
  */
 import * as THREE from "three";
+import type { SubstrateId } from "../../sim/physics/surface.ts";
+import type { MicroscopeMode } from "../microscope.ts";
+import { SLIDE_SPAN_3D, resolveLensVisuals } from "../substrate-visuals.ts";
 
 export type LensUniforms = {
   uLight: { value: THREE.Vector3 };
@@ -115,7 +118,7 @@ float caustic(vec2 uv, float time) {
 }
 void main() {
   float r = length(vXZ);
-  float fade = 1.0 - smoothstep(5.0, 11.0, r);
+  float fade = 1.0 - smoothstep(max(5.0, uA * 1.1), max(11.0, uA * 1.45), r);
   float grid = gridLines(vXZ) * 0.2 * fade * uLens;
   // The light pattern is displaced away from the lamp (the lamp is above, off-centre), so it follows moveLight.
   vec2 p = (vXZ - uLight.xz * 0.3) * 0.32;
@@ -143,7 +146,7 @@ export class LensFx {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const geom = new THREE.PlaneGeometry(26, 26);
+    const geom = new THREE.PlaneGeometry(SLIDE_SPAN_3D, SLIDE_SPAN_3D);
     geom.rotateX(-Math.PI / 2);
     this.substrate = new THREE.Mesh(
       geom,
@@ -157,6 +160,13 @@ export class LensFx {
     );
     this.substrate.position.y = 0.004;
     this.substrate.renderOrder = 1;
+  }
+
+  setSubstrate(id: SubstrateId, mode: MicroscopeMode, causticsOn: boolean) {
+    const visuals = resolveLensVisuals(id, mode, causticsOn);
+    this.uniforms.uInk.value.setRGB(visuals.ink[0], visuals.ink[1], visuals.ink[2]);
+    this.uniforms.uTint.value.setRGB(visuals.tint[0], visuals.tint[1], visuals.tint[2]);
+    this.uniforms.uCaustic.value = visuals.caustic;
   }
 
   dispose() {

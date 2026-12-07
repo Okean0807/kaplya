@@ -7,12 +7,20 @@ import { clampClipSeconds } from "./capture.ts";
 import { collectOrganisms, createOrgFrame, FLAG_SELECTED } from "./data.ts";
 import { CELL_SCALES, DEFAULT_CELL_SCALE, defaultToggles, EFFECT_MIN, EFFECTS, effectActive, effectAvailable, TRACERS, VOLUME_STEPS } from "./effects.ts";
 import { PoseBuffer } from "./interp.ts";
-import { isMode, MODES } from "./microscope.ts";
+import { isMode, MODES, type MicroscopeMode } from "./microscope.ts";
 import { OrganismLayer, NEAR_DISTANCE } from "./organisms.ts";
 import { pickOrganism } from "./picking.ts";
 import { createTracers, stepTracers, TRACER_MAX } from "./tracers.ts";
 import { fieldMeta, FIELD_META, ISO_STEPS, legendStops, normalizeField, transferOf } from "./volume.ts";
 import { makeBenchWorld, percentile, summarise } from "./bench.ts";
+import { DropletMesh } from "./droplet.ts";
+import { LensFx } from "./fx/lens.ts";
+import { SUBSTRATE_ORDER } from "../ui/environment-profiles.ts";
+import {
+  SLIDE_SPAN_3D,
+  resolveLensVisuals,
+  resolveSlideMaterial,
+} from "./substrate-visuals.ts";
 
 const DT = 1 / 30;
 
@@ -192,5 +200,45 @@ describe("benchmark", () => {
       proto.restore = restore;
     }
     assert.equal(touched, 0);
+  });
+
+  it("DropletMesh and LensFx adapt slide materials, shader uniforms, and pond-sized span across all 6 substrates", () => {
+    const w = new World(1);
+    const droplet = new DropletMesh(w.droplet);
+    const lens = new LensFx();
+    const modes: readonly MicroscopeMode[] = ["sky", "bright", "dark", "phase"];
+
+    try {
+      assert.ok(SLIDE_SPAN_3D >= 60);
+      assert.equal((droplet.slide.geometry as THREE.BoxGeometry).parameters.width, SLIDE_SPAN_3D);
+      assert.equal((lens.substrate.geometry as THREE.PlaneGeometry).parameters.width, SLIDE_SPAN_3D);
+
+      const seenHex = new Set<number>();
+      for (const sub of SUBSTRATE_ORDER) {
+        for (const m of modes) {
+          droplet.setSubstrate(sub, m);
+          const expectedSlide = resolveSlideMaterial(sub, m);
+          const slideMat = droplet.slide.material as THREE.MeshStandardMaterial;
+          assert.equal(slideMat.color.getHex(), expectedSlide.color);
+          assert.equal(slideMat.roughness, expectedSlide.roughness);
+          assert.equal(slideMat.metalness, expectedSlide.metalness);
+          assert.equal(slideMat.opacity, expectedSlide.opacity);
+          if (m === "sky") seenHex.add(slideMat.color.getHex());
+
+          lens.setSubstrate(sub, m, true);
+          const expectedLens = resolveLensVisuals(sub, m, true);
+          assert.ok(Math.abs(lens.uniforms.uCaustic.value - expectedLens.caustic) < 1e-12);
+          assert.ok(Math.abs(lens.uniforms.uInk.value.r - expectedLens.ink[0]) < 1e-6);
+          assert.ok(Math.abs(lens.uniforms.uTint.value.g - expectedLens.tint[1]) < 1e-6);
+
+          lens.setSubstrate(sub, m, false);
+          assert.equal(lens.uniforms.uCaustic.value, 0);
+        }
+      }
+      assert.equal(seenHex.size, SUBSTRATE_ORDER.length);
+    } finally {
+      droplet.dispose();
+      lens.dispose();
+    }
   });
 });
