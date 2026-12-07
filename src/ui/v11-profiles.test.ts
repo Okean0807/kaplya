@@ -12,6 +12,7 @@ import {
   resolveSlideMaterial,
   substrateVisualOf,
 } from "../view3d/substrate-visuals.ts";
+import { MAX_DISTANCE_3D, presetPose3D } from "./camera-math.ts";
 import {
   ENVIRONMENT_PROFILES,
   SUBSTRATE_ORDER,
@@ -336,6 +337,30 @@ describe("v1.1 static read-only & purity audit", () => {
     for (const rel of ["../view3d/substrate-visuals.ts", "../sim/render.ts"]) {
       const src = readFileSync(new URL(rel, import.meta.url), "utf8");
       for (const forbidden of ["simRandom", "ensureLazy", "Math.random"]) {
+        assert.equal(src.includes(forbidden), false, `forbidden ${forbidden} in ${rel}`);
+      }
+    }
+  });
+
+  it("supports unclamped 15 uL pond camera distance and keeps Step 3 UI components pure", () => {
+    assert.ok(MAX_DISTANCE_3D >= 100);
+    const pose = presetPose3D("iso", 88);
+    const dist = Math.hypot(
+      pose.position.x - pose.target.x,
+      pose.position.y - pose.target.y,
+      pose.position.z - pose.target.z,
+    );
+    assert.ok(Math.abs(dist - 88) < 1e-6, `expected unclamped distance ~88, got ${dist}`);
+
+    for (const rel of [
+      "../components/drawers/droplet-size-panel.tsx",
+      "../components/drawers/environment-drawer.tsx",
+      "../components/hud/top-hud.tsx",
+      "../components/droplet-app.tsx",
+    ]) {
+      const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+      assert.equal(BANNED_CLAIMS_RE.test(src), false, `banned claim in ${rel}`);
+      for (const forbidden of ["simRandom", "ensureLazy"]) {
         assert.equal(src.includes(forbidden), false, `forbidden ${forbidden} in ${rel}`);
       }
     }

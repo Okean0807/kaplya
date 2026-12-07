@@ -580,6 +580,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       rig.setPreset(p);
     },
     home() {
+      droplet.update(world.droplet);
+      applySubstrateVisuals(true);
       rig.fit(droplet.cap.a * SCENE_PER_UM, width / height);
       rig.home();
     },

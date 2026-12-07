@@ -16,6 +16,7 @@ import {
   type Snapshot,
 } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
+import type { SubstrateId } from "@/sim/physics/surface";
 import { type AuditCard } from "@/components/lab-panel";
 import {
   dashboard,
@@ -55,6 +56,16 @@ import { Sheet3D } from "@/components/sheet3d";
 import { PIPETTE_DOSES, type SubstanceId } from "@/sim/chemistry/substances";
 import { MICROSCOPE_ZOOM_2D, panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
+import {
+  applyEnvironmentProfile,
+  applySubstrate,
+  detectPondSubmode,
+  environmentProfileOf,
+  isVolumeHeld,
+  setVolumeHold,
+  type EnvironmentProfileId,
+  type PondSubmode,
+} from "@/ui/environment-profiles";
 import {
   eventFeedEqual,
   readWorldEventFeed,
@@ -173,6 +184,9 @@ function DropletMain() {
   const [microscopeOn, setMicroscopeOn] = useState(false);
   const [opticalMode, setOpticalMode] = useState<MicroscopeMode>("bright");
   const [reticleOn, setReticleOn] = useState(true);
+  const [volumeHeld, setVolumeHeld] = useState(false);
+  const [pondSubmode, setPondSubmode] = useState<PondSubmode>("open");
+  const [activeProfileId, setActiveProfileId] = useState<EnvironmentProfileId | null>(null);
 
   const microscopeRef = useRef(false);
   const opticalModeRef = useRef<MicroscopeMode>("bright");
@@ -235,6 +249,9 @@ function DropletMain() {
     v3?.recording,
     eventMode,
     eventCategory,
+    activeProfileId,
+    pondSubmode,
+    volumeHeld,
   ]);
 
   useEffect(() => {
@@ -251,6 +268,8 @@ function DropletMain() {
       setSnap(world.snapshot());
       setCellDetails(readCellDetails(world, world.selectedId));
       setDropletGeom(world.droplet);
+      setVolumeHeld(isVolumeHeld(world));
+      setPondSubmode(detectPondSubmode(world));
       const nextFeed = readWorldEventFeed(world, eventFilterRef.current);
       setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
     };
@@ -697,6 +716,8 @@ function DropletMain() {
     setSnap(world.snapshot());
     setCellDetails(readCellDetails(world, world.selectedId));
     setDropletGeom(world.droplet);
+    setVolumeHeld(isVolumeHeld(world));
+    setPondSubmode(detectPondSubmode(world));
     const nextFeed = readWorldEventFeed(world, eventFilterRef.current);
     setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
     refreshCursorPreviewRef.current();
@@ -895,6 +916,66 @@ function DropletMain() {
     sync();
   }
 
+  function handleChangeSubstrate(nextId: SubstrateId) {
+    const world = worldRef.current;
+    if (!world) return;
+    applySubstrate(world, nextId);
+    sync(true);
+  }
+
+  function handleToggleVolumeHold(hold: boolean) {
+    const world = worldRef.current;
+    if (!world) return;
+    setVolumeHold(world, hold);
+    sync(true);
+  }
+
+  function handlePondSubmode(nextSubmode: PondSubmode) {
+    setPondSubmode(nextSubmode);
+    const world = worldRef.current;
+    if (!world || activeProfileId !== "pond" || world.mode !== "sandbox") return;
+    world.flux = {
+      ...world.flux,
+      gasExchange: true,
+      rainInput: 0,
+      dustInput: 0,
+      nutrientInput: nextSubmode === "open" ? 1 : 0,
+      organismInput: 0,
+    };
+    world.simulationAssist = nextSubmode === "open";
+    world.exposure =
+      nextSubmode === "closed" ? 0.08 : environmentProfileOf("pond").exposure;
+    sync(true);
+  }
+
+  function handleApplyProfile(
+    profileId: EnvironmentProfileId,
+    opts: { resetCommunity: boolean; pondSubmode?: PondSubmode },
+  ) {
+    const world = worldRef.current;
+    if (!world) return;
+    if (runnerRef.current.status !== "idle" || stashRef.current) {
+      runnerRef.current.stop();
+      runnerRef.current.tookPond = false;
+      stashRef.current = null;
+      setLabNote("");
+    }
+    const res = applyEnvironmentProfile(world, profileId, opts);
+    setActiveProfileId(profileId);
+    if (res.pondSubmode) setPondSubmode(res.pondSubmode);
+
+    const profile = environmentProfileOf(profileId);
+    if (view3dRef.current) {
+      view3dRef.current.setPreset(profile.recommendedCamera3D);
+      view3dRef.current.home();
+      setV3(view3dRef.current.state());
+    } else {
+      resetCamera();
+      syncCam(true);
+    }
+    sync(true);
+  }
+
   function handleModeChange(nextMode: "sandbox" | "laboratory") {
     const pond = worldRef.current;
     if (!pond) return;
@@ -908,6 +989,8 @@ function DropletMain() {
         runnerRef.current.stop();
         setLabNote("Капля снова как была.");
       }
+    } else {
+      setActiveProfileId(null);
     }
     pond.setMode(nextMode);
     sync();
@@ -971,6 +1054,10 @@ function DropletMain() {
           onToggleEvents={() =>
             setActiveDrawer((prev) => (prev === "events" ? null : "events"))
           }
+          activeProfileLabel={
+            activeProfileId ? environmentProfileOf(activeProfileId).shortLabel : null
+          }
+          volumeHeld={volumeHeld}
           view3dSlot={
             show3d && v3 && view3dRef.current ? (
               <Suspense fallback={null}>
@@ -1263,7 +1350,11 @@ function DropletMain() {
             {activeDrawer === "droplet" && dropletGeom ? (
               <DropletSizePanel
                 droplet={dropletGeom}
+                substrate={snap?.physics.substrate ?? "glass"}
+                volumeHeld={volumeHeld}
                 onChangeVolumeUl={updateVolumeUl}
+                onChangeSubstrate={handleChangeSubstrate}
+                onToggleVolumeHold={handleToggleVolumeHold}
                 onClose={() => setActiveDrawer(null)}
               />
             ) : null}
@@ -1394,7 +1485,14 @@ function DropletMain() {
                 labView={dashboard(runnerRef.current, worldRef.current)}
                 labNote={labNote}
                 audit={audit}
+                activeProfileId={activeProfileId}
+                pondSubmode={pondSubmode}
+                volumeHeld={volumeHeld}
                 onModeChange={handleModeChange}
+                onApplyProfile={handleApplyProfile}
+                onPondSubmode={handlePondSubmode}
+                onChangeSubstrate={handleChangeSubstrate}
+                onToggleVolumeHold={handleToggleVolumeHold}
                 onLabPreset={(id) => {
                   const answer = runnerRef.current.selectPreset(id);
                   setLabNote(answer.ok ? "" : (answer.reason ?? ""));
@@ -1612,6 +1710,7 @@ function DropletMain() {
                 }}
                 onResetWorld={() => {
                   worldRef.current?.reset();
+                  setActiveProfileId(null);
                   sync();
                 }}
               />

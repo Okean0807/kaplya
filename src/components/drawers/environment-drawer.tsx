@@ -2,10 +2,19 @@ import { useState } from "react";
 import { Orbit, RotateCcw, Wind, X } from "lucide-react";
 import type { FieldView, SimMode, Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
+import type { SubstrateId } from "@/sim/physics/surface";
 import { SEASON_LABEL, WEATHER_LABEL } from "@/sim/world/shared";
 import type { LabDashboard } from "@/sim/lab/runner";
 import { LabPanel, type AuditCard } from "@/components/lab-panel";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
+import {
+  ENVIRONMENT_PROFILES,
+  environmentProfileOf,
+  substrateContactAngleDeg,
+  substrateProfileOf,
+  type EnvironmentProfileId,
+  type PondSubmode,
+} from "@/ui/environment-profiles";
 import {
   FIELD_GROUPS,
   wordChem,
@@ -32,7 +41,14 @@ export function EnvironmentDrawer({
   labView,
   labNote,
   audit,
+  activeProfileId,
+  pondSubmode,
+  volumeHeld,
   onModeChange,
+  onApplyProfile,
+  onPondSubmode,
+  onChangeSubstrate,
+  onToggleVolumeHold,
   onLabPreset,
   onLabSeed,
   onLabParam,
@@ -68,7 +84,17 @@ export function EnvironmentDrawer({
   labView: LabDashboard;
   labNote: string;
   audit: AuditCard | null;
+  activeProfileId: EnvironmentProfileId | null;
+  pondSubmode: PondSubmode;
+  volumeHeld: boolean;
   onModeChange: (mode: SimMode) => void;
+  onApplyProfile: (
+    id: EnvironmentProfileId,
+    opts: { resetCommunity: boolean; pondSubmode?: PondSubmode },
+  ) => void;
+  onPondSubmode: (submode: PondSubmode) => void;
+  onChangeSubstrate: (id: SubstrateId) => void;
+  onToggleVolumeHold: (hold: boolean) => void;
   onLabPreset: (id: string) => void;
   onLabSeed: (seed: number) => void;
   onLabParam: (id: string, value: number) => void;
@@ -97,6 +123,8 @@ export function EnvironmentDrawer({
   onResetWorld: () => void;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [pendingProfileId, setPendingProfileId] = useState<EnvironmentProfileId | null>(null);
+  const pendingProfile = pendingProfileId ? environmentProfileOf(pendingProfileId) : null;
 
   return (
     <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
@@ -290,12 +318,147 @@ export function EnvironmentDrawer({
               </button>
             )}
           </div>
+
+          <div className="mt-3 border-t border-line pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-mist">Профили среды и Микроаквариум / Пруд</p>
+              <span className="text-[11px] text-muted">подложка, объём и стартовая экосистема</span>
+            </div>
+
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {ENVIRONMENT_PROFILES.map((profile) => {
+                const selected = activeProfileId === profile.id;
+                const pending = pendingProfileId === profile.id;
+                const subShort = substrateProfileOf(profile.substrate).shortLabel;
+                const angleDeg = Math.round(substrateContactAngleDeg(profile.substrate));
+                const volLabel =
+                  profile.volumeUl < 1 ? profile.volumeUl.toFixed(2) : profile.volumeUl.toFixed(1);
+                return (
+                  <div
+                    key={profile.id}
+                    className={`rounded-xl border p-2.5 transition ${
+                      pending
+                        ? "border-biolume bg-ink/80"
+                        : selected
+                          ? "border-biolume/70 bg-ink/70"
+                          : profile.id === "pond"
+                            ? "border-biolume/45 bg-ink/55 hover:border-biolume/75"
+                            : "border-line bg-ink/45 hover:border-line/80"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={selected || pending}
+                      onClick={() =>
+                        setPendingProfileId((cur) => (cur === profile.id ? null : profile.id))
+                      }
+                      className="w-full text-left"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="text-xs font-medium text-mist">{profile.label}</span>
+                        <span className="rounded-full bg-line/80 px-2 py-0.5 text-[10px] tabular-nums text-muted">
+                          {volLabel} мкл · {subShort} {angleDeg}°
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-snug text-muted">{profile.tagline}</p>
+                    </button>
+
+                    {profile.supportsPondSubmode ? (
+                      <div className="mt-2 flex flex-wrap gap-1 border-t border-line/60 pt-2">
+                        <button
+                          type="button"
+                          aria-pressed={pondSubmode === "open"}
+                          onClick={() => onPondSubmode("open")}
+                          className={`h-7 rounded-full px-2.5 text-[11px] ${
+                            pondSubmode === "open"
+                              ? "bg-biolume text-biolume-ink font-medium"
+                              : "bg-line text-mist"
+                          }`}
+                        >
+                          Открытый пруд
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={pondSubmode === "closed"}
+                          onClick={() => onPondSubmode("closed")}
+                          className={`h-7 rounded-full px-2.5 text-[11px] ${
+                            pondSubmode === "closed"
+                              ? "bg-biolume text-biolume-ink font-medium"
+                              : "bg-line text-mist"
+                          }`}
+                        >
+                          Замкнутый микроаквариум
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+
+            {pendingProfile ? (
+              <div className="mt-2 rounded-xl border border-biolume/60 bg-ink/85 p-2.5 text-xs">
+                <p className="font-medium text-mist">Применить профиль «{pendingProfile.label}»?</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                  {pendingProfile.description}
+                </p>
+                {snap.mode === "laboratory" ? (
+                  <p className="mt-1 text-[11px] text-coral">
+                    Профиль переведёт каплю в режим песочницы.
+                  </p>
+                ) : null}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyProfile(pendingProfile.id, {
+                        resetCommunity: true,
+                        pondSubmode: pendingProfile.supportsPondSubmode ? pondSubmode : undefined,
+                      });
+                      setPendingProfileId(null);
+                    }}
+                    className="h-8 rounded-full bg-biolume px-3 text-xs font-medium text-biolume-ink"
+                  >
+                    Запустить заново
+                  </button>
+                  <button
+                    type="button"
+                    title="Обновит подложку, объём и климат без сброса текущих клеток"
+                    onClick={() => {
+                      onApplyProfile(pendingProfile.id, {
+                        resetCommunity: false,
+                        pondSubmode: pendingProfile.supportsPondSubmode ? pondSubmode : undefined,
+                      });
+                      setPendingProfileId(null);
+                    }}
+                    className="h-8 rounded-full bg-line px-3 text-xs text-mist"
+                  >
+                    Только среду
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingProfileId(null)}
+                    className="h-8 rounded-full bg-line/60 px-3 text-xs text-muted hover:text-mist"
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
       {activeTab === "droplet" ? (
         <div className="mt-3">
-          <DropletSizePanel droplet={droplet} onChangeVolumeUl={onChangeVolumeUl} />
+          <DropletSizePanel
+            droplet={droplet}
+            substrate={snap.physics.substrate}
+            volumeHeld={volumeHeld}
+            onChangeVolumeUl={onChangeVolumeUl}
+            onChangeSubstrate={onChangeSubstrate}
+            onToggleVolumeHold={onToggleVolumeHold}
+          />
         </div>
       ) : null}
 
@@ -348,9 +511,10 @@ export function EnvironmentDrawer({
               {snap.microbial.dormant > 0 ? ` · спят ${snap.microbial.dormant}` : ""}
             </p>
             <p className="mt-1">
-              Капля: {snap.physics.phaseLabel} · край {snap.physics.surfaceC.toFixed(1)}° · вода{" "}
-              {snap.physics.bulkC.toFixed(1)}° · угол {snap.physics.contactAngle.toFixed(0)}° · натяжение{" "}
-              {snap.physics.tension.toFixed(0)}
+              Капля: {snap.physics.phaseLabel} · {substrateProfileOf(snap.physics.substrate).shortLabel} · край{" "}
+              {snap.physics.surfaceC.toFixed(1)}° · вода {snap.physics.bulkC.toFixed(1)}° · угол{" "}
+              {snap.physics.contactAngle.toFixed(0)}° · натяжение {snap.physics.tension.toFixed(0)}
+              {volumeHeld ? " · объём удержан" : ""}
               {snap.physics.drying ? " · сушь" : ""}
               {snap.physics.incline > 1 ? ` · наклон ${snap.physics.incline.toFixed(0)}°` : ""}
             </p>

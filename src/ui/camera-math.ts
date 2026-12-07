@@ -2,7 +2,7 @@ export const MIN_ZOOM_2D = 1;
 export const MAX_ZOOM_2D = 18;
 export const MICROSCOPE_ZOOM_2D = 6;
 export const MIN_DISTANCE_3D = 0.16;
-export const MAX_DISTANCE_3D = 38;
+export const MAX_DISTANCE_3D = 120;
 export const MICROSCOPE_DISTANCE_3D = 1.4;
 
 export function clampZoom2D(zoom: number): number {

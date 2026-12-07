@@ -174,9 +174,10 @@ export class CameraRig {
     this.controls.target.add(delta);
     this.camera.position.add(delta);
 
-    const tx = Math.max(-18, Math.min(18, this.controls.target.x));
+    const panBound = Math.max(18, this.homeDistance * 0.45);
+    const tx = Math.max(-panBound, Math.min(panBound, this.controls.target.x));
     const ty = Math.max(-0.5, Math.min(10, this.controls.target.y));
-    const tz = Math.max(-18, Math.min(18, this.controls.target.z));
+    const tz = Math.max(-panBound, Math.min(panBound, this.controls.target.z));
     const cx = tx - this.controls.target.x;
     const cy = ty - this.controls.target.y;
     const cz = tz - this.controls.target.z;
@@ -197,7 +198,8 @@ export class CameraRig {
   fit(footprintScene: number, aspect: number) {
     const fov = (this.camera.fov * Math.PI) / 180;
     const need = (footprintScene * 1.25) / Math.tan(fov / 2) / Math.min(1, aspect);
-    this.homeDistance = Math.max(4, need);
+    this.homeDistance = Math.max(4, Math.min(MAX_DISTANCE_3D, need));
+    this.controls.maxDistance = Math.max(MAX_DISTANCE_3D, this.homeDistance * 1.25);
   }
 
   getHomeDistance(): number {
