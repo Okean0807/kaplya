@@ -13,8 +13,20 @@
 | Отпечаток / вердикт | Phase 13: **`7dd09c49`** (прежний Phase 12: `b24060e2`) / **`0694e5b4`** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов (45 старых + 12 Phase 13) |
-| Следующий шаг | Переход к **Шагу 2 Phase 14** (камера 2D/3D и линейка `µm` в ветке `phase-14-ux-microscope`); проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
-| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Подтвердить старт Шага 2 Phase 14 (камера 2D/3D и масштабная линейка). 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+| Следующий шаг | Переход к **Шагу 3 Phase 14** (сквозной режим «Микроскоп» и глубокий read-only инспектор клетки в ветке `phase-14-ux-microscope`); проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
+| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Подтвердить старт Шага 3 Phase 14 (режим «Микроскоп» и `src/ui/inspect.ts`). 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 2): камера 2D/3D (до 18×, изометрия, демпфирование), жесты панорамирования и масштабная линейка `µm` — ветка `phase-14-ux-microscope`
+
+- **Read-only граница:** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..HEAD -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, `SCIENCE_FINGERPRINT = "7dd09c49"` и `VERDICT_BASELINE = "0694e5b4"` не менялись.
+- **Код Шага 2 (`4b9dd24`):**
+  - `src/ui/camera-math.ts`, `src/ui/phase14.test.ts`, `src/view3d/view3d.test.ts`: чистые хелперы `presetPose3D` (`"top" | "iso" | "side"`), `panDeltaFromKeys` и тесты математической согласованности линейки/камеры с геометрией капли.
+  - `src/sim/render.ts`: зум 2D увеличен до `18×`, добавлено плавное демпфирование (`damp`), снят жёсткий скачок у `1×`, добавлены `panByScreenSmooth`, `focusOnWorld`, задел под 2D-оптику/прицел/курсор (`setMicroscope2D`, `setReticle2D`, `setCursorPreview2D`) и `umPerPixel` в `getCamera()`.
+  - `src/view3d/camera.ts`, `src/view3d/scene.ts`, `src/components/view3d-bar.tsx`: снижен `minDistance` до `0.16`, добавлен пресет `"iso"` («Изометрия»), плавные переходы с учётом `prefers-reduced-motion`, панорамирование в любом инструменте (`Space+ЛКМ` / `СКМ` / `Shift+ПКМ`), двойной клик по клетке (`onDoubleClickCell`), `focusSelected`, `umPerPixel` и `magnification` в `View3DState`.
+  - `src/components/hud/camera-hud.tsx`, `src/components/hud/top-hud.tsx`, `src/components/droplet-app.tsx`: вынесен виджет `CameraHud` с масштабной линейкой `мкм`/`мм`, реальным зумом `×N` в 2D/3D, ракурсами и `Следить`; добавлены `WASD`/стрелки (через `e.code`), удержание `Пробел` для пана vs тап для паузы, `ПКМ`/`СКМ` панорамирование и синхронный `applyFollow` для родов.
+- **Проверки:** `check:baselines` OK (`7dd09c49`/`0694e5b4`), `scientific-audit` exit 0 (`0694e5b4`), `phase14` + `view3d` + `readonly` + `world-golden` `30/30` PASS (`5/5` golden `restored === continuous`), остальные офлайн-тесты `test:sim` `219/219` PASS (`phase10` 21/22 из-за холодного JIT `23.89 ms > 20.0` на строке 427), офлайн `test:platform` `211/211` PASS. Отчёт: `docs/reports/phase-14-report.md`.
 
 ---
 

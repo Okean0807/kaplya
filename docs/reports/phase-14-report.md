@@ -51,3 +51,40 @@
 ### Наблюдение в `src/sim/` (без правки по правилу `AGENTS.md`)
 
 - В `src/sim/world.ts:618` метод `World.sow()` при вызове до первого `World.step()` (например, в тестах с двумя мирами) обращается к глобальному `simRandom()` через `inoculate`/`makeOrg`/`burst` без вызова `bindSimRng(this.rng)`, поэтому конструктор второго `World` перепривязывает глобальный `simRng` до завершения `sow()` у первого. При инициализации каждого `World` перед собственным `sow()` траектории побитово совпадают.
+
+---
+
+## Шаг 2 — Интуитивное управление камерой 2D и 3D, пресеты и масштабная линейка `µm`
+
+**Коммит кода:** `4b9dd24`
+
+### 1. Реализованные изменения
+
+1. **Чистая математика пресетов и клавиатурного панорамирования (`src/ui/camera-math.ts`, `src/ui/phase14.test.ts`, `src/view3d/view3d.test.ts`):**
+   - Добавлены `CameraPreset3D` (`"top" | "iso" | "side"`), `presetPose3D` (расчёт цели и позиции камеры на орбите, в том числе под 45° для `"iso"`) и `panDeltaFromKeys` (нормализованный диагональный вектор панорамирования в экранной системе для `WASD`/стрелок).
+   - Добавлены модульные тесты на пресеты, диагональную нормализацию и совместную работу `presetPose3D`, `umPerPixel3D`, `magnification3D` и `niceScaleBar` с реальной геометрией капли (`SCENE_PER_UM`).
+
+2. **Камера и оптика в 2D (`src/sim/render.ts`):**
+   - Расширен потолок приближения `MAX_ZOOM` `5 → 18×` (`MAX_ZOOM_2D`), введено dt-независимое экспоненциальное демпфирование (`damp`) зума и фокуса, убран резкий сброс фокуса при отдалении к `1×`.
+   - Панорамирование `panByScreen` / `panByScreenSmooth` и фокус на клетку (`focusOnWorld`) доступны при любом зуме `> 1.005`; добавлены визуальные хелперы для режима «Микроскоп» и контура инструмента (`setMicroscope2D`, `setReticle2D`, `setCursorPreview2D`) и вывод актуального `umPerPixel` в `getCamera()`.
+   - Все изменения в `src/sim/render.ts` строго визуальны: `World`, шаги симуляции, `World.snapshot()` и `simRandom()` не затрагиваются.
+
+3. **Камера 3D и пресеты (`src/view3d/camera.ts`, `src/view3d/scene.ts`, `src/components/view3d-bar.tsx`):**
+   - В `CameraRig` (`src/view3d/camera.ts`): снижен `minDistance` до `0.16`, добавлен пресет `"iso"`, реализованы плавные анимированные переходы (`setPreset`, `home`, `focusPoint`) с поддержкой `prefers-reduced-motion` и мгновенным перехватом при вводе пользователя.
+   - Добавлено модификаторное панорамирование (`setPanModifier({ space, shift })`) и экранное панорамирование (`panByScreen`): `Space + ЛКМ`, `СКМ` и `Shift + ПКМ` (в активных инструментах) позволяют перемещать сцену без переключения инструмента на «Смотреть».
+   - В `src/view3d/scene.ts` добавлены двойной клик по клетке (`onDoubleClickCell` → приближение на `MICROSCOPE_DISTANCE_3D`), `focusSelected()`, передача реального `dt` в `rig.update(dt)`, а также `homeDistance`, `magnification` и `umPerPixel` в `View3DState`. В `View3DBar` добавлена кнопка «Изометрия».
+
+4. **Единый виджет камеры и матрица жестов (`src/components/hud/camera-hud.tsx`, `top-hud.tsx`, `droplet-app.tsx`):**
+   - Создан `CameraHud`: отображает динамическую масштабную линейку в `мкм`/`мм` (`niceScaleBar(umPerPixel)`), переключатель 3D-ракурсов (`Сверху / Изо / Сбоку`), реальный индикатор увеличения (`×N`) и кнопки `+` / `−` / `обзор` / `Следить` в **2D и 3D**; из `TopHud` убрано дублирование кнопок зума.
+   - В `droplet-app.tsx` реализованы: короткое нажатие `Пробел` → пауза, удержание `Пробел + перетаскивание` / `ПКМ` / `СКМ` → панорамирование в любом инструменте, `WASD` / стрелки (независимо от раскладки клавиатуры через `e.code`) → плавное 60 FPS панорамирование через `requestAnimationFrame`, двойной клик по клетке → выбор и приближение, плюс синхронный `applyFollow` для родов в **2D и 3D**.
+
+### 2. Проверка read-only контракта и тесты Шага 2 (`4b9dd24`)
+
+- `git diff --name-only 84a0b12..HEAD -- src/sim/` → строго **1 файл**: `src/sim/render.ts` (чисто визуальный рендерер). Ядро физики/химии/биологии и `World.snapshot()` не затрагивались.
+- Статический аудит: `0` неиспользуемых импортов во всех изменённых файлах, `0` вызовов `simRandom` / `ensureLazy` и `0` запрещённых формулировок.
+- `npm run check:baselines` → **OK** (`SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"`).
+- `npm run scientific-audit` → **PASS (exit 0)**, вердикт `0694e5b4`.
+- `src/ui/phase14.test.ts` + `src/view3d/view3d.test.ts` + `src/view3d/readonly.test.ts` + `src/sim/world-golden.test.ts` → **30/30 PASS** (`world-golden` `5/5`, `restored === continuous` `5/5`).
+- Офлайн-набор `test:sim` (`foundation`, `phase2..9`, `persistence`, `substances`, `phase11..13`) → **219/219 PASS**; `phase10.test.ts` → **21/22** (отпечаток `7dd09c49` PASS, таймер на строке 427 `stepMs < 20.0 ms` на холодном JIT контейнера показал `23.89 ms`).
+- Офлайн-тесты платформы (`scripts/*.test.mjs`, `readiness-schedule`, `sign-in-gate`, `phase14.test.ts`) → **211/211 PASS**. (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)
+
