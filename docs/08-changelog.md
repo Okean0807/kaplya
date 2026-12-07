@@ -6,16 +6,30 @@
 
 | | |
 |---|---|
-| main | `c531f68` — слиты PR #1–#16 (этапы 0/0b, 1a, V1, V2, R, 1b, A1, документы, Phase 11); CI и деплой Vercel зелёные |
+| main | `c531f68` — слиты PR #1–#16; CI и деплой Vercel зелёные |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
-| Открытые PR | PR для `phase-12-growth` → `main` (без merge, ждёт ревью и CI) |
-| Научная фаза | 11 на `main`; **Phase 12 завершена** в ветке `phase-12-growth` |
-| Отпечаток / вердикт | `d82280fe` / `0694e5b4` на `main`; **`b24060e2` / `0694e5b4`** в `phase-12-growth` |
-| Тесты | В `phase-12-growth`: `test:sim` — все 251/251 не зависящих от `three` научных тестов зелёные (`v2.test.ts` и `test:platform` требуют `npm ci` на CI); `check:baselines` OK; `scientific-audit` exit 0 |
+| Открытые PR | PR #17 (`phase-12-growth` → `main`, `DIRTY` по `docs/`); Phase 13 в работе в `phase-13-lifecycle-kinetics` |
+| Научная фаза | Phase 12 в PR #17; **Phase 13 Шаг 1 выполнен** в `phase-13-lifecycle-kinetics` (`3c38d00`) |
+| Отпечаток / вердикт | Phase 12: `b24060e2` / `0694e5b4` (Phase 13 обновит на Шаге 4 отдельным коммитом `Phase 13: fingerprint`) |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
-| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); пипетка для 10; `ADD_SUBSTANCE`; допущения A010–A017 |
-| Следующий шаг | Ревью PR Phase 12, прогон полного CI (`npm ci`, `typecheck`, `lint`, `test:sim`, `test:platform`, `build`); затем планирование Phase 13 |
-| Открытые вопросы | 1) FPS 3D-вида на реальных устройствах не измерен. 2) Задачи на Phase 13: сжатие `structuralC` при делении, 3D-равномерный ввод `spread()`, остаточные деления (`1.047`) и `N0 = 6`, тройная зависимость DOC (`~c^2.91`), слабые пресеты с нектаром/добычей/хозяином. |
+| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); допущения A010–A018 |
+| Следующий шаг | **Шаг 2 Phase 13:** 3D-равномерный ввод `uniform: 1` в `ADD_SUBSTANCE` (`world.ts`, `runner.ts`) |
+| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Перепроверить `organic = 0.5` IC50 (`0.017–0.020`), `growth-curve` (`peak = 21`) и `sandbox min` после Шага 3 (однократное Моно для DOC). |
+
+---
+
+## 2026-12-06 · Phase 13 (Шаг 1): созревание `structuralC` перед делением (`A018`) — ветка `phase-13-lifecycle-kinetics`
+
+- Коммит `3c38d00` («Phase 13: cell structural maturation before division (A018)»):
+  - `src/sim/world/organisms.ts`: неповреждённые незрелые клетки (`damage ≤ 1e-6`, `structuralC < poolCarbon(biomass)`) переводят запас `reduced/N/P` в `structuralC/N/P` в стехиометрии `1 : 0.16 : 0.03` без потери материи.
+  - `src/sim/world/reproduction.ts`: порог зрелости `MATURE_FRACTION = 0.95` перед делением.
+  - `src/sim/validate/registry.ts`: добавлено допущение `A018`.
+- **Проверки:**
+  - Баланс материи: `C/N/P` residual `~1e-15` (`growth-curve` `carbonGap = -1.32e-14`).
+  - 6-точечная сетка IC50 (`docs/reports/phase-13/ic50-stability.md`, 12 seed): эффект инокулята устранён — `organic = 0.7` даёт `0.023 (N0=16), 0.024 (N0=6), 0.025 (N0=40)` (3/3 PASS, `high = 0.00`), `organic = 0.5` даёт `0.017, 0.020, 0.021` (`high = 0.00`, у нижней границы `0.020` до Шага 3).
+  - Остаточные деления (`dose = 0.2`, 12 seed): **`mean = 0.844 ≤ 1.0`** (`max = 1.063`, было `1.047 / 1.875`).
+  - Песочница (5 seed × 3000 шагов): все 5 выживают (`min = 2..8`, `final = 3..440`); `restored === continuous` `true`; `phase10.test.ts` все инварианты ремонта/физиологии зелёные; в `phase12.test.ts` `9/11` pass (`growth-curve` пик `21` и `sandbox seed=7 min=2` — ожидаемое замедление второго поколения до Шага 3 по DOC).
+- Подробности: `docs/reports/phase-13-report.md`, `docs/reports/phase-13/ic50-stability.md`.
 
 ---
 
