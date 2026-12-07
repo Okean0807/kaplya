@@ -1,4 +1,4 @@
-# Kaplya (Капля) — v1.0
+# Kaplya (Капля) — v1.1
 
 Interactive scientific-educational droplet-microcosm simulation (TypeScript, React 19, TanStack Start/Router, Vite 8, Nitro, Tailwind 4, Canvas 2D + lazy Three.js WebGL2 3D view). Live demo: <https://kaplya.vercel.app> (3D benchmark: `?bench=1`).
 
@@ -13,6 +13,15 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - **Камера и жесты:** зум в 2D `1×..18×`, в 3D `minDistance = 0.16`, анимированные ракурсы `Сверху / Изометрия / Сбоку / Домой (0)`, панорамирование `ПКМ / СКМ / Space + перетаскивание` в любом инструменте и `WASD`/стрелками (независимо от раскладки), двойной клик по клетке, слежение (`F`), динамическая масштабная линейка в `µm`.
 - **Инструменты и интерфейс:** пипетка (`spread` по 3D-окрестности и `uniform: 1` равномерно по сетке `16×16×4`), 2D-предпросмотр курсора (кольцо дисперсии, штамм посева, линия скрещивания `cross`, кисти), панель размера капли в `µL` (`adoptVolume`), лента событий «Хроника / Журнал» с фильтрами, модальная справка горячих клавиш (`?`), приоритетное закрытие/сброс по `Esc`, `Пробел` для паузы, `1–6` для скорости. Обновления React-UI троттлятся до `4–6 Гц`, не нагружая кадровый цикл 60 FPS.
 
+## Подложки, профили среды и «Пруд» (v1.1, не-научная, read-only к ядру)
+
+Всё собрано из уже существующей физики (`SUBSTRATES`, `world.flux`) — формулы, константы и ГСЧ не менялись:
+
+- **6 подложек:** стекло, пластик, металл, минерал, органика, биоплёнка — выбор в панели «Капля и среда»; в 2D и 3D меняются предметное стекло, линза/сетка, ободок и узор (`src/view3d/substrate-visuals.ts`, `src/sim/render.ts`).
+- **6 профилей среды:** `glass-slide`, `leaf-dew`, `stone-puddle`, `plastic-bead`, `brackish-biofilm`, `pond` (`src/ui/environment-profiles.ts`); применение с подтверждением («Запустить заново» / «Только среду» / «Отмена»). «Пруд» имеет открытый и закрытый подрежимы.
+- **Удержание объёма:** `rainInput = 0` с сохранением газообмена `O₂/CO₂`, чтобы капля не высыхала.
+- **3D-камера:** дальность до `120`, `fit()` подгоняется под размер предметного стекла.
+
 ## Scripts
 
 - `npm ci` — clean install from `package-lock.json`
@@ -20,8 +29,8 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run build` — production Vite + Nitro build (+ optional `DATABASE_URL` migrate)
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
-- `npm run test:sim` — 279 scientific & read-only tests (`foundation`, `phase2..13`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 267 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/phase14.test.ts`)
+- `npm run test:sim` — 281 scientific & read-only tests (`foundation`, `phase2..13`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
+- `npm run test:platform` — 279 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/phase14.test.ts`, `src/ui/v11-profiles.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)
