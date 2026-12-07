@@ -114,6 +114,8 @@ const N_REF = 0.4;
 const P_REF = 0.3;
 const CO2_REF = 0.3;
 const O2_REF = 0.72;
+/** Phase 13 (A019): 1.8x scale on single-Monod DOC (K = 0.08) & glucose restores rich-medium GROWTH_CLOCK = 8 rate. */
+export const HETERO_VMAX_SCALE = 1.8;
 
 function blankFlux(): ChemFlux {
   return { oxygen: 0, co2: 0, doc: 0, ammonium: 0, nitrate: 0, phosphate: 0, reduced: 0 };
@@ -158,15 +160,24 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
   if (input.weatherSnow) photo *= 0.58 + input.armor * 0.16;
   if (input.dormant) photo *= 0.04;
 
-  // Phase 13 (A019): DOC saturates once by Monod (K = 0.08, reference 0.24), removing the linear m.doc multiplier
-  const heteroBase = (input.scavenge * 2.4 + input.filter * 1.15) * 0.24 * q * Math.min(1.6, o2L) * docL * phF * osmoGain;
+  // Phase 13 (A019): DOC saturates once by Monod (K = 0.08, reference 0.24); HETERO_VMAX_SCALE = 1.8 restores rich-medium growth while keeping K_half = 0.08 and ABX energy balance intact
+  const heteroBase =
+    (input.scavenge * 2.4 + input.filter * 1.15) * 0.24 * HETERO_VMAX_SCALE * q * Math.min(1.6, o2L) * docL * phF * osmoGain;
   const hetero = input.dormant ? heteroBase * 0.04 : heteroBase;
   // Phase 11 (A011): glucose rides the same heterotrophic path as DOC with a lower half-saturation and a higher maximum
   let heteroGlucose = 0;
   if (m.glucose !== undefined && m.glucose > 0) {
     const glucoseL = relativeMonod(m.glucose, GLUCOSE_HALF, GLUCOSE_REF);
     const glucoseBase =
-      (input.scavenge * 2.4 + input.filter * 1.15) * GLUCOSE_REF * q * Math.min(1.6, o2L) * glucoseL * phF * osmoGain * GLUCOSE_VMAX_RATIO;
+      (input.scavenge * 2.4 + input.filter * 1.15) *
+      GLUCOSE_REF *
+      HETERO_VMAX_SCALE *
+      q *
+      Math.min(1.6, o2L) *
+      glucoseL *
+      phF *
+      osmoGain *
+      GLUCOSE_VMAX_RATIO;
     heteroGlucose = input.dormant ? glucoseBase * 0.04 : glucoseBase;
   }
 

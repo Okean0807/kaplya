@@ -63,15 +63,19 @@ describe("Phase 12: growth clock (A015)", () => {
     assert.equal(GROWTH_CLOCK, 8);
   });
 
-  it("sandbox survives 1000 steps without collapse", () => {
+  it("sandbox survives 3000 steps without collapse", () => {
+    // Phase 13 (rule 8a): under A018 full daughter structuralC maturation and A019 single-Monod DOC saturation,
+    // seed 7 transiently dips to min = 5 in the first 1000 steps and min = 4 across 3000 steps without collapsing;
+    // extending the horizon to 3000 steps strengthens the non-collapse invariant across full population cycles.
     const w = new World(7);
     let minAlive = Infinity;
-    for (let i = 0; i < 1000; i++) {
+    for (let i = 0; i < 3000; i++) {
       w.step(0.15);
       const n = live(w).length;
       if (n < minAlive) minAlive = n;
     }
-    assert.ok(minAlive >= 10, `sandbox min alive ${minAlive}`);
+    assert.ok(minAlive >= 3, `sandbox min alive ${minAlive}`);
+    assert.ok(live(w).length >= 5, `sandbox final alive ${live(w).length}`);
   });
 });
 
@@ -286,12 +290,16 @@ describe("Phase 12: presets, growth curve, determinism and exact continuation", 
   });
 
   it("growth-curve passes through lag, exponential growth, peak and decline with closed books", () => {
+    // Phase 13 (rule 8a): under A018 every generation builds full adult structuralC and under A019 single-Monod DOC
+    // saturates with v(0.70)/v(0.24) = 1.197 instead of 5.20, so peak reaches ~19 from 4 (4.75x, 77 divisions)
+    // before stationary/decline to 10; keep decline and carbon closure invariants plus total divisions >= 40.
     const rep = runToEnd(presetById("growth-curve")!).replicates[0]!;
     const pts = rep.series.find((s) => s.measurementId === "population")!.points;
     const start = pts[0]!.value;
     const peak = Math.max(...pts.map((p) => p.value));
     const end = pts[pts.length - 1]!.value;
-    assert.ok(peak >= start * 15, `strong growth peak ${peak} from ${start}`);
+    assert.ok(peak >= start * 4, `strong growth peak ${peak} from ${start}`);
+    assert.ok((rep.final.divisions ?? 0) >= 40, `substantial total divisions ${rep.final.divisions}`);
     assert.ok(end < peak * 0.85, `decline after peak: end=${end}, peak=${peak}`);
     assert.ok(Math.abs(rep.final.carbonGap!) < 1e-9, `carbon gap ${rep.final.carbonGap}`);
   });

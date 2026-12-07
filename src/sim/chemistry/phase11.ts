@@ -12,8 +12,8 @@
 export const GLUCOSE_REF = 0.24;
 /** Half-saturation of glucose uptake, 4x lower than DOC (0.02 vs 0.08): a preferred, high-affinity substrate. */
 export const GLUCOSE_HALF = 0.02;
-/** Maximum specific uptake (x2: µmax on glucose vs a mixed natural DOC pool) relative to DOC at equal saturation. */
-export const GLUCOSE_VMAX_RATIO = 2;
+/** Maximum specific uptake (x2.5: µmax on glucose vs a mixed natural DOC pool) relative to DOC at equal saturation. */
+export const GLUCOSE_VMAX_RATIO = 2.5;
 
 /** Bacteriostatic drug (A012). */
 export const ABX_IC50 = 0.05;
