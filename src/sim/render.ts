@@ -11,6 +11,7 @@ import {
   umPerPixel2D,
 } from "@/ui/camera-math";
 import { MODES, type MicroscopeMode } from "@/view3d/microscope";
+import type { CursorPreview2D } from "@/ui/tool-preview";
 
 export type Insets = { top: number; bottom: number };
 
@@ -29,7 +30,7 @@ const lens = {
   mode: "sky" as MicroscopeMode,
   reticle: false,
   umPerPixel: 0,
-  cursor: null as { x: number; y: number; radius: number; tone: string } | null,
+  cursor: null as CursorPreview2D | null,
 };
 
 const order: Organism[] = [];
@@ -112,9 +113,7 @@ export function setReticle2D(on: boolean) {
   lens.reticle = on;
 }
 
-export function setCursorPreview2D(
-  preview: { x: number; y: number; radius: number; tone: string } | null,
-) {
+export function setCursorPreview2D(preview: CursorPreview2D | null) {
   lens.cursor = preview;
 }
 
@@ -300,7 +299,16 @@ export function bindCanvas(
   world: World,
   getInsets: () => Insets,
 ): () => void {
-  reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionQuery =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+  reduceMotion = motionQuery?.matches ?? false;
+  const onMotionChange = (ev: MediaQueryListEvent) => {
+    reduceMotion = ev.matches;
+  };
+  motionQuery?.addEventListener?.("change", onMotionChange);
+
   let raf = 0;
   let last = performance.now();
   let acc = 0;
@@ -321,20 +329,130 @@ export function bindCanvas(
   raf = requestAnimationFrame(frame);
   return () => {
     cancelAnimationFrame(raf);
+    motionQuery?.removeEventListener?.("change", onMotionChange);
     canvas.style.filter = "";
   };
 }
 
-function drawCursorPreview(ctx: CanvasRenderingContext2D) {
+function drawCursorPreview(ctx: CanvasRenderingContext2D, world: World) {
   const c = lens.cursor;
   if (!c) return;
+  const inv = 1 / Math.max(1, lens.zoom);
   ctx.save();
   ctx.strokeStyle = c.tone;
-  ctx.lineWidth = Math.max(0.8, 1.5 / Math.max(1, lens.zoom));
-  ctx.setLineDash([4 / Math.max(1, lens.zoom), 3 / Math.max(1, lens.zoom)]);
+  ctx.fillStyle = c.tone;
+  ctx.lineWidth = Math.max(0.7, 1.5 * inv);
+
+  if (c.kind === "pipette" && c.mode === "uniform") {
+    const rim = Math.max(40, c.uniformRadius ?? world.membraneRadius(0));
+    ctx.globalAlpha = 0.06;
+    ctx.beginPath();
+    ctx.arc(CX, CY, rim, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.setLineDash([6 * inv, 4 * inv]);
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.9;
+    ctx.setLineDash([4 * inv, 3 * inv]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(4, c.radius), 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (c.kind === "pipette") {
+    const r = Math.max(6, c.radius);
+    ctx.globalAlpha = 0.14;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.88;
+    ctx.setLineDash([4 * inv, 3 * inv]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(1.2, 2.2 * inv), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (c.kind === "seed") {
+    const bodyR = Math.max(4.6, c.radius - 4);
+    ctx.fillStyle = hsl(c.hue ?? 150, 72, 60, 0.28);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, bodyR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.9;
+    ctx.setLineDash([3.5 * inv, 2.5 * inv]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(6, c.radius), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = c.tone;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(1.2, 2 * inv), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (c.kind === "cross") {
+    const liveMate = world.mateId != null ? world.find(world.mateId) : null;
+    const fromX = liveMate && !liveMate.dead ? liveMate.x : c.fromX;
+    const fromY = liveMate && !liveMate.dead ? liveMate.y : c.fromY;
+    if (fromX != null && fromY != null) {
+      ctx.globalAlpha = 0.78;
+      ctx.setLineDash([5 * inv, 4 * inv]);
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(c.x, c.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(fromX, fromY, (liveMate?.radius ?? 10) + 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.92;
+    ctx.setLineDash([4 * inv, 3 * inv]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(6, c.radius), 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    ctx.globalAlpha = 0.08;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(4, c.radius), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.85;
+    ctx.setLineDash([4 * inv, 3 * inv]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(4, c.radius), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawCursorLabel(ctx: CanvasRenderingContext2D, bw: number, bh: number) {
+  const c = lens.cursor;
+  if (!c || !c.label) return;
+  const dpr = view.dpr;
+  const text = c.sublabel ? `${c.label} · ${c.sublabel}` : c.label;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `600 ${11.5 * dpr}px Outfit, system-ui, sans-serif`;
+  const padX = 9 * dpr;
+  const pillH = 22 * dpr;
+  const pillW = ctx.measureText(text).width + padX * 2;
+  const sx = c.x * view.scale + view.ox;
+  const sy = c.y * view.scale + view.oy;
+  const minY = view.padTop + 8 * dpr;
+  const maxY = Math.max(minY, bh - view.padBottom - pillH - 8 * dpr);
+  const px = Math.min(Math.max(8 * dpr, sx + 14 * dpr), Math.max(8 * dpr, bw - pillW - 8 * dpr));
+  const py = Math.min(maxY, Math.max(minY, sy - pillH - 12 * dpr));
+
   ctx.beginPath();
-  ctx.arc(c.x, c.y, Math.max(4, c.radius), 0, Math.PI * 2);
+  ctx.roundRect(px, py, pillW, pillH, pillH / 2);
+  ctx.fillStyle = "rgba(7, 20, 28, 0.92)";
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, dpr);
+  ctx.strokeStyle = c.tone;
   ctx.stroke();
+
+  ctx.fillStyle = "#d7f4ff";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.fillText(text, px + pillW / 2, py + pillH / 2);
   ctx.restore();
 }
 
@@ -392,10 +510,11 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 /
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
   drawRings(ctx, world);
   drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode));
-  drawCursorPreview(ctx);
+  drawCursorPreview(ctx, world);
   drawOutside(ctx, world);
   drawLabels(ctx, world, box.cssW, box.cssH);
   drawReticle(ctx, bw, bh);
+  drawCursorLabel(ctx, bw, bh);
 }
 
 function drawField(ctx: CanvasRenderingContext2D, world: World) {

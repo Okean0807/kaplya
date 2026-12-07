@@ -37,10 +37,31 @@
     cursor: pointer;
   }
 
-  button:focus-visible {
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
     outline: 2px solid var(--color-biolume);
     outline-offset: 2px;
   }
+}
+
+.kaplya-hud-surface {
+  background: rgb(7 20 28 / 0.84);
+  border: 1px solid rgb(28 66 82 / 0.82);
+  backdrop-filter: blur(12px);
+}
+
+[data-optics="bright"] .kaplya-hud-surface,
+[data-optics="phase"] .kaplya-hud-surface {
+  background: rgb(7 20 28 / 0.94);
+  border-color: rgb(28 66 82 / 0.96);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.28);
+}
+
+[data-optics="bright"],
+[data-optics="phase"] {
+  --color-muted: #b4d2dc;
 }
 
 .kaplya-range {
@@ -70,7 +91,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .kaplya-fade {
     animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Bell, Dna, Maximize2, Share2, SlidersHorizontal } from "lucide-react";
 import type { Snapshot } from "@/sim/world";
 import { PIPETTE_DOSES, pipetteSubstances, substanceOf, type SubstanceId } from "@/sim/chemistry/substances";
+import type { PipetteDeliveryMode } from "@/ui/tool-preview";
 import { PRESET_LIST, TOOLS, type DrawerId, type Tool } from "@/components/hud/types";
 
 export function ToolDock({
@@ -13,6 +14,8 @@ export function ToolDock({
   onPipetteId,
   pipetteDose,
   onPipetteDose,
+  pipetteMode,
+  onPipetteMode,
   preset,
   onPreset,
   follow,
@@ -28,6 +31,8 @@ export function ToolDock({
   onPipetteId: (id: SubstanceId) => void;
   pipetteDose: number;
   onPipetteDose: (index: number) => void;
+  pipetteMode: PipetteDeliveryMode;
+  onPipetteMode: (mode: PipetteDeliveryMode) => void;
   preset: string;
   onPreset: (id: string) => void;
   follow: boolean;
@@ -36,13 +41,14 @@ export function ToolDock({
   eventCount: number;
 }) {
   const active = TOOLS.find((item) => item.id === tool) ?? TOOLS[0]!;
+  const sub = substanceOf(pipetteId);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 max-w-full flex-col gap-2">
+      <div className="flex min-w-0 max-w-full flex-col gap-2">
         {tool === "pipette" ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex gap-2 overflow-x-auto">
+          <div className="kaplya-hud-surface flex min-w-0 max-w-full flex-col gap-2 rounded-2xl p-2.5">
+            <div className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto pb-0.5">
               {pipetteSubstances().map((item) => (
                 <button
                   key={item.id}
@@ -50,50 +56,82 @@ export function ToolDock({
                   aria-pressed={pipetteId === item.id}
                   onClick={() => onPipetteId(item.id)}
                   title={`${item.name}, ${item.unit}`}
-                  className={`h-10 shrink-0 rounded-full px-3 text-sm ${
+                  className={`h-9 shrink-0 rounded-full border border-line/70 px-3 text-xs sm:text-sm ${
                     pipetteId === item.id
-                      ? "bg-biolume text-biolume-ink"
-                      : "bg-ink-2/85 text-mist"
+                      ? "bg-biolume font-medium text-biolume-ink"
+                      : "bg-ink-2/90 text-mist"
                   }`}
                 >
                   {item.formula}
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               {(["малая", "средняя", "большая"] as const).map((label, i) => (
                 <button
                   key={label}
                   type="button"
                   aria-pressed={pipetteDose === i}
                   onClick={() => onPipetteDose(i)}
-                  className={`h-9 rounded-full px-3 text-xs ${
+                  className={`h-8 rounded-full border border-line/70 px-2.5 text-xs ${
                     pipetteDose === i
-                      ? "bg-biolume text-biolume-ink"
-                      : "bg-ink-2/85 text-mist"
+                      ? "bg-biolume font-medium text-biolume-ink"
+                      : "bg-ink-2/90 text-mist"
                   }`}
                 >
                   {label} · +{PIPETTE_DOSES[i]}
                 </button>
               ))}
+
+              <div
+                role="group"
+                aria-label="Способ внесения вещества"
+                className="flex h-8 overflow-hidden rounded-full border border-line/70 bg-ink-2/90 text-xs"
+              >
+                <button
+                  type="button"
+                  aria-pressed={pipetteMode === "spread"}
+                  onClick={() => onPipetteMode("spread")}
+                  className={`px-2.5 ${
+                    pipetteMode === "spread" ? "bg-biolume font-medium text-biolume-ink" : "text-mist"
+                  }`}
+                >
+                  Точечно
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={pipetteMode === "uniform"}
+                  onClick={() => onPipetteMode("uniform")}
+                  title="Равномерно по всей 3D-сетке 16×16×4 (uniform: 1)"
+                  className={`px-2.5 ${
+                    pipetteMode === "uniform" ? "bg-biolume font-medium text-biolume-ink" : "text-mist"
+                  }`}
+                >
+                  Равномерно 3D
+                </button>
+              </div>
             </div>
             <p className="text-xs text-muted">
-              {substanceOf(pipetteId)?.name} ({substanceOf(pipetteId)?.formula}). Доза — прибавка к
-              средней по капле концентрации ({substanceOf(pipetteId)?.unit}).
+              {sub?.name} ({sub?.formula}).{" "}
+              {pipetteMode === "uniform"
+                ? `Равномерное перемешивание по 3D-сетке (${sub?.unit}).`
+                : `Локальное облако в ячейках 16×16×4 вокруг точки (${sub?.unit}).`}
             </p>
           </div>
         ) : null}
 
         {tool === "seed" ? (
-          <div className="flex gap-2 overflow-x-auto">
+          <div className="kaplya-hud-surface flex min-w-0 max-w-full gap-1.5 overflow-x-auto rounded-2xl p-2">
             {PRESET_LIST.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 aria-pressed={preset === item.id}
                 onClick={() => onPreset(item.id)}
-                className={`h-10 shrink-0 rounded-full px-3 text-sm ${
-                  preset === item.id ? "bg-biolume text-biolume-ink" : "bg-ink-2/85 text-mist"
+                className={`h-9 shrink-0 rounded-full border border-line/70 px-3 text-xs sm:text-sm ${
+                  preset === item.id
+                    ? "bg-biolume font-medium text-biolume-ink"
+                    : "bg-ink-2/90 text-mist"
                 }`}
               >
                 {item.label}
@@ -102,7 +140,11 @@ export function ToolDock({
           </div>
         ) : null}
 
-        <p className={`text-xs text-muted sm:text-sm ${show3d && snap?.selected ? "hidden" : ""}`}>
+        <p
+          className={`kaplya-hud-surface w-fit max-w-full rounded-xl px-2.5 py-1 text-xs text-muted sm:text-sm ${
+            show3d && snap?.selected ? "hidden" : ""
+          }`}
+        >
           {follow
             ? snap?.selected
               ? "Камера держит выбранную клетку. Имя рода стоит над ней."
@@ -113,7 +155,7 @@ export function ToolDock({
         </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto">
+      <div className="flex min-w-0 max-w-full shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5 sm:gap-2">
         {TOOLS.map((item) => {
           const Icon = item.icon;
           const on = tool === item.id;
@@ -124,12 +166,12 @@ export function ToolDock({
               type="button"
               aria-pressed={on}
               onClick={() => onSelectTool(item.id)}
-              className={`flex h-14 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl text-xs ${
+              className={`flex h-13 w-[3.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-line/70 text-[11px] sm:h-14 sm:w-16 sm:text-xs ${
                 danger
                   ? "bg-coral text-ink"
                   : on
-                    ? "bg-biolume text-biolume-ink"
-                    : "bg-ink-2/85 text-mist"
+                    ? "bg-biolume font-medium text-biolume-ink"
+                    : "bg-ink-2/90 text-mist"
               }`}
             >
               <Icon className="size-4" />
@@ -196,8 +238,8 @@ function DrawerButton({
       type="button"
       aria-pressed={open}
       onClick={onClick}
-      className={`flex h-14 min-w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl px-2 text-xs ${
-        open ? "bg-biolume text-biolume-ink" : "bg-ink-2/85 text-mist"
+      className={`flex h-13 min-w-[3.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-line/70 px-2 text-[11px] sm:h-14 sm:min-w-16 sm:text-xs ${
+        open ? "bg-biolume font-medium text-biolume-ink" : "bg-ink-2/90 text-mist"
       }`}
     >
       {children}

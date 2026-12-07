@@ -9,6 +9,7 @@ import {
 import { X } from "lucide-react";
 import {
   PRESETS,
+  ROLE_LABEL,
   SPEEDS,
   World,
   type Genome,
@@ -33,6 +34,7 @@ import {
   panByScreen,
   panByScreenSmooth,
   resetCamera,
+  setCursorPreview2D,
   setFollowEnabled,
   setMicroscope2D,
   setReticle2D,
@@ -60,10 +62,16 @@ import {
   type EventFeedMode,
 } from "@/ui/events";
 import { readCellDetails, type CellDetails } from "@/ui/inspect";
+import {
+  buildCursorPreview2D,
+  resolveEscapeAction,
+  type PipetteDeliveryMode,
+} from "@/ui/tool-preview";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
+import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { ToolDock } from "@/components/hud/tool-dock";
 import { TopHud } from "@/components/hud/top-hud";
 import { CellInspector } from "@/components/microscope/cell-inspector";
@@ -139,9 +147,11 @@ function DropletMain() {
   const [preset, setPreset] = useState("algae");
   const [pipetteId, setPipetteId] = useState<SubstanceId>("phosphate");
   const [pipetteDose, setPipetteDose] = useState(1);
+  const [pipetteMode, setPipetteMode] = useState<PipetteDeliveryMode>("spread");
   const [hint, setHint] = useState(true);
   const [news, setNews] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [envTab, setEnvTab] = useState<EnvTab>("medium");
   const [cam, setCam] = useState({ zoom: 1, follow: false, umPerPixel: 0 });
   const [view, setView] = useState<"2d" | "3d">("2d");
@@ -160,6 +170,16 @@ function DropletMain() {
   const opticalModeRef = useRef<MicroscopeMode>("bright");
   const reticleRef = useRef(true);
   const toggleMicroscopeRef = useRef<() => void>(() => {});
+  const pipetteIdRef = useRef<SubstanceId>("phosphate");
+  const pipetteDoseRef = useRef(1);
+  const pipetteModeRef = useRef<PipetteDeliveryMode>("spread");
+  const presetIdRef = useRef("algae");
+  const activeDrawerRef = useRef<DrawerId>(null);
+  const shortcutsOpenRef = useRef(false);
+  const show3dRef = useRef(false);
+  const lastHoverWorldRef = useRef<{ x: number; y: number } | null>(null);
+  const refreshCursorPreviewRef = useRef<() => void>(() => {});
+  const escapeRef = useRef<() => void>(() => {});
 
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
@@ -167,6 +187,13 @@ function DropletMain() {
   microscopeRef.current = microscopeOn;
   opticalModeRef.current = opticalMode;
   reticleRef.current = reticleOn;
+  pipetteIdRef.current = pipetteId;
+  pipetteDoseRef.current = pipetteDose;
+  pipetteModeRef.current = pipetteMode;
+  presetIdRef.current = preset;
+  activeDrawerRef.current = activeDrawer;
+  shortcutsOpenRef.current = shortcutsOpen;
+  show3dRef.current = show3d;
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -184,8 +211,10 @@ function DropletMain() {
     hint,
     news,
     activeDrawer,
+    shortcutsOpen,
     envTab,
     tool,
+    pipetteMode,
     snap?.selected?.id,
     view,
     snap?.fieldView,
@@ -308,7 +337,18 @@ function DropletMain() {
       (target instanceof HTMLElement && target.isContentEditable);
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (e.target instanceof HTMLElement && isEditable(e.target)) e.target.blur();
+        e.preventDefault();
+        escapeRef.current();
+        return;
+      }
       if (isEditable(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "?" || (e.shiftKey && e.code === "Slash")) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+        return;
+      }
       if (e.key === "Shift") {
         view3dRef.current?.setPanModifier({ shift: true });
         return;
@@ -568,6 +608,69 @@ function DropletMain() {
     setMicroscopeActive(!microscopeRef.current);
   };
 
+  refreshCursorPreviewRef.current = () => {
+    const world = worldRef.current;
+    const hover = lastHoverWorldRef.current;
+    if (!world || !hover || show3dRef.current) {
+      setCursorPreview2D(null);
+      return;
+    }
+    const activePreset = PRESET_LIST.find((item) => item.id === presetIdRef.current);
+    const mateOrg = world.mateId != null ? world.find(world.mateId) : null;
+    const mateName = mateOrg ? world.lineages.get(mateOrg.lineage)?.name : undefined;
+    setCursorPreview2D(
+      buildCursorPreview2D({
+        tool: toolRef.current,
+        x: hover.x,
+        y: hover.y,
+        footprintRadiusWorld: world.geometry.footprintRadiusWorld,
+        membraneRadius0: world.membraneRadius(0),
+        pipetteId: pipetteIdRef.current,
+        pipetteDoseIndex: pipetteDoseRef.current,
+        pipetteMode: pipetteModeRef.current,
+        presetLabel: activePreset?.label ?? "Штамм",
+        presetGene: activePreset?.gene ?? PRESETS.algae,
+        mate:
+          mateOrg && !mateOrg.dead
+            ? { x: mateOrg.x, y: mateOrg.y, name: mateName }
+            : null,
+      }),
+    );
+  };
+
+  useEffect(() => {
+    refreshCursorPreviewRef.current();
+  }, [tool, pipetteId, pipetteDose, pipetteMode, preset, snap?.mateId, show3d]);
+
+  escapeRef.current = () => {
+    const world = worldRef.current;
+    const action = resolveEscapeAction({
+      shortcutsOpen: shortcutsOpenRef.current,
+      activeDrawer: activeDrawerRef.current,
+      microscopeOn: microscopeRef.current,
+      tool: toolRef.current,
+      hasMate: world?.mateId != null,
+      hasSelection: world?.selectedId != null,
+    });
+    if (action === "close-shortcuts") {
+      setShortcutsOpen(false);
+    } else if (action === "close-drawer") {
+      setActiveDrawer(null);
+    } else if (action === "exit-microscope") {
+      setMicroscopeActive(false);
+    } else if (action === "reset-tool") {
+      if (world) world.mateId = null;
+      setTool("watch");
+      toolRef.current = "watch";
+      setCursorPreview2D(null);
+      sync();
+    } else if (action === "clear-selection" && world) {
+      world.selectedId = null;
+      world.mateId = null;
+      sync();
+    }
+  };
+
   function sync() {
     const world = worldRef.current;
     if (!world) return;
@@ -575,6 +678,7 @@ function DropletMain() {
     setCellDetails(readCellDetails(world, world.selectedId));
     setDropletGeom(world.droplet);
     setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
+    refreshCursorPreviewRef.current();
   }
 
   function point(e: React.PointerEvent) {
@@ -593,14 +697,21 @@ function DropletMain() {
     else if (fromMove) return;
     else if (current === "pipette") {
       // 3D taps land on the free surface or the substrate: the tip reaches the upper part of the drop there
-      const dose = PIPETTE_DOSES[pipetteDose] ?? PIPETTE_DOSES[1];
-      world.addSubstance(
-        pipetteId,
-        dose * world.geometry.volumeUl,
-        p.x,
-        p.y,
-        view === "3d" ? world.geometry.heightUm * 0.8 : undefined,
-      );
+      const dose = PIPETTE_DOSES[pipetteDoseRef.current] ?? PIPETTE_DOSES[1] ?? 0.08;
+      const amount = dose * world.geometry.volumeUl;
+      if (pipetteModeRef.current === "uniform") {
+        if (world.contains(p.x, p.y, 0)) {
+          world.addSubstanceUniform(pipetteIdRef.current, amount);
+        }
+      } else {
+        world.addSubstance(
+          pipetteIdRef.current,
+          amount,
+          p.x,
+          p.y,
+          view === "3d" ? world.geometry.heightUm * 0.8 : undefined,
+        );
+      }
     } else if (current === "seed") world.sow(presetRef.current, p.x, p.y);
     else if (current === "favor") world.favorAt(p.x, p.y);
     else if (current === "cross") world.crossAt(p.x, p.y);
@@ -651,6 +762,13 @@ function DropletMain() {
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (!show3dRef.current && e.pointerType !== "touch") {
+      const hover = point(e);
+      if (hover) {
+        lastHoverWorldRef.current = hover;
+        refreshCursorPreviewRef.current();
+      }
+    }
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const canvas = canvasRef.current;
@@ -769,7 +887,10 @@ function DropletMain() {
   const canFollow = Boolean(snap?.selected || snap?.highlightLineage);
 
   return (
-    <main className="fixed inset-0 select-none overflow-hidden bg-ink text-mist">
+    <main
+      data-optics={microscopeOn ? opticalMode : "sky"}
+      className="fixed inset-0 select-none overflow-hidden bg-ink text-mist"
+    >
       <div ref={host3dRef} className={show3d ? "absolute inset-0" : "hidden"} />
       <canvas
         ref={canvasRef}
@@ -778,6 +899,10 @@ function DropletMain() {
         onPointerMove={onPointerMove}
         onPointerUp={(e) => endPointer(e, true)}
         onPointerCancel={(e) => endPointer(e, false)}
+        onPointerLeave={() => {
+          lastHoverWorldRef.current = null;
+          setCursorPreview2D(null);
+        }}
         onDoubleClick={onDoubleClick2D}
         onContextMenu={(e) => e.preventDefault()}
         aria-hidden="true"
@@ -806,6 +931,8 @@ function DropletMain() {
           onChooseView={chooseView}
           microscopeOn={microscopeOn}
           onToggleMicroscope={() => setMicroscopeActive(!microscopeOn)}
+          shortcutsOpen={shortcutsOpen}
+          onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
           eventItems={eventFeed}
           eventsOpen={activeDrawer === "events"}
           onToggleEvents={() =>
@@ -1474,6 +1601,8 @@ function DropletMain() {
             onPipetteId={setPipetteId}
             pipetteDose={pipetteDose}
             onPipetteDose={setPipetteDose}
+            pipetteMode={pipetteMode}
+            onPipetteMode={setPipetteMode}
             preset={preset}
             onPreset={setPreset}
             follow={follow}
@@ -1483,6 +1612,8 @@ function DropletMain() {
           />
         </div>
       </div>
+
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </main>
   );
 }

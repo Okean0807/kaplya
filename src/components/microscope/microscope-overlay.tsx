@@ -85,7 +85,7 @@ export function MicroscopeOverlay({
         <div
           role="region"
           aria-label="Панель микроскопа"
-          className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-ink-2/90 px-2.5 py-1.5 shadow-lg backdrop-blur-md"
+          className="kaplya-hud-surface pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl px-2.5 py-1.5 shadow-lg"
         >
           <span className="inline-flex items-center gap-1.5 pr-1 text-xs font-medium text-mist">
             <Eye className="size-3.5 text-biolume" />

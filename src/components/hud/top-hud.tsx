@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { ChevronDown, ChevronUp, Eye, Pause, Play } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, HelpCircle, Pause, Play } from "lucide-react";
 import { SEASON_LABEL, SPEEDS, WEATHER_LABEL, type SimSpeed, type Snapshot } from "@/sim/world";
 import type { EventFeedItem } from "@/ui/events";
 import { ROLE_SWATCH, ru } from "@/components/hud/types";
@@ -18,6 +18,8 @@ export function TopHud({
   onChooseView,
   microscopeOn,
   onToggleMicroscope,
+  shortcutsOpen,
+  onToggleShortcuts,
   eventItems,
   eventsOpen,
   onToggleEvents,
@@ -36,6 +38,8 @@ export function TopHud({
   onChooseView: (next: "2d" | "3d") => void;
   microscopeOn: boolean;
   onToggleMicroscope: () => void;
+  shortcutsOpen: boolean;
+  onToggleShortcuts: () => void;
   eventItems: EventFeedItem[];
   eventsOpen: boolean;
   onToggleEvents: () => void;
@@ -46,105 +50,115 @@ export function TopHud({
   const counts = snap?.counts;
 
   return (
-    <div ref={containerRef} className={`pointer-events-auto ${fold ? "p-2" : "p-3"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h1 className="font-display text-2xl leading-none tracking-tight sm:text-3xl">Капля</h1>
-            <p className="text-xs text-muted sm:text-sm">
-              {snap ? (
-                <>
-                  день {snap.day} · {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
-                  {" · "}
-                  {snap.medium.volumeUl.toFixed(2)} мкл
-                  {" · "}
-                  {counts?.total ?? 0} {ru(counts?.total ?? 0, "особь", "особи", "особей")}
-                  {" · "}
-                  {snap.species} {ru(snap.species, "вид", "вида", "видов")}
-                  <span className="hidden sm:inline"> · поколение {snap.maxGeneration}</span>
-                  {snap.paused ? (
-                    <span className="text-coral"> · пауза</span>
-                  ) : (
-                    <span> · ×{snap.speed}</span>
-                  )}
-                </>
-              ) : (
-                "капля собирается"
-              )}
-            </p>
+    <div ref={containerRef} className={`pointer-events-auto ${fold ? "p-2" : "p-2 sm:p-3"}`}>
+      <div className="kaplya-hud-surface rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2.5">
+        <div className="flex items-start justify-between gap-2 sm:gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h1 className="font-display text-xl leading-none tracking-tight sm:text-3xl">Капля</h1>
+              <p className="text-xs text-muted sm:text-sm">
+                {snap ? (
+                  <>
+                    день {snap.day} · {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
+                    {" · "}
+                    {snap.medium.volumeUl.toFixed(2)} мкл
+                    {" · "}
+                    {counts?.total ?? 0} {ru(counts?.total ?? 0, "особь", "особи", "особей")}
+                    {" · "}
+                    {snap.species} {ru(snap.species, "вид", "вида", "видов")}
+                    <span className="hidden sm:inline"> · поколение {snap.maxGeneration}</span>
+                    {snap.paused ? (
+                      <span className="text-coral"> · пауза</span>
+                    ) : (
+                      <span> · ×{snap.speed}</span>
+                    )}
+                  </>
+                ) : (
+                  "капля собирается"
+                )}
+              </p>
+            </div>
+            {!fold ? (
+              <EventTicker items={eventItems} open={eventsOpen} onClick={onToggleEvents} />
+            ) : null}
           </div>
-          {!fold ? (
-            <EventTicker items={eventItems} open={eventsOpen} onClick={onToggleEvents} />
-          ) : null}
-        </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <div className="flex gap-1">
-            <HudIconButton
-              label={topOpen ? "Свернуть верхнюю панель" : "Развернуть верхнюю панель"}
-              pressed={!topOpen}
-              tone="live"
-              onClick={onToggleOpen}
-            >
-              {topOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-            </HudIconButton>
-            <HudIconButton
-              label={snap?.paused ? "Пуск" : "Пауза"}
-              pressed={snap?.paused ?? false}
-              onClick={onTogglePause}
-            >
-              {snap?.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-            </HudIconButton>
-            <div
-              role="group"
-              aria-label="Вид"
-              className="flex h-10 overflow-hidden rounded-xl bg-ink-2/85 text-xs font-medium"
-            >
-              <button
-                type="button"
-                aria-pressed={view === "2d"}
-                onClick={() => onChooseView("2d")}
-                className={`px-2.5 sm:px-3 ${view === "2d" ? "bg-biolume text-biolume-ink" : "text-mist"}`}
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <div className="flex items-center gap-1">
+              <HudIconButton
+                label={topOpen ? "Свернуть верхнюю панель" : "Развернуть верхнюю панель"}
+                pressed={!topOpen}
+                tone="live"
+                onClick={onToggleOpen}
               >
-                2D
-              </button>
+                {topOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+              </HudIconButton>
+              <HudIconButton
+                label={snap?.paused ? "Пуск" : "Пауза"}
+                pressed={snap?.paused ?? false}
+                onClick={onTogglePause}
+              >
+                {snap?.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+              </HudIconButton>
+              <div
+                role="group"
+                aria-label="Вид"
+                className="flex h-9 overflow-hidden rounded-xl border border-line/70 bg-ink-2/90 text-xs font-medium sm:h-10"
+              >
+                <button
+                  type="button"
+                  aria-pressed={view === "2d"}
+                  onClick={() => onChooseView("2d")}
+                  className={`px-2 sm:px-3 ${view === "2d" ? "bg-biolume text-biolume-ink" : "text-mist"}`}
+                >
+                  2D
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === "3d"}
+                  aria-disabled={!glOk}
+                  disabled={!glOk}
+                  title={glOk ? "Трёхмерный вид" : "3D недоступен: нужен WebGL2"}
+                  onClick={() => onChooseView("3d")}
+                  className={`px-2 sm:px-3 ${
+                    view === "3d"
+                      ? "bg-biolume text-biolume-ink"
+                      : glOk
+                        ? "text-mist"
+                        : "text-muted opacity-50"
+                  }`}
+                >
+                  3D
+                </button>
+              </div>
               <button
                 type="button"
-                aria-pressed={view === "3d"}
-                aria-disabled={!glOk}
-                disabled={!glOk}
-                title={glOk ? "Трёхмерный вид" : "3D недоступен: нужен WebGL2"}
-                onClick={() => onChooseView("3d")}
-                className={`px-2.5 sm:px-3 ${
-                  view === "3d"
+                aria-pressed={microscopeOn}
+                onClick={onToggleMicroscope}
+                title="Режим микроскопа (M)"
+                aria-label="Режим микроскопа (M)"
+                className={`flex h-9 items-center gap-1.5 rounded-xl border border-line/70 px-2 text-xs font-medium transition sm:h-10 sm:px-3 ${
+                  microscopeOn
                     ? "bg-biolume text-biolume-ink"
-                    : glOk
-                      ? "text-mist"
-                      : "text-muted opacity-50"
+                    : "bg-ink-2/90 text-mist hover:bg-line/70"
                 }`}
               >
-                3D
+                <Eye className="size-4" />
+                <span className="hidden sm:inline">Микроскоп</span>
               </button>
+              <HudIconButton
+                label="Горячие клавиши (?)"
+                pressed={shortcutsOpen}
+                tone="live"
+                onClick={onToggleShortcuts}
+              >
+                <HelpCircle className="size-4" />
+              </HudIconButton>
             </div>
-            <button
-              type="button"
-              aria-pressed={microscopeOn}
-              onClick={onToggleMicroscope}
-              title="Режим микроскопа (M)"
-              className={`flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition sm:px-3 ${
-                microscopeOn
-                  ? "bg-biolume text-biolume-ink"
-                  : "bg-ink-2/85 text-mist hover:bg-line/70"
-              }`}
-            >
-              <Eye className="size-4" />
-              <span className="hidden sm:inline">Микроскоп</span>
-            </button>
-          </div>
 
-          {!glOk ? <p className="text-right text-[11px] text-muted">3D: нужен WebGL2</p> : null}
+            {!glOk ? <p className="text-right text-[11px] text-muted">3D: нужен WebGL2</p> : null}
+          </div>
         </div>
-      </div>
 
       {!fold ? (
         <div className="mt-2 flex flex-col gap-1.5">
@@ -235,6 +249,7 @@ export function TopHud({
           {trendSlot}
         </div>
       ) : null}
+      </div>
     </div>
   );
 }
@@ -260,8 +275,8 @@ function HudIconButton({
       aria-pressed={pressed}
       title={label}
       onClick={onClick}
-      className={`flex size-10 items-center justify-center rounded-xl ${
-        pressed ? onClass : "bg-ink-2/85 text-mist"
+      className={`flex size-9 items-center justify-center rounded-xl border border-line/70 sm:size-10 ${
+        pressed ? onClass : "bg-ink-2/90 text-mist hover:bg-line/70"
       }`}
     >
       {children}

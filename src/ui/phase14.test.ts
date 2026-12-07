@@ -35,6 +35,12 @@ import {
 import { readCellDetails } from "./inspect.ts";
 import { MATURE_FRACTION } from "../sim/world/reproduction.ts";
 import { formatUm, niceScaleBar } from "./scale-bar.ts";
+import {
+  SHORTCUT_GROUPS,
+  buildCursorPreview2D,
+  pipetteDispersionRadiusWorld,
+  resolveEscapeAction,
+} from "./tool-preview.ts";
 
 function digest(w: World) {
   const snap = w.snapshot() as unknown as Record<string, unknown>;
@@ -249,5 +255,183 @@ describe("Phase 14 event feed & droplet size helpers", () => {
     assert.equal(d.medium.copper, null);
     assert.equal(w.chemicals.anyField("antibiotic"), undefined);
     assert.equal(w.chemicals.anyField("copper"), undefined);
+  });
+
+  it("builds accurate 2D cursor previews for pipette spread/uniform, seed, cross, and brush tools", () => {
+    assert.equal(
+      buildCursorPreview2D({
+        tool: "watch",
+        x: 500,
+        y: 500,
+        footprintRadiusWorld: 240,
+        membraneRadius0: 240,
+        pipetteId: "phosphate",
+        pipetteDoseIndex: 1,
+        pipetteMode: "spread",
+        presetLabel: "Водоросль",
+        presetGene: { size: 0.4, hue: 110 },
+        mate: null,
+      }),
+      null,
+    );
+
+    const spread = buildCursorPreview2D({
+      tool: "pipette",
+      x: 510,
+      y: 490,
+      footprintRadiusWorld: 240,
+      membraneRadius0: 240,
+      pipetteId: "glucose",
+      pipetteDoseIndex: 2,
+      pipetteMode: "spread",
+      presetLabel: "Водоросль",
+      presetGene: { size: 0.4, hue: 110 },
+      mate: null,
+    });
+    assert.ok(spread && spread.kind === "pipette" && spread.mode === "spread");
+    assert.equal(spread.radius, pipetteDispersionRadiusWorld(240));
+    assert.match(spread.label ?? "", /C₆H₁₂O₆/);
+    assert.match(spread.sublabel ?? "", /точечно/i);
+
+    const uniform = buildCursorPreview2D({
+      tool: "pipette",
+      x: 510,
+      y: 490,
+      footprintRadiusWorld: 240,
+      membraneRadius0: 255,
+      pipetteId: "antibiotic",
+      pipetteDoseIndex: 0,
+      pipetteMode: "uniform",
+      presetLabel: "Водоросль",
+      presetGene: { size: 0.4, hue: 110 },
+      mate: null,
+    });
+    assert.ok(uniform && uniform.kind === "pipette" && uniform.mode === "uniform");
+    assert.equal(uniform.uniformRadius, 255);
+    assert.match(uniform.sublabel ?? "", /uniform/i);
+
+    const seed = buildCursorPreview2D({
+      tool: "seed",
+      x: 450,
+      y: 470,
+      footprintRadiusWorld: 240,
+      membraneRadius0: 240,
+      pipetteId: "phosphate",
+      pipetteDoseIndex: 1,
+      pipetteMode: "spread",
+      presetLabel: "Медуза",
+      presetGene: { size: 0.6, hue: 145 },
+      mate: null,
+    });
+    assert.ok(seed && seed.kind === "seed" && seed.hue === 145 && seed.radius >= 14);
+    assert.equal(seed.label, "Медуза");
+
+    const crossLinked = buildCursorPreview2D({
+      tool: "cross",
+      x: 560,
+      y: 520,
+      footprintRadiusWorld: 240,
+      membraneRadius0: 240,
+      pipetteId: "phosphate",
+      pipetteDoseIndex: 1,
+      pipetteMode: "spread",
+      presetLabel: "Водоросль",
+      presetGene: { size: 0.4, hue: 110 },
+      mate: { x: 480, y: 495, name: "Хлорелла" },
+    });
+    assert.ok(crossLinked && crossLinked.kind === "cross");
+    assert.equal(crossLinked.fromX, 480);
+    assert.equal(crossLinked.fromY, 495);
+    assert.match(crossLinked.sublabel ?? "", /Хлорелла/);
+
+    const toxin = buildCursorPreview2D({
+      tool: "toxin",
+      x: 500,
+      y: 500,
+      footprintRadiusWorld: 240,
+      membraneRadius0: 240,
+      pipetteId: "phosphate",
+      pipetteDoseIndex: 1,
+      pipetteMode: "spread",
+      presetLabel: "Водоросль",
+      presetGene: { size: 0.4, hue: 110 },
+      mate: null,
+    });
+    assert.ok(toxin && toxin.kind === "brush" && toxin.radius === 78);
+  });
+
+  it("resolves Escape priority chain cleanly and ships complete shortcut reference", () => {
+    assert.equal(
+      resolveEscapeAction({
+        shortcutsOpen: true,
+        activeDrawer: "env",
+        microscopeOn: true,
+        tool: "pipette",
+        hasMate: true,
+        hasSelection: true,
+      }),
+      "close-shortcuts",
+    );
+    assert.equal(
+      resolveEscapeAction({
+        shortcutsOpen: false,
+        activeDrawer: "events",
+        microscopeOn: true,
+        tool: "pipette",
+        hasMate: true,
+        hasSelection: true,
+      }),
+      "close-drawer",
+    );
+    assert.equal(
+      resolveEscapeAction({
+        shortcutsOpen: false,
+        activeDrawer: null,
+        microscopeOn: true,
+        tool: "pipette",
+        hasMate: false,
+        hasSelection: true,
+      }),
+      "exit-microscope",
+    );
+    assert.equal(
+      resolveEscapeAction({
+        shortcutsOpen: false,
+        activeDrawer: null,
+        microscopeOn: false,
+        tool: "cross",
+        hasMate: true,
+        hasSelection: true,
+      }),
+      "reset-tool",
+    );
+    assert.equal(
+      resolveEscapeAction({
+        shortcutsOpen: false,
+        activeDrawer: null,
+        microscopeOn: false,
+        tool: "watch",
+        hasMate: false,
+        hasSelection: true,
+      }),
+      "clear-selection",
+    );
+    assert.equal(
+      resolveEscapeAction({
+        shortcutsOpen: false,
+        activeDrawer: null,
+        microscopeOn: false,
+        tool: "watch",
+        hasMate: false,
+        hasSelection: false,
+      }),
+      "none",
+    );
+
+    assert.equal(SHORTCUT_GROUPS.length, 3);
+    const allKeys = SHORTCUT_GROUPS.flatMap((g) => g.items.map((item) => item.keys));
+    assert.ok(allKeys.some((k) => k.includes("M")));
+    assert.ok(allKeys.some((k) => k.includes("?")));
+    assert.ok(allKeys.some((k) => k.includes("Esc")));
   });
 });
