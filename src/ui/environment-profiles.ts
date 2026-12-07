@@ -6,23 +6,13 @@ import {
   type SurfaceProperties,
 } from "../sim/physics/surface.ts";
 import type { LabControls, LabPopulation } from "../sim/lab/controls.ts";
-import {
-  DROP_RADIUS_MAX,
-  VOL_MIN,
-  type SeasonId,
-  type WeatherId,
-} from "../sim/world/shared.ts";
+import { DROP_RADIUS_MAX, VOL_MIN, type SeasonId, type WeatherId } from "../sim/world/shared.ts";
 import type { World } from "../sim/world.ts";
 
 export type PondSubmode = "open" | "closed";
 
 export type EnvironmentProfileId =
-  | "glass-slide"
-  | "leaf-dew"
-  | "stone-puddle"
-  | "plastic-bead"
-  | "brackish-biofilm"
-  | "pond";
+  "glass-slide" | "leaf-dew" | "stone-puddle" | "plastic-bead" | "brackish-biofilm" | "pond";
 
 export type FluxConfig = {
   gasExchange: boolean;
@@ -588,10 +578,7 @@ export function detectPondSubmode(world: Pick<World, "flux">): PondSubmode {
   return world.flux.nutrientInput > 0 ? "open" : "closed";
 }
 
-export function applySubstrate(
-  world: World,
-  substrateId: SubstrateId,
-): ApplySubstrateResult {
+export function applySubstrate(world: World, substrateId: SubstrateId): ApplySubstrateResult {
   const contactAngleDeg = substrateContactAngleDeg(substrateId);
   const requestedUl = world.droplet.volumeUl;
   world.applyLabControls({

@@ -41,8 +41,14 @@ function assertBooksBalanced(w: World, label: string) {
   const c = w.conservation();
   assert.ok(Math.abs(c.water.residual) < 1e-9, `${label} water residual ${c.water.residual}`);
   assert.ok(Math.abs(c.carbon.residual) < 1e-9, `${label} carbon residual ${c.carbon.residual}`);
-  assert.ok(Math.abs(c.nitrogen.residual) < 1e-9, `${label} nitrogen residual ${c.nitrogen.residual}`);
-  assert.ok(Math.abs(c.phosphorus.residual) < 1e-9, `${label} phosphorus residual ${c.phosphorus.residual}`);
+  assert.ok(
+    Math.abs(c.nitrogen.residual) < 1e-9,
+    `${label} nitrogen residual ${c.nitrogen.residual}`,
+  );
+  assert.ok(
+    Math.abs(c.phosphorus.residual) < 1e-9,
+    `${label} phosphorus residual ${c.phosphorus.residual}`,
+  );
 }
 
 describe("v1.1 substrate and environment registries", () => {
@@ -58,7 +64,9 @@ describe("v1.1 substrate and environment registries", () => {
       const bounds = substrateVolumeBoundsUl(id);
 
       assert.equal(profile.id, id);
-      assert.ok(profile.label.length > 0 && profile.shortLabel.length > 0 && profile.note.length > 0);
+      assert.ok(
+        profile.label.length > 0 && profile.shortLabel.length > 0 && profile.note.length > 0,
+      );
       assert.ok(Math.abs(profile.contactAngleDeg - substrateContactAngleDeg(id)) < 1e-12);
       assert.ok(Math.abs(profile.contactAngleDeg - (core.contactAngle * 180) / Math.PI) < 1e-12);
       assert.equal(phys.adhesion, core.adhesion);
@@ -189,7 +197,10 @@ describe("v1.1 applyEnvironmentProfile and Microaquarium / Pond mode", () => {
     assert.equal(nonResetControls.book, false);
     assert.equal(nonResetControls.populations, undefined);
 
-    const res = applyEnvironmentProfile(w, "pond", { resetCommunity: false, pondSubmode: "closed" });
+    const res = applyEnvironmentProfile(w, "pond", {
+      resetCommunity: false,
+      pondSubmode: "closed",
+    });
     assert.equal(res.resetCommunity, false);
     assert.equal(res.pondSubmode, "closed");
     assert.deepEqual(
@@ -206,7 +217,10 @@ describe("v1.1 applyEnvironmentProfile and Microaquarium / Pond mode", () => {
   it("holds pond volume beyond 9s skyHold window while preserving O2/CO2 gas exchange in open and closed submodes", () => {
     for (const submode of ["open", "closed"] as const) {
       const w = new World(41);
-      const res = applyEnvironmentProfile(w, "pond", { resetCommunity: true, pondSubmode: submode });
+      const res = applyEnvironmentProfile(w, "pond", {
+        resetCommunity: true,
+        pondSubmode: submode,
+      });
       assert.equal(res.pondSubmode, submode);
       assert.equal(res.volumeHeld, true);
       assert.equal(isVolumeHeld(w), true);
@@ -295,7 +309,14 @@ describe("v1.1 applyEnvironmentProfile and Microaquarium / Pond mode", () => {
 describe("v1.1 static read-only & purity audit", () => {
   it("keeps environment-profiles.ts free of RNG, lazy-field creation, DOM APIs, and banned claims", () => {
     const src = readFileSync(new URL("./environment-profiles.ts", import.meta.url), "utf8");
-    for (const forbidden of ["simRandom", "ensureLazy", "Math.random", "window", "document", "localStorage"]) {
+    for (const forbidden of [
+      "simRandom",
+      "ensureLazy",
+      "Math.random",
+      "window",
+      "document",
+      "localStorage",
+    ]) {
       assert.equal(src.includes(forbidden), false, `forbidden symbol ${forbidden} found`);
     }
     assert.equal(BANNED_CLAIMS_RE.test(src), false, "banned falseClaim wording found");
@@ -318,7 +339,10 @@ describe("v1.1 static read-only & purity audit", () => {
       patterns.add(spec.canvas2d.pattern);
 
       const brightLens = resolveLensVisuals(id, "bright", true);
-      assert.ok(brightLens.ink[0] < 0.3 && brightLens.ink[1] < 0.4, `${id} bright ink must stay dark`);
+      assert.ok(
+        brightLens.ink[0] < 0.3 && brightLens.ink[1] < 0.4,
+        `${id} bright ink must stay dark`,
+      );
 
       const bright2D = resolve2DSubstrateStyle(id, "bright");
       assert.equal(bright2D.stageFill, null);

@@ -67,7 +67,7 @@
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim           # научные тесты (279 после Phase 14)
+npm run test:sim           # научные тесты (281 после v1.1)
 npm run test:platform      # тесты платформенного слоя
 npm run scientific-audit   # exit 0, без drift вердикта
 npm run check:baselines    # литералы 7dd09c49 и 0694e5b4 на месте
