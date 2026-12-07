@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { fnv1a } from "../sim/lab/hash.ts";
+import { PRESETS, World } from "../sim/world.ts";
+import {
+  MAX_ZOOM_2D,
+  MIN_ZOOM_2D,
+  clampFocus2D,
+  clampZoom2D,
+  damp,
+  formatZoomLabel,
+  magnification3D,
+  panLimit2D,
+  umPerPixel2D,
+  umPerPixel3D,
+} from "./camera-math.ts";
+import {
+  DROPLET_SIZE_PRESETS,
+  describeDropletGeometry,
+  dropletVolumeBoundsUl,
+  nearestDropletPresetId,
+  radiusScaleForVolumeUl,
+  sliderToVolumeUl,
+  volumeUlToSlider,
+} from "./droplet-presets.ts";
+import {
+  buildEventFeed,
+  classifyEventText,
+  classifyJournalType,
+  formatJournalEntry,
+  readWorldEventFeed,
+} from "./events.ts";
+import { formatUm, niceScaleBar } from "./scale-bar.ts";
+
+function digest(w: World) {
+  const snap = w.snapshot() as unknown as Record<string, unknown>;
+  const { pace: _pace, ...rest } = snap;
+  void _pace;
+  return {
+    capture: fnv1a(JSON.stringify(w.capture())),
+    snapshot: fnv1a(JSON.stringify(rest)),
+    rng: w.rng.state,
+  };
+}
+
+describe("Phase 14 camera math", () => {
+  it("clamps zoom bounds and damps smoothly", () => {
+    assert.equal(clampZoom2D(0.2), MIN_ZOOM_2D);
+    assert.equal(clampZoom2D(42), MAX_ZOOM_2D);
+    assert.equal(clampZoom2D(Number.NaN), MIN_ZOOM_2D);
+    assert.equal(clampZoom2D(6.5), 6.5);
+
+    const next = damp(1, 5, 10, 0.1);
+    assert.ok(next > 1 && next < 5);
+    assert.equal(damp(3, 8, 10, 0), 3);
+  });
+
+  it("bounds 2D pan radius and keeps focus at center on overview", () => {
+    assert.equal(panLimit2D(1000, 1), 0);
+    const lim = panLimit2D(1000, 4);
+    assert.ok(lim > 300 && lim < 500);
+    assert.deepEqual(clampFocus2D(800, 900, 500, 500, 1000, 1), { x: 500, y: 500 });
+
+    const clamped = clampFocus2D(5000, 500, 500, 500, 1000, 4);
+    assert.ok(Math.abs(Math.hypot(clamped.x - 500, clamped.y - 500) - lim) < 1e-9);
+  });
+
+  it("computes pixel scale and magnification for 2D and 3D", () => {
+    assert.equal(umPerPixel2D(0.5), 4);
+    assert.equal(umPerPixel2D(0), 0);
+    const scale3d = umPerPixel3D(10, 38, 800);
+    assert.ok(scale3d > 0.5 && scale3d < 2);
+    assert.equal(umPerPixel3D(10, 38, 0), 0);
+    assert.ok(Math.abs(magnification3D(7, 14) - 2) < 1e-9);
+    assert.equal(formatZoomLabel(1.01), "обзор");
+    assert.equal(formatZoomLabel(2.46), "×2.5");
+    assert.equal(formatZoomLabel(14.2), "×14");
+  });
+});
+
+describe("Phase 14 scale bar", () => {
+  it("formats micrometres and millimetres and picks 1-2-5 steps inside pixel window", () => {
+    assert.equal(formatUm(2), "2.0 мкм");
+    assert.equal(formatUm(250), "250 мкм");
+    assert.equal(formatUm(1000), "1 мм");
+    assert.equal(formatUm(2500), "2.5 мм");
+    assert.equal(niceScaleBar(0), null);
+    assert.equal(niceScaleBar(Number.NaN), null);
+
+    for (const umPerPx of [0.15, 0.5, 1.8, 4.5, 18]) {
+      const bar = niceScaleBar(umPerPx);
+      assert.ok(bar !== null);
+      assert.ok(bar.px >= 44 && bar.px <= 140, `bar.px=${bar.px} for umPerPx=${umPerPx}`);
+    }
+  });
+});
+
+describe("Phase 14 event feed & droplet size helpers", () => {
+  it("classifies, groups consecutive journal entries, and respects filters", () => {
+    assert.equal(classifyEventText("Конъюгация: A → B, ген «Фото»"), "genetics");
+    assert.equal(classifyEventText("Дождь. Снаружи пришла вода"), "environment");
+    assert.equal(classifyJournalType("pipette"), "lab");
+    assert.match(formatJournalEntry({ time: 10, type: "birth", detail: "деление" }), /Размножение/);
+
+    const feed = buildEventFeed(
+      [
+        { id: 1, text: "Снаружи: весна, ясно" },
+        { id: 2, text: "Новый вид: Род-2, пастух" },
+      ],
+      [
+        { time: 10, type: "birth", detail: "деление" },
+        { time: 11.5, type: "birth", detail: "деление" },
+        { time: 12.2, type: "birth", detail: "деление" },
+        { time: 20, type: "pipette", detail: "phosphate" },
+      ],
+      { mode: "journal" },
+    );
+    assert.equal(feed.length, 2);
+    assert.equal(feed[0]?.category, "lab");
+    assert.equal(feed[1]?.count, 3);
+    assert.match(feed[1]!.text, /×3$/);
+
+    const chr = buildEventFeed(
+      [
+        { id: 1, text: "Снаружи: весна, ясно" },
+        { id: 2, text: "Новый вид: Род-2, пастух" },
+      ],
+      [],
+      { mode: "chronicle", category: "genetics" },
+    );
+    assert.equal(chr.length, 1);
+    assert.equal(chr[0]?.text, "Новый вид: Род-2, пастух");
+  });
+
+  it("readWorldEventFeed keeps capture, snapshot and rng strictly untouched", () => {
+    const a = new World(7);
+    a.sow(PRESETS.grazer, 460, 480);
+    a.addSubstance("phosphate", 0.05, 500, 500);
+
+    const b = new World(7);
+    b.sow(PRESETS.grazer, 460, 480);
+    b.addSubstance("phosphate", 0.05, 500, 500);
+
+    for (let i = 0; i < 120; i++) {
+      a.step(1 / 30);
+      b.step(1 / 30);
+      readWorldEventFeed(a, { mode: "chronicle", category: "all" });
+      readWorldEventFeed(a, { mode: "journal", category: "ecology" });
+    }
+    assert.deepEqual(digest(a), digest(b));
+  });
+
+  it("maps droplet volumes cleanly between µL, radiusScale, presets, and geometry", () => {
+    const { minUl, maxUl } = dropletVolumeBoundsUl();
+    assert.ok(minUl > 0.15 && minUl < 0.3);
+    assert.ok(maxUl > 15 && maxUl < 20);
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const ul = sliderToVolumeUl(t, minUl, maxUl);
+      assert.ok(Math.abs(volumeUlToSlider(ul, minUl, maxUl) - t) < 1e-9);
+    }
+    assert.ok(Math.abs(radiusScaleForVolumeUl(0.588) - 1) < 0.01);
+    assert.equal(nearestDropletPresetId(DROPLET_SIZE_PRESETS[2]!.volumeUl), "medium");
+    assert.equal(nearestDropletPresetId(3.0), null);
+
+    const w = new World(3);
+    const info = describeDropletGeometry(w.droplet);
+    assert.ok(info.diameterUm > 1000 && info.heightUm > 400 && Math.abs(info.contactAngleDeg - 68) < 1e-6);
+  });
+});
