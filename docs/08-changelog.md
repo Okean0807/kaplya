@@ -8,13 +8,28 @@
 |---|---|
 | main | `c531f68` — слиты PR #1–#16; CI и деплой Vercel зелёные |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
-| Открытые PR | PR #17 (`phase-12-growth` → `main`, `DIRTY` по `docs/`); Phase 13 выполнена в ветке `phase-13-lifecycle-kinetics` (без push/PR/слияния по заданию) |
-| Научная фаза | Phase 12 в PR #17; **Phase 13 завершена** в `phase-13-lifecycle-kinetics` (Шаги 1–4 + `Phase 13: fingerprint` `505e0a7`) |
-| Отпечаток / вердикт | Phase 13: **`7dd09c49`** (прежний Phase 12: `b24060e2`) / **`0694e5b4`** |
-| world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
-| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов (45 старых + 12 Phase 13) |
-| Следующий шаг | Переход к **Шагу 5 (финализация) Phase 14** (финальная верификация и индексные документы `00-INDEX.md` / `04-phase-history.md` в ветке `phase-14-ux-microscope`); прогон CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
-| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Финальная приёмка Phase 14 (Шаг 5) и прогон CI с `node_modules`. 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+| Открытые PR | PR #17 (`phase-12-growth` → `main`, `DIRTY` по `docs/`); Phase 13 выполнена в ветке `phase-13-lifecycle-kinetics`; **Phase 14 завершена** в ветке `phase-14-ux-microscope` (без push/PR по заданию) |
+| Научная фаза | Phase 12 в PR #17; **Phase 13 завершена** в `phase-13-lifecycle-kinetics`; **Phase 14 (не-научная: UX/UI, камера, «Микроскоп») завершена** в `phase-14-ux-microscope` |
+| Отпечаток / вердикт | **`7dd09c49`** / **`0694e5b4`** (не менялись в Phase 14) |
+| world.ts | 2 147 строк + 12 модулей в `src/sim/world/` (не тронут в Phase 14) |
+| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов |
+| Следующий шаг | Прогон CI (`npm ci`, `typecheck`, `lint`, `test:sim` с `v2.test.ts`, `test:platform`, `build`) на ветке `phase-14-ux-microscope`, ревью и разрешение конфликта `docs/` в PR #17 / слияние фаз |
+| Открытые вопросы | 1) Запустить полный CI с `node_modules` для `phase-14-ux-microscope`. 2) Разрешить конфликт `docs/` в PR #17. 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) и наблюдение по `World.sow()` (`bindSimRng`) остаются в бэклоге Phase 15. |
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 5 / финализация): троттлинг React-UI 4–6 Гц, полная верификация и индексные документы — ветка `phase-14-ux-microscope`
+
+- **Read-only граница (вся Phase 14, коммиты `764add4`..`47ef730`):** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..47ef730 -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, 57 `experimentHash`, `SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"` и все 5 golden-хешей не менялись; платформенный слой (`.grok/`, `src/lib/`, `migrations/`, `scripts/`, `public/`) не затронут.
+- **Код Шага 5 (`47ef730`):**
+  - `src/ui/throttle.ts`, `src/ui/events.ts`: добавлены `UI_POLL_MS = 220` (~4,5 Гц), `UI_INTERACTION_MIN_MS = 180` (≤ 5,5 Гц), `createThrottleGate`, `cameraHudEqual` и `eventFeedEqual`.
+  - `src/components/droplet-app.tsx`: фоновый опрос переведён на `220 мс`, непрерывные 60 FPS жесты (`stepKeyPan`, `onWheel`, `pinch`/`panDrag`/`watchDrag`, протяжка `light`/`nutrient`/`toxin` в `apply(p, true)`) троттлятся до `180 мс` с немедленной финализацией на `endPointer`, посторонние клавиши в `onKeyDown` не вызывают `snapshot()`/`readCellDetails()`, лента событий и состояние камеры дедуплицируются без лишних ре-рендеров React.
+  - `src/ui/phase14.test.ts`: добавлены 3 теста троттлинга (симуляция 60 FPS за 1 с → `4..6` срабатываний) и дедупликации (`15/15 PASS`).
+- **Проверки на `47ef730`:**
+  - `npm run check:baselines` **OK** (`7dd09c49` / `0694e5b4`); `npm run scientific-audit` **exit 0** (`0694e5b4`); `PRESETS_COUNT = 57` (`src/sim/lab/` diff пуст).
+  - Офлайн-набор `test:sim` (18 файлов без `three`): **265/265 PASS** (`world-golden` `5/5` с `restored === continuous` `5/5` + `readonly` `4/4` + `view3d` `15/15` = `24/24`; `foundation..phase9 + persistence + substances` = `161/161`; `phase12 + phase13` = `22/22`; `phase11` = `36/36`; `phase10` = `22/22` на холостом CPU за `670.68 мс` после срабатывания известного порога на строке 427 при пакетной нагрузке).
+  - Офлайн `test:platform`: **218/218 PASS** (включая `phase14.test.ts` `15/15`); статический аудит по 24 файлам Phase 14 = `0` проблем, `0` запрещённых формулировок. (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)
+- **Документация:** финализирован `docs/reports/phase-14-report.md`, обновлены `docs/00-INDEX.md`, `docs/04-phase-history.md`, `docs/07-roadmap.md` и `docs/08-changelog.md`.
 
 ---
 

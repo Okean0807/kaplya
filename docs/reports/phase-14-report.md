@@ -151,3 +151,69 @@
 - `npm run scientific-audit` → **PASS (exit 0)**, вердикт `0694e5b4`.
 - Офлайн-набор `test:sim` (`world-golden` `5` + `readonly` `4` + `view3d` `15` + 14 наборов `foundation`/`phase2..9`/`persistence`/`substances`/`phase11..13` `219` + `phase10.test.ts` `22`) → **265/265 PASS** (без `v2.test.ts`, требующего Three.js из `node_modules`).
 - Офлайн-тесты `test:platform` (`scripts/*.test.mjs`, `readiness-schedule`, `sign-in-gate`, `src/ui/phase14.test.ts` `12/12`) → **215/215 PASS**. (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)
+
+---
+
+## Шаг 5 — Троттлинг обновлений React-UI (4–6 Гц), финальная верификация и закрытие Phase 14
+
+**Коммит кода:** `47ef730`
+
+### 1. Реализованные изменения по производительности UI
+
+1. **DOM-независимый модуль троттлинга и дедупликации (`src/ui/throttle.ts`, `src/ui/events.ts`):**
+   - Заданы целевые интервалы `UI_POLL_MS = 220` мс (~`4,55 Гц` для фонового опроса `World`) и `UI_INTERACTION_MIN_MS = 180` мс (≤ `5,56 Гц` для непрерывных пользовательских жестов поверх 60 FPS Canvas 2D / WebGL2).
+   - Реализован `createThrottleGate` (`shouldRun(nowMs, force)`, `mark`, `reset`): дискретные клики и контролируемые ползунки передают `force = true` и обновляют React-интерфейс немедленно, а непрерывные потоки (перетаскивание кистей света/корма/токсина, колесо мыши, пинч, панорамирование мышью и клавиатурный цикл `stepKeyPan`) ограничиваются интервалом `≥ 180 мс` без перерисовок DOM на каждом кадре.
+   - Реализованы `cameraHudEqual` (`src/ui/throttle.ts`) и `eventFeedEqual` (`src/ui/events.ts`), предотвращающие холостые ре-рендеры React при неизменных параметрах камеры (`zoom`, `follow`, `umPerPixel`) и неизменной ленте «Хроники»/журнала.
+
+2. **Изоляция кадровых циклов от React (`src/components/droplet-app.tsx`):**
+   - Фоновый таймер опроса синхронизирован на `UI_POLL_MS = 220` мс через `syncWorldLocal(true)` и `readCam(true)` с дедупликацией `eventFeedEqual` и `cameraHudEqual`.
+   - В `stepKeyPan` (цикл `requestAnimationFrame`), `onWheel`, а также в `onPointerMove` (`pinch`, `panDrag`, `watchDrag`) и `apply(p, true)` (непрерывная протяжка инструментов `light` / `nutrient` / `toxin`) вызовы `syncCam(false)` / `sync(!fromMove)` троттлятся окном `180 мс`; в `endPointer` при отпускании кнопки или пальца выполняется однократная финализация (`sync(true)` / `syncCam(true)`).
+   - В `onKeyDown` добавлен флаг `handled`: посторонние клавиши больше не вызывают `world.snapshot()`, `readCellDetails()` и `readWorldEventFeed()`.
+   - Проверена целостность ленивого чанка 3D (`lazy(() => import("@/components/view3d-bar"))`, динамический `import("@/view3d/scene")`).
+
+3. **Новые тесты (`src/ui/phase14.test.ts`):**
+   - Добавлены 3 теста в группу `Phase 14 Step 5 UI throttling and deduplication`: симуляция 60-кадрового ввода за `1000 мс` (строго `4..6` срабатываний вместо `60`), `cameraHudEqual` и `eventFeedEqual` (**`15/15 PASS`**).
+
+### 2. Результаты проверок на финальном коммите кода `47ef730`
+
+| Проверка | Результат | Примечание |
+|---|---|---|
+| `git diff --name-only 84a0b12..47ef730 -- src/sim/` | **`src/sim/render.ts`** (1 файл) | Ядро науки, `World`, `World.snapshot()`, физика/химия/биология/лаборатория (`src/sim/lab/`) не изменялись |
+| `git diff --name-only 84a0b12..47ef730 -- .grok/ src/lib/ migrations/ scripts/ public/` | **0 файлов** | Платформенный слой не затронут |
+| `npm run check:baselines` | **OK** | `SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"` |
+| `npm run scientific-audit` | **PASS (exit 0)** | Вердикт `0694e5b4` (`0` ошибок, `A001–A019`, `L001–L008`) |
+| 57 пресетов лаборатории | **OK** | `presetList().length === 57`, `UNIQUE_HASHES = 56`, `src/sim/lab/` diff пуст |
+| `world-golden` (5) + `readonly` (4) + `view3d` (15) | **24/24 PASS** | `world-golden` `5/5`, `restored === continuous` `5/5`; 300-шаговый read-only тест зелёный |
+| `foundation` + `phase2..9` + `persistence` + `substances` | **161/161 PASS** | `63/63` сьютов |
+| `phase12.test.ts` + `phase13.test.ts` | **22/22 PASS** | `10/10` сьютов |
+| `phase11.test.ts` (отдельный прогон) | **36/36 PASS** | `8/8` сьютов (`duration_ms: 277114.70`) |
+| `phase10.test.ts` | **22/22 PASS** (на холостом CPU) | В пакетном прогоне сразу после тяжёлых наборов сработала известная таймерная проверка на строке 427 (`docs/07-roadmap.md:114`); при одиночном запуске — **`22/22 PASS` (`670.68 мс`)**, отпечаток `7dd09c49` PASS |
+| Суммарный офлайн-прогон `test:sim` (18 файлов без `three`) | **265/265 PASS** | Покрывает все Node-совместимые научные и read-only наборы |
+| `node --experimental-strip-types --test src/ui/phase14.test.ts` | **15/15 PASS** | Включая read-only `readWorldEventFeed`, `readCellDetails` и троттлинг `4–6 Гц` |
+| Офлайн-часть `test:platform` (`scripts/*.test.mjs`, `readiness-schedule`, `sign-in-gate`, `phase14.test.ts`) | **218/218 PASS** | Без npm-зависимостей |
+| Статический аудит по 24 файлам Phase 14 | **0 проблем** | `0` неиспользуемых импортов, `0` не-компонентных экспортов в `.tsx`, `0` `simRandom`/`ensureLazy`/`ensureGenes`/`countNear`, `0` отладочных логов/TODO, `0` запрещённых формулировок |
+| `npm ci`, `typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` | **Ожидают CI (`node_modules`)** | В офлайн-VM нет доступа к `registry.npmjs.org` (`EAI_AGAIN`) |
+
+---
+
+## Итоговая сводка Phase 14 (Шаги 1–5)
+
+| Шаг | Содержание | Коммит кода | Ключевые файлы |
+|---|---|---|---|
+| 1 | Чистый слой `src/ui/*`, декомпозиция HUD/ящиков, «Хроника», настройки размера капли `µL`, `phase14.test.ts` | `764add4` | `package.json`, `src/ui/{camera-math,scale-bar,events,droplet-presets}.ts`, `src/components/hud/{types,top-hud,tool-dock,event-feed}.tsx`, `src/components/drawers/{droplet-size-panel,environment-drawer}.tsx`, `src/components/droplet-app.tsx` |
+| 2 | Камера 2D/3D (до `18×` / `minDistance = 0.16`, демпфирование, «Изометрия»), панорамирование во всех инструментах, `WASD`/стрелки, двойной клик, линейка `µm` | `4b9dd24` | `src/ui/camera-math.ts`, `src/sim/render.ts`, `src/view3d/{camera,scene,view3d.test}.ts`, `src/components/{view3d-bar.tsx,droplet-app.tsx}`, `src/components/hud/{camera-hud,top-hud}.tsx` |
+| 3 | Сквозной режим «Микроскоп» (2D/3D, `M`, фильтры, прицел), глубокий 3-вкладочный `CellInspector` поверх `Sheet3D`, 300-шаговое доказательство неизменности | `088a27f` | `src/ui/inspect.ts`, `src/view3d/readonly.test.ts`, `src/components/sheet3d.tsx`, `src/components/microscope/{microscope-overlay,cell-inspector}.tsx`, `src/sim/render.ts`, `src/components/droplet-app.tsx` |
+| 4 | 2D-предпросмотр курсора (пипетка `spread`/`uniform: 1`, штамм посева, линия `cross`, кисти), модалка `?`, приоритетный `Esc`, контраст HUD в фильтрах и `prefers-reduced-motion` | `2847fe4` | `src/ui/tool-preview.ts`, `src/components/hud/{shortcuts-modal,top-hud,tool-dock}.tsx`, `src/components/microscope/microscope-overlay.tsx`, `src/styles.css`, `src/sim/render.ts`, `src/components/droplet-app.tsx` |
+| 5 | Троттлинг обновлений React-UI на `4–6 Гц`, дедупликация снимков камеры и ленты событий, финальная верификация и индексная документация | `47ef730` | `src/ui/{throttle,events}.ts`, `src/components/droplet-app.tsx`, `src/ui/phase14.test.ts`, `docs/{00-INDEX,04-phase-history,07-roadmap,08-changelog}.md`, `docs/reports/phase-14-report.md` |
+
+### Обязательный чеклист на CI (при наличии сети и `node_modules`)
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm run test:sim          # ожидаемо 279/279 (включая Three-зависимый src/view3d/v2.test.ts)
+npm run test:platform     # включая app-data.test.ts, gate-identity.test.ts и 15/15 phase14.test.ts
+npm run scientific-audit  # exit 0, VERDICT_BASELINE = "0694e5b4"
+npm run check:baselines   # SCIENCE_FINGERPRINT = "7dd09c49", VERDICT_BASELINE = "0694e5b4"
+npm run build             # Vite 8 + Nitro
+```
