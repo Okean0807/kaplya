@@ -215,8 +215,8 @@ describe("Phase 12: glucose uptake matches A011", () => {
           temperatureC: 20,
           weatherSnow: false,
           mineralFactor: 1,
-          limitation: "liebig",
-          medium: { oxygen: 0.9, co2: 0.4, doc: 0, ammonium: 0.9, nitrate: 0.2, nitrogen: 1.1, phosphorus: 0.9, solids: 0.1, pH: 7.2, glucose: g },
+          limitation: "multiplicative",
+          medium: { oxygen: 0.9, co2: 0.4, doc: 0, nitrogen: 1.1, phosphorus: 0.9, solids: 0.1, pH: 7.2, glucose: g },
         },
         1,
         40,
@@ -235,7 +235,7 @@ describe("Phase 12: glucose uptake matches A011", () => {
         const uv = w.chemicals.coords(o.x, o.y, o.z, 500, 500, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
         const s = w.chemicals.sampleAt(uv.u, uv.v, uv.w);
         const g = w.chemicals.lazy?.fields.glucose?.sample(uv.u, uv.v, uv.w) ?? 0;
-        const lim = limitationsOf({ oxygen: s.oxygen, co2: s.co2, doc: s.doc + g, nitrogen: s.nitrogen, phosphorus: s.phosphorus, light: w.light, pH: s.pH, temperature: w.temperatureC, osmolarity: s.solids }, "aerobic", o.photo);
+        const lim = limitationsOf({ oxygen: s.oxygen, co2: s.co2, doc: s.doc + g, nitrogen: s.nitrogen, phosphorus: s.phosphorus, light: w.lightPower, pH: s.pH, temperature: w.temperatureC, osmolarity: s.solids }, "aerobic", o.photo);
         if (lim.carbon < Math.min(lim.nitrogen, lim.phosphorus, lim.oxygen)) cLim++;
       }
       return cLim;
