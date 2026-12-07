@@ -121,3 +121,33 @@
 - `world-golden.test.ts` + `phase14.test.ts` + `readonly.test.ts` + `view3d.test.ts` → **34/34 PASS** (`world-golden` `5/5`, `restored === continuous` `5/5`).
 - Офлайн-набор `test:sim` (`foundation`, `phase2..9`, `persistence`, `substances`, `phase11..13`) → **219/219 PASS** (`81/81 suites`); `phase10.test.ts` → **21/22** (отпечаток `7dd09c49` PASS, таймер на строке 427 `stepMs < 20.0 ms` на холодном JIT контейнера показал `22.65 ms`).
 - Офлайн-тесты платформы (`scripts/*.test.mjs`, `readiness-schedule`, `sign-in-gate`, `phase14.test.ts`) → **213/213 PASS**. (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)
+
+---
+
+## Шаг 4 — Визуальный предпросмотр инструментов в 2D, справка горячих клавиш и адаптивный контраст HUD
+
+**Коммит кода:** `2847fe4`
+
+### 1. Реализованные изменения
+
+1. **Чистый модуль предпросмотра инструментов и клавиатуры (`src/ui/tool-preview.ts`, `src/ui/phase14.test.ts`):**
+   - Реализованы `pipetteDispersionRadiusWorld` и `buildCursorPreview2D`: расчёт предпросмотра под курсором для пипетки (локальное гауссово ядро `spread` с радиусом 2 ячейки сетки `16×16×4` или общекапельное перемешивание `uniform: 1`, формула и доза вещества), посева (силуэт штамма по размеру и `hue`), скрещивания (линия к первому родителю `mateId` с именем рода) и кистей (`Свет`, `Корм`, `Яд`, `Отбор`).
+   - Реализован детерминированный приоритет клавиши `Esc` (`resolveEscapeAction`: модалка `?` → активный ящик → режим «Микроскоп» → сброс инструмента в «Смотреть» → снятие выделения) и структурированный справочник горячих клавиш `SHORTCUT_GROUPS`.
+
+2. **Предпросмотр в 2D и динамический `prefers-reduced-motion` (`src/sim/render.ts`):**
+   - В `drawCursorPreview(ctx, world)` и `drawCursorLabel(ctx, bw, bh)` добавлены: пунктирное кольцо дисперсии / равномерный контур по границе капли для пипетки, полупрозрачный силуэт клетки для посева, пунктирная связь от первого родителя `world.mateId` к курсору для `cross`, и высококонтрастная экранная плашка-подпись рядом с курсором (без вызова `simRandom()` и без мутаций `World`).
+   - В `bindCanvas` добавлена живая подписка на изменение медиазапроса `prefers-reduced-motion: reduce` (с очисткой в функции размонтирования).
+
+3. **Модалка клавиш, опция `uniform: 1`, читаемость HUD и адаптивность (`shortcuts-modal.tsx`, `top-hud.tsx`, `tool-dock.tsx`, `microscope-overlay.tsx`, `styles.css`, `droplet-app.tsx`):**
+   - Создана адаптивная модалка `ShortcutsModal` в `src/components/hud/shortcuts-modal.tsx` (горячая клавиша `?` и кнопка `?` в `src/components/hud/top-hud.tsx`) с закрытием по `Esc`, `×` или клику по фону.
+   - В `src/components/hud/tool-dock.tsx` и `src/components/droplet-app.tsx` добавлен переключатель способа внесения вещества пипеткой (**«Точечно» `spread`** vs **«Равномерно 3D» `uniform: 1`** через `world.addSubstanceUniform`), а также восстановлен импорт `ROLE_LABEL` в `droplet-app.tsx`.
+   - В `src/styles.css` и HUD-компонентах (`TopHud`, `ToolDock`, `MicroscopeOverlay`) введён класс `.kaplya-hud-surface` и правила `[data-optics="bright"]` / `[data-optics="phase"]` с повышенной непрозрачностью подложек и осветлением `--color-muted` (`#b4d2dc`), расширены правила `prefers-reduced-motion` (включая `transition-duration` / `animation-duration` и `scroll-behavior: auto`) и уплотнена шапка/док под `375px` без горизонтального переполнения.
+
+### 2. Проверка read-only контракта и тесты Шага 4 (`2847fe4`)
+
+- `git diff --name-only 84a0b12..HEAD -- src/sim/` → строго **1 файл**: `src/sim/render.ts` (чисто визуальный рендерер; `World`, `World.snapshot()`, физика/химия/биология не затрагивались).
+- Статический аудит (все 14 файлов Phase 14): `0` неиспользуемых импортов, `0` отсутствующих символов, `0` запрещённых вызовов (`simRandom`, `ensureLazy`, `ensureGenes`, `countNear`), `0` запрещённых формулировок (`docs/05-dev-rules.md`, п. 3).
+- `npm run check:baselines` → **OK** (`SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"`).
+- `npm run scientific-audit` → **PASS (exit 0)**, вердикт `0694e5b4`.
+- Офлайн-набор `test:sim` (`world-golden` `5` + `readonly` `4` + `view3d` `15` + 14 наборов `foundation`/`phase2..9`/`persistence`/`substances`/`phase11..13` `219` + `phase10.test.ts` `22`) → **265/265 PASS** (без `v2.test.ts`, требующего Three.js из `node_modules`).
+- Офлайн-тесты `test:platform` (`scripts/*.test.mjs`, `readiness-schedule`, `sign-in-gate`, `src/ui/phase14.test.ts` `12/12`) → **215/215 PASS**. (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)

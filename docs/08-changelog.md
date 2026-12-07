@@ -13,8 +13,19 @@
 | Отпечаток / вердикт | Phase 13: **`7dd09c49`** (прежний Phase 12: `b24060e2`) / **`0694e5b4`** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов (45 старых + 12 Phase 13) |
-| Следующий шаг | Переход к **Шагу 4 Phase 14** (полировка UX/доступности/подсказок и финализация в ветке `phase-14-ux-microscope`); проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
-| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Подтвердить старт Шага 4 Phase 14 (финализация UI и UX). 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+| Следующий шаг | Переход к **Шагу 5 (финализация) Phase 14** (финальная верификация и индексные документы `00-INDEX.md` / `04-phase-history.md` в ветке `phase-14-ux-microscope`); прогон CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
+| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Финальная приёмка Phase 14 (Шаг 5) и прогон CI с `node_modules`. 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 4): 2D-предпросмотр инструментов, режим пипетки `uniform: 1`, справка `?` / `Esc` и контраст HUD — ветка `phase-14-ux-microscope`
+
+- **Read-only граница:** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..HEAD -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, `SCIENCE_FINGERPRINT = "7dd09c49"` и `VERDICT_BASELINE = "0694e5b4"` не менялись.
+- **Код Шага 4 (`2847fe4`):**
+  - `src/ui/tool-preview.ts`, `src/sim/render.ts`: расчёт и 2D-рендеринг визуального предпросмотра под курсором (кольцо дисперсии `spread` или общекапельное распределение `uniform: 1` и плашка вещества/дозы для пипетки, силуэт клетки для посева, пунктирная связь от первого родителя `mateId` для `cross`, контуры кистей `Свет`/`Корм`/`Яд`/`Отбор`), живой слушатель `prefers-reduced-motion` в `bindCanvas`, чистый резолвер `resolveEscapeAction` и справочник `SHORTCUT_GROUPS`.
+  - `src/components/hud/shortcuts-modal.tsx`, `src/components/hud/top-hud.tsx`, `src/components/hud/tool-dock.tsx`, `src/components/microscope/microscope-overlay.tsx`, `src/styles.css`, `src/components/droplet-app.tsx`: модалка горячих клавиш `?`, приоритетный обработчик `Esc`, переключатель пипетки `Точечно` vs `Равномерно 3D` (`addSubstanceUniform`), высококонтрастный стиль `.kaplya-hud-surface` + `[data-optics="bright" | "phase"]`, расширенный `prefers-reduced-motion` и адаптация `375px`/`1280px+`; восстановлен импорт `ROLE_LABEL` в `droplet-app.tsx`.
+  - `src/ui/phase14.test.ts`: добавлены тесты `buildCursorPreview2D`, `pipetteDispersionRadiusWorld`, `resolveEscapeAction` и `SHORTCUT_GROUPS` (`12/12` PASS).
+- **Проверки:** `check:baselines` OK (`7dd09c49`/`0694e5b4`), `scientific-audit` exit 0 (`0694e5b4`), офлайн-набор `test:sim` `265/265 PASS` (`world-golden` `5/5` с `restored === continuous` `5/5`, `readonly` `4/4`, `view3d` `15/15`, 14 наборов `219/219`, `phase10` `22/22`; без `v2.test.ts`), офлайн `test:platform` `215/215 PASS` (включая `phase14.test.ts` `12/12`). Отчёт: `docs/reports/phase-14-report.md`.
 
 ---
 
