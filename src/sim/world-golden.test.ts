@@ -102,15 +102,15 @@ const interventions: Record<number, (w: World) => void> = {
 
 type Pinned = Omit<Hashes, "restored">;
 
-// Phase 12 golden master (A015 GROWTH_CLOCK = 8, A016 persisters, A017 explicit cell domain).
-// Previous Phase 10/11 golden hashes were pinned before Phase 12; `legacyCapture` / `legacyContinuous` still hash
+// Phase 13 golden master (A018 structural maturation, A019 single-Monod DOC + 1.8x/2.5x calibration).
+// Previous Phase 12 golden hashes were pinned before Phase 13; `legacyCapture` / `legacyContinuous` still hash
 // capture() without the trailing stage-R `exact` block. `restored === continuous` holds for all five scenarios.
 const GOLDEN: Record<string, Pinned> = {
-  "sandbox-1": { capture: "d3a4c332", snapshot: "40d3f62c", continuous: "55d22c82", legacyCapture: "f048695f", legacyContinuous: "8a71fbaa" },
-  "sandbox-7": { capture: "137e3d6b", snapshot: "b481eceb", continuous: "e6b95761", legacyCapture: "76939cf7", legacyContinuous: "fdc23fd0" },
-  "sandbox-42": { capture: "79203f5d", snapshot: "ca2322d1", continuous: "b7ba2ea3", legacyCapture: "c100a4e4", legacyContinuous: "483fbbfe" },
-  "laboratory-7": { capture: "a84c7f01", snapshot: "f93008b4", continuous: "9278662e", legacyCapture: "05582dc8", legacyContinuous: "5df3d4a6" },
-  "sandbox-7-interventions": { capture: "736cf688", snapshot: "6936dde1", continuous: "9e3b3626", legacyCapture: "f6689143", legacyContinuous: "e358e63d" },
+  "sandbox-1": { capture: "585dd083", snapshot: "7aa28a9e", continuous: "520357fd", legacyCapture: "e25d072f", legacyContinuous: "03907310" },
+  "sandbox-7": { capture: "ad582187", snapshot: "955a3a53", continuous: "dcd112ed", legacyCapture: "4042720c", legacyContinuous: "f36bffdc" },
+  "sandbox-42": { capture: "f9ceecdd", snapshot: "89e0bda3", continuous: "d0e28fe7", legacyCapture: "48f71b1c", legacyContinuous: "35781adb" },
+  "laboratory-7": { capture: "c93b66b6", snapshot: "be6ec326", continuous: "9e8ddccb", legacyCapture: "56672322", legacyContinuous: "15bb5b32" },
+  "sandbox-7-interventions": { capture: "a22e522d", snapshot: "9f3d01a5", continuous: "ac24281a", legacyCapture: "c8702653", legacyContinuous: "0d08be11" },
 };
 
 const CASES: Record<string, () => Hashes> = {
