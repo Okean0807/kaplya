@@ -683,6 +683,25 @@ export class ChemicalEnvironment {
     return booked;
   }
 
+  /** Phase 13: add a substance uniformly across all 16x16x4 cells (well-mixed lab assay) with exact bookkeeping. */
+  addSubstanceUniform(id: SubstanceId, amount: number, volumeUl: number): number {
+    const def = substanceOf(id);
+    if (!def || !def.pipette || !Number.isFinite(amount) || amount <= 0) return 0;
+    const vol = Math.max(1e-6, volumeUl);
+    const field = (LAZY_IDS as readonly string[]).includes(id) ? this.ensureLazy(id as LazyId) : this.fieldById(id as BaseSubstanceId);
+    const before = field.mean();
+    field.addUniform(amount / vol);
+    const booked = (field.mean() - before) * vol;
+    const { C, N, P } = def.elements;
+    if (id === "oxygen") this.books.oxygenIn += booked;
+    if (C > 0) this.books.carbonIn += booked * C;
+    if (N > 0) this.books.nitrogenIn += booked * N;
+    if (P > 0) this.books.phosphorusIn += booked * P;
+    if (id === "antibiotic") this.lazy!.books.antibioticIn += booked;
+    if (id === "copper") this.lazy!.books.copperIn += booked;
+    return booked;
+  }
+
   /** Phase 11: a cell takes up some drug. The mass moves to the "bound" book. Returns pool units. */
   bindDrug(u: number, v: number, w: number, fraction: number, volumeUl: number): number {
     const field = this.lazy?.fields.antibiotic;

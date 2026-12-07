@@ -595,6 +595,19 @@ export class World {
     return booked;
   }
 
+  /**
+   * Phase 13: add a pipette substance uniformly across the entire 16×16×4 droplet grid (well-mixed laboratory dose).
+   * Uses no random numbers and books exact C/N/P/O₂ and lazy substance mass.
+   */
+  addSubstanceUniform(id: SubstanceId, amount: number): number {
+    const def = substanceOf(id);
+    if (!def || !def.pipette) return 0;
+    const booked = this.chemicals.addSubstanceUniform(id, amount, this.geometry.volumeUl);
+    if (booked > 0 && id === "dissolvedSolids") this.salt = clamp(this.chemicals.dissolvedSolids.mean(), 0, 1);
+    if (booked > 0) this.logLab("pipette", id);
+    return booked;
+  }
+
   /** @internal world module */
   inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome; domain: Domain } {
     const born = mutateGenes(encodeTraits(preset), amp, this.geneRng(), 0);

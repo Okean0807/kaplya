@@ -188,7 +188,14 @@ function applyIntervention(world: World, iv: ExperimentIntervention) {
   else if (iv.type === "CHANGE_SUBSTRATE") world.applyLabControls({ substrate: typeof p.substrate === "string" ? p.substrate : "plastic", book: false });
   else if (iv.type === "ADD_SUBSTANCE") {
     const id = typeof p.substance === "string" ? substanceOf(p.substance) : undefined;
-    if (id) world.addSubstance(id.id, num("amount", 0.015) * Math.max(1e-6, world.geometry.volumeUl), num("x", CX), num("y", CY));
+    if (id) {
+      const mass = num("amount", 0.015) * Math.max(1e-6, world.geometry.volumeUl);
+      if (num("uniform", 0) >= 1) world.addSubstanceUniform(id.id, mass);
+      else {
+        const z = typeof p.z === "number" && Number.isFinite(p.z) ? p.z : undefined;
+        world.addSubstance(id.id, mass, num("x", CX), num("y", CY), z);
+      }
+    }
   }
   world.logLab("intervention", iv.type);
 }
