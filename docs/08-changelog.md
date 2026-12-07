@@ -8,13 +8,26 @@
 |---|---|
 | main | `c531f68` — слиты PR #1–#16; CI и деплой Vercel зелёные |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
-| Открытые PR | Новый интеграционный PR `release/v1.0` → `main` (объединяет Phase 12 + Phase 13 + Phase 14; заменяет PR #17 `phase-12-growth` → `main`) |
+| Открытые PR | [PR #18](https://github.com/Okean0807/kaplya/pull/18) (`release/v1.0` → `main`, `MERGEABLE` / `CLEAN`, CI `47861873739` зелёный; заменяет PR #17 `phase-12-growth` → `main`) |
 | Научная фаза | Phase 12, **Phase 13** (`7dd09c49` / `0694e5b4`) и **Phase 14** (не-научная: UX/UI, камера, «Микроскоп») интегрированы в `release/v1.0` |
 | Отпечаток / вердикт | **`7dd09c49`** / **`0694e5b4`** (не менялись в Phase 14 и при интеграции `release/v1.0`) |
+| Тесты (CI) | `test:sim` **279/279 PASS**, `test:platform` **267/267 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов |
-| Следующий шаг | Полный прогон CI на `release/v1.0` (`npm ci`, `typecheck`, `lint`, `test:sim` с `v2.test.ts`, `test:platform`, `build`), ревью и слияние интеграционного PR в `main` перед релизом v1.0 |
+| Следующий шаг | Ревью и merge **PR #18** в `main`, закрытие устаревшего **PR #17**, тег `v1.0.0` и публикация релиза v1.0 |
 | Открытые вопросы | 1) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) и наблюдение по `World.sow()` (`bindSimRng`) остаются в бэклоге Phase 15. 2) Отдельный пресет для `jelly` по желанию позже. |
+
+---
+
+## 2026-12-07 · Предрелизная финализация v1.0: интеграция `release/v1.0` (PR #18), зелёный CI и документация — ветка `release/v1.0`
+
+- **Интеграция и тестовый CI (`3b5383a`, `e51b7c8`, `6d867ae`):**
+  - Ветка `release/v1.0` создана от `phase-14-ux-microscope` (`7c7f6f7`), выполнено слияние `origin/main` (`c531f68`) с безпотерьным разрешением конфликтов в `docs/{00-INDEX,07-roadmap,08-changelog}.md` (сохранены `docs/05-dev-rules.md` раздел `8a`, промпты `11..13`, записи `2026-12-04` и все секции Phases 12–14).
+  - Устранены тестовые несоответствия TypeScript в `src/sim/chemistry/phase12.test.ts` и `src/sim/chemistry/phase13.test.ts` (поля `AssimilationInput`, `limitation: "multiplicative"`, `w.lightPower`, арность `relativeTo`) без изменения расчётной логики и строгости проверок; в `.github/workflows/ci.yml` добавлен шаг `npm run build`.
+  - Полный прогон GitHub Actions [CI #47861873739](https://github.com/Okean0807/kaplya/actions/runs/47861873739) на `6d867ae` завершён с итоговым статусом **`success`**: `sim` (`7m 31s`: `npm ci`, `typecheck`, `lint`, `test:sim` `279/279`, `scientific-audit`, `check:baselines` `7dd09c49`/`0694e5b4`) и `platform` (`1m 7s`: `npm ci`, `test:platform` `267/267`, `npm run build`).
+- **Предрелизная актуализация документации (`release/v1.0`):**
+  - Обновлён `README.md` под v1.0 (модель Phases 1–13, 57 пресетов, статус модели «ПРИБЛИЖЕНИЕ», режимы 2D/3D, «Микроскоп» `M`, камера и горячие клавиши `?`/`Esc`, команды и правила базовых линий).
+  - В `AGENTS.md` и `docs/05-dev-rules.md` синхронизированы ссылки на актуальный отпечаток `7dd09c49` и число тестов `279`.
 
 ---
 
