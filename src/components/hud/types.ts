@@ -1,28 +1,12 @@
-import {
-  Droplets,
-  Eye,
-  FlaskConical,
-  Heart,
-  Pipette,
-  Sprout,
-  Star,
-  Sun,
-} from "lucide-react";
+import { Droplets, Eye, FlaskConical, Heart, Pipette, Sprout, Star, Sun } from "lucide-react";
 import { PRESETS, type FieldView, type Genome, type Role } from "@/sim/world";
 import { temperatureCFromLegacy } from "@/sim/physics/units";
 import { substanceByView } from "@/sim/chemistry/substances";
 
 export type Tool =
-  | "watch"
-  | "light"
-  | "nutrient"
-  | "pipette"
-  | "toxin"
-  | "seed"
-  | "favor"
-  | "cross";
+  "watch" | "light" | "nutrient" | "pipette" | "toxin" | "seed" | "favor" | "cross";
 
-export type DrawerId = "env" | "species" | "genes" | "events" | "droplet" | null;
+export type DrawerId = "env" | "species" | "genes" | "events" | "droplet" | "scenarios" | null;
 
 export type EnvTab = "medium" | "droplet" | "fields" | "lab";
 
@@ -115,15 +99,7 @@ export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; lab
         { id: "doc", label: "DOC" },
         { id: "nutrient", label: "N/P" },
         ...(
-          [
-            "phosphate",
-            "ammonium",
-            "nitrate",
-            "glucose",
-            "salt",
-            "antibiotic",
-            "copper",
-          ] as const
+          ["phosphate", "ammonium", "nitrate", "glucose", "salt", "antibiotic", "copper"] as const
         ).map((id) => ({
           id,
           label: substanceByView(id)?.display.menu ?? id,

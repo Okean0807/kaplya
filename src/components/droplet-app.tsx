@@ -1,30 +1,10 @@
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import {
-  PRESETS,
-  ROLE_LABEL,
-  SPEEDS,
-  World,
-  type Genome,
-  type Snapshot,
-} from "@/sim/world";
+import { PRESETS, ROLE_LABEL, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
 import type { SubstrateId } from "@/sim/physics/surface";
 import { type AuditCard } from "@/components/lab-panel";
-import {
-  dashboard,
-  ExperimentRunner,
-  parameterSweep,
-  toCSV,
-  toJSON,
-} from "@/sim/lab/runner";
+import { dashboard, ExperimentRunner, parameterSweep, toCSV, toJSON } from "@/sim/lab/runner";
 import { presetById } from "@/sim/lab/presets";
 import { runAudit } from "@/sim/validate/audit";
 import {
@@ -90,19 +70,23 @@ import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
+import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { TourOverlay } from "@/components/hud/tour-overlay";
+import {
+  scenarioOf,
+  scenarioProgressEqual,
+  startScenario,
+  tickScenario,
+  type ScenarioProgress,
+  type ScenarioRun,
+} from "@/ui/scenarios";
 import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
 import { ToolDock } from "@/components/hud/tool-dock";
 import { TopHud } from "@/components/hud/top-hud";
 import { CellInspector } from "@/components/microscope/cell-inspector";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
-import {
-  PRESET_LIST,
-  type DrawerId,
-  type EnvTab,
-  type Tool,
-} from "@/components/hud/types";
+import { PRESET_LIST, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
 
 const View3DBar = lazy(() => import("@/components/view3d-bar"));
 const Bench3D = lazy(() => import("@/components/bench3d"));
@@ -149,9 +133,7 @@ function DropletMain() {
   const view3dRef = useRef<View3D | null>(null);
   const stop2dRef = useRef<(() => void) | null>(null);
   const disposedRef = useRef(false);
-  const applyRef = useRef<(p: { x: number; y: number }, fromMove: boolean) => void>(
-    () => {},
-  );
+  const applyRef = useRef<(p: { x: number; y: number }, fromMove: boolean) => void>(() => {});
 
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [cellDetails, setCellDetails] = useState<CellDetails | null>(null);
@@ -190,6 +172,8 @@ function DropletMain() {
   const [volumeHeld, setVolumeHeld] = useState(false);
   const [pondSubmode, setPondSubmode] = useState<PondSubmode>("open");
   const [activeProfileId, setActiveProfileId] = useState<EnvironmentProfileId | null>(null);
+  const [scenarioRun, setScenarioRun] = useState<ScenarioRun | null>(null);
+  const [scenarioProgress, setScenarioProgress] = useState<ScenarioProgress | null>(null);
 
   const microscopeRef = useRef(false);
   const opticalModeRef = useRef<MicroscopeMode>("bright");
@@ -201,6 +185,9 @@ function DropletMain() {
   const presetIdRef = useRef("algae");
   const activeDrawerRef = useRef<DrawerId>(null);
   const shortcutsOpenRef = useRef(false);
+  const tourOpenRef = useRef(false);
+  const scenarioRunRef = useRef<ScenarioRun | null>(null);
+  const scenarioProgressRef = useRef<ScenarioProgress | null>(null);
   const show3dRef = useRef(false);
   const lastHoverWorldRef = useRef<{ x: number; y: number } | null>(null);
   const refreshCursorPreviewRef = useRef<() => void>(() => {});
@@ -220,6 +207,9 @@ function DropletMain() {
   presetIdRef.current = preset;
   activeDrawerRef.current = activeDrawer;
   shortcutsOpenRef.current = shortcutsOpen;
+  tourOpenRef.current = tourOpen;
+  scenarioRunRef.current = scenarioRun;
+  scenarioProgressRef.current = scenarioProgress;
   show3dRef.current = show3d;
 
   useLayoutEffect(() => {
@@ -255,13 +245,14 @@ function DropletMain() {
     activeProfileId,
     pondSubmode,
     volumeHeld,
+    Boolean(scenarioRun),
   ]);
 
-  // 30-second tour: once per TOUR_VERSION, only after the first-run hint is dismissed.
+  // 30-second tour: once per TOUR_VERSION, only after first-run hint and news are dismissed.
   useEffect(() => {
-    if (hint) return;
+    if (hint || news) return;
     if (shouldAutoStartTour(window.localStorage, true)) setTourOpen(true);
-  }, [hint]);
+  }, [hint, news]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -313,6 +304,22 @@ function DropletMain() {
 
     const poll = window.setInterval(() => {
       if (runner.status === "running") runner.advance(world, runner.stepsPerFrame);
+      if (scenarioRunRef.current && !world.paused) {
+        const activeRun = scenarioRunRef.current;
+        const sc = scenarioOf(activeRun.scenarioId);
+        if (sc) {
+          const ticked = tickScenario(world, sc, activeRun);
+          if (
+            ticked.run !== activeRun ||
+            !scenarioProgressEqual(scenarioProgressRef.current, ticked.progress)
+          ) {
+            scenarioRunRef.current = ticked.run;
+            scenarioProgressRef.current = ticked.progress;
+            setScenarioRun(ticked.run);
+            setScenarioProgress(ticked.progress);
+          }
+        }
+      }
       syncWorldLocal(true);
       readCam(true);
       const v = view3dRef.current;
@@ -349,9 +356,7 @@ function DropletMain() {
         lastPanTime = 0;
         return;
       }
-      const dt = lastPanTime
-        ? Math.min(0.05, Math.max(0.001, (now - lastPanTime) / 1000))
-        : 1 / 60;
+      const dt = lastPanTime ? Math.min(0.05, Math.max(0.001, (now - lastPanTime) / 1000)) : 1 / 60;
       lastPanTime = now;
       const { dx, dy } = panDeltaFromKeys(k, dt);
       if (dx !== 0 || dy !== 0) {
@@ -448,7 +453,13 @@ function DropletMain() {
           view3dRef.current.home();
           setV3(view3dRef.current.state());
         } else resetCamera();
-      } else if (e.code === "KeyM" || e.key === "m" || e.key === "M" || e.key === "ь" || e.key === "Ь") {
+      } else if (
+        e.code === "KeyM" ||
+        e.key === "m" ||
+        e.key === "M" ||
+        e.key === "ь" ||
+        e.key === "Ь"
+      ) {
         e.preventDefault();
         toggleMicroscopeRef.current();
         return;
@@ -676,10 +687,7 @@ function DropletMain() {
         pipetteMode: pipetteModeRef.current,
         presetLabel: activePreset?.label ?? "Штамм",
         presetGene: activePreset?.gene ?? PRESETS.algae,
-        mate:
-          mateOrg && !mateOrg.dead
-            ? { x: mateOrg.x, y: mateOrg.y, name: mateName }
-            : null,
+        mate: mateOrg && !mateOrg.dead ? { x: mateOrg.x, y: mateOrg.y, name: mateName } : null,
       }),
     );
   };
@@ -689,6 +697,11 @@ function DropletMain() {
   }, [tool, pipetteId, pipetteDose, pipetteMode, preset, snap?.mateId, show3d]);
 
   escapeRef.current = () => {
+    if (tourOpenRef.current) {
+      saveTourRecord(window.localStorage, "skipped");
+      setTourOpen(false);
+      return;
+    }
     const world = worldRef.current;
     const action = resolveEscapeAction({
       shortcutsOpen: shortcutsOpenRef.current,
@@ -873,9 +886,7 @@ function DropletMain() {
   function endPointer(e: React.PointerEvent<HTMLCanvasElement>, selectIfTap: boolean) {
     const wasWatch = watchDrag.current;
     const hadContinuousBrush =
-      dragRef.current === "light" ||
-      dragRef.current === "nutrient" ||
-      dragRef.current === "toxin";
+      dragRef.current === "light" || dragRef.current === "nutrient" || dragRef.current === "toxin";
     const hadPinch = pointers.current.size >= 2 && pinchRef.current != null;
     const hadCamGesture = Boolean(
       panDrag.current || (wasWatch && wasWatch.moved) || pinchRef.current,
@@ -952,8 +963,46 @@ function DropletMain() {
       organismInput: 0,
     };
     world.simulationAssist = nextSubmode === "open";
-    world.exposure =
-      nextSubmode === "closed" ? 0.08 : environmentProfileOf("pond").exposure;
+    world.exposure = nextSubmode === "closed" ? 0.08 : environmentProfileOf("pond").exposure;
+    sync(true);
+  }
+
+  function handleStopScenario() {
+    scenarioRunRef.current = null;
+    scenarioProgressRef.current = null;
+    setScenarioRun(null);
+    setScenarioProgress(null);
+  }
+
+  function handleStartScenario(scenarioId: string, seed?: number) {
+    const world = worldRef.current;
+    const sc = scenarioOf(scenarioId);
+    if (!world || !sc) return;
+    if (runnerRef.current.status !== "idle" || stashRef.current) {
+      runnerRef.current.stop();
+      runnerRef.current.tookPond = false;
+      stashRef.current = null;
+      setLabNote("");
+    }
+    const run = startScenario(world, sc, seed);
+    const { run: syncedRun, progress } = tickScenario(world, sc, run);
+    scenarioRunRef.current = syncedRun;
+    scenarioProgressRef.current = progress;
+    setScenarioRun(syncedRun);
+    setScenarioProgress(progress);
+    setActiveProfileId(sc.profile);
+    const profile = environmentProfileOf(sc.profile);
+    if (profile.supportsPondSubmode) {
+      setPondSubmode(sc.pondSubmode ?? profile.defaultPondSubmode ?? "open");
+    }
+    if (view3dRef.current) {
+      view3dRef.current.setPreset(profile.recommendedCamera3D);
+      view3dRef.current.home();
+      setV3(view3dRef.current.state());
+    } else {
+      resetCamera();
+      syncCam(true);
+    }
     sync(true);
   }
 
@@ -963,6 +1012,7 @@ function DropletMain() {
   ) {
     const world = worldRef.current;
     if (!world) return;
+    handleStopScenario();
     if (runnerRef.current.status !== "idle" || stashRef.current) {
       runnerRef.current.stop();
       runnerRef.current.tookPond = false;
@@ -999,6 +1049,7 @@ function DropletMain() {
         setLabNote("Капля снова как была.");
       }
     } else {
+      handleStopScenario();
       setActiveProfileId(null);
     }
     pond.setMode(nextMode);
@@ -1060,9 +1111,7 @@ function DropletMain() {
           onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
           eventItems={eventFeed}
           eventsOpen={activeDrawer === "events"}
-          onToggleEvents={() =>
-            setActiveDrawer((prev) => (prev === "events" ? null : "events"))
-          }
+          onToggleEvents={() => setActiveDrawer((prev) => (prev === "events" ? null : "events"))}
           activeProfileLabel={
             activeProfileId ? environmentProfileOf(activeProfileId).shortLabel : null
           }
@@ -1084,9 +1133,7 @@ function DropletMain() {
                   onQuality={(c) => {
                     setQualityChoice(c);
                     saveQualityChoice(c);
-                    view3dRef.current?.setQuality(
-                      c as "auto" | "low" | "medium" | "high",
-                    );
+                    view3dRef.current?.setQuality(c as "auto" | "low" | "medium" | "high");
                     if (view3dRef.current) setV3(view3dRef.current.state());
                   }}
                   onChange={() => {
@@ -1224,10 +1271,10 @@ function DropletMain() {
               <div className="rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Одна капля. Целый мир.</p>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Свет и минералы кормят зелёных, они роняют нектар. Планктон цветёт у луча —
-                  его пьёт сито. Пастухи ходят стаями, медузы заманивают и жалят, паразиты
-                  садятся на крупных. Споры уносят потомство, соседи скрещиваются, а чужой ген
-                  иногда переходит через ДНК, мостик, фаг или пузырёк — кнопка «Гены».
+                  Свет и минералы кормят зелёных, они роняют нектар. Планктон цветёт у луча — его
+                  пьёт сито. Пастухи ходят стаями, медузы заманивают и жалят, паразиты садятся на
+                  крупных. Споры уносят потомство, соседи скрещиваются, а чужой ген иногда переходит
+                  через ДНК, мостик, фаг или пузырёк — кнопка «Гены».
                 </p>
                 <button
                   type="button"
@@ -1246,9 +1293,9 @@ function DropletMain() {
               <div className="rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Новые корма — планктон, нектар и споры. Новые формы — сито, медуза, стая,
-                  сосун, симбионт, засада и паразит. Рядом живущие скрещиваются, споры ложатся
-                  в осадок, в мороз и засуху клетка уходит в цисту.
+                  Новые корма — планктон, нектар и споры. Новые формы — сито, медуза, стая, сосун,
+                  симбионт, засада и паразит. Рядом живущие скрещиваются, споры ложатся в осадок, в
+                  мороз и засуху клетка уходит в цисту.
                 </p>
                 <button
                   type="button"
@@ -1261,6 +1308,16 @@ function DropletMain() {
                   Дальше
                 </button>
               </div>
+            ) : null}
+
+            {scenarioRun && scenarioProgress && activeDrawer !== "scenarios" ? (
+              <ScenarioBanner
+                run={scenarioRun}
+                progress={scenarioProgress}
+                onOpenPanel={() => setActiveDrawer("scenarios")}
+                onRestart={() => handleStartScenario(scenarioRun.scenarioId, scenarioRun.seed)}
+                onStop={handleStopScenario}
+              />
             ) : null}
 
             {cellDetails ? (
@@ -1334,9 +1391,7 @@ function DropletMain() {
                       mode: nextMode,
                       category: eventCategory,
                     });
-                    setEventFeed((prev) =>
-                      eventFeedEqual(prev, nextFeed) ? prev : nextFeed,
-                    );
+                    setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
                   }
                 }}
                 onCategory={(nextCategory) => {
@@ -1347,9 +1402,7 @@ function DropletMain() {
                       mode: eventMode,
                       category: nextCategory,
                     });
-                    setEventFeed((prev) =>
-                      eventFeedEqual(prev, nextFeed) ? prev : nextFeed,
-                    );
+                    setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
                   }
                 }}
                 onClose={() => setActiveDrawer(null)}
@@ -1364,6 +1417,16 @@ function DropletMain() {
                 onChangeVolumeUl={updateVolumeUl}
                 onChangeSubstrate={handleChangeSubstrate}
                 onToggleVolumeHold={handleToggleVolumeHold}
+                onClose={() => setActiveDrawer(null)}
+              />
+            ) : null}
+
+            {activeDrawer === "scenarios" ? (
+              <ScenarioPanel
+                activeRun={scenarioRun}
+                activeProgress={scenarioProgress}
+                onStart={(id) => handleStartScenario(id)}
+                onStop={handleStopScenario}
                 onClose={() => setActiveDrawer(null)}
               />
             ) : null}
@@ -1396,8 +1459,7 @@ function DropletMain() {
                           onClick={() => {
                             const world = worldRef.current;
                             if (!world) return;
-                            const next =
-                              world.highlightLineage === line.id ? null : line.id;
+                            const next = world.highlightLineage === line.id ? null : line.id;
                             world.highlightLineage = next;
                             world.selectedId = null;
                             applyFollow(next != null);
@@ -1441,8 +1503,7 @@ function DropletMain() {
                             onClick={() => {
                               const world = worldRef.current;
                               if (!world || node.alive <= 0) return;
-                              const next =
-                                world.highlightLineage === node.id ? null : node.id;
+                              const next = world.highlightLineage === node.id ? null : node.id;
                               world.highlightLineage = next;
                               world.selectedId = null;
                               applyFollow(next != null);
@@ -1572,10 +1633,9 @@ function DropletMain() {
                     setLabNote("Сначала дождитесь результата.");
                     return;
                   }
-                  const blob = new Blob(
-                    [kind === "json" ? toJSON(result) : toCSV(result)],
-                    { type: kind === "json" ? "application/json" : "text/csv" },
-                  );
+                  const blob = new Blob([kind === "json" ? toJSON(result) : toCSV(result)], {
+                    type: kind === "json" ? "application/json" : "text/csv",
+                  });
                   const url = URL.createObjectURL(blob);
                   const link = document.createElement("a");
                   link.href = url;
@@ -1620,15 +1680,9 @@ function DropletMain() {
                 }}
                 onLabAudit={() => {
                   const report = runAudit();
-                  const sens = report.checks.find(
-                    (check) => check.id === "sensitivity.rank",
-                  );
-                  const fine = report.checks.find(
-                    (check) => check.id === "sensitivity.onePercent",
-                  );
-                  const held = report.checks.find(
-                    (check) => check.id === "calibration.holdout",
-                  );
+                  const sens = report.checks.find((check) => check.id === "sensitivity.rank");
+                  const fine = report.checks.find((check) => check.id === "sensitivity.onePercent");
+                  const held = report.checks.find((check) => check.id === "calibration.holdout");
                   const swing = Number(sens?.evidence.swing ?? 0);
                   setAudit({
                     rows: report.scorecard.map((row) => ({
@@ -1719,6 +1773,7 @@ function DropletMain() {
                 }}
                 onResetWorld={() => {
                   worldRef.current?.reset();
+                  handleStopScenario();
                   setActiveProfileId(null);
                   sync();
                 }}
@@ -1737,9 +1792,7 @@ function DropletMain() {
               sync();
             }}
             activeDrawer={activeDrawer}
-            onToggleDrawer={(id) =>
-              setActiveDrawer((prev) => (prev === id ? null : id))
-            }
+            onToggleDrawer={(id) => setActiveDrawer((prev) => (prev === id ? null : id))}
             pipetteId={pipetteId}
             onPipetteId={setPipetteId}
             pipetteDose={pipetteDose}
@@ -1752,6 +1805,7 @@ function DropletMain() {
             show3d={show3d}
             snap={snap}
             eventCount={eventFeed.length}
+            scenarioActive={scenarioRun != null}
           />
         </div>
       </div>
@@ -1837,8 +1891,8 @@ function GeneStudy({ hgt, onClose }: { hgt: Snapshot["hgt"]; onClose: () => void
       </ul>
       <p className="mt-2 text-xs leading-relaxed text-muted">
         Сейчас в капле: ДНК {hgt.dna}, фаги {hgt.phage}, везикулы {hgt.vesicles}. Яд поднимает
-        компетентность, жар рвёт голую ДНК, ползунок «Мутации» учащает все пути. Выберите
-        клетку и нажмите «Отдать ДНК», чтобы пустить её гены в воду.
+        компетентность, жар рвёт голую ДНК, ползунок «Мутации» учащает все пути. Выберите клетку и
+        нажмите «Отдать ДНК», чтобы пустить её гены в воду.
       </p>
     </div>
   );
@@ -1869,16 +1923,7 @@ function Trend({ history }: { history: Snapshot["history"] }) {
       style.getPropertyValue("--color-role-latch").trim() || "#ff9a62",
       style.getPropertyValue("--color-role-venom").trim() || "#6dffa8",
     ];
-    const keys = [
-      "photo",
-      "graze",
-      "hunt",
-      "scavenge",
-      "filter",
-      "sip",
-      "latch",
-      "venom",
-    ] as const;
+    const keys = ["photo", "graze", "hunt", "scavenge", "filter", "sip", "latch", "venom"] as const;
     let max = 1;
     for (const sample of history) {
       for (const key of keys) max = Math.max(max, sample[key]);

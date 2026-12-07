@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bell, Dna, Maximize2, Share2, SlidersHorizontal } from "lucide-react";
+import { Bell, Dna, Flag, Maximize2, Share2, SlidersHorizontal } from "lucide-react";
 import type { Snapshot } from "@/sim/world";
 import {
   PIPETTE_DOSES,
@@ -27,6 +27,7 @@ export function ToolDock({
   show3d,
   snap,
   eventCount,
+  scenarioActive,
 }: {
   tool: Tool;
   onSelectTool: (next: Tool) => void;
@@ -44,6 +45,7 @@ export function ToolDock({
   show3d: boolean;
   snap: Snapshot | null;
   eventCount: number;
+  scenarioActive?: boolean;
 }) {
   const active = TOOLS.find((item) => item.id === tool) ?? TOOLS[0]!;
   const sub = substanceOf(pipetteId);
@@ -225,6 +227,13 @@ export function ToolDock({
           onClick={() => onToggleDrawer("events")}
         >
           <Bell className="size-4" />
+        </DrawerButton>
+        <DrawerButton
+          label={scenarioActive ? "Сценарий ●" : "Сценарии"}
+          open={activeDrawer === "scenarios"}
+          onClick={() => onToggleDrawer("scenarios")}
+        >
+          <Flag className="size-4" />
         </DrawerButton>
       </div>
     </div>
