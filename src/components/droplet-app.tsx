@@ -9,7 +9,6 @@ import {
 import { X } from "lucide-react";
 import {
   PRESETS,
-  ROLE_LABEL,
   SPEEDS,
   World,
   type Genome,
@@ -35,6 +34,8 @@ import {
   panByScreenSmooth,
   resetCamera,
   setFollowEnabled,
+  setMicroscope2D,
+  setReticle2D,
   zoomAt,
   zoomCenter,
   type Insets,
@@ -46,10 +47,11 @@ import {
   saveViewMode,
   webgl2Available,
 } from "@/view3d/support";
+import type { MicroscopeMode } from "@/view3d/microscope";
 import type { View3D, View3DState } from "@/view3d/scene";
 import { Sheet3D } from "@/components/sheet3d";
 import { PIPETTE_DOSES, type SubstanceId } from "@/sim/chemistry/substances";
-import { panDeltaFromKeys } from "@/ui/camera-math";
+import { MICROSCOPE_ZOOM_2D, panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
 import {
   readWorldEventFeed,
@@ -57,12 +59,15 @@ import {
   type EventFeedItem,
   type EventFeedMode,
 } from "@/ui/events";
+import { readCellDetails, type CellDetails } from "@/ui/inspect";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
 import { ToolDock } from "@/components/hud/tool-dock";
 import { TopHud } from "@/components/hud/top-hud";
+import { CellInspector } from "@/components/microscope/cell-inspector";
+import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
 import {
   PRESET_LIST,
   type DrawerId,
@@ -120,6 +125,7 @@ function DropletMain() {
   );
 
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [cellDetails, setCellDetails] = useState<CellDetails | null>(null);
   const [dropletGeom, setDropletGeom] = useState<DropletGeometry | null>(null);
   const [eventMode, setEventMode] = useState<EventFeedMode>("chronicle");
   const [eventCategory, setEventCategory] = useState<EventCategory>("all");
@@ -146,10 +152,21 @@ function DropletMain() {
   const [layer, setLayer] = useState(2);
   const [topOpen, setTopOpen] = useState(true);
   const [barOpen, setBarOpen] = useState(false);
+  const [microscopeOn, setMicroscopeOn] = useState(false);
+  const [opticalMode, setOpticalMode] = useState<MicroscopeMode>("bright");
+  const [reticleOn, setReticleOn] = useState(true);
+
+  const microscopeRef = useRef(false);
+  const opticalModeRef = useRef<MicroscopeMode>("bright");
+  const reticleRef = useRef(true);
+  const toggleMicroscopeRef = useRef<() => void>(() => {});
 
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
   eventFilterRef.current = { mode: eventMode, category: eventCategory };
+  microscopeRef.current = microscopeOn;
+  opticalModeRef.current = opticalMode;
+  reticleRef.current = reticleOn;
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -175,6 +192,7 @@ function DropletMain() {
     topOpen,
     barOpen,
     show3d,
+    microscopeOn,
     v3?.recording,
     eventMode,
     eventCategory,
@@ -188,6 +206,7 @@ function DropletMain() {
     world.restore();
     worldRef.current = world;
     setSnap(world.snapshot());
+    setCellDetails(readCellDetails(world, world.selectedId));
     setDropletGeom(world.droplet);
     setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
 
@@ -221,6 +240,7 @@ function DropletMain() {
     const poll = window.setInterval(() => {
       if (runner.status === "running") runner.advance(world, runner.stepsPerFrame);
       setSnap(world.snapshot());
+      setCellDetails(readCellDetails(world, world.selectedId));
       setDropletGeom(world.droplet);
       setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
       readCam();
@@ -345,6 +365,10 @@ function DropletMain() {
           view3dRef.current.home();
           setV3(view3dRef.current.state());
         } else resetCamera();
+      } else if (e.code === "KeyM" || e.key === "m" || e.key === "M" || e.key === "ь" || e.key === "Ь") {
+        e.preventDefault();
+        toggleMicroscopeRef.current();
+        return;
       } else if (
         (e.code === "KeyF" || e.key === "f") &&
         (world.selectedId != null || world.highlightLineage != null)
@@ -355,6 +379,7 @@ function DropletMain() {
         } else setFollowEnabled(!getCamera().follow);
       }
       setSnap(world.snapshot());
+      setCellDetails(readCellDetails(world, world.selectedId));
       setDropletGeom(world.droplet);
       setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
       readCam();
@@ -445,12 +470,14 @@ function DropletMain() {
           onDoubleClickCell: (p) => {
             world.selectAt(p.x, p.y);
             setSnap(world.snapshot());
+            setCellDetails(readCellDetails(world, world.selectedId));
             setDropletGeom(world.droplet);
             setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
           },
           getInsets: () => insetsRef.current,
           quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
         });
+        mounted.setMicroscope(microscopeRef.current ? opticalModeRef.current : "sky");
         view3dRef.current = mounted;
         setShow3d(true);
         setV3(mounted.state());
@@ -495,10 +522,57 @@ function DropletMain() {
     syncCam();
   }
 
+  function applyOptical(nextOn: boolean, nextMode: MicroscopeMode, nextReticle: boolean) {
+    const activeMode: MicroscopeMode = nextOn ? nextMode : "sky";
+    setMicroscope2D(activeMode);
+    setReticle2D(nextOn && nextReticle);
+    if (view3dRef.current) {
+      view3dRef.current.setMicroscope(activeMode);
+      setV3(view3dRef.current.state());
+    }
+  }
+
+  function focusMicroscopeTarget() {
+    const world = worldRef.current;
+    if (!world) return;
+    if (view3dRef.current) {
+      if (world.selectedId != null) {
+        view3dRef.current.focusSelected(true);
+      } else if (view3dRef.current.state().distance > 5) {
+        view3dRef.current.zoomBy(2.2);
+      }
+      setV3(view3dRef.current.state());
+      return;
+    }
+    const cell = world.selectedId != null ? world.find(world.selectedId) : null;
+    if (cell && !cell.dead) {
+      focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, MICROSCOPE_ZOOM_2D), true);
+      syncCam();
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (canvas && getCamera().targetZoom < MICROSCOPE_ZOOM_2D * 0.5) {
+      zoomCenter(canvas, 2.5, insetsRef.current);
+      syncCam();
+    }
+  }
+
+  function setMicroscopeActive(nextOn: boolean) {
+    setMicroscopeOn(nextOn);
+    microscopeRef.current = nextOn;
+    applyOptical(nextOn, opticalModeRef.current, reticleRef.current);
+    if (nextOn) focusMicroscopeTarget();
+  }
+
+  toggleMicroscopeRef.current = () => {
+    setMicroscopeActive(!microscopeRef.current);
+  };
+
   function sync() {
     const world = worldRef.current;
     if (!world) return;
     setSnap(world.snapshot());
+    setCellDetails(readCellDetails(world, world.selectedId));
     setDropletGeom(world.droplet);
     setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
   }
@@ -730,6 +804,8 @@ function DropletMain() {
           view={view}
           glOk={glOk}
           onChooseView={chooseView}
+          microscopeOn={microscopeOn}
+          onToggleMicroscope={() => setMicroscopeActive(!microscopeOn)}
           eventItems={eventFeed}
           eventsOpen={activeDrawer === "events"}
           onToggleEvents={() =>
@@ -758,7 +834,21 @@ function DropletMain() {
                     if (view3dRef.current) setV3(view3dRef.current.state());
                   }}
                   onChange={() => {
-                    if (view3dRef.current) setV3(view3dRef.current.state());
+                    if (!view3dRef.current) return;
+                    const st = view3dRef.current.state();
+                    setV3(st);
+                    if (st.microscope !== "sky") {
+                      setOpticalMode(st.microscope);
+                      opticalModeRef.current = st.microscope;
+                      setMicroscopeOn(true);
+                      microscopeRef.current = true;
+                      setMicroscope2D(st.microscope);
+                      setReticle2D(reticleRef.current);
+                    } else if (microscopeRef.current) {
+                      setOpticalMode("sky");
+                      opticalModeRef.current = "sky";
+                      setMicroscope2D("sky");
+                    }
                   }}
                 />
               </Suspense>
@@ -773,7 +863,37 @@ function DropletMain() {
           }
         />
 
-        <div className="flex-1" />
+        <div className="relative flex-1">
+          <MicroscopeOverlay
+            open={microscopeOn}
+            show3d={show3d}
+            opticalMode={opticalMode}
+            reticleOn={reticleOn}
+            cellScale={v3?.cellScale}
+            zoomValue={zoomValue}
+            umPerPixel={umPerPixel}
+            targetName={cellDetails?.name ?? snap?.selected?.name ?? null}
+            follow={follow}
+            onOpticalMode={(nextMode) => {
+              setOpticalMode(nextMode);
+              opticalModeRef.current = nextMode;
+              applyOptical(true, nextMode, reticleRef.current);
+            }}
+            onToggleReticle={() => {
+              const nextRet = !reticleRef.current;
+              setReticleOn(nextRet);
+              reticleRef.current = nextRet;
+              applyOptical(microscopeRef.current, opticalModeRef.current, nextRet);
+            }}
+            onCellScale={(scale) => {
+              view3dRef.current?.setCellScale(scale);
+              if (view3dRef.current) setV3(view3dRef.current.state());
+            }}
+            onToggleFollow={() => applyFollow(!follow)}
+            onFocusTarget={focusMicroscopeTarget}
+            onClose={() => setMicroscopeActive(false)}
+          />
+        </div>
 
         <div className="pointer-events-none flex justify-end px-3 pb-1">
           <CameraHud
@@ -887,14 +1007,19 @@ function DropletMain() {
               </div>
             ) : null}
 
-            {snap?.selected ? (
+            {cellDetails ? (
               <Sheet3D
-                active={show3d}
-                resetKey={snap.selected.id}
-                title={snap.selected.name}
+                resetKey={cellDetails.id}
+                title={`${cellDetails.name} · ${cellDetails.roleLabel}`}
               >
-                <Inspector
-                  selected={snap.selected}
+                <CellInspector
+                  details={cellDetails}
+                  microscopeOn={microscopeOn}
+                  follow={follow}
+                  matePending={snap?.mateId === cellDetails.id}
+                  highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
+                  onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
+                  onToggleFollow={() => applyFollow(!follow)}
                   onFeed={() => {
                     worldRef.current?.feedSelected();
                     sync();
@@ -909,9 +1034,8 @@ function DropletMain() {
                   }}
                   onCross={() => {
                     const world = worldRef.current;
-                    const id = snap.selected?.id;
-                    if (!world || id == null || snap.selected?.dormant) return;
-                    world.mateId = id;
+                    if (!world || cellDetails.dormant) return;
+                    world.mateId = cellDetails.id;
                     setTool("cross");
                     sync();
                   }}
@@ -930,10 +1054,9 @@ function DropletMain() {
                   }}
                   onKin={() => {
                     const world = worldRef.current;
-                    const org = snap.selected;
-                    if (!world || !org) return;
-                    const on = world.highlightLineage !== org.lineageId;
-                    world.highlightLineage = on ? org.lineageId : null;
+                    if (!world) return;
+                    const on = world.highlightLineage !== cellDetails.lineageId;
+                    world.highlightLineage = on ? cellDetails.lineageId : null;
                     applyFollow(on);
                     setActiveDrawer("species");
                     sync();
@@ -1425,147 +1548,6 @@ function GeneStudy({ hgt, onClose }: { hgt: Snapshot["hgt"]; onClose: () => void
         компетентность, жар рвёт голую ДНК, ползунок «Мутации» учащает все пути. Выберите
         клетку и нажмите «Отдать ДНК», чтобы пустить её гены в воду.
       </p>
-    </div>
-  );
-}
-
-function Inspector({
-  selected,
-  onFeed,
-  onSplit,
-  onMutate,
-  onCross,
-  onShed,
-  onRemove,
-  onClose,
-  onKin,
-}: {
-  selected: NonNullable<Snapshot["selected"]>;
-  onFeed: () => void;
-  onSplit: () => void;
-  onMutate: () => void;
-  onCross: () => void;
-  onShed: () => void;
-  onRemove: () => void;
-  onClose: () => void;
-  onKin: () => void;
-}) {
-  return (
-    <section className="rounded-2xl border border-line bg-ink-2/85 p-3 backdrop-blur-md">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span
-              className="size-3 shrink-0 rounded-full"
-              style={{ background: `hsl(${selected.hue} 70% 58%)` }}
-            />
-            <h2 className="truncate font-display text-xl leading-tight">{selected.name}</h2>
-          </div>
-          <p className="mt-1 text-sm text-muted">
-            {ROLE_LABEL[selected.role]} · поколение {selected.generation} · потомков{" "}
-            {selected.children}
-            {selected.favored ? " · в отборе" : ""}
-            {selected.dormant ? " · циста" : ""}
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            {selected.ancestry === "основатель"
-              ? "Основатель рода"
-              : `От ${selected.ancestry}`}
-          </p>
-          {selected.behaviors.length > 0 ? (
-            <p className="mt-1 text-xs text-muted">{selected.behaviors.join(" · ")}</p>
-          ) : null}
-          <p className="mt-1 text-xs text-mist">
-            {selected.physiology.strategy}. {selected.physiology.pathway}.
-          </p>
-          <p className="mt-1 text-xs text-muted">{selected.physiology.limits}</p>
-          <p className="mt-1 text-xs text-muted">{selected.physiology.reserves}</p>
-          <p className="mt-1 text-xs text-muted">{selected.physiology.damage}</p>
-          <p className="mt-1 text-xs text-muted">{selected.physiology.memory}</p>
-          <p className="mt-1 text-xs text-muted">{selected.physiology.spread}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="h-10 rounded-full px-3 text-sm text-muted"
-          aria-label="Закрыть"
-        >
-          Закрыть
-        </button>
-      </div>
-      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
-        <Bar label="Энергия" value={selected.energy / 90} />
-        <Bar label="Минералы" value={selected.minerals} />
-        {selected.traits.map((trait) => (
-          <Bar key={trait.key} label={trait.label} value={trait.value} />
-        ))}
-      </div>
-      <div className="mt-3 flex gap-2 overflow-x-auto">
-        <button
-          type="button"
-          onClick={onFeed}
-          className="h-10 shrink-0 rounded-full bg-biolume px-3 text-sm font-medium text-biolume-ink"
-        >
-          Накормить
-        </button>
-        <button
-          type="button"
-          onClick={onSplit}
-          className="h-10 shrink-0 rounded-full bg-line px-3 text-sm text-mist"
-        >
-          Разделить
-        </button>
-        <button
-          type="button"
-          onClick={onMutate}
-          className="h-10 shrink-0 rounded-full bg-line px-3 text-sm text-mist"
-        >
-          Мутировать
-        </button>
-        <button
-          type="button"
-          onClick={onCross}
-          disabled={selected.dormant}
-          className="h-10 shrink-0 rounded-full bg-line px-3 text-sm text-mist disabled:opacity-40"
-        >
-          Скрестить
-        </button>
-        <button
-          type="button"
-          onClick={onShed}
-          className="h-10 shrink-0 rounded-full bg-line px-3 text-sm text-mist"
-        >
-          Отдать ДНК
-        </button>
-        <button
-          type="button"
-          onClick={onKin}
-          className="h-10 shrink-0 rounded-full bg-line px-3 text-sm text-mist"
-        >
-          Род
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="h-10 shrink-0 rounded-full bg-line px-3 text-sm text-coral"
-        >
-          Убрать
-        </button>
-      </div>
-    </section>
-  );
-}
-
-function Bar({ label, value }: { label: string; value: number }) {
-  const width = `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`;
-  return (
-    <div>
-      <div className="flex justify-between text-xs text-muted">
-        <span>{label}</span>
-      </div>
-      <div className="mt-1 h-1.5 rounded-full bg-line">
-        <div className="h-full rounded-full bg-biolume" style={{ width }} />
-      </div>
     </div>
   );
 }

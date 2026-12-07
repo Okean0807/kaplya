@@ -709,7 +709,8 @@ function drawOutside(ctx: CanvasRenderingContext2D, world: World) {
 
 function drawRings(ctx: CanvasRenderingContext2D, world: World) {
   ctx.save();
-  ctx.strokeStyle = "rgba(215, 244, 255, 0.06)";
+  ctx.strokeStyle =
+    lens.mode === "bright" ? "rgba(18, 42, 54, 0.14)" : "rgba(215, 244, 255, 0.06)";
   ctx.lineWidth = 1;
   const rim = world.membraneRadius(0);
   for (const k of [1.12, 1.28, 1.48]) {

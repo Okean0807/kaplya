@@ -6,6 +6,8 @@ import { fieldVolume, flowAtMany, lightLevelAt } from "../sim/world/views.ts";
 import { createTracers, stepTracers } from "./tracers.ts";
 import { collectLight, collectOrganisms, collectParticles, createOrgFrame, createParticleFrame, recordPoses, type LightFrame } from "./data.ts";
 import { PoseBuffer } from "./interp.ts";
+import { readWorldEventFeed } from "../ui/events.ts";
+import { readCellDetails } from "../ui/inspect.ts";
 
 const DT = 1 / 30;
 const STEPS = 300;
@@ -87,5 +89,64 @@ describe("3D view is read-only", () => {
     assert.equal(fieldVolume(w)?.planar, true);
     w.setFieldView("flow");
     assert.equal(fieldVolume(w), null);
+  });
+
+  it("readCellDetails and readWorldEventFeed are strictly read-only over 300 steps", () => {
+    const a = new World(7);
+    const b = new World(7);
+    assert.deepEqual(digest(a), digest(b));
+
+    let checked = 0;
+    for (let i = 0; i < STEPS; i++) {
+      a.step(DT);
+      b.step(DT);
+      const cell = a.orgs[i % Math.max(1, a.orgs.length)];
+      const details = readCellDetails(a, cell?.id ?? null);
+      if (details) {
+        checked++;
+        assert.equal(details.loci.length, 23);
+        assert.equal(details.medium.glucose, null);
+        assert.equal(details.medium.antibiotic, null);
+        assert.equal(details.medium.copper, null);
+      }
+      readWorldEventFeed(a, {
+        mode: i % 2 === 0 ? "chronicle" : "journal",
+        category: "all",
+      });
+    }
+
+    assert.ok(checked > 200, "readCellDetails inspected live cells across steps");
+    assert.equal(a.chemicals.lazy, null);
+    assert.deepEqual(digest(a), digest(b));
+  });
+
+  it("readCellDetails reads dosed lazy substances without mutating World", () => {
+    const a = new World(11);
+    a.addSubstanceUniform("glucose", 0.08);
+    a.addSubstanceUniform("antibiotic", 0.04);
+
+    const b = new World(11);
+    b.addSubstanceUniform("glucose", 0.08);
+    b.addSubstanceUniform("antibiotic", 0.04);
+
+    assert.deepEqual(digest(a), digest(b));
+
+    let glucoseRead = 0;
+    let abxRead = 0;
+    for (let i = 0; i < 60; i++) {
+      a.step(DT);
+      b.step(DT);
+      const target = a.orgs[i % Math.max(1, a.orgs.length)];
+      const details = readCellDetails(a, target?.id ?? null);
+      if (details) {
+        assert.equal(details.medium.copper, null);
+        if (details.medium.glucose !== null && details.medium.glucose > 0) glucoseRead++;
+        if (details.medium.antibiotic !== null && details.medium.antibiotic > 0) abxRead++;
+      }
+    }
+
+    assert.ok(glucoseRead > 0 && abxRead > 0, "dosed lazy substances were observed");
+    assert.equal(a.chemicals.anyField("copper"), undefined);
+    assert.deepEqual(digest(a), digest(b));
   });
 });

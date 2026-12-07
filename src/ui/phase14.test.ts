@@ -32,6 +32,8 @@ import {
   formatJournalEntry,
   readWorldEventFeed,
 } from "./events.ts";
+import { readCellDetails } from "./inspect.ts";
+import { MATURE_FRACTION } from "../sim/world/reproduction.ts";
 import { formatUm, niceScaleBar } from "./scale-bar.ts";
 
 function digest(w: World) {
@@ -191,5 +193,61 @@ describe("Phase 14 event feed & droplet size helpers", () => {
     const w = new World(3);
     const info = describeDropletGeometry(w.droplet);
     assert.ok(info.diameterUm > 1000 && info.heightUm > 400 && Math.abs(info.contactAngleDeg - 68) < 1e-6);
+  });
+
+  it("readCellDetails returns null for missing ids and full 3-tab readout for living cells", () => {
+    const w = new World(5);
+    assert.equal(readCellDetails(w, null), null);
+    assert.equal(readCellDetails(w, -1), null);
+    assert.equal(readCellDetails(w, 999999), null);
+
+    for (let i = 0; i < 30; i++) w.step(1 / 30);
+    const cell = w.orgs[0];
+    assert.ok(cell, "expected living organism");
+    const d = readCellDetails(w, cell.id);
+    assert.ok(d, "expected details for live organism");
+
+    assert.equal(d.id, cell.id);
+    assert.ok(d.domainLabel.length > 0 && d.roleLabel.length > 0);
+    assert.ok(d.physioLabel.length > 0 && d.zoneLabel.length > 0 && d.reproModeLabel.length > 0);
+    assert.ok(Number.isFinite(d.radiusUm) && d.radiusUm > 0);
+    assert.ok(Number.isFinite(d.biomassPg) && d.biomassPg > 0);
+    assert.ok(Number.isFinite(d.expectedLifespanS) && d.expectedLifespanS >= 20);
+    assert.equal(d.matureFraction, MATURE_FRACTION);
+    assert.equal(d.divisionGates.length, 6);
+    assert.deepEqual(
+      d.divisionGates.map((g) => g.id),
+      ["state", "age", "energy", "maturity", "reserve", "space"],
+    );
+    assert.equal(d.loci.length, 23);
+    assert.ok(d.activeLociCount >= 1 && d.activeLociCount <= 23);
+    assert.ok(d.loci.every((l) => l.label.length > 0 && l.groupLabel.length > 0));
+    assert.equal(d.medium.glucose, null);
+    assert.equal(d.medium.antibiotic, null);
+    assert.equal(d.medium.copper, null);
+  });
+
+  it("readCellDetails surfaces immature A018 gate and dosed lazy fields without allocating untouched ones", () => {
+    const w = new World(9);
+    const parent = w.orgs[0];
+    assert.ok(parent);
+    w.selectedId = parent.id;
+    w.splitSelected();
+    const daughter = w.orgs[w.orgs.length - 1];
+    assert.ok(daughter && daughter.id !== parent.id, "expected newly split daughter");
+
+    w.addSubstanceUniform("glucose", 0.12);
+    const d = readCellDetails(w, daughter.id);
+    assert.ok(d);
+    assert.equal(d.structuralMature, false);
+    const maturityGate = d.divisionGates.find((g) => g.id === "maturity");
+    assert.ok(maturityGate);
+    assert.equal(maturityGate.met, false);
+    assert.equal(d.readyToDivide, false);
+    assert.ok(d.medium.glucose !== null && d.medium.glucose > 0);
+    assert.equal(d.medium.antibiotic, null);
+    assert.equal(d.medium.copper, null);
+    assert.equal(w.chemicals.anyField("antibiotic"), undefined);
+    assert.equal(w.chemicals.anyField("copper"), undefined);
   });
 });

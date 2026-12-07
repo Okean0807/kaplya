@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Pause, Play } from "lucide-react";
 import { SEASON_LABEL, SPEEDS, WEATHER_LABEL, type SimSpeed, type Snapshot } from "@/sim/world";
 import type { EventFeedItem } from "@/ui/events";
 import { ROLE_SWATCH, ru } from "@/components/hud/types";
@@ -16,6 +16,8 @@ export function TopHud({
   view,
   glOk,
   onChooseView,
+  microscopeOn,
+  onToggleMicroscope,
   eventItems,
   eventsOpen,
   onToggleEvents,
@@ -32,6 +34,8 @@ export function TopHud({
   view: "2d" | "3d";
   glOk: boolean;
   onChooseView: (next: "2d" | "3d") => void;
+  microscopeOn: boolean;
+  onToggleMicroscope: () => void;
   eventItems: EventFeedItem[];
   eventsOpen: boolean;
   onToggleEvents: () => void;
@@ -122,6 +126,20 @@ export function TopHud({
                 3D
               </button>
             </div>
+            <button
+              type="button"
+              aria-pressed={microscopeOn}
+              onClick={onToggleMicroscope}
+              title="Режим микроскопа (M)"
+              className={`flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition sm:px-3 ${
+                microscopeOn
+                  ? "bg-biolume text-biolume-ink"
+                  : "bg-ink-2/85 text-mist hover:bg-line/70"
+              }`}
+            >
+              <Eye className="size-4" />
+              <span className="hidden sm:inline">Микроскоп</span>
+            </button>
           </div>
 
           {!glOk ? <p className="text-right text-[11px] text-muted">3D: нужен WebGL2</p> : null}
