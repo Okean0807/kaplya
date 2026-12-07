@@ -71,8 +71,10 @@ import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
 import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
+import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { TourOverlay } from "@/components/hud/tour-overlay";
+import { buildExperimentCardData } from "@/ui/experiment-card";
 import {
   scenarioOf,
   scenarioProgressEqual,
@@ -81,6 +83,14 @@ import {
   type ScenarioProgress,
   type ScenarioRun,
 } from "@/ui/scenarios";
+import {
+  buildSharePayload,
+  encodeShareCode,
+  extractShareCodeFromSearch,
+  parseShareCode,
+  SHARE_QUERY_PARAM,
+  type SharePayload,
+} from "@/ui/share-config";
 import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
 import { ToolDock } from "@/components/hud/tool-dock";
 import { TopHud } from "@/components/hud/top-hud";
@@ -90,6 +100,15 @@ import { PRESET_LIST, type DrawerId, type EnvTab, type Tool } from "@/components
 
 const View3DBar = lazy(() => import("@/components/view3d-bar"));
 const Bench3D = lazy(() => import("@/components/bench3d"));
+
+function clearExpQueryParam() {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(SHARE_QUERY_PARAM)) return;
+  url.searchParams.delete(SHARE_QUERY_PARAM);
+  const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+  window.history.replaceState(null, "", nextUrl);
+}
 
 /** `?bench=1` shows the benchmark page instead of the app, so the user's save is never read or written. */
 export function DropletApp() {
@@ -174,6 +193,15 @@ function DropletMain() {
   const [activeProfileId, setActiveProfileId] = useState<EnvironmentProfileId | null>(null);
   const [scenarioRun, setScenarioRun] = useState<ScenarioRun | null>(null);
   const [scenarioProgress, setScenarioProgress] = useState<ScenarioProgress | null>(null);
+  const [worldSeed, setWorldSeed] = useState(1);
+  const [includeShareSeed, setIncludeShareSeed] = useState(false);
+  const [shareSeedInput, setShareSeedInput] = useState(1);
+  const [pendingImport, setPendingImport] = useState<{
+    payload: SharePayload;
+    warnings: string[];
+    fromUrl: boolean;
+  } | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
   const microscopeRef = useRef(false);
   const opticalModeRef = useRef<MicroscopeMode>("bright");
@@ -186,6 +214,11 @@ function DropletMain() {
   const activeDrawerRef = useRef<DrawerId>(null);
   const shortcutsOpenRef = useRef(false);
   const tourOpenRef = useRef(false);
+  const pendingImportRef = useRef<{
+    payload: SharePayload;
+    warnings: string[];
+    fromUrl: boolean;
+  } | null>(null);
   const scenarioRunRef = useRef<ScenarioRun | null>(null);
   const scenarioProgressRef = useRef<ScenarioProgress | null>(null);
   const show3dRef = useRef(false);
@@ -208,6 +241,7 @@ function DropletMain() {
   activeDrawerRef.current = activeDrawer;
   shortcutsOpenRef.current = shortcutsOpen;
   tourOpenRef.current = tourOpen;
+  pendingImportRef.current = pendingImport;
   scenarioRunRef.current = scenarioRun;
   scenarioProgressRef.current = scenarioProgress;
   show3dRef.current = show3d;
@@ -246,13 +280,14 @@ function DropletMain() {
     pondSubmode,
     volumeHeld,
     Boolean(scenarioRun),
+    Boolean(importNotice),
   ]);
 
-  // 30-second tour: once per TOUR_VERSION, only after first-run hint and news are dismissed.
+  // 30-second tour: once per TOUR_VERSION, only after first-run hint, news and import dialog are closed.
   useEffect(() => {
-    if (hint || news) return;
+    if (hint || news || pendingImport != null) return;
     if (shouldAutoStartTour(window.localStorage, true)) setTourOpen(true);
-  }, [hint, news]);
+  }, [hint, news, pendingImport]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -285,6 +320,16 @@ function DropletMain() {
       localStorage.getItem("kaplya-news") !== "1"
     ) {
       setNews(true);
+    }
+    const expCode = extractShareCodeFromSearch(window.location.search);
+    if (expCode) {
+      const res = parseShareCode(expCode);
+      if (res.ok) {
+        setPendingImport({ payload: res.payload, warnings: res.warnings, fromUrl: true });
+      } else {
+        setImportNotice(res.message);
+        clearExpQueryParam();
+      }
     }
 
     const runner = runnerRef.current;
@@ -697,6 +742,11 @@ function DropletMain() {
   }, [tool, pipetteId, pipetteDose, pipetteMode, preset, snap?.mateId, show3d]);
 
   escapeRef.current = () => {
+    if (pendingImportRef.current) {
+      if (pendingImportRef.current.fromUrl) clearExpQueryParam();
+      setPendingImport(null);
+      return;
+    }
     if (tourOpenRef.current) {
       saveTourRecord(window.localStorage, "skipped");
       setTourOpen(false);
@@ -985,6 +1035,10 @@ function DropletMain() {
       setLabNote("");
     }
     const run = startScenario(world, sc, seed);
+    if (typeof run.seed === "number") {
+      setWorldSeed(run.seed);
+      setShareSeedInput(run.seed);
+    }
     const { run: syncedRun, progress } = tickScenario(world, sc, run);
     scenarioRunRef.current = syncedRun;
     scenarioProgressRef.current = progress;
@@ -1054,6 +1108,59 @@ function DropletMain() {
     }
     pond.setMode(nextMode);
     sync();
+  }
+
+  function handleApplyImportedConfig(payload: SharePayload) {
+    const world = worldRef.current;
+    if (!world) return;
+    clearExpQueryParam();
+    if (payload.kind === "profile") {
+      if (typeof payload.seed === "number") {
+        world.reseed(payload.seed);
+        setWorldSeed(payload.seed);
+        setShareSeedInput(payload.seed);
+      }
+      handleApplyProfile(payload.ref as EnvironmentProfileId, {
+        resetCommunity: true,
+        pondSubmode: payload.pondSubmode,
+      });
+      if (payload.substrate && payload.substrate !== world.substrate) {
+        applySubstrate(world, payload.substrate);
+      }
+      if (typeof payload.volumeUl === "number") {
+        updateVolumeUl(payload.volumeUl, true);
+      }
+      if (typeof payload.volumeHeld === "boolean") {
+        setVolumeHold(world, payload.volumeHeld);
+      }
+    } else if (payload.kind === "scenario") {
+      handleStartScenario(payload.ref, payload.seed);
+      if (typeof payload.seed === "number") {
+        setWorldSeed(payload.seed);
+        setShareSeedInput(payload.seed);
+      }
+    } else if (payload.kind === "preset") {
+      handleStopScenario();
+      setActiveProfileId(null);
+      if (runnerRef.current.status !== "idle" || stashRef.current) {
+        runnerRef.current.stop();
+        runnerRef.current.tookPond = false;
+        stashRef.current = null;
+        setLabNote("");
+      }
+      runnerRef.current.selectPreset(payload.ref);
+      if (typeof payload.seed === "number") {
+        runnerRef.current.setSeed(payload.seed);
+        setWorldSeed(payload.seed);
+        setShareSeedInput(payload.seed);
+      }
+      world.setMode("laboratory");
+      setActiveDrawer("env");
+      setEnvTab("lab");
+    }
+    setPendingImport(null);
+    setImportNotice(null);
+    sync(true);
   }
 
   const counts = snap?.counts;
@@ -1310,6 +1417,23 @@ function DropletMain() {
               </div>
             ) : null}
 
+            {importNotice ? (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 rounded-2xl border border-coral/45 bg-ink-2/90 px-3 py-2 text-xs text-coral backdrop-blur-md"
+              >
+                <span>{importNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setImportNotice(null)}
+                  aria-label="Скрыть уведомление"
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full border border-line bg-ink text-muted hover:text-mist"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ) : null}
+
             {scenarioRun && scenarioProgress && activeDrawer !== "scenarios" ? (
               <ScenarioBanner
                 run={scenarioRun}
@@ -1430,6 +1554,60 @@ function DropletMain() {
                 onClose={() => setActiveDrawer(null)}
               />
             ) : null}
+
+            {activeDrawer === "share" && snap && dropletGeom
+              ? (() => {
+                  const activeSc = scenarioRun ? scenarioOf(scenarioRun.scenarioId) : undefined;
+                  const activePresetDef =
+                    snap.mode === "laboratory" ? runnerRef.current.definition : null;
+                  const shareKind = activeSc ? "scenario" : activePresetDef ? "preset" : "profile";
+                  const shareRef = activeSc
+                    ? activeSc.id
+                    : activePresetDef
+                      ? activePresetDef.id
+                      : (activeProfileId ?? "glass-slide");
+                  const sharePayload = buildSharePayload({
+                    kind: shareKind,
+                    ref: shareRef,
+                    substrate: snap.physics.substrate,
+                    volumeUl: dropletGeom.volumeUl,
+                    pondSubmode: shareRef === "pond" ? pondSubmode : undefined,
+                    volumeHeld,
+                    seed: includeShareSeed ? shareSeedInput : undefined,
+                  });
+                  const shareCode = encodeShareCode(sharePayload);
+                  const card = buildExperimentCardData({
+                    snap,
+                    droplet: dropletGeom,
+                    sharePayload,
+                    shareCode,
+                    activeProfileId,
+                    activeScenarioTitle: activeSc?.title ?? null,
+                    scenarioProgress,
+                    activePresetName: activePresetDef?.name ?? null,
+                    volumeHeld,
+                  });
+                  return (
+                    <SharePanel
+                      card={card}
+                      payload={sharePayload}
+                      includeSeed={includeShareSeed}
+                      seedInput={shareSeedInput}
+                      onIncludeSeedChange={(next) => {
+                        setIncludeShareSeed(next);
+                        if (next) setShareSeedInput(worldSeed);
+                      }}
+                      onSeedChange={(next) => {
+                        setShareSeedInput(next);
+                      }}
+                      onRequestImport={(payload, warnings) =>
+                        setPendingImport({ payload, warnings, fromUrl: false })
+                      }
+                      onClose={() => setActiveDrawer(null)}
+                    />
+                  );
+                })()
+              : null}
 
             {activeDrawer === "genes" && snap ? (
               <GeneStudy hgt={snap.hgt} onClose={() => setActiveDrawer(null)} />
@@ -1570,6 +1748,11 @@ function DropletMain() {
                 }}
                 onLabSeed={(seed) => {
                   const answer = runnerRef.current.setSeed(seed);
+                  if (answer.ok && Number.isFinite(seed)) {
+                    const normSeed = seed >>> 0;
+                    setWorldSeed(normSeed);
+                    setShareSeedInput(normSeed);
+                  }
                   setLabNote(answer.ok ? "" : (answer.reason ?? ""));
                   sync();
                 }}
@@ -1829,6 +2012,17 @@ function DropletMain() {
           setTourOpen(false);
         }}
       />
+      {pendingImport ? (
+        <ImportConfirmModal
+          payload={pendingImport.payload}
+          warnings={pendingImport.warnings}
+          onApply={() => handleApplyImportedConfig(pendingImport.payload)}
+          onCancel={() => {
+            if (pendingImport.fromUrl) clearExpQueryParam();
+            setPendingImport(null);
+          }}
+        />
+      ) : null}
     </main>
   );
 }

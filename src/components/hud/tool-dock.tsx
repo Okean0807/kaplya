@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bell, Dna, Flag, Maximize2, Share2, SlidersHorizontal } from "lucide-react";
+import { Bell, Dna, Download, Flag, Maximize2, Share2, SlidersHorizontal } from "lucide-react";
 import type { Snapshot } from "@/sim/world";
 import {
   PIPETTE_DOSES,
@@ -234,6 +234,13 @@ export function ToolDock({
           onClick={() => onToggleDrawer("scenarios")}
         >
           <Flag className="size-4" />
+        </DrawerButton>
+        <DrawerButton
+          label="Карточка"
+          open={activeDrawer === "share"}
+          onClick={() => onToggleDrawer("share")}
+        >
+          <Download className="size-4" />
         </DrawerButton>
       </div>
     </div>

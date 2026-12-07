@@ -6,7 +6,8 @@ import { substanceByView } from "@/sim/chemistry/substances";
 export type Tool =
   "watch" | "light" | "nutrient" | "pipette" | "toxin" | "seed" | "favor" | "cross";
 
-export type DrawerId = "env" | "species" | "genes" | "events" | "droplet" | "scenarios" | null;
+export type DrawerId =
+  "env" | "species" | "genes" | "events" | "droplet" | "scenarios" | "share" | null;
 
 export type EnvTab = "medium" | "droplet" | "fields" | "lab";
 
