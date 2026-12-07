@@ -9,12 +9,25 @@
 | main | `c531f68` — слиты PR #1–#16; CI и деплой Vercel зелёные |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
 | Открытые PR | PR #17 (`phase-12-growth` → `main`, `DIRTY` по `docs/`); Phase 13 в работе в `phase-13-lifecycle-kinetics` |
-| Научная фаза | Phase 12 в PR #17; **Phase 13 Шаг 1 выполнен** в `phase-13-lifecycle-kinetics` (`3c38d00`) |
+| Научная фаза | Phase 12 в PR #17; **Phase 13 Шаги 1–2 выполнены** в `phase-13-lifecycle-kinetics` (`3c38d00`, `299ac23`) |
 | Отпечаток / вердикт | Phase 12: `b24060e2` / `0694e5b4` (Phase 13 обновит на Шаге 4 отдельным коммитом `Phase 13: fingerprint`) |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
-| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); допущения A010–A018 |
-| Следующий шаг | **Шаг 2 Phase 13:** 3D-равномерный ввод `uniform: 1` в `ADD_SUBSTANCE` (`world.ts`, `runner.ts`) |
-| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Перепроверить `organic = 0.5` IC50 (`0.017–0.020`), `growth-curve` (`peak = 21`) и `sandbox min` после Шага 3 (однократное Моно для DOC). |
+| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1`; допущения A010–A018 |
+| Следующий шаг | **Шаг 3 Phase 13:** однократное насыщение Моно для DOC (`metabolism.ts`, `organisms.ts`, `K ≈ 0.08`) |
+| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Перепроверить IC50, `growth-curve` и `sandbox min` после Шага 3 (однократное Моно для DOC). |
+
+---
+
+## 2026-12-07 · Phase 13 (Шаг 2): 3D-равномерный ввод `ADD_SUBSTANCE` (`uniform: 1`) — ветка `phase-13-lifecycle-kinetics`
+
+- Коммит `299ac23` («Phase 13: 3D-uniform ADD_SUBSTANCE (world.addSubstanceUniform)»):
+  - `src/sim/chemistry/environment.ts` + `src/sim/world.ts`: добавлен `addSubstanceUniform(id, amount)` с равномерным распределением по сетке `16×16×4` и точным учётом в `MatterBooks` / `LazySubstances.books`.
+  - `src/sim/lab/runner.ts`: опциональные `uniform: 1` и `z` в `ADD_SUBSTANCE` (обратная совместимость 100%).
+- **Проверки:**
+  - `45/45` существующих пресетов сохранили побитово одинаковый `experimentHash`; `restored === continuous` = `true`.
+  - Невязки книг материи и ленивых веществ `< 1e-14` (`abxGap = 9.85e-16`, `cuGap = 8.81e-16`, `C/N/P ~ 1e-15`).
+  - Остаточные деления с `uniform: 1` (12 seed): **`mean = 0.146`**, **`max = 0.250`**.
+  - 6-точечная сетка IC50 с `uniform: 1` (`docs/reports/phase-13/ic50-stability.md`): полная инвариантность по `organic` и `N0` (`0.009–0.012`, `high = 0.00`, монотонность `true`); ступенчатый срез первого деления при `T50 ≈ t_div` зафиксирован для перепроверки после Шага 3.
 
 ---
 
