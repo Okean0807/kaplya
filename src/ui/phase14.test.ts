@@ -10,7 +10,9 @@ import {
   damp,
   formatZoomLabel,
   magnification3D,
+  panDeltaFromKeys,
   panLimit2D,
+  presetPose3D,
   umPerPixel2D,
   umPerPixel3D,
 } from "./camera-math.ts";
@@ -75,6 +77,30 @@ describe("Phase 14 camera math", () => {
     assert.equal(formatZoomLabel(1.01), "обзор");
     assert.equal(formatZoomLabel(2.46), "×2.5");
     assert.equal(formatZoomLabel(14.2), "×14");
+  });
+
+  it("builds 3D preset poses and normalized keyboard pan deltas", () => {
+    for (const preset of ["top", "iso", "side"] as const) {
+      const pose = presetPose3D(preset, 10);
+      const dist = Math.hypot(
+        pose.position.x - pose.target.x,
+        pose.position.y - pose.target.y,
+        pose.position.z - pose.target.z,
+      );
+      assert.ok(Math.abs(dist - 10) < 1e-6, `${preset} dist=${dist}`);
+    }
+    const iso = presetPose3D("iso", 10);
+    assert.ok(iso.position.x > 0 && iso.position.y > iso.target.y && iso.position.z > 0);
+
+    const leftUp = panDeltaFromKeys({ up: true, down: false, left: true, right: false }, 0.5, 100);
+    const upOnly = panDeltaFromKeys({ up: true, down: false, left: false, right: false }, 0.5, 100);
+    assert.ok(leftUp.dx > 0 && leftUp.dy > 0);
+    assert.ok(Math.abs(Math.hypot(leftUp.dx, leftUp.dy) - 50) < 1e-9);
+    assert.deepEqual(upOnly, { dx: 0, dy: 50 });
+    assert.deepEqual(panDeltaFromKeys({ up: true, down: true, left: true, right: true }, 0.5, 100), {
+      dx: 0,
+      dy: 0,
+    });
   });
 });
 

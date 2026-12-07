@@ -29,8 +29,10 @@ import { runAudit } from "@/sim/validate/audit";
 import {
   bindCanvas,
   clientToWorld,
+  focusOnWorld,
   getCamera,
   panByScreen,
+  panByScreenSmooth,
   resetCamera,
   setFollowEnabled,
   zoomAt,
@@ -47,6 +49,7 @@ import {
 import type { View3D, View3DState } from "@/view3d/scene";
 import { Sheet3D } from "@/components/sheet3d";
 import { PIPETTE_DOSES, type SubstanceId } from "@/sim/chemistry/substances";
+import { panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
 import {
   readWorldEventFeed,
@@ -56,6 +59,7 @@ import {
 } from "@/ui/events";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
+import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
 import { ToolDock } from "@/components/hud/tool-dock";
 import { TopHud } from "@/components/hud/top-hud";
@@ -102,6 +106,11 @@ function DropletMain() {
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ dist: number; x: number; y: number } | null>(null);
   const watchDrag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const panDrag = useRef<{ x: number; y: number; fromSpace: boolean } | null>(null);
+  const spaceHeldRef = useRef(false);
+  const spaceDraggedRef = useRef(false);
+  const keysRef = useRef({ up: false, down: false, left: false, right: false });
+  const panRafRef = useRef(0);
   const host3dRef = useRef<HTMLDivElement>(null);
   const view3dRef = useRef<View3D | null>(null);
   const stop2dRef = useRef<(() => void) | null>(null);
@@ -128,7 +137,7 @@ function DropletMain() {
   const [news, setNews] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
   const [envTab, setEnvTab] = useState<EnvTab>("medium");
-  const [cam, setCam] = useState({ zoom: 1, follow: false });
+  const [cam, setCam] = useState({ zoom: 1, follow: false, umPerPixel: 0 });
   const [view, setView] = useState<"2d" | "3d">("2d");
   const [show3d, setShow3d] = useState(false);
   const [glOk, setGlOk] = useState(true);
@@ -197,16 +206,24 @@ function DropletMain() {
 
     const runner = runnerRef.current;
     stop2dRef.current = bindCanvas(canvas, world, () => insetsRef.current);
+    const readCam = () => {
+      const next = getCamera();
+      setCam((prev) =>
+        Math.abs(prev.zoom - next.zoom) < 0.01 &&
+        prev.follow === next.follow &&
+        Math.abs(prev.umPerPixel - next.umPerPixel) < 0.01
+          ? prev
+          : { zoom: next.zoom, follow: next.follow, umPerPixel: next.umPerPixel },
+      );
+    };
+    readCam();
 
     const poll = window.setInterval(() => {
       if (runner.status === "running") runner.advance(world, runner.stepsPerFrame);
       setSnap(world.snapshot());
       setDropletGeom(world.droplet);
       setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
-      setCam((prev) => {
-        const next = getCamera();
-        return prev.zoom === next.zoom && prev.follow === next.follow ? prev : next;
-      });
+      readCam();
       const v = view3dRef.current;
       if (v) {
         const st = v.state();
@@ -215,6 +232,8 @@ function DropletMain() {
             ...x,
             fps: Math.round(x.fps),
             distance: 0,
+            magnification: Math.round(x.magnification * 20),
+            umPerPixel: Math.round(x.umPerPixel * 100),
             drawCalls: 0,
             triangles: 0,
             nearCells: 0,
@@ -231,42 +250,147 @@ function DropletMain() {
       world.persist();
     }, 4000);
 
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLSelectElement ||
-        e.target instanceof HTMLTextAreaElement
-      ) {
+    let lastPanTime = 0;
+    const stepKeyPan = (now: number) => {
+      const k = keysRef.current;
+      if (!k.up && !k.down && !k.left && !k.right) {
+        panRafRef.current = 0;
+        lastPanTime = 0;
+        return;
+      }
+      const dt = lastPanTime
+        ? Math.min(0.05, Math.max(0.001, (now - lastPanTime) / 1000))
+        : 1 / 60;
+      lastPanTime = now;
+      const { dx, dy } = panDeltaFromKeys(k, dt);
+      if (dx !== 0 || dy !== 0) {
+        if (view3dRef.current) {
+          view3dRef.current.panByScreen(dx, dy);
+        } else {
+          panByScreenSmooth(canvas, dx, dy);
+          readCam();
+        }
+      }
+      panRafRef.current = requestAnimationFrame(stepKeyPan);
+    };
+
+    const startKeyPanLoop = () => {
+      if (panRafRef.current === 0) {
+        lastPanTime = 0;
+        panRafRef.current = requestAnimationFrame(stepKeyPan);
+      }
+    };
+
+    const isEditable = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLSelectElement ||
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isEditable(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Shift") {
+        view3dRef.current?.setPanModifier({ shift: true });
         return;
       }
       if (e.code === "Space") {
         e.preventDefault();
-        world.togglePause();
-      } else if (e.key >= "1" && e.key <= "6") {
+        if (e.repeat) return;
+        spaceHeldRef.current = true;
+        spaceDraggedRef.current = false;
+        view3dRef.current?.setPanModifier({ space: true });
+        return;
+      }
+      if (e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        keysRef.current.up = true;
+        startKeyPanLoop();
+        return;
+      }
+      if (e.code === "ArrowDown" || e.code === "KeyS") {
+        e.preventDefault();
+        keysRef.current.down = true;
+        startKeyPanLoop();
+        return;
+      }
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        keysRef.current.left = true;
+        startKeyPanLoop();
+        return;
+      }
+      if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        keysRef.current.right = true;
+        startKeyPanLoop();
+        return;
+      }
+      if (e.key >= "1" && e.key <= "6") {
         const speed = SPEEDS[Number(e.key) - 1];
         if (speed) world.setSpeed(speed);
       } else if ((e.key === "+" || e.key === "=") && canvas) {
         e.preventDefault();
-        if (view3dRef.current) view3dRef.current.zoomBy(1.18);
-        else zoomCenter(canvas, 1.18, insetsRef.current);
+        if (view3dRef.current) {
+          view3dRef.current.zoomBy(1.18);
+          setV3(view3dRef.current.state());
+        } else zoomCenter(canvas, 1.18, insetsRef.current);
       } else if ((e.key === "-" || e.key === "_") && canvas) {
         e.preventDefault();
-        if (view3dRef.current) view3dRef.current.zoomBy(1 / 1.18);
-        else zoomCenter(canvas, 1 / 1.18, insetsRef.current);
+        if (view3dRef.current) {
+          view3dRef.current.zoomBy(1 / 1.18);
+          setV3(view3dRef.current.state());
+        } else zoomCenter(canvas, 1 / 1.18, insetsRef.current);
       } else if (e.key === "0") {
-        if (view3dRef.current) view3dRef.current.home();
-        else resetCamera();
+        if (view3dRef.current) {
+          view3dRef.current.home();
+          setV3(view3dRef.current.state());
+        } else resetCamera();
       } else if (
-        e.key === "f" &&
+        (e.code === "KeyF" || e.key === "f") &&
         (world.selectedId != null || world.highlightLineage != null)
       ) {
-        if (view3dRef.current) view3dRef.current.setFollow(!view3dRef.current.state().follow);
-        else setFollowEnabled(!getCamera().follow);
+        if (view3dRef.current) {
+          view3dRef.current.setFollow(!view3dRef.current.state().follow);
+          setV3(view3dRef.current.state());
+        } else setFollowEnabled(!getCamera().follow);
       }
       setSnap(world.snapshot());
       setDropletGeom(world.droplet);
       setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
-      setCam(getCamera());
+      readCam();
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Shift") {
+        view3dRef.current?.setPanModifier({ shift: false });
+        return;
+      }
+      if (e.code === "Space") {
+        if (!spaceHeldRef.current) return;
+        e.preventDefault();
+        const usedPan = spaceDraggedRef.current;
+        spaceHeldRef.current = false;
+        spaceDraggedRef.current = false;
+        view3dRef.current?.setPanModifier({ space: false });
+        if (!usedPan && !isEditable(e.target)) {
+          world.togglePause();
+          setSnap(world.snapshot());
+          setDropletGeom(world.droplet);
+          setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
+        }
+        return;
+      }
+      if (e.code === "ArrowUp" || e.code === "KeyW") keysRef.current.up = false;
+      else if (e.code === "ArrowDown" || e.code === "KeyS") keysRef.current.down = false;
+      else if (e.code === "ArrowLeft" || e.code === "KeyA") keysRef.current.left = false;
+      else if (e.code === "ArrowRight" || e.code === "KeyD") keysRef.current.right = false;
+    };
+
+    const onBlur = () => {
+      spaceHeldRef.current = false;
+      spaceDraggedRef.current = false;
+      keysRef.current = { up: false, down: false, left: false, right: false };
+      view3dRef.current?.setPanModifier({ space: false, shift: false });
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -278,20 +402,25 @@ function DropletMain() {
             ? e.deltaY * canvas.clientHeight
             : e.deltaY;
       zoomAt(canvas, e.clientX, e.clientY, Math.exp(-dy * 0.00115), insetsRef.current);
-      setCam(getCamera());
+      readCam();
     };
 
     canvas.addEventListener("wheel", onWheel, { passive: false });
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     return () => {
       disposedRef.current = true;
       stop2dRef.current?.();
       stop2dRef.current = null;
+      if (panRafRef.current) cancelAnimationFrame(panRafRef.current);
       window.clearInterval(poll);
       window.clearInterval(save);
       world.persist();
       canvas.removeEventListener("wheel", onWheel);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
     };
   }, []);
 
@@ -313,6 +442,12 @@ function DropletMain() {
         mounted = m.mountView3D(host, world, {
           getTool: () => toolRef.current,
           onPoint: (p, fromMove) => applyRef.current(p, fromMove),
+          onDoubleClickCell: (p) => {
+            world.selectAt(p.x, p.y);
+            setSnap(world.snapshot());
+            setDropletGeom(world.droplet);
+            setEventFeed(readWorldEventFeed(world, eventFilterRef.current));
+          },
           getInsets: () => insetsRef.current,
           quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
         });
@@ -343,6 +478,21 @@ function DropletMain() {
     if (next === "3d" && !glOk) return;
     saveViewMode(next);
     setView(next);
+  }
+
+  function syncCam() {
+    const next = getCamera();
+    setCam({ zoom: next.zoom, follow: next.follow, umPerPixel: next.umPerPixel });
+  }
+
+  function applyFollow(on: boolean) {
+    if (view3dRef.current) {
+      view3dRef.current.setFollow(on);
+      setV3(view3dRef.current.state());
+      return;
+    }
+    setFollowEnabled(on);
+    syncCam();
   }
 
   function sync() {
@@ -391,6 +541,7 @@ function DropletMain() {
     if (pointers.current.size >= 2) {
       dragRef.current = null;
       watchDrag.current = null;
+      panDrag.current = null;
       const pts = [...pointers.current.values()];
       const a = pts[0]!;
       const b = pts[1]!;
@@ -403,11 +554,23 @@ function DropletMain() {
     }
     const p = point(e);
     if (!p) return;
-    if (toolRef.current === "watch" && getCamera().zoom > 1.02) {
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceHeldRef.current)) {
+      const fromSpace = e.button === 0 && spaceHeldRef.current;
+      if (fromSpace) spaceDraggedRef.current = true;
+      panDrag.current = { x: e.clientX, y: e.clientY, fromSpace };
+      watchDrag.current = null;
+      dragRef.current = null;
+      return;
+    }
+    if (e.button !== 0) return;
+    const camNow = getCamera();
+    if (toolRef.current === "watch" && (camNow.zoom > 1.005 || camNow.targetZoom > 1.005)) {
       watchDrag.current = { x: e.clientX, y: e.clientY, moved: false };
+      panDrag.current = null;
       dragRef.current = "watch";
       return;
     }
+    panDrag.current = null;
     watchDrag.current = null;
     dragRef.current = toolRef.current;
     apply(p, false);
@@ -432,18 +595,30 @@ function DropletMain() {
       const pdy = my - pinchRef.current.y;
       if (pdx * pdx + pdy * pdy > 9) panByScreen(canvas, pdx, pdy);
       pinchRef.current = { dist, x: mx, y: my };
-      setCam(getCamera());
+      syncCam();
+      return;
+    }
+    if (panDrag.current && canvas) {
+      const dx = e.clientX - panDrag.current.x;
+      const dy = e.clientY - panDrag.current.y;
+      if (panDrag.current.fromSpace && dx * dx + dy * dy > 9) {
+        spaceDraggedRef.current = true;
+      }
+      panByScreen(canvas, dx, dy);
+      panDrag.current.x = e.clientX;
+      panDrag.current.y = e.clientY;
+      syncCam();
       return;
     }
     if (watchDrag.current && canvas) {
       const dx = e.clientX - watchDrag.current.x;
       const dy = e.clientY - watchDrag.current.y;
-      if (!watchDrag.current.moved && dx * dx + dy * dy < 36) return;
+      if (!watchDrag.current.moved && dx * dx + dy * dy < 16) return;
       watchDrag.current.moved = true;
       panByScreen(canvas, dx, dy);
       watchDrag.current.x = e.clientX;
       watchDrag.current.y = e.clientY;
-      setCam(getCamera());
+      syncCam();
       return;
     }
     if (!dragRef.current) return;
@@ -467,7 +642,23 @@ function DropletMain() {
     if (pointers.current.size === 0) {
       dragRef.current = null;
       watchDrag.current = null;
+      panDrag.current = null;
     }
+  }
+
+  function onDoubleClick2D(e: React.MouseEvent<HTMLCanvasElement>) {
+    if (toolRef.current !== "watch") return;
+    const canvas = canvasRef.current;
+    const world = worldRef.current;
+    if (!canvas || !world) return;
+    const p = clientToWorld(canvas, e.clientX, e.clientY);
+    world.selectAt(p.x, p.y);
+    const cell = world.selectedId != null ? world.find(world.selectedId) : undefined;
+    if (cell && !cell.dead) {
+      focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, 5), true);
+      syncCam();
+    }
+    sync();
   }
 
   function updateVolumeUl(nextUl: number, conserve: boolean) {
@@ -499,6 +690,9 @@ function DropletMain() {
 
   const counts = snap?.counts;
   const follow = show3d ? (v3?.follow ?? false) : cam.follow;
+  const zoomValue = show3d ? (v3?.magnification ?? 1) : cam.zoom;
+  const umPerPixel = show3d ? (v3?.umPerPixel ?? 0) : cam.umPerPixel;
+  const canFollow = Boolean(snap?.selected || snap?.highlightLineage);
 
   return (
     <main className="fixed inset-0 select-none overflow-hidden bg-ink text-mist">
@@ -510,6 +704,8 @@ function DropletMain() {
         onPointerMove={onPointerMove}
         onPointerUp={(e) => endPointer(e, true)}
         onPointerCancel={(e) => endPointer(e, false)}
+        onDoubleClick={onDoubleClick2D}
+        onContextMenu={(e) => e.preventDefault()}
         aria-hidden="true"
       />
 
@@ -534,45 +730,6 @@ function DropletMain() {
           view={view}
           glOk={glOk}
           onChooseView={chooseView}
-          zoomValue={show3d ? 1 : cam.zoom}
-          follow={follow}
-          onZoomIn={() => {
-            if (view3dRef.current) {
-              view3dRef.current.zoomBy(1.18);
-              return;
-            }
-            const canvas = canvasRef.current;
-            if (!canvas) return;
-            zoomCenter(canvas, 1.18, insetsRef.current);
-            setCam(getCamera());
-          }}
-          onZoomOut={() => {
-            if (view3dRef.current) {
-              view3dRef.current.zoomBy(1 / 1.18);
-              return;
-            }
-            const canvas = canvasRef.current;
-            if (!canvas) return;
-            zoomCenter(canvas, 1 / 1.18, insetsRef.current);
-            setCam(getCamera());
-          }}
-          onResetZoom={() => {
-            if (view3dRef.current) {
-              view3dRef.current.home();
-              return;
-            }
-            resetCamera();
-            setCam(getCamera());
-          }}
-          onToggleFollow={() => {
-            if (view3dRef.current) {
-              view3dRef.current.setFollow(!view3dRef.current.state().follow);
-              setV3(view3dRef.current.state());
-              return;
-            }
-            setFollowEnabled(!getCamera().follow);
-            setCam(getCamera());
-          }}
           eventItems={eventFeed}
           eventsOpen={activeDrawer === "events"}
           onToggleEvents={() =>
@@ -617,6 +774,62 @@ function DropletMain() {
         />
 
         <div className="flex-1" />
+
+        <div className="pointer-events-none flex justify-end px-3 pb-1">
+          <CameraHud
+            show3d={show3d}
+            preset3d={v3?.preset ?? "top"}
+            zoomValue={zoomValue}
+            umPerPixel={umPerPixel}
+            canFollow={canFollow}
+            follow={follow}
+            onPreset3D={(preset3d) => {
+              if (!view3dRef.current) return;
+              view3dRef.current.setPreset(preset3d);
+              setV3(view3dRef.current.state());
+            }}
+            onZoomIn={() => {
+              if (view3dRef.current) {
+                view3dRef.current.zoomBy(1.18);
+                setV3(view3dRef.current.state());
+                return;
+              }
+              const canvas = canvasRef.current;
+              if (!canvas) return;
+              zoomCenter(canvas, 1.18, insetsRef.current);
+              syncCam();
+            }}
+            onZoomOut={() => {
+              if (view3dRef.current) {
+                view3dRef.current.zoomBy(1 / 1.18);
+                setV3(view3dRef.current.state());
+                return;
+              }
+              const canvas = canvasRef.current;
+              if (!canvas) return;
+              zoomCenter(canvas, 1 / 1.18, insetsRef.current);
+              syncCam();
+            }}
+            onResetZoom={() => {
+              if (view3dRef.current) {
+                view3dRef.current.home();
+                setV3(view3dRef.current.state());
+                return;
+              }
+              resetCamera();
+              syncCam();
+            }}
+            onToggleFollow={() => {
+              if (view3dRef.current) {
+                view3dRef.current.setFollow(!view3dRef.current.state().follow);
+                setV3(view3dRef.current.state());
+                return;
+              }
+              setFollowEnabled(!getCamera().follow);
+              syncCam();
+            }}
+          />
+        </div>
 
         <div
           ref={botRef}
@@ -721,8 +934,7 @@ function DropletMain() {
                     if (!world || !org) return;
                     const on = world.highlightLineage !== org.lineageId;
                     world.highlightLineage = on ? org.lineageId : null;
-                    setFollowEnabled(on);
-                    setCam(getCamera());
+                    applyFollow(on);
                     setActiveDrawer("species");
                     sync();
                   }}
@@ -803,8 +1015,7 @@ function DropletMain() {
                               world.highlightLineage === line.id ? null : line.id;
                             world.highlightLineage = next;
                             world.selectedId = null;
-                            setFollowEnabled(next != null);
-                            setCam(getCamera());
+                            applyFollow(next != null);
                             sync();
                           }}
                           className={`flex h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm ${
@@ -849,8 +1060,7 @@ function DropletMain() {
                                 world.highlightLineage === node.id ? null : node.id;
                               world.highlightLineage = next;
                               world.selectedId = null;
-                              setFollowEnabled(next != null);
-                              setCam(getCamera());
+                              applyFollow(next != null);
                               sync();
                             }}
                             className={`flex h-10 w-full items-center gap-2 rounded-lg pr-2 text-left text-sm ${

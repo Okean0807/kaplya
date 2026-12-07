@@ -1,15 +1,6 @@
 import type { ReactNode, RefObject } from "react";
-import {
-  ChevronDown,
-  ChevronUp,
-  LocateFixed,
-  Minus,
-  Pause,
-  Play,
-  Plus,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, Pause, Play } from "lucide-react";
 import { SEASON_LABEL, SPEEDS, WEATHER_LABEL, type SimSpeed, type Snapshot } from "@/sim/world";
-import { formatZoomLabel } from "@/ui/camera-math";
 import type { EventFeedItem } from "@/ui/events";
 import { ROLE_SWATCH, ru } from "@/components/hud/types";
 import { EventTicker } from "@/components/hud/event-feed";
@@ -25,12 +16,6 @@ export function TopHud({
   view,
   glOk,
   onChooseView,
-  zoomValue,
-  follow,
-  onZoomIn,
-  onZoomOut,
-  onResetZoom,
-  onToggleFollow,
   eventItems,
   eventsOpen,
   onToggleEvents,
@@ -47,12 +32,6 @@ export function TopHud({
   view: "2d" | "3d";
   glOk: boolean;
   onChooseView: (next: "2d" | "3d") => void;
-  zoomValue: number;
-  follow: boolean;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onResetZoom: () => void;
-  onToggleFollow: () => void;
   eventItems: EventFeedItem[];
   eventsOpen: boolean;
   onToggleEvents: () => void;
@@ -146,33 +125,6 @@ export function TopHud({
           </div>
 
           {!glOk ? <p className="text-right text-[11px] text-muted">3D: нужен WebGL2</p> : null}
-
-          <div className="flex gap-1">
-            <HudIconButton label="Дальше" onClick={onZoomOut}>
-              <Minus className="size-4" />
-            </HudIconButton>
-            <button
-              type="button"
-              aria-label="Вернуть обзор"
-              onClick={onResetZoom}
-              className="flex h-10 min-w-11 items-center justify-center rounded-xl bg-ink-2/85 px-2 text-xs font-medium tabular-nums text-mist"
-            >
-              {formatZoomLabel(zoomValue)}
-            </button>
-            <HudIconButton label="Ближе" onClick={onZoomIn}>
-              <Plus className="size-4" />
-            </HudIconButton>
-            {snap?.selected || snap?.highlightLineage ? (
-              <HudIconButton
-                label={follow ? "Отпустить" : "Следить"}
-                pressed={follow}
-                tone="live"
-                onClick={onToggleFollow}
-              >
-                <LocateFixed className="size-4" />
-              </HudIconButton>
-            ) : null}
-          </div>
         </div>
       </div>
 

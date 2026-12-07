@@ -2,15 +2,35 @@ import { CX, CY, roleOf, WORLD, type Organism, type World } from "@/sim/world";
 import { advancePond } from "@/sim/perf/clock";
 import { rampRgb, substanceByView } from "@/sim/chemistry/substances";
 import { paintThisFrame, visualLod } from "@/sim/perf/lod";
+import { UM_PER_WORLD } from "@/sim/physics/units";
+import {
+  clampFocus2D,
+  clampZoom2D,
+  damp,
+  MIN_ZOOM_2D,
+  umPerPixel2D,
+} from "@/ui/camera-math";
+import { MODES, type MicroscopeMode } from "@/view3d/microscope";
 
 export type Insets = { top: number; bottom: number };
 
 type View = { scale: number; ox: number; oy: number; dpr: number; padTop: number; padBottom: number };
 
 const view: View = { scale: 1, ox: 0, oy: 0, dpr: 1, padTop: 0, padBottom: 0 };
-const lens = { zoom: 1, focusX: CX, focusY: CY, follow: false, span: WORLD };
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 5;
+const lens = {
+  zoom: 1,
+  targetZoom: 1,
+  focusX: CX,
+  focusY: CY,
+  targetX: CX,
+  targetY: CY,
+  follow: false,
+  span: WORLD,
+  mode: "sky" as MicroscopeMode,
+  reticle: false,
+  umPerPixel: 0,
+  cursor: null as { x: number; y: number; radius: number; tone: string } | null,
+};
 
 const order: Organism[] = [];
 const bubbles: { a: number; s: number; p: number; r: number }[] = Array.from({ length: 7 }, (_, i) => ({
@@ -35,31 +55,76 @@ export function clientToWorld(canvas: HTMLCanvasElement, clientX: number, client
 }
 
 export function getCamera() {
-  return { zoom: lens.zoom, follow: lens.follow };
+  return {
+    zoom: lens.zoom,
+    targetZoom: lens.targetZoom,
+    follow: lens.follow,
+    umPerPixel: lens.umPerPixel,
+    mode: lens.mode,
+    reticle: lens.reticle,
+  };
 }
 
 export function setFollowEnabled(on: boolean) {
   lens.follow = on;
-  if (on && lens.zoom < 1.65) lens.zoom = 1.85;
+  if (on && lens.targetZoom < 2.2) {
+    lens.targetZoom = 2.6;
+    if (reduceMotion) lens.zoom = lens.targetZoom;
+  }
 }
 
 export function resetCamera() {
-  lens.zoom = 1;
-  lens.focusX = CX;
-  lens.focusY = CY;
+  lens.targetZoom = MIN_ZOOM_2D;
+  lens.targetX = CX;
+  lens.targetY = CY;
   lens.follow = false;
+  if (reduceMotion) {
+    lens.zoom = lens.targetZoom;
+    lens.focusX = CX;
+    lens.focusY = CY;
+  }
+}
+
+export function focusOnWorld(
+  x: number,
+  y: number,
+  targetZoom = Math.max(lens.targetZoom, 5),
+  follow = true,
+) {
+  const z = clampZoom2D(targetZoom);
+  const clamped = clampFocus2D(x, y, CX, CY, lens.span, z);
+  lens.targetZoom = z;
+  lens.targetX = clamped.x;
+  lens.targetY = clamped.y;
+  lens.follow = follow;
+  if (reduceMotion) {
+    lens.zoom = z;
+    lens.focusX = clamped.x;
+    lens.focusY = clamped.y;
+  }
+}
+
+export function setMicroscope2D(mode: MicroscopeMode) {
+  lens.mode = mode;
+}
+
+export function setReticle2D(on: boolean) {
+  lens.reticle = on;
+}
+
+export function setCursorPreview2D(
+  preview: { x: number; y: number; radius: number; tone: string } | null,
+) {
+  lens.cursor = preview;
 }
 
 function clampFocus() {
-  const lim = lens.zoom <= 1.02 ? 0 : lens.span * 0.42 * (1 - 1 / lens.zoom);
-  const dx = lens.focusX - CX;
-  const dy = lens.focusY - CY;
-  const d = Math.hypot(dx, dy);
-  if (d > lim) {
-    const k = lim === 0 || d === 0 ? 0 : lim / d;
-    lens.focusX = CX + dx * k;
-    lens.focusY = CY + dy * k;
-  }
+  const clamped = clampFocus2D(lens.focusX, lens.focusY, CX, CY, lens.span, lens.zoom);
+  lens.focusX = clamped.x;
+  lens.focusY = clamped.y;
+  const clampedTarget = clampFocus2D(lens.targetX, lens.targetY, CX, CY, lens.span, lens.targetZoom);
+  lens.targetX = clampedTarget.x;
+  lens.targetY = clampedTarget.y;
 }
 
 function layout(canvas: HTMLCanvasElement, insets: Insets) {
@@ -80,6 +145,8 @@ function layout(canvas: HTMLCanvasElement, insets: Insets) {
     cssW,
     cssH,
     dpr,
+    availH,
+    fit,
     bw: Math.round(cssW * dpr),
     bh: Math.round(cssH * dpr),
   };
@@ -92,22 +159,48 @@ export function zoomAt(
   factor: number,
   insets: Insets,
 ) {
-  if (!layout(canvas, insets) || view.scale <= 0) return;
-  const before = clientToWorld(canvas, clientX, clientY);
-  const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, lens.zoom * factor));
-  lens.zoom = next <= 1.015 ? 1 : next;
-  if (lens.zoom === 1) {
-    lens.focusX = CX;
-    lens.focusY = CY;
+  const box = layout(canvas, insets);
+  if (!box || view.scale <= 0) return;
+  const rect = canvas.getBoundingClientRect();
+  const relX = clientX - rect.left;
+  const relY = clientY - rect.top;
+
+  const beforeScale = box.fit * lens.targetZoom;
+  const beforeOx = box.cssW / 2 - lens.targetX * beforeScale;
+  const beforeOy = insets.top + box.availH / 2 - lens.targetY * beforeScale;
+  const beforeX = (relX - beforeOx) / beforeScale;
+  const beforeY = (relY - beforeOy) / beforeScale;
+
+  const next = clampZoom2D(lens.targetZoom * factor);
+  if (next <= 1.002) {
+    lens.targetZoom = MIN_ZOOM_2D;
+    lens.targetX = CX;
+    lens.targetY = CY;
     lens.follow = false;
-    return;
+  } else {
+    lens.targetZoom = next;
+    if (!lens.follow) {
+      const nextScale = box.fit * next;
+      const nextOx = box.cssW / 2 - lens.targetX * nextScale;
+      const nextOy = insets.top + box.availH / 2 - lens.targetY * nextScale;
+      const afterX = (relX - nextOx) / nextScale;
+      const afterY = (relY - nextOy) / nextScale;
+      const clamped = clampFocus2D(
+        lens.targetX + (beforeX - afterX),
+        lens.targetY + (beforeY - afterY),
+        CX,
+        CY,
+        lens.span,
+        next,
+      );
+      lens.targetX = clamped.x;
+      lens.targetY = clamped.y;
+    }
   }
-  layout(canvas, insets);
-  if (!lens.follow) {
-    const after = clientToWorld(canvas, clientX, clientY);
-    lens.focusX += before.x - after.x;
-    lens.focusY += before.y - after.y;
-    clampFocus();
+  if (reduceMotion) {
+    lens.zoom = lens.targetZoom;
+    lens.focusX = lens.targetX;
+    lens.focusY = lens.targetY;
   }
 }
 
@@ -118,13 +211,40 @@ export function zoomCenter(canvas: HTMLCanvasElement, factor: number, insets: In
 }
 
 export function panByScreen(canvas: HTMLCanvasElement, dxClient: number, dyClient: number) {
-  if (lens.zoom <= 1.02 || view.scale <= 0) return;
+  if ((lens.zoom <= 1.005 && lens.targetZoom <= 1.005) || view.scale <= 0) return;
   lens.follow = false;
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
-  lens.focusX -= ((dxClient / rect.width) * canvas.width) / view.scale;
-  lens.focusY -= ((dyClient / rect.height) * canvas.height) / view.scale;
+  const dxWorld = ((dxClient / rect.width) * canvas.width) / view.scale;
+  const dyWorld = ((dyClient / rect.height) * canvas.height) / view.scale;
+  lens.focusX -= dxWorld;
+  lens.focusY -= dyWorld;
+  lens.targetX = lens.focusX;
+  lens.targetY = lens.focusY;
   clampFocus();
+}
+
+export function panByScreenSmooth(canvas: HTMLCanvasElement, dxClient: number, dyClient: number) {
+  if ((lens.zoom <= 1.005 && lens.targetZoom <= 1.005) || view.scale <= 0) return;
+  lens.follow = false;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  const dxWorld = ((dxClient / rect.width) * canvas.width) / view.scale;
+  const dyWorld = ((dyClient / rect.height) * canvas.height) / view.scale;
+  const clamped = clampFocus2D(
+    lens.targetX - dxWorld,
+    lens.targetY - dyWorld,
+    CX,
+    CY,
+    lens.span,
+    lens.targetZoom,
+  );
+  lens.targetX = clamped.x;
+  lens.targetY = clamped.y;
+  if (reduceMotion) {
+    lens.focusX = clamped.x;
+    lens.focusY = clamped.y;
+  }
 }
 
 function followTarget(world: World) {
@@ -148,15 +268,31 @@ function followTarget(world: World) {
   return null;
 }
 
-function easeFollow(world: World) {
-  if (!lens.follow) return;
-  const target = followTarget(world);
-  if (!target) {
-    lens.follow = false;
-    return;
+function easeCamera(world: World, dt: number) {
+  const targetSpan = Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
+  lens.span = reduceMotion ? targetSpan : damp(lens.span, targetSpan, 2.5, dt);
+
+  if (lens.follow) {
+    const target = followTarget(world);
+    if (!target) {
+      lens.follow = false;
+    } else {
+      lens.targetX = target.x;
+      lens.targetY = target.y;
+    }
   }
-  lens.focusX += (target.x - lens.focusX) * 0.2;
-  lens.focusY += (target.y - lens.focusY) * 0.2;
+
+  if (reduceMotion) {
+    lens.zoom = lens.targetZoom;
+    lens.focusX = lens.targetX;
+    lens.focusY = lens.targetY;
+  } else {
+    lens.zoom = Math.abs(lens.zoom - lens.targetZoom) < 1e-4 ? lens.targetZoom : damp(lens.zoom, lens.targetZoom, 14, dt);
+    const followSpeed = lens.follow ? 12 : 18;
+    lens.focusX = damp(lens.focusX, lens.targetX, followSpeed, dt);
+    lens.focusY = damp(lens.focusY, lens.targetY, followSpeed, dt);
+  }
+  clampFocus();
 }
 
 export function bindCanvas(
@@ -171,28 +307,68 @@ export function bindCanvas(
   let frameN = 0;
 
   const frame = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
     const tick = advancePond(world, dt, acc, world.performanceMode);
     acc = tick.acc;
     frameN++;
     world.noteFrame(dt * 1000, tick.steps);
-    if (paintThisFrame(world.performanceMode, frameN)) paint(canvas, world, getInsets());
+    if (paintThisFrame(world.performanceMode, frameN)) paint(canvas, world, getInsets(), dt);
     raf = requestAnimationFrame(frame);
   };
 
-  paint(canvas, world, getInsets());
+  paint(canvas, world, getInsets(), 1 / 60);
   raf = requestAnimationFrame(frame);
-  return () => cancelAnimationFrame(raf);
+  return () => {
+    cancelAnimationFrame(raf);
+    canvas.style.filter = "";
+  };
 }
 
-function paint(canvas: HTMLCanvasElement, world: World, insets: Insets) {
-  easeFollow(world);
-  const targetSpan = Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
-  lens.span += (targetSpan - lens.span) * 0.012;
-  clampFocus();
+function drawCursorPreview(ctx: CanvasRenderingContext2D) {
+  const c = lens.cursor;
+  if (!c) return;
+  ctx.save();
+  ctx.strokeStyle = c.tone;
+  ctx.lineWidth = Math.max(0.8, 1.5 / Math.max(1, lens.zoom));
+  ctx.setLineDash([4 / Math.max(1, lens.zoom), 3 / Math.max(1, lens.zoom)]);
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, Math.max(4, c.radius), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawReticle(ctx: CanvasRenderingContext2D, bw: number, bh: number) {
+  if (!lens.reticle) return;
+  const dpr = view.dpr;
+  const cx = bw / 2;
+  const availH = Math.max(120 * dpr, bh - view.padTop - view.padBottom);
+  const cy = view.padTop + availH / 2;
+  const r = Math.min(bw, availH) * 0.16;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.strokeStyle =
+    lens.mode === "bright" ? "rgba(18, 42, 54, 0.28)" : "rgba(215, 244, 255, 0.24)";
+  ctx.lineWidth = Math.max(1, dpr * 0.9);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.moveTo(cx - r * 1.4, cy);
+  ctx.lineTo(cx - r * 0.35, cy);
+  ctx.moveTo(cx + r * 0.35, cy);
+  ctx.lineTo(cx + r * 1.4, cy);
+  ctx.moveTo(cx, cy - r * 1.4);
+  ctx.lineTo(cx, cy - r * 0.35);
+  ctx.moveTo(cx, cy + r * 0.35);
+  ctx.lineTo(cx, cy + r * 1.4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 / 60) {
+  easeCamera(world, dt);
   const box = layout(canvas, insets);
   if (!box) return;
+  lens.umPerPixel = umPerPixel2D(view.scale / view.dpr, UM_PER_WORLD);
   const { bw, bh } = box;
   if (canvas.width !== bw || canvas.height !== bh) {
     canvas.width = bw;
@@ -201,7 +377,11 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  const [skyNear, skyFar] = skyColors(world);
+  const md = MODES[lens.mode];
+  const nextFilter = md.filter === "none" ? "" : md.filter;
+  if (canvas.style.filter !== nextFilter) canvas.style.filter = nextFilter;
+
+  const [skyNear, skyFar] = md.bg ?? skyColors(world);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const bg = ctx.createRadialGradient(bw * 0.5, bh * 0.42, bw * 0.08, bw * 0.5, bh * 0.55, bw * 0.78);
   bg.addColorStop(0, skyNear);
@@ -212,8 +392,10 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets) {
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
   drawRings(ctx, world);
   drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode));
+  drawCursorPreview(ctx);
   drawOutside(ctx, world);
   drawLabels(ctx, world, box.cssW, box.cssH);
+  drawReticle(ctx, bw, bh);
 }
 
 function drawField(ctx: CanvasRenderingContext2D, world: World) {

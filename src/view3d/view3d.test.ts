@@ -10,6 +10,13 @@ import { pickOrganism } from "./picking.ts";
 import { AutoQuality } from "./quality.ts";
 import { SCENE_PER_UM, capHeightAt, capOf, capProfile, capRadiusAt, pointInDrop, rayDropHit, sceneToWorld, worldToScene } from "./units.ts";
 import { layerToW, sampleVolume } from "./volume.ts";
+import {
+  MIN_DISTANCE_3D,
+  magnification3D,
+  presetPose3D,
+  umPerPixel3D,
+} from "../ui/camera-math.ts";
+import { niceScaleBar } from "../ui/scale-bar.ts";
 
 // Geometry straight from the model, so radius, height and footprint are mutually consistent.
 const drop = new World(1).droplet;
@@ -156,5 +163,28 @@ describe("picking and quality", () => {
     const w = new World(3);
     for (let i = 0; i < 30; i++) w.step(1 / 30);
     assert.ok(w.droplet.heightUm > 0);
+  });
+});
+
+describe("camera presets and scale bar math", () => {
+  it("computes consistent 3D preset poses, zoom magnification, and µm scale bar for real drop geometry", () => {
+    const footprintScene = drop.footprintRadiusUm * SCENE_PER_UM;
+    const homeDist = (footprintScene * 1.25) / Math.tan((38 * Math.PI) / 360);
+    assert.ok(homeDist > 10);
+
+    const top = presetPose3D("top", homeDist);
+    const iso = presetPose3D("iso", homeDist);
+    const side = presetPose3D("side", homeDist);
+    assert.ok(top.position.y > iso.position.y && iso.position.y > side.position.y);
+
+    const closeScale = umPerPixel3D(MIN_DISTANCE_3D, 38, 800, 100);
+    const overviewScale = umPerPixel3D(homeDist, 38, 800, 100);
+    assert.ok(closeScale > 0 && closeScale < overviewScale);
+    assert.ok(magnification3D(MIN_DISTANCE_3D, homeDist) > 10);
+
+    const barClose = niceScaleBar(closeScale);
+    const barOverview = niceScaleBar(overviewScale);
+    assert.ok(barClose !== null && barOverview !== null);
+    assert.ok(barClose.um < barOverview.um);
   });
 });

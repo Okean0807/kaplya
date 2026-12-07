@@ -1,11 +1,20 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import {
+  damp,
+  MAX_DISTANCE_3D,
+  MICROSCOPE_DISTANCE_3D,
+  MIN_DISTANCE_3D,
+  presetPose3D,
+  type CameraPreset3D,
+} from "../ui/camera-math.ts";
 
-export type ViewPreset = "top" | "side" | "free";
+export type ViewPreset = CameraPreset3D | "free";
 
 /**
- * Orbit camera around the drop. Mouse: left rotates (only with the Watch tool), right pans, wheel zooms.
- * Touch: one finger rotates (Watch tool only), two fingers pinch-zoom and pan.
+ * Orbit camera around the drop.
+ * Watch tool: LMB orbits, RMB/MMB pans, wheel/pinch zooms.
+ * Active tool: LMB acts on the drop, MMB/Shift+RMB/Space+LMB pans, RMB orbits.
  */
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
@@ -14,6 +23,19 @@ export class CameraRig {
   follow = false;
   private homeDistance = 14;
   private wanted: { x: number; y: number; z: number } | null = null;
+  private followDistance: number | null = null;
+  private anim: { target: THREE.Vector3; pos: THREE.Vector3 } | null = null;
+  private watchMode = true;
+  private spacePan = false;
+  private shiftPan = false;
+  private readonly reducedMotion =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private readonly onControlStart = () => {
+    this.anim = null;
+    this.followDistance = null;
+  };
 
   constructor(dom: HTMLElement) {
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.02, 400);
@@ -22,60 +44,148 @@ export class CameraRig {
     c.enableDamping = true;
     c.dampingFactor = 0.12;
     c.screenSpacePanning = true;
-    c.minDistance = 0.45;
-    c.maxDistance = 38;
+    c.minDistance = MIN_DISTANCE_3D;
+    c.maxDistance = MAX_DISTANCE_3D;
     c.minPolarAngle = 0;
     c.maxPolarAngle = Math.PI * 0.62;
     c.zoomSpeed = 0.9;
     c.rotateSpeed = 0.8;
     c.target.set(0, 0.5, 0);
-    this.setPreset("top", 14);
+    c.addEventListener("start", this.onControlStart);
+    this.setPreset("top", 14, true);
     this.setToolMode(true);
   }
 
-  /** With the Watch tool one pointer drives the camera; with any other tool it belongs to the tool. */
-  setToolMode(watch: boolean) {
+  private applyPointerBindings() {
     const c = this.controls;
-    c.mouseButtons = watch
-      ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
-      : { LEFT: null as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    if (this.spacePan) {
+      c.mouseButtons = {
+        LEFT: THREE.MOUSE.PAN,
+        MIDDLE: THREE.MOUSE.PAN,
+        RIGHT: THREE.MOUSE.ROTATE,
+      };
+    } else if (this.watchMode) {
+      c.mouseButtons = {
+        LEFT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.PAN,
+        RIGHT: THREE.MOUSE.PAN,
+      };
+    } else {
+      c.mouseButtons = {
+        LEFT: null as unknown as THREE.MOUSE,
+        MIDDLE: THREE.MOUSE.PAN,
+        RIGHT: this.shiftPan ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
+      };
+    }
     c.touches = {
-      ONE: watch ? THREE.TOUCH.ROTATE : (null as unknown as THREE.TOUCH),
+      ONE:
+        this.watchMode && !this.spacePan
+          ? THREE.TOUCH.ROTATE
+          : (null as unknown as THREE.TOUCH),
       TWO: THREE.TOUCH.DOLLY_PAN,
     };
   }
 
-  /** Top matches the 2D view (screen up = world up). Side looks along the substrate. */
-  setPreset(preset: ViewPreset, distance?: number) {
+  /** With the Watch tool one pointer drives the camera; with any other tool it belongs to the tool. */
+  setToolMode(watch: boolean) {
+    this.watchMode = watch;
+    this.applyPointerBindings();
+  }
+
+  /** Modifier keys let users pan smoothly even while a canvas tool is active. */
+  setPanModifier(opts: { space?: boolean; shift?: boolean }) {
+    if (opts.space !== undefined) this.spacePan = opts.space;
+    if (opts.shift !== undefined) this.shiftPan = opts.shift;
+    this.applyPointerBindings();
+  }
+
+  /** Top matches 2D, iso gives a 45° overview, side looks along the substrate. */
+  setPreset(preset: CameraPreset3D, distance?: number, immediate = false) {
     this.preset = preset;
     if (distance) this.homeDistance = distance;
     const d = distance ?? this.camera.position.distanceTo(this.controls.target);
-    const target = this.controls.target;
-    if (preset === "top") {
-      target.set(0, 0.5, 0);
-      const phi = 0.0001;
-      this.camera.position.set(0, target.y + d * Math.cos(phi), d * Math.sin(phi));
-    } else if (preset === "side") {
-      target.set(0, 2.2, 0);
-      const phi = Math.PI / 2 - 0.02;
-      this.camera.position.set(0, target.y + d * Math.cos(phi), d * Math.sin(phi));
-    }
+    const pose = presetPose3D(preset, d);
     this.camera.up.set(0, 1, 0);
-    this.controls.update();
+    if (immediate || this.reducedMotion) {
+      this.anim = null;
+      this.controls.target.set(pose.target.x, pose.target.y, pose.target.z);
+      this.camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+      this.controls.update();
+      return;
+    }
+    this.anim = {
+      target: new THREE.Vector3(pose.target.x, pose.target.y, pose.target.z),
+      pos: new THREE.Vector3(pose.position.x, pose.position.y, pose.position.z),
+    };
   }
 
-  home() {
+  home(immediate = false) {
     this.follow = false;
-    this.setPreset(this.preset === "side" ? "side" : "top", this.homeDistance);
+    this.followDistance = null;
+    const nextPreset: CameraPreset3D =
+      this.preset === "side" || this.preset === "iso" ? this.preset : "top";
+    this.setPreset(nextPreset, this.homeDistance, immediate);
   }
 
   /** Zoom by a factor (>1 closer). */
   zoomBy(factor: number) {
+    this.anim = null;
     const target = this.controls.target;
     const offset = this.camera.position.clone().sub(target);
-    const dist = Math.min(this.controls.maxDistance, Math.max(this.controls.minDistance, offset.length() / factor));
+    const dist = Math.min(
+      this.controls.maxDistance,
+      Math.max(this.controls.minDistance, offset.length() / factor),
+    );
     offset.setLength(dist);
     this.camera.position.copy(target).add(offset);
+  }
+
+  /** Smoothly lock onto a scene point at close microscope range. */
+  focusPoint(p: { x: number; y: number; z: number }, distance = MICROSCOPE_DISTANCE_3D) {
+    this.wanted = { x: p.x, y: p.y, z: p.z };
+    this.follow = true;
+    this.followDistance = Math.max(MIN_DISTANCE_3D, Math.min(MAX_DISTANCE_3D, distance));
+    this.anim = null;
+    if (this.reducedMotion) {
+      const offset = this.camera.position.clone().sub(this.controls.target);
+      if (offset.lengthSq() < 1e-6) offset.set(0.4, 1.2, 0.8);
+      offset.setLength(this.followDistance);
+      this.controls.target.set(p.x, p.y, p.z);
+      this.camera.position.copy(this.controls.target).add(offset);
+      this.followDistance = null;
+      this.controls.update();
+    }
+  }
+
+  /** Screen-space pan (`dxPx > 0` moves viewport left, `dyPx > 0` moves viewport up). */
+  panByScreen(dxPx: number, dyPx: number, viewportHeightPx: number) {
+    this.follow = false;
+    this.followDistance = null;
+    this.anim = null;
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const fovRad = (this.camera.fov * Math.PI) / 180;
+    const scenePerPx = (2 * dist * Math.tan(fovRad / 2)) / Math.max(1, viewportHeightPx);
+    this.camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const delta = right
+      .multiplyScalar(-dxPx * scenePerPx)
+      .addScaledVector(up, dyPx * scenePerPx);
+    this.controls.target.add(delta);
+    this.camera.position.add(delta);
+
+    const tx = Math.max(-18, Math.min(18, this.controls.target.x));
+    const ty = Math.max(-0.5, Math.min(10, this.controls.target.y));
+    const tz = Math.max(-18, Math.min(18, this.controls.target.z));
+    const cx = tx - this.controls.target.x;
+    const cy = ty - this.controls.target.y;
+    const cz = tz - this.controls.target.z;
+    if (cx !== 0 || cy !== 0 || cz !== 0) {
+      this.controls.target.set(tx, ty, tz);
+      this.camera.position.x += cx;
+      this.camera.position.y += cy;
+      this.camera.position.z += cz;
+    }
   }
 
   /** Where to look while following (scene coordinates), or null. */
@@ -90,29 +200,72 @@ export class CameraRig {
     this.homeDistance = Math.max(4, need);
   }
 
+  getHomeDistance(): number {
+    return this.homeDistance;
+  }
+
   resize(w: number, h: number) {
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
   }
 
-  update() {
-    if (this.follow && this.wanted) {
+  update(dt = 1 / 60) {
+    const stepDt = Math.min(0.05, Math.max(0.001, dt));
+    if (this.anim) {
       const t = this.controls.target;
-      const dx = (this.wanted.x - t.x) * 0.15;
-      const dy = (this.wanted.y - t.y) * 0.15;
-      const dz = (this.wanted.z - t.z) * 0.15;
+      const p = this.camera.position;
+      t.set(
+        damp(t.x, this.anim.target.x, 9, stepDt),
+        damp(t.y, this.anim.target.y, 9, stepDt),
+        damp(t.z, this.anim.target.z, 9, stepDt),
+      );
+      p.set(
+        damp(p.x, this.anim.pos.x, 9, stepDt),
+        damp(p.y, this.anim.pos.y, 9, stepDt),
+        damp(p.z, this.anim.pos.z, 9, stepDt),
+      );
+      if (
+        t.distanceToSquared(this.anim.target) < 1e-6 &&
+        p.distanceToSquared(this.anim.pos) < 1e-6
+      ) {
+        t.copy(this.anim.target);
+        p.copy(this.anim.pos);
+        this.anim = null;
+      }
+    } else if (this.follow && this.wanted) {
+      const t = this.controls.target;
+      const dx = this.reducedMotion ? this.wanted.x - t.x : damp(0, this.wanted.x - t.x, 9, stepDt);
+      const dy = this.reducedMotion ? this.wanted.y - t.y : damp(0, this.wanted.y - t.y, 9, stepDt);
+      const dz = this.reducedMotion ? this.wanted.z - t.z : damp(0, this.wanted.z - t.z, 9, stepDt);
       t.x += dx;
       t.y += dy;
       t.z += dz;
       this.camera.position.x += dx;
       this.camera.position.y += dy;
       this.camera.position.z += dz;
-      if (this.camera.position.distanceTo(t) > 4.2) this.zoomBy(1.04);
+      const currentDist = this.camera.position.distanceTo(t);
+      if (this.followDistance != null) {
+        const nextDist = damp(currentDist, this.followDistance, 8, stepDt);
+        const offset = this.camera.position.clone().sub(t);
+        if (offset.lengthSq() > 1e-6) {
+          offset.setLength(nextDist);
+          this.camera.position.copy(t).add(offset);
+        }
+        if (Math.abs(nextDist - this.followDistance) < 0.02) {
+          this.followDistance = null;
+        }
+      } else if (currentDist > 4.2) {
+        const nextDist = damp(currentDist, 4.2, 4, stepDt);
+        const offset = this.camera.position.clone().sub(t);
+        offset.setLength(nextDist);
+        this.camera.position.copy(t).add(offset);
+      }
     }
     this.controls.update();
   }
 
   dispose() {
+    this.controls.removeEventListener("start", this.onControlStart);
     this.controls.dispose();
   }
 }

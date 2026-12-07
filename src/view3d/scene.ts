@@ -5,6 +5,12 @@ import { fieldVolume, type FieldVolume } from "../sim/world/views.ts";
 import type { World } from "../sim/world.ts";
 import { CameraRig, type ViewPreset } from "./camera.ts";
 import {
+  magnification3D,
+  MICROSCOPE_DISTANCE_3D,
+  umPerPixel3D,
+  type CameraPreset3D,
+} from "../ui/camera-math.ts";
+import {
   collectLight,
   collectOrganisms,
   collectParticles,
@@ -39,6 +45,8 @@ export type View3DOptions = {
   getTool: () => string;
   /** A point in world coordinates for the tool, same contract as the 2D view's pointer handler. */
   onPoint: (p: { x: number; y: number }, fromMove: boolean) => void;
+  /** Optional double-click on a cell (selects and focuses in microscope close-up). */
+  onDoubleClickCell?: (p: { x: number; y: number }) => void;
   /** Free pixels taken by the host's top and bottom panels. */
   getInsets: () => { top: number; bottom: number };
   quality: QualityChoice;
@@ -60,6 +68,9 @@ export type View3DState = {
   drawCalls: number;
   triangles: number;
   distance: number;
+  homeDistance: number;
+  magnification: number;
+  umPerPixel: number;
   cellScale: CellScale;
   microscope: MicroscopeMode;
   fieldMode: "slice" | "volume";
@@ -75,9 +86,12 @@ export type View3DState = {
 };
 
 export type View3D = {
-  setPreset(p: "top" | "side"): void;
+  setPreset(p: CameraPreset3D): void;
   home(): void;
   zoomBy(f: number): void;
+  panByScreen(dxPx: number, dyPx: number): void;
+  setPanModifier(opts: { space?: boolean; shift?: boolean }): void;
+  focusSelected(closeUp?: boolean): void;
   setFollow(on: boolean): void;
   setCut(on: boolean): void;
   setQuality(c: QualityChoice): void;
@@ -285,7 +299,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   ro.observe(host);
   resize();
   rig.fit(droplet.cap.a * SCENE_PER_UM, width / height);
-  rig.home();
+  rig.home(true);
 
   const applyInsets = () => {
     const ins = opts.getInsets();
@@ -302,6 +316,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const pointers = new Set<number>();
   let tap: { x: number; y: number; t: number } | null = null;
   let dragging = false;
+  let panSpace = false;
 
   const rayAt = (clientX: number, clientY: number) => {
     const r = canvas.getBoundingClientRect();
@@ -330,14 +345,24 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     return { x: w.x, y: w.y };
   };
 
-  const pickCell = (clientX: number, clientY: number): { x: number; y: number } | null => {
+  const pickCellHit = (
+    clientX: number,
+    clientY: number,
+  ): { world: { x: number; y: number }; scene: { x: number; y: number; z: number } } | null => {
     const ray = rayAt(clientX, clientY);
     const dist = rig.camera.position.distanceTo(rig.controls.target);
     const minR = pixelWorldSize(dist, (rig.camera.fov * Math.PI) / 180, height) * 14;
     const slot = pickOrganism(orgFrame, ray.origin, ray.direction, minR);
     if (slot < 0) return null;
-    const w = sceneToWorld(orgFrame.x[slot]!, orgFrame.y[slot]!, orgFrame.z[slot]!);
-    return { x: w.x, y: w.y };
+    const sx = orgFrame.x[slot]!;
+    const sy = orgFrame.y[slot]!;
+    const sz = orgFrame.z[slot]!;
+    const w = sceneToWorld(sx, sy, sz);
+    return { world: { x: w.x, y: w.y }, scene: { x: sx, y: sy, z: sz } };
+  };
+
+  const pickCell = (clientX: number, clientY: number): { x: number; y: number } | null => {
+    return pickCellHit(clientX, clientY)?.world ?? null;
   };
 
   const FAR = { x: -1e5, y: -1e5 };
@@ -349,6 +374,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       dragging = false;
       return;
     }
+    if (panSpace) return;
     const tool = opts.getTool();
     if (tool === "watch") {
       if (e.button === 0) tap = { x: e.clientX, y: e.clientY, t: performance.now() };
@@ -362,7 +388,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   };
   const onMove = (e: PointerEvent) => {
     if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null;
-    if (!dragging || pointers.size >= 2) return;
+    if (!dragging || pointers.size >= 2 || panSpace) return;
     const p = worldFromRay(e.clientX, e.clientY);
     if (p) opts.onPoint(p, true);
   };
@@ -372,7 +398,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     pointers.delete(e.pointerId);
     if (pointers.size === 0) dragging = false;
     tap = null;
-    if (was && count === 1 && performance.now() - was.t < 600) {
+    if (was && count === 1 && !panSpace && performance.now() - was.t < 600) {
       const p = pickCell(e.clientX, e.clientY) ?? worldFromRay(e.clientX, e.clientY);
       opts.onPoint(p ?? FAR, false);
     }
@@ -382,15 +408,25 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     tap = null;
     dragging = false;
   };
+  const onDoubleClick = (e: MouseEvent) => {
+    if (opts.getTool() !== "watch") return;
+    const hit = pickCellHit(e.clientX, e.clientY);
+    if (!hit) return;
+    opts.onDoubleClickCell?.(hit.world);
+    rig.focusPoint(hit.scene, MICROSCOPE_DISTANCE_3D);
+  };
+  const onContextMenu = (e: MouseEvent) => e.preventDefault();
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onCancel);
-  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("dblclick", onDoubleClick);
+  canvas.addEventListener("contextmenu", onContextMenu);
 
   // --- frame loop ------------------------------------------------------------------------------
   let raf = 0;
   let last = performance.now();
+  let lastDt = 1 / 60;
   let acc = 0;
   let frameN = 0;
   let fps = 60;
@@ -403,8 +439,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
 
   const frame = (now: number) => {
     opts.onFrame?.(now - last);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
+    lastDt = dt;
     const tick = advancePond(world, dt, acc, world.performanceMode);
     acc = tick.acc;
     frameN++;
@@ -511,7 +548,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       }
     }
     rig.setFollowTarget(fn > 0 ? { x: fx / fn, y: fy / fn, z: fz / fn } : null);
-    rig.update();
+    rig.update(lastDt);
     renderer.clippingPlanes = cut ? [cutPlane] : [];
     const focusOn = on("dof") && selected;
     if (post && (on("bloom") || focusOn)) {
@@ -538,6 +575,41 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     },
     zoomBy(f) {
       rig.zoomBy(f);
+    },
+    panByScreen(dxPx, dyPx) {
+      rig.panByScreen(dxPx, dyPx, height);
+    },
+    setPanModifier(mods) {
+      if (mods.space !== undefined) panSpace = mods.space;
+      rig.setPanModifier(mods);
+    },
+    focusSelected(closeUp = true) {
+      let fx = 0;
+      let fy = 0;
+      let fz = 0;
+      let fn = 0;
+      for (let i = 0; i < orgFrame.count; i++) {
+        const f = orgFrame.flags[i]!;
+        if (f & FLAG_SELECTED) {
+          rig.focusPoint(
+            { x: orgFrame.x[i]!, y: orgFrame.y[i]!, z: orgFrame.z[i]! },
+            closeUp ? MICROSCOPE_DISTANCE_3D : 3.2,
+          );
+          return;
+        }
+        if (f & FLAG_LINEAGE) {
+          fx += orgFrame.x[i]!;
+          fy += orgFrame.y[i]!;
+          fz += orgFrame.z[i]!;
+          fn++;
+        }
+      }
+      if (fn > 0) {
+        rig.focusPoint(
+          { x: fx / fn, y: fy / fn, z: fz / fn },
+          closeUp ? MICROSCOPE_DISTANCE_3D : 3.2,
+        );
+      }
     },
     setFollow(on) {
       rig.follow = on;
@@ -586,6 +658,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       capture.stopClip();
     },
     state() {
+      const dist = rig.camera.position.distanceTo(rig.controls.target);
+      const homeDist = rig.getHomeDistance();
       return {
         preset: rig.preset,
         follow: rig.follow,
@@ -595,7 +669,10 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         fps,
         drawCalls: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
-        distance: rig.camera.position.distanceTo(rig.controls.target),
+        distance: dist,
+        homeDistance: homeDist,
+        magnification: magnification3D(dist, homeDist),
+        umPerPixel: umPerPixel3D(dist, rig.camera.fov, height, 100),
         cellScale: settings.cellScale,
         microscope: mode,
         fieldMode: settings.fieldMode,
@@ -618,6 +695,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);
+      canvas.removeEventListener("dblclick", onDoubleClick);
+      canvas.removeEventListener("contextmenu", onContextMenu);
       organisms.dispose();
       particles.dispose();
       droplet.dispose();

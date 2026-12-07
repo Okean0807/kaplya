@@ -87,3 +87,59 @@ export function formatZoomLabel(zoom: number): string {
   if (zoom < 10) return `×${zoom.toFixed(1)}`;
   return `×${Math.round(zoom)}`;
 }
+
+export type CameraPreset3D = "top" | "iso" | "side";
+
+export type CameraPose3D = {
+  target: { x: number; y: number; z: number };
+  position: { x: number; y: number; z: number };
+};
+
+export function presetPose3D(preset: CameraPreset3D, distance: number): CameraPose3D {
+  const safeDist = Number.isFinite(distance) ? distance : 14;
+  const d = Math.max(MIN_DISTANCE_3D, Math.min(MAX_DISTANCE_3D, safeDist));
+  if (preset === "side") {
+    const target = { x: 0, y: 2.2, z: 0 };
+    const phi = Math.PI / 2 - 0.02;
+    return {
+      target,
+      position: { x: 0, y: target.y + d * Math.cos(phi), z: d * Math.sin(phi) },
+    };
+  }
+  if (preset === "iso") {
+    const target = { x: 0, y: 0.7, z: 0 };
+    const phi = Math.PI * 0.3;
+    const theta = Math.PI * 0.25;
+    return {
+      target,
+      position: {
+        x: d * Math.sin(phi) * Math.sin(theta),
+        y: target.y + d * Math.cos(phi),
+        z: d * Math.sin(phi) * Math.cos(theta),
+      },
+    };
+  }
+  const target = { x: 0, y: 0.5, z: 0 };
+  const phi = 0.0001;
+  return {
+    target,
+    position: { x: 0, y: target.y + d * Math.cos(phi), z: d * Math.sin(phi) },
+  };
+}
+
+/** Screen-drag delta `{ dx, dy }` (positive = viewport moves left/up) for WASD / Arrow panning. */
+export function panDeltaFromKeys(
+  keys: { up: boolean; down: boolean; left: boolean; right: boolean },
+  dt: number,
+  speedPxPerSec = 420,
+): { dx: number; dy: number } {
+  if (!Number.isFinite(dt) || dt <= 0 || !Number.isFinite(speedPxPerSec) || speedPxPerSec <= 0) {
+    return { dx: 0, dy: 0 };
+  }
+  const mx = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+  const my = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+  if (mx === 0 && my === 0) return { dx: 0, dy: 0 };
+  const len = Math.hypot(mx, my);
+  const step = speedPxPerSec * dt;
+  return { dx: (mx / len) * step, dy: (my / len) * step };
+}
