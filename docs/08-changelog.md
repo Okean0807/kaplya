@@ -13,8 +13,19 @@
 | Отпечаток / вердикт | Phase 13: **`7dd09c49`** (прежний Phase 12: `b24060e2`) / **`0694e5b4`** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов (45 старых + 12 Phase 13) |
-| Следующий шаг | Переход к **Шагу 3 Phase 14** (сквозной режим «Микроскоп» и глубокий read-only инспектор клетки в ветке `phase-14-ux-microscope`); проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
-| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Подтвердить старт Шага 3 Phase 14 (режим «Микроскоп» и `src/ui/inspect.ts`). 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+| Следующий шаг | Переход к **Шагу 4 Phase 14** (полировка UX/доступности/подсказок и финализация в ветке `phase-14-ux-microscope`); проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
+| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Подтвердить старт Шага 4 Phase 14 (финализация UI и UX). 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 3): сквозной режим «Микроскоп» (2D/3D), 3-вкладочный `CellInspector` и 300-шаговое доказательство неизменности — ветка `phase-14-ux-microscope`
+
+- **Read-only граница:** в `src/sim/` затронут только визуальный 2D-рендерер `src/sim/render.ts` (`git diff --name-only 84a0b12..HEAD -- src/sim/` = `["src/sim/render.ts"]`); `World.snapshot()`, физика/химия/биология, `SCIENCE_FINGERPRINT = "7dd09c49"` и `VERDICT_BASELINE = "0694e5b4"` не менялись.
+- **Код Шага 3 (`088a27f`):**
+  - `src/ui/inspect.ts`: чистый read-only селектор `readCellDetails(world, cellId)` (без `simRandom`, `ensureLazy`, `ensureGenes`, `countNear`): биометрия, зона, A018 структурное созревание (`95%`), запас `C:N:P`, 6 ворот деления, лимиты Либиха, стрессы/ROS/антибиотик/Cu/фаги, 23 локуса с категориями и локальный 3D-воксель среды (`chemicals.anyField`).
+  - `src/components/microscope/microscope-overlay.tsx`, `src/components/microscope/cell-inspector.tsx`, `src/components/sheet3d.tsx`, `src/components/hud/top-hud.tsx`, `src/components/droplet-app.tsx`, `src/sim/render.ts`: сквозной режим «Микроскоп» (`M` / кнопка в шапке / кнопка в карточке; оптические фильтры `sky`/`bright`/`dark`/`phase`, прицел, масштаб клеток 3D `×1..×4`, фокус на клетке) и 3-вкладочный инспектор клетки поверх кросс-режимного адаптивного контейнера `Sheet3D` (заменил прежний встроенный `Inspector`); в `render.ts` добавлен светлопольный контраст для `drawRings`.
+  - `src/view3d/readonly.test.ts`, `src/ui/phase14.test.ts`: доказательство неизменности `capture`, `snapshot`, `rng.state` и отсутствия аллокации `chemicals.lazy` при 300-шаговом вызове `readCellDetails` и `readWorldEventFeed` + 60-шаговый тест с дозированными веществами + тесты порога зрелости A018.
+- **Проверки:** `check:baselines` OK (`7dd09c49`/`0694e5b4`), `scientific-audit` exit 0 (`0694e5b4`), `world-golden` + `phase14` + `readonly` + `view3d` `34/34` PASS (`5/5` golden `restored === continuous`), остальные офлайн-тесты `test:sim` `219/219` PASS (`81/81 suites`; `phase10` 21/22 из-за холодного JIT `22.65 ms > 20.0` на строке 427), офлайн `test:platform` `213/213` PASS. Отчёт: `docs/reports/phase-14-report.md`.
 
 ---
 

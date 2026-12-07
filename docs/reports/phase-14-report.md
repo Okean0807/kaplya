@@ -85,6 +85,39 @@
 - `npm run check:baselines` → **OK** (`SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"`).
 - `npm run scientific-audit` → **PASS (exit 0)**, вердикт `0694e5b4`.
 - `src/ui/phase14.test.ts` + `src/view3d/view3d.test.ts` + `src/view3d/readonly.test.ts` + `src/sim/world-golden.test.ts` → **30/30 PASS** (`world-golden` `5/5`, `restored === continuous` `5/5`).
-- Офлайн-набор `test:sim` (`foundation`, `phase2..9`, `persistence`, `substances`, `phase11..13`) → **219/219 PASS**; `phase10.test.ts` → **21/22** (отпечаток `7dd09c49` PASS, таймер на строке 427 `stepMs < 20.0 ms` на холодном JIT контейнера показал `23.89 ms`).
+- **Офлайн-набор `test:sim` (`foundation`, `phase2..9`, `persistence`, `substances`, `phase11..13`)** → **219/219 PASS**; `phase10.test.ts` → **21/22** (отпечаток `7dd09c49` PASS, таймер на строке 427 `stepMs < 20.0 ms` на холодном JIT контейнера показал `23.89 ms`).
 - Офлайн-тесты платформы (`scripts/*.test.mjs`, `readiness-schedule`, `sign-in-gate`, `phase14.test.ts`) → **211/211 PASS**. (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)
 
+---
+
+## Шаг 3 — Сквозной режим «Микроскоп», глубокий read-only инспектор клетки и 300-шаговое доказательство неизменности
+
+**Коммит кода:** `088a27f`
+
+### 1. Реализованные изменения
+
+1. **Чистый read-only селектор клетки (`src/ui/inspect.ts`):**
+   - `readCellDetails(world, cellId)` формирует полную 3-вкладочную карточку клетки (`CellDetails`) строго поверх публичных/внутренних полей `World` и `Organism`: домен (`DOMAIN_LABEL`), физиологический статус (`PHYSIO_LABEL`), пограничная зона (`ZONE_LABEL`), биометрия (`radiusUm`, `biomassPg`, `densityKgM3`, ожидаемый ресурс жизни), прогресс структурного созревания `structuralC` к взрослой цели `poolCarbon(biomass)` (порог `MATURE_FRACTION = 0.95`, A018), обеспеченность запаса `C:N:P` для потомка (`46%` бинарное / `34%` иное), все 6 ворот деления (`divisionGates`), лимиты Либиха (`limitC/N/P/O2/Light`), АФК/повреждения/антибиотик/Cu/инфекции фагами, 23 функциональных локуса с категориями (`LOCI`, `LOCUS_CATEGORY`) и локальный 3D-воксель среды (`chemicals.sampleAt`, `eps.sample`, `lightLevelAt` и чтение ленивых полей `glucose`, `antibiotic`, `copper` строго через `chemicals.anyField(...)` без выделения памяти и без `ensureLazy`).
+   - Подсчёт соседей выполнен чистым перебором без мутации кэша `world.near` (`countNear()`), а доступ к `genes` — без `ensureGenes()`; вызовы `simRandom()` полностью исключены.
+
+2. **Сквозной режим «Микроскоп» (`src/components/microscope/microscope-overlay.tsx`, `top-hud.tsx`, `droplet-app.tsx`, `render.ts`):**
+   - Реализован `MicroscopeOverlay`: работает согласованно в **2D и 3D**, не блокирует канвас (`pointer-events-none` рамка и SVG-прицел в 3D), содержит панель фильтров оптики (`Обычный` / `Светлое поле` / `Тёмное поле` / `Фазовый контраст`), переключатель прицела, выбор масштаба клеток 3D (`×1..×4`), чип выбранной клетки для повторной фокусировки, кнопку `Следить` и кнопку `Выйти · M`.
+   - Режим включается и синхронизируется горячей клавишей `M` (через `e.code === "KeyM"`), кнопкой в `TopHud` (рядом с `2D | 3D`) и кнопкой `Микроскоп` в шапке карточки клетки. Переключение между 2D и 3D сохраняет выбранную оптику и сетку прицела; вход фокусируется на выбранной клетке (`focusOnWorld(..., MICROSCOPE_ZOOM_2D, true)` в 2D, `view3d.focusSelected(true)` в 3D).
+   - В `src/sim/render.ts` внесена чисто визуальная 2-строчная доработка `drawRings`: в режиме `bright` кольца контрастно прорисованы тёмным штрихом.
+
+3. **Глубокий 3-вкладочный инспектор клетки (`src/components/microscope/cell-inspector.tsx`, `src/components/sheet3d.tsx`, `droplet-app.tsx`):**
+   - `Sheet3D` переведён в кросс-режимный адаптивный контейнер (**2D и 3D**): компактная сворачиваемая карточка справа на десктопе (оставляет центр объектива свободным) и шторка на мобильных (`min / 24vh / 58vh`).
+   - `CellInspector` заменил прежний встроенный `Inspector` из `droplet-app.tsx` и разделил телеметрию на 3 вкладки: **«Состояние»** (биометрия, зона, АФК, антибиотик, Cu, 7 стрессов, память среды), **«Метаболизм и деление»** (стратегия/путь, маркер 95% A018, запас C:N:P, 6 ворот деления, лимиты Либиха) и **«Геном и микросреда»** (воксель среды с явным статусом «не внесено» для недозированных ленивых веществ, 16 фенотипических черт и 23 сгруппированных локуса), сохранив все 7 действий над клеткой и кнопки шапки (`Микроскоп`, `Следить`, `Закрыть`).
+
+### 2. Проверка read-only контракта и тесты Шага 3 (`088a27f`)
+
+- `git diff --name-only 84a0b12..HEAD -- src/sim/` → строго **1 файл**: `src/sim/render.ts` (чисто визуальный рендерер; `World`, `World.snapshot()`, физика/химия/биология не затрагивались).
+- Расширены тесты:
+  - `src/view3d/readonly.test.ts`: добавлены 300-шаговый тест (`readCellDetails` + `readWorldEventFeed` на каждом шаге сохраняют `capture`, `snapshot` и `rng.state` побитово одинаковыми, а `chemicals.lazy === null`) и 60-шаговый тест дозированных `glucose` + `antibiotic` (не внося `copper`).
+  - `src/ui/phase14.test.ts`: добавлены модульные тесты `readCellDetails` (отсутствующие id, все 3 вкладки, 23 локуса, порог незрелости A018 `< 95%` и ленивые поля).
+- Статический аудит: `0` неиспользуемых импортов, `0` запрещённых вызовов (`simRandom`, `ensureLazy`, `ensureGenes`, `countNear`), `0` запрещённых формулировок (`docs/05-dev-rules.md`, п. 3).
+- `npm run check:baselines` → **OK** (`SCIENCE_FINGERPRINT = "7dd09c49"`, `VERDICT_BASELINE = "0694e5b4"`).
+- `npm run scientific-audit` → **PASS (exit 0)**, вердикт `0694e5b4`.
+- `world-golden.test.ts` + `phase14.test.ts` + `readonly.test.ts` + `view3d.test.ts` → **34/34 PASS** (`world-golden` `5/5`, `restored === continuous` `5/5`).
+- Офлайн-набор `test:sim` (`foundation`, `phase2..9`, `persistence`, `substances`, `phase11..13`) → **219/219 PASS** (`81/81 suites`); `phase10.test.ts` → **21/22** (отпечаток `7dd09c49` PASS, таймер на строке 427 `stepMs < 20.0 ms` на холодном JIT контейнера показал `22.65 ms`).
+- Офлайн-тесты платформы (`scripts/*.test.mjs`, `readiness-schedule`, `sign-in-gate`, `phase14.test.ts`) → **213/213 PASS**. (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI.)
