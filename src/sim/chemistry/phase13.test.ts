@@ -216,24 +216,33 @@ describe("Phase 13: single-Monod DOC uptake (A019)", () => {
           photo: 0,
           scavenge: PRESETS.scavenger.scavenge,
           filter: PRESETS.scavenger.filter,
-          speed: PRESETS.scavenger.speed,
           hunt: 0,
-          venom: 0,
-          armor: PRESETS.scavenger.armor,
-          sense: PRESETS.scavenger.sense,
+          speed: PRESETS.scavenger.speed,
           size: PRESETS.scavenger.size,
-          dormant: false,
-          favored: false,
+          armor: PRESETS.scavenger.armor,
+          life: 0,
+          mutate: 0,
+          school: 0,
+          venom: 0,
+          latch: 0,
+          graze: 0,
+          sip: 0,
           light: 0.5,
-          lightPower: 1,
           zUm: 0,
           heightUm: 500,
           turbidity: 0,
-          temperatureC: 20,
-          weatherSnow: false,
           mineralFactor: 1,
-          limitation: "multiplicative",
+          temperatureC: 20,
           medium: { oxygen: 0.9, co2: 0.4, doc, nitrogen: 1.1, phosphorus: 0.9, solids: 0.1, pH: 7.2, ...(glucose !== undefined ? { glucose } : {}) },
+          favored: false,
+          dormant: false,
+          weatherSnow: false,
+          lightPower: 1,
+          headcount: 0,
+          latchers: 0,
+          venoms: 0,
+          toxinCost: 0,
+          limitation: "multiplicative",
         },
         1,
         40,
@@ -308,7 +317,7 @@ describe("Phase 13: presets, 45 preserved hashes, ecological pairs, and exact re
       assert.ok(Math.abs(rep.final.carbonGap!) < 1e-9, `dose ${d} carbonGap ${rep.final.carbonGap}`);
       return rep.final.divisions!;
     });
-    const rel = relativeTo(divs, divs[0]!);
+    const rel = relativeTo(divs);
     assert.ok(isMonotoneDecreasing(divs, 0), `divisions not monotone: ${divs.join(",")}`);
     assert.ok(rel[rel.length - 1]! < 0.35, `high dose rel=${rel[rel.length - 1]}`);
     const fit = fitHill(ABX_DOSES, rel);
