@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from "react";
 import { ChevronDown, ChevronUp, Eye, HelpCircle, Pause, Play } from "lucide-react";
 import { SEASON_LABEL, SPEEDS, WEATHER_LABEL, type SimSpeed, type Snapshot } from "@/sim/world";
 import type { EventFeedItem } from "@/ui/events";
+import { substrateProfileOf } from "@/ui/environment-profiles";
 import { ROLE_SWATCH, ru } from "@/components/hud/types";
 import { EventTicker } from "@/components/hud/event-feed";
 
@@ -23,6 +24,8 @@ export function TopHud({
   eventItems,
   eventsOpen,
   onToggleEvents,
+  activeProfileLabel,
+  volumeHeld,
   view3dSlot,
   trendSlot,
 }: {
@@ -43,6 +46,8 @@ export function TopHud({
   eventItems: EventFeedItem[];
   eventsOpen: boolean;
   onToggleEvents: () => void;
+  activeProfileLabel?: string | null;
+  volumeHeld?: boolean;
   view3dSlot: ReactNode;
   trendSlot: ReactNode;
 }) {
@@ -61,7 +66,20 @@ export function TopHud({
                   <>
                     день {snap.day} · {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
                     {" · "}
-                    {snap.medium.volumeUl.toFixed(2)} мкл
+                    {snap.medium.volumeUl < 1
+                      ? snap.medium.volumeUl.toFixed(2)
+                      : snap.medium.volumeUl.toFixed(1)}{" "}
+                    мкл
+                    <span className="hidden sm:inline">
+                      {" · "}
+                      {substrateProfileOf(snap.physics.substrate).shortLabel}
+                    </span>
+                    {activeProfileLabel ? (
+                      <span className="hidden sm:inline"> · {activeProfileLabel}</span>
+                    ) : null}
+                    {volumeHeld ? (
+                      <span className="hidden md:inline"> · объём удержан</span>
+                    ) : null}
                     {" · "}
                     {counts?.total ?? 0} {ru(counts?.total ?? 0, "особь", "особи", "особей")}
                     {" · "}

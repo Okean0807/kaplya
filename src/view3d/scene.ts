@@ -229,6 +229,15 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
 
   const on = (e: EffectId) => effectActive(e, level, settings.toggles);
 
+  let substrateKey = "";
+  const applySubstrateVisuals = (force = false) => {
+    const nextKey = `${world.substrate}|${mode}|${on("caustics") ? 1 : 0}|${lens ? 1 : 0}`;
+    if (!force && nextKey === substrateKey) return;
+    substrateKey = nextKey;
+    droplet.setSubstrate(world.substrate, mode);
+    if (lens) lens.setSubstrate(world.substrate, mode, on("caustics"));
+  };
+
   /** Start loading the chunks the active effects need; swap materials and visibility to match. */
   const applyEffects = () => {
     if ((on("lens") || on("caustics")) && !lens && !loading.has("lens")) {
@@ -265,12 +274,12 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       }
       lens.substrate.visible = lensOn || on("caustics");
       lens.uniforms.uLens.value = lensOn ? 1 : 0;
-      lens.uniforms.uCaustic.value = on("caustics") ? 1 : 0;
     }
     (glow.material as THREE.SpriteMaterial).opacity = on("bloom") ? 0.35 : 1;
     organisms.setFlagella(on("flagella"));
     organisms.setGlow(on("bloom") ? 1.7 : 0.45);
     tracerLayer.lines.visible = on("tracers");
+    applySubstrateVisuals(true);
   };
 
   const applyMode = () => {
@@ -281,8 +290,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (lens) {
       lens.uniforms.uRim.value = m.rim;
       lens.uniforms.uBody.value = m.body;
-      lens.uniforms.uInk.value.setRGB(m.ink[0], m.ink[1], m.ink[2]);
     }
+    applySubstrateVisuals(true);
   };
 
   let insetKey = "";
@@ -464,6 +473,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const render = (t: number) => {
     applyInsets();
     droplet.update(world.droplet);
+    applySubstrateVisuals();
     recordPoses(world, poses, t);
     collectOrganisms(world, poses, t, orgFrame, settings.cellScale);
     collectParticles(world, QUALITY[level].particleScale, partFrame);
@@ -570,6 +580,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       rig.setPreset(p);
     },
     home() {
+      droplet.update(world.droplet);
+      applySubstrateVisuals(true);
       rig.fit(droplet.cap.a * SCENE_PER_UM, width / height);
       rig.home();
     },

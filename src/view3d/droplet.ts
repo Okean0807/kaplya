@@ -1,10 +1,13 @@
 import * as THREE from "three";
+import type { SubstrateId } from "../sim/physics/surface.ts";
 import { capOf, capProfile, SCENE_PER_UM, type Cap } from "./units.ts";
 import type { DropletGeometry } from "../sim/physics/droplet.ts";
+import type { MicroscopeMode } from "./microscope.ts";
+import { SLIDE_SPAN_3D, resolveSlideMaterial } from "./substrate-visuals.ts";
 
 /**
  * Water drop: a spherical cap built from the model's geometry (radius of the sphere, height, footprint),
- * rebuilt when evaporation or a top-up changes them. Plus the glass slide it sits on.
+ * rebuilt when evaporation or a top-up changes them. Plus the slide/substrate plate it sits on.
  */
 export class DropletMesh {
   readonly group = new THREE.Group();
@@ -13,6 +16,7 @@ export class DropletMesh {
   readonly slide: THREE.Mesh;
   cap: Cap;
   private key = "";
+  private substrateKey = "";
   private segments = 64;
 
   constructor(geometry: DropletGeometry) {
@@ -33,16 +37,31 @@ export class DropletMesh {
       new THREE.BufferGeometry(),
       new THREE.LineBasicMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.55 }),
     );
-    // Glass slide: 40 mm scale is irrelevant; it is just a large pale plate under the drop.
     this.slide = new THREE.Mesh(
-      new THREE.BoxGeometry(26, 0.3, 26),
+      new THREE.BoxGeometry(SLIDE_SPAN_3D, 0.3, SLIDE_SPAN_3D),
       new THREE.MeshStandardMaterial({ color: 0x1b3a4a, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.55 }),
     );
     this.slide.position.y = -0.15;
     this.slide.receiveShadow = true;
     this.group.add(this.slide, this.shell, this.rim);
     this.cap = capOf(geometry);
+    this.setSubstrate("glass", "sky");
     this.update(geometry, true);
+  }
+
+  setSubstrate(id: SubstrateId, mode: MicroscopeMode = "sky") {
+    const nextKey = `${id}|${mode}`;
+    if (nextKey === this.substrateKey) return;
+    this.substrateKey = nextKey;
+    const spec = resolveSlideMaterial(id, mode);
+    const slideMat = this.slide.material as THREE.MeshStandardMaterial;
+    slideMat.color.setHex(spec.color);
+    slideMat.roughness = spec.roughness;
+    slideMat.metalness = spec.metalness;
+    slideMat.opacity = spec.opacity;
+    const rimMat = this.rim.material as THREE.LineBasicMaterial;
+    rimMat.color.setHex(spec.rimColor);
+    rimMat.opacity = spec.rimOpacity;
   }
 
   setSegments(n: number) {

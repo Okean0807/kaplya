@@ -6,16 +6,26 @@
 
 | | |
 |---|---|
-| main | `c531f68` — слиты PR #1–#16; CI и деплой Vercel зелёные |
+| main | `b497b42` — релиз `v1.0.0` (PR #17, #18 слиты); ветка `v1.1-env-profiles-pond` (Шаги 1–4) не запушена |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
-| Открытые PR | [PR #18](https://github.com/Okean0807/kaplya/pull/18) (`release/v1.0` → `main`, `MERGEABLE` / `CLEAN`, CI `47861873739` зелёный; заменяет PR #17 `phase-12-growth` → `main`) |
+| Открытые PR | нет |
 | Научная фаза | Phase 12, **Phase 13** (`7dd09c49` / `0694e5b4`) и **Phase 14** (не-научная: UX/UI, камера, «Микроскоп») интегрированы в `release/v1.0` |
 | Отпечаток / вердикт | **`7dd09c49`** / **`0694e5b4`** (не менялись в Phase 14 и при интеграции `release/v1.0`) |
-| Тесты (CI) | `test:sim` **279/279 PASS**, `test:platform` **267/267 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
+| Тесты (локально, v1.1) | `test:sim` **281/281 PASS**, `test:platform` **279/279 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов |
-| Следующий шаг | Ревью и merge **PR #18** в `main`, закрытие устаревшего **PR #17**, тег `v1.0.0` и публикация релиза v1.0 |
+| Следующий шаг | Ревью, push и PR `v1.1-env-profiles-pond` → `main`, затем тег `v1.1.0` |
 | Открытые вопросы | 1) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) и наблюдение по `World.sow()` (`bindSimRng`) остаются в бэклоге Phase 15. 2) Отдельный пресет для `jelly` по желанию позже. |
+
+---
+
+## 2026-12-07 · v1.1 Track A: подложки, профили среды и «Пруд» — ветка `v1.1-env-profiles-pond`
+
+- **Шаг 1 (`4adb83b`):** `src/ui/environment-profiles.ts` — 6 подложек, 6 профилей, `applySubstrate`/`applyEnvironmentProfile`, удержание объёма; тесты `src/ui/v11-profiles.test.ts`.
+- **Шаг 2 (`c47d68e`):** read-only визуалы подложек в 2D/3D (`src/view3d/substrate-visuals.ts`, `src/sim/render.ts` — только отрисовка).
+- **Шаг 3 (`2012de8`):** интеграция в UI (панель размера капли, ящик среды, HUD, `droplet-app.tsx`), камера 3D до `120`.
+- **Проверки:** `typecheck`, `lint`, `check:baselines` (`7dd09c49`/`0694e5b4`), `scientific-audit`, `build` OK; `test:platform` **279/279**; `test:sim` **281/281** (2 пакета: 223 + 58; на 2-vCPU ВМ таймингный тест `phase10.test.ts:427` иногда флейкует при нагрузке, повторный прогон проходит).
+- **Не менялось:** формулы, константы, ГСЧ, `World.snapshot()`, golden, 57 пресетов.
 
 ---
 

@@ -112,10 +112,13 @@ describe("Phase 14 camera math", () => {
     assert.ok(leftUp.dx > 0 && leftUp.dy > 0);
     assert.ok(Math.abs(Math.hypot(leftUp.dx, leftUp.dy) - 50) < 1e-9);
     assert.deepEqual(upOnly, { dx: 0, dy: 50 });
-    assert.deepEqual(panDeltaFromKeys({ up: true, down: true, left: true, right: true }, 0.5, 100), {
-      dx: 0,
-      dy: 0,
-    });
+    assert.deepEqual(
+      panDeltaFromKeys({ up: true, down: true, left: true, right: true }, 0.5, 100),
+      {
+        dx: 0,
+        dy: 0,
+      },
+    );
   });
 });
 
@@ -205,7 +208,9 @@ describe("Phase 14 event feed & droplet size helpers", () => {
 
     const w = new World(3);
     const info = describeDropletGeometry(w.droplet);
-    assert.ok(info.diameterUm > 1000 && info.heightUm > 400 && Math.abs(info.contactAngleDeg - 68) < 1e-6);
+    assert.ok(
+      info.diameterUm > 1000 && info.heightUm > 400 && Math.abs(info.contactAngleDeg - 68) < 1e-6,
+    );
   });
 
   it("readCellDetails returns null for missing ids and full 3-tab readout for living cells", () => {
@@ -471,22 +476,10 @@ describe("Phase 14 Step 5 UI throttling and deduplication", () => {
 
   it("deduplicates unchanged camera HUD snapshots", () => {
     const base = { zoom: 4.0, follow: false, umPerPixel: 0.75 };
-    assert.equal(
-      cameraHudEqual(base, { zoom: 4.005, follow: false, umPerPixel: 0.755 }),
-      true,
-    );
-    assert.equal(
-      cameraHudEqual(base, { zoom: 4.02, follow: false, umPerPixel: 0.75 }),
-      false,
-    );
-    assert.equal(
-      cameraHudEqual(base, { zoom: 4.0, follow: true, umPerPixel: 0.75 }),
-      false,
-    );
-    assert.equal(
-      cameraHudEqual(base, { zoom: 4.0, follow: false, umPerPixel: 0.77 }),
-      false,
-    );
+    assert.equal(cameraHudEqual(base, { zoom: 4.005, follow: false, umPerPixel: 0.755 }), true);
+    assert.equal(cameraHudEqual(base, { zoom: 4.02, follow: false, umPerPixel: 0.75 }), false);
+    assert.equal(cameraHudEqual(base, { zoom: 4.0, follow: true, umPerPixel: 0.75 }), false);
+    assert.equal(cameraHudEqual(base, { zoom: 4.0, follow: false, umPerPixel: 0.77 }), false);
   });
 
   it("deduplicates identical event feeds across polling ticks", () => {
@@ -518,4 +511,3 @@ describe("Phase 14 Step 5 UI throttling and deduplication", () => {
     assert.equal(eventFeedEqual(a, [a[0]!]), false);
   });
 });
-

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import type { DropletGeometry } from "@/sim/physics/droplet";
+import type { SubstrateId } from "@/sim/physics/surface";
 import {
   DROPLET_SIZE_PRESETS,
   describeDropletGeometry,
@@ -9,15 +10,29 @@ import {
   sliderToVolumeUl,
   volumeUlToSlider,
 } from "@/ui/droplet-presets";
+import {
+  SUBSTRATE_ORDER,
+  SUBSTRATE_PROFILES,
+  describeSubstratePhysics,
+  substrateProfileOf,
+} from "@/ui/environment-profiles";
 import { formatUm } from "@/ui/scale-bar";
 
 export function DropletSizePanel({
   droplet,
+  substrate,
+  volumeHeld,
   onChangeVolumeUl,
+  onChangeSubstrate,
+  onToggleVolumeHold,
   onClose,
 }: {
   droplet: DropletGeometry;
+  substrate: SubstrateId;
+  volumeHeld: boolean;
   onChangeVolumeUl: (volumeUl: number, conserve: boolean) => void;
+  onChangeSubstrate: (id: SubstrateId) => void;
+  onToggleVolumeHold: (hold: boolean) => void;
   onClose?: () => void;
 }) {
   const [conserve, setConserve] = useState(true);
@@ -25,6 +40,8 @@ export function DropletSizePanel({
   const info = describeDropletGeometry(droplet);
   const sliderVal = volumeUlToSlider(info.volumeUl, bounds.minUl, bounds.maxUl);
   const activePreset = nearestDropletPresetId(info.volumeUl);
+  const activeSubstrate = substrateProfileOf(substrate);
+  const substratePhys = describeSubstratePhysics(substrate);
 
   return (
     <div className={onClose ? "rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md" : ""}>
@@ -121,6 +138,61 @@ export function DropletSizePanel({
           ? "При уменьшении капли соли и вещества сгущаются, при увеличении — разбавляются (чистая вода)."
           : "Добавление или удаление готового раствора: концентрации полей не пересчитываются."}
       </p>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={volumeHeld}
+          onClick={() => onToggleVolumeHold(!volumeHeld)}
+          className={`h-8 rounded-full px-3 text-xs ${
+            volumeHeld ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
+          }`}
+        >
+          Удерживать объём (без дождя/испарения)
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        {volumeHeld
+          ? "Объём зафиксирован (без дождя и усадки), атмосферный газообмен O₂/CO₂ сохраняется."
+          : "Погода и дождь постепенно возвращают объём капли к сезонному уровню."}
+      </p>
+
+      <div className="mt-3 border-t border-line pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-mist">Подложка и смачивание · {activeSubstrate.label}</span>
+          <span className="tabular-nums text-muted">
+            угол {Math.round(substratePhys.contactAngleDeg)}° · адгезия {substratePhys.adhesion.toFixed(2)}
+          </span>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {SUBSTRATE_ORDER.map((id) => {
+            const prof = SUBSTRATE_PROFILES[id];
+            const selected = substrate === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={selected}
+                title={prof.note}
+                onClick={() => onChangeSubstrate(id)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs ${
+                  selected ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
+                }`}
+              >
+                <span
+                  className="size-2 shrink-0 rounded-full border border-ink/40"
+                  style={{ background: prof.visual.canvasRim }}
+                />
+                <span>{prof.shortLabel}</span>
+                <span className="tabular-nums opacity-80">{Math.round(prof.contactAngleDeg)}°</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-1.5 text-xs text-muted">
+          Смена подложки перестраивает купол под новый угол смачивания при сохранении физического объёма воды и массы веществ.
+        </p>
+      </div>
     </div>
   );
 }

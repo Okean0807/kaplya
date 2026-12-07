@@ -11,6 +11,10 @@ import {
   umPerPixel2D,
 } from "@/ui/camera-math";
 import { MODES, type MicroscopeMode } from "@/view3d/microscope";
+import {
+  resolve2DSubstrateStyle,
+  type SubstratePattern2D,
+} from "@/view3d/substrate-visuals";
 import type { CursorPreview2D } from "@/ui/tool-preview";
 
 export type Insets = { top: number; bottom: number };
@@ -496,6 +500,7 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 /
   if (!ctx) return;
 
   const md = MODES[lens.mode];
+  const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
   const nextFilter = md.filter === "none" ? "" : md.filter;
   if (canvas.style.filter !== nextFilter) canvas.style.filter = nextFilter;
 
@@ -506,6 +511,10 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 /
   bg.addColorStop(1, skyFar);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, bw, bh);
+  if (subStyle.stageFill) {
+    ctx.fillStyle = subStyle.stageFill;
+    ctx.fillRect(0, 0, bw, bh);
+  }
 
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
   drawRings(ctx, world);
@@ -826,12 +835,95 @@ function drawOutside(ctx: CanvasRenderingContext2D, world: World) {
   ctx.restore();
 }
 
-function drawRings(ctx: CanvasRenderingContext2D, world: World) {
+function drawSubstratePattern(
+  ctx: CanvasRenderingContext2D,
+  rim: number,
+  pattern: SubstratePattern2D,
+  stroke: string,
+  alpha: number,
+) {
+  if (pattern === "none" || alpha <= 0) return;
   ctx.save();
-  ctx.strokeStyle =
-    lens.mode === "bright" ? "rgba(18, 42, 54, 0.14)" : "rgba(215, 244, 255, 0.06)";
-  ctx.lineWidth = 1;
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = stroke;
+  ctx.fillStyle = stroke;
+  if (pattern === "micro-dots") {
+    for (const [k, count, rDot] of [
+      [1.09, 24, 1.8],
+      [1.24, 32, 1.4],
+    ] as const) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + (k > 1.15 ? Math.PI / count : 0);
+        ctx.beginPath();
+        ctx.arc(CX + Math.cos(a) * rim * k, CY + Math.sin(a) * rim * k, rDot, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (pattern === "brushed") {
+    ctx.beginPath();
+    ctx.arc(CX, CY, rim * 1.56, 0, Math.PI * 2);
+    ctx.arc(CX, CY, rim * 1.03, 0, Math.PI * 2, true);
+    ctx.clip();
+    ctx.lineWidth = 0.9;
+    const span = rim * 1.6;
+    const step = Math.max(12, rim * 0.08);
+    for (let y = CY - span; y <= CY + span; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(CX - span, y);
+      ctx.lineTo(CX + span, y - step * 0.35);
+      ctx.stroke();
+    }
+  } else if (pattern === "mineral-grain") {
+    for (let i = 0; i < 48; i++) {
+      const a = i * 2.399963229728653;
+      const frac = ((i * 37) % 100) / 100;
+      const rr = rim * (1.05 + frac * 0.5);
+      const size = 1.2 + (i % 3) * 0.85;
+      ctx.beginPath();
+      ctx.ellipse(
+        CX + Math.cos(a) * rr,
+        CY + Math.sin(a) * rr,
+        size * 1.35,
+        size * 0.85,
+        a,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
+  } else if (pattern === "leaf-veins") {
+    ctx.lineWidth = 1.05;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const r0 = rim * 1.03;
+      const r1 = rim * 1.54;
+      const mx = CX + Math.cos(a + 0.14) * rim * 1.28;
+      const my = CY + Math.sin(a + 0.14) * rim * 1.28;
+      ctx.beginPath();
+      ctx.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0);
+      ctx.quadraticCurveTo(mx, my, CX + Math.cos(a) * r1, CY + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+  } else if (pattern === "biofilm-mesh") {
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 18; i++) {
+      const a0 = (i / 18) * Math.PI * 2;
+      const rr = rim * (1.06 + (i % 3) * 0.12);
+      ctx.beginPath();
+      ctx.arc(CX, CY, rr, a0, a0 + 0.24);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRings(ctx: CanvasRenderingContext2D, world: World) {
+  const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
   const rim = world.membraneRadius(0);
+  drawSubstratePattern(ctx, rim, subStyle.pattern, subStyle.patternStroke, subStyle.patternAlpha);
+  ctx.save();
+  ctx.strokeStyle = subStyle.ringStroke;
+  ctx.lineWidth = 1;
   for (const k of [1.12, 1.28, 1.48]) {
     ctx.beginPath();
     ctx.arc(CX, CY, rim * k, 0, Math.PI * 2);
@@ -862,6 +954,7 @@ function traceMembrane(ctx: CanvasRenderingContext2D, world: World) {
 
 function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual") {
   const t = reduceMotion ? 0 : world.time;
+  const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
 
   ctx.save();
   ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
@@ -883,6 +976,10 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
   water.addColorStop(1, c2);
   ctx.fillStyle = water;
   cover();
+  if (subStyle.underlayTint) {
+    ctx.fillStyle = subStyle.underlayTint;
+    cover();
+  }
   if (world.silt > 0.18) {
     ctx.fillStyle = `rgba(150, 108, 52, ${world.silt * 0.24})`;
     cover();
@@ -1059,6 +1156,9 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
   traceMembrane(ctx, world);
   ctx.strokeStyle = "rgba(8, 24, 30, 0.65)";
   ctx.lineWidth = 8 * Math.max(1, world.volume * 0.55);
+  ctx.stroke();
+  ctx.strokeStyle = subStyle.rimAccent;
+  ctx.lineWidth = 3.2 * Math.max(1, world.volume * 0.45);
   ctx.stroke();
   ctx.strokeStyle = "rgba(214, 248, 255, 0.72)";
   ctx.lineWidth = 2.2 * Math.max(1, world.volume * 0.45);
