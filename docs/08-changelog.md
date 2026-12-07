@@ -13,8 +13,20 @@
 | Отпечаток / вердикт | Phase 13: **`7dd09c49`** (прежний Phase 12: `b24060e2`) / **`0694e5b4`** |
 | world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов (45 старых + 12 Phase 13) |
-| Следующий шаг | Проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 / подготовка к **Phase 14** |
-| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Задачи Phase 14 (`parasite`/`sip` материальный перенос C/N/P, порядок `isolate` ↔ `replacePopulations`). |
+| Следующий шаг | Переход к **Шагу 2 Phase 14** (камера 2D/3D и линейка `µm` в ветке `phase-14-ux-microscope`); проверка CI (`npm ci`, `typecheck`, `lint`, `v2.test.ts`, `test:platform`, `build`), разрешение конфликта PR #17 |
+| Открытые вопросы | 1) Разрешить конфликт `docs/` в PR #17. 2) Подтвердить старт Шага 2 Phase 14 (камера 2D/3D и масштабная линейка). 3) Научные наблюдения Phase 13 (`parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`) перенесены в бэклог Phase 15. |
+
+---
+
+## 2026-12-07 · Phase 14 (Шаг 1): чистый слой `src/ui`, декомпозиция HUD/ящиков, «Хроника» и настройки размера капли — ветка `phase-14-ux-microscope`
+
+- **Классификация:** не-научная задача (UI / UX / визуализация); ядро `src/sim/` и `World.snapshot()` не затрагивались (`git diff --name-only 84a0b12..HEAD -- src/sim/` пуст).
+- **Чистый DOM-независимый слой (`764add4`):**
+  - `src/ui/camera-math.ts`, `src/ui/scale-bar.ts`, `src/ui/events.ts` (`readWorldEventFeed`, режимы «События» и «Журнал» с группировкой и фильтрами категорий), `src/ui/droplet-presets.ts` (геометрия `µL`, логарифмический ползунок, пресеты размера капли).
+  - `src/ui/phase14.test.ts`: 7/7 тестов (включая 120-шаговую read-only проверку `readWorldEventFeed`); подключён к `test:platform` в `package.json`.
+- **Декомпозиция HUD и ящиков (`src/components/`):**
+  - `src/components/hud/{types.ts,top-hud.tsx,tool-dock.tsx,event-feed.tsx}`, `src/components/drawers/{droplet-size-panel.tsx,environment-drawer.tsx}`, рефакторинг `src/components/droplet-app.tsx` (`1789 → 1417` строк): сворачиваемая верхняя панель в 2D и 3D, политика одного открытого ящика (`activeDrawer`), выделенная «Хроника» и панель размера капли (`µL`, диаметр/высота/угол, выбор `conserve` для `world.adoptVolume`).
+- **Проверки:** `npm run check:baselines` (`7dd09c49` / `0694e5b4`) OK; `npm run scientific-audit` exit 0 (`0694e5b4`); `phase14.test.ts` 7/7 PASS; офлайн `test:sim` (`foundation`, `phase2..9`, `world-golden` 5/5, `readonly`, `view3d`, `persistence`, `substances`, `phase11..13`) 240/240 PASS; `phase10.test.ts` отпечаток PASS, 21/22 (на холодном JIT VM строка 427 `stepMs < 20.0 ms` показала `20.34 ms`, пункт бэклога `docs/07-roadmap.md:113`); офлайн `test:platform` 210/210 PASS (`typecheck`, `lint`, `v2.test.ts`, `gate-identity.test.ts`, `app-data.test.ts`, `build` требуют `node_modules` на CI). Отчёт: `docs/reports/phase-14-report.md`.
 
 ---
 
