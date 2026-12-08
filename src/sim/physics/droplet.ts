@@ -70,3 +70,20 @@ export function volumeUlBounds(minScale: number, maxScale: number) {
     max: geometryFromRadiusScale(maxScale).volumeUl,
   };
 }
+
+/**
+ * Volume-weighted expected column height of a spherical cap:
+ * H_eff = (1 / V) ∫∫ h(r)² dA = H · (3 + cos θ) / (2 · (2 + cos θ)).
+ * Limits: (2/3)·H as θ → 0 (flat paraboloid), (3/4)·H at θ = 90° (hemisphere), H as θ → π.
+ */
+export function effectiveColumnHeightUm(
+  geometry: Pick<DropletGeometry, "heightUm" | "contactAngle">,
+): number {
+  const h = Number.isFinite(geometry.heightUm) ? Math.max(0, geometry.heightUm) : 0;
+  if (h <= 0) return 0;
+  const theta = Number.isFinite(geometry.contactAngle)
+    ? Math.min(Math.PI, Math.max(0, geometry.contactAngle))
+    : CONTACT_ANGLE;
+  const c = Math.cos(theta);
+  return h * ((3 + c) / (2 * (2 + c)));
+}

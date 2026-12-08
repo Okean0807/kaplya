@@ -159,6 +159,15 @@ export const ASSUMPTIONS: ModelAssumption[] = [
       "parasite: takeC = min(h.reduced, drain · 4.5e-5), eff = clamp(0.55 + 0.15·latch, 0.05..0.8); sip: takeC = min(0.25·host.reduced, pull · 3e-5), eff = clamp(0.65 + 0.15·sip, 0.05..0.8); waste → chemicals.bury",
     confidence: "low",
   },
+  {
+    id: "A021",
+    category: "physics",
+    description:
+      "Анизотропная вертикальная диффузия растворённых веществ: горизонтальный перенос считается явно по шагу dx = 2·a/nx, а вертикальный — неявной 1D-схемой Эйлера (метод прогонки TDMA) с объёмно-взвешенным геометрическим шагом сферического сегмента dz = H_eff/nz (где H_eff = H·(3 + cos θ)/(2·(2 + cos θ))) и граничными условиями Неймана. Расщепление по направлениям сохраняет массу столбца с машинной точностью и устойчиво при произвольно тонких плёнках без взрыва подшагов.",
+    approximation:
+      "Lie splitting: XY explicit pairwise flux (CFL ≤ 0.15) → Z implicit Backward-Euler TDMA с g_k = (D·dt/dz²)·conductance(k, k+1), dz = max(1, H_eff / nz), H_eff = H·(3 + cos θ)/(2·(2 + cos θ))",
+    confidence: "medium",
+  },
 ];
 
 export const LIMITATIONS: KnownLimitation[] = [

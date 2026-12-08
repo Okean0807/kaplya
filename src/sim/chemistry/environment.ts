@@ -734,21 +734,21 @@ export class ChemicalEnvironment {
   }
 
   /** Transport only. Reactions belong in commit, decompose, nitrify and exchangeGases. */
-  diffuse(dt: number, spacingUm: number, surfaceLift: number, resistance?: Float64Array) {
+  diffuse(dt: number, spacingUm: number, surfaceLift: number, resistance?: Float64Array, dzUm?: number) {
     if (surfaceLift > 0) this.dissolvedSolids.liftToSurface(surfaceLift);
     const mild = resistance ? softenResistance(resistance, 0.45) : undefined;
-    this.oxygen.diffuse(dt, spacingUm, resistance);
-    this.carbonDioxide.diffuse(dt, spacingUm, resistance);
-    this.doc.diffuse(dt, spacingUm, resistance);
-    this.ammonium.diffuse(dt, spacingUm, resistance);
-    this.nitrate.diffuse(dt, spacingUm, resistance);
-    this.phosphate.diffuse(dt, spacingUm, resistance);
-    this.dissolvedSolids.diffuse(dt, spacingUm, mild);
-    this.eps.diffuse(dt, spacingUm);
-    this.signalA.diffuse(dt, spacingUm, mild);
-    this.signalB.diffuse(dt, spacingUm, mild);
-    this.signalC.diffuse(dt, spacingUm, mild);
-    this.lazy?.diffuse(dt, spacingUm, resistance);
+    this.oxygen.diffuse(dt, spacingUm, resistance, dzUm);
+    this.carbonDioxide.diffuse(dt, spacingUm, resistance, dzUm);
+    this.doc.diffuse(dt, spacingUm, resistance, dzUm);
+    this.ammonium.diffuse(dt, spacingUm, resistance, dzUm);
+    this.nitrate.diffuse(dt, spacingUm, resistance, dzUm);
+    this.phosphate.diffuse(dt, spacingUm, resistance, dzUm);
+    this.dissolvedSolids.diffuse(dt, spacingUm, mild, dzUm);
+    this.eps.diffuse(dt, spacingUm, undefined, dzUm);
+    this.signalA.diffuse(dt, spacingUm, mild, dzUm);
+    this.signalB.diffuse(dt, spacingUm, mild, dzUm);
+    this.signalC.diffuse(dt, spacingUm, mild, dzUm);
+    this.lazy?.diffuse(dt, spacingUm, resistance, dzUm);
     this.refreshPH(this.alkalinity);
   }
 
