@@ -64,7 +64,10 @@ export const WEATHER_LABEL: Record<WeatherId, string> = {
 
 export const SEASON_ORDER: SeasonId[] = ["spring", "summer", "autumn", "winter"];
 export const SEASON_DAYS = 12;
-export const DROP_RADIUS_MAX = Math.sqrt(10);
+/** Natural rain/flood target ceiling in sandbox climate (kept at sqrt(10) from v1.0). */
+export const FLOOD_RADIUS_MAX = Math.sqrt(10);
+/** Maximum explicit droplet radius scale (~52 uL on glass 68 deg, Phase 15). */
+export const DROP_RADIUS_MAX = Math.sqrt(20);
 export const VOL_MIN = 0.24;
 /** Wall-clock scale of ×1: one drop-second takes ten real seconds, so a day lasts about eight minutes. */
 export const REAL_PACE = 0.1;

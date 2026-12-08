@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GRID_NZ } from "@/sim/chemistry/environment";
 import { CELL_SCALES, EFFECTS, EFFECT_LABEL, EFFECT_MIN } from "@/view3d/effects";
 import { MODES, type MicroscopeMode } from "@/view3d/microscope";
 import { fieldMeta, legendStops } from "@/view3d/volume";
@@ -42,23 +43,49 @@ export default function View3DBar({
     <div className="mt-2 flex flex-col gap-1.5">
       <div className="flex items-center gap-1 overflow-x-auto">
         <span className="shrink-0 pr-1 text-xs text-muted">3D</span>
-        <button type="button" aria-pressed={state.preset === "top"} className={chip(state.preset === "top")} onClick={act(() => view.setPreset("top"))}>
+        <button
+          type="button"
+          aria-pressed={state.preset === "top"}
+          className={chip(state.preset === "top")}
+          onClick={act(() => view.setPreset("top"))}
+        >
           Сверху
         </button>
-        <button type="button" aria-pressed={state.preset === "iso"} className={chip(state.preset === "iso")} onClick={act(() => view.setPreset("iso"))}>
+        <button
+          type="button"
+          aria-pressed={state.preset === "iso"}
+          className={chip(state.preset === "iso")}
+          onClick={act(() => view.setPreset("iso"))}
+        >
           Изометрия
         </button>
-        <button type="button" aria-pressed={state.preset === "side"} className={chip(state.preset === "side")} onClick={act(() => view.setPreset("side"))}>
+        <button
+          type="button"
+          aria-pressed={state.preset === "side"}
+          className={chip(state.preset === "side")}
+          onClick={act(() => view.setPreset("side"))}
+        >
           Сбоку
         </button>
-        <button type="button" aria-pressed={state.cut} className={chip(state.cut)} onClick={act(() => view.setCut(!state.cut))}>
+        <button
+          type="button"
+          aria-pressed={state.cut}
+          className={chip(state.cut)}
+          onClick={act(() => view.setCut(!state.cut))}
+        >
           Разрез
         </button>
-        <button type="button" aria-pressed={expanded} className={chip(expanded)} onClick={() => onExpanded(!expanded)}>
+        <button
+          type="button"
+          aria-pressed={expanded}
+          className={chip(expanded)}
+          onClick={() => onExpanded(!expanded)}
+        >
           {expanded ? "Меньше" : "Ещё"}
         </button>
         <span className="shrink-0 pl-1 text-[11px] tabular-nums text-muted">
-          {Math.round(state.fps)} к/с · {state.level === "low" ? "низ" : state.level === "medium" ? "сред" : "выс"}
+          {Math.round(state.fps)} к/с ·{" "}
+          {state.level === "low" ? "низ" : state.level === "medium" ? "сред" : "выс"}
         </span>
       </div>
 
@@ -73,7 +100,13 @@ export default function View3DBar({
                 ["high", "Выс"],
               ] as const
             ).map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={quality === id} className={chip(quality === id)} onClick={() => onQuality(id)}>
+              <button
+                key={id}
+                type="button"
+                aria-pressed={quality === id}
+                className={chip(quality === id)}
+                onClick={() => onQuality(id)}
+              >
                 {label}
               </button>
             ))}
@@ -81,11 +114,19 @@ export default function View3DBar({
 
           <Row label="клетки">
             {CELL_SCALES.map((n) => (
-              <button key={n} type="button" aria-pressed={state.cellScale === n} className={chip(state.cellScale === n)} onClick={act(() => view.setCellScale(n))}>
+              <button
+                key={n}
+                type="button"
+                aria-pressed={state.cellScale === n}
+                className={chip(state.cellScale === n)}
+                onClick={act(() => view.setCellScale(n))}
+              >
                 ×{n}
               </button>
             ))}
-            <span className="shrink-0 text-[11px] text-muted">{state.cellScale === 1 ? "реальный размер" : "увеличено для наглядности"}</span>
+            <span className="shrink-0 text-[11px] text-muted">
+              {state.cellScale === 1 ? "реальный размер" : "увеличено для наглядности"}
+            </span>
           </Row>
 
           <Row label="эффекты">
@@ -97,7 +138,11 @@ export default function View3DBar({
                   type="button"
                   aria-pressed={e.on && e.available}
                   disabled={!e.available}
-                  title={e.available ? EFFECT_LABEL[id] : `Только на «${LEVEL_NAME[EFFECT_MIN[id]]}» качестве и выше`}
+                  title={
+                    e.available
+                      ? EFFECT_LABEL[id]
+                      : `Только на «${LEVEL_NAME[EFFECT_MIN[id]]}» качестве и выше`
+                  }
                   className={chip(e.on && e.available, !e.available)}
                   onClick={act(() => view.setEffect(id, !e.on))}
                 >
@@ -109,7 +154,13 @@ export default function View3DBar({
 
           <Row label="микроскоп">
             {(Object.keys(MODES) as MicroscopeMode[]).map((id) => (
-              <button key={id} type="button" aria-pressed={state.microscope === id} className={chip(state.microscope === id)} onClick={act(() => view.setMicroscope(id))}>
+              <button
+                key={id}
+                type="button"
+                aria-pressed={state.microscope === id}
+                className={chip(state.microscope === id)}
+                onClick={act(() => view.setMicroscope(id))}
+              >
                 {MODES[id].label}
               </button>
             ))}
@@ -121,7 +172,12 @@ export default function View3DBar({
             </button>
             {state.canRecord ? (
               state.recording ? (
-                <button type="button" aria-pressed className={chip(true)} onClick={act(() => view.stopClip())}>
+                <button
+                  type="button"
+                  aria-pressed
+                  className={chip(true)}
+                  onClick={act(() => view.stopClip())}
+                >
                   Стоп · {Math.round(state.recordSeconds)} с
                 </button>
               ) : (
@@ -137,7 +193,11 @@ export default function View3DBar({
                 </button>
               )
             ) : null}
-            <a className={chip(false) + " inline-flex items-center"} href="?bench=1" title="Измерить FPS на этом устройстве (отдельный мир, сохранение не трогает)">
+            <a
+              className={chip(false) + " inline-flex items-center"}
+              href="?bench=1"
+              title="Измерить FPS на этом устройстве (отдельный мир, сохранение не трогает)"
+            >
               Тест FPS
             </a>
             {note ? <span className="shrink-0 text-[11px] text-coral">{note}</span> : null}
@@ -149,20 +209,34 @@ export default function View3DBar({
         <div className="flex flex-col gap-1 text-xs text-muted">
           <div className="flex items-center gap-1 overflow-x-auto">
             <span className="shrink-0 pr-1">поле «{meta.label}»</span>
-            <button type="button" aria-pressed={state.fieldMode === "slice"} className={chip(state.fieldMode === "slice")} onClick={act(() => view.setFieldMode("slice"))}>
+            <button
+              type="button"
+              aria-pressed={state.fieldMode === "slice"}
+              className={chip(state.fieldMode === "slice")}
+              onClick={act(() => view.setFieldMode("slice"))}
+            >
               Срез
             </button>
             <button
               type="button"
               aria-pressed={state.fieldMode === "volume"}
               disabled={!state.effects.volume.available}
-              title={state.effects.volume.available ? "Объёмный рендер" : "Объём — только на «Высоком» качестве"}
-              className={chip(state.fieldMode === "volume" && state.effects.volume.available, !state.effects.volume.available)}
+              title={
+                state.effects.volume.available
+                  ? "Объёмный рендер"
+                  : "Объём — только на «Высоком» качестве"
+              }
+              className={chip(
+                state.fieldMode === "volume" && state.effects.volume.available,
+                !state.effects.volume.available,
+              )}
               onClick={act(() => view.setFieldMode("volume"))}
             >
               Объём
             </button>
-            {field.planar ? <span className="shrink-0 pl-1 text-[11px]">двумерное поле</span> : null}
+            {field.planar ? (
+              <span className="shrink-0 pl-1 text-[11px]">двумерное поле</span>
+            ) : null}
           </div>
           {state.fieldMode === "slice" || !state.effects.volume.available ? (
             <label className="flex items-center gap-2">
@@ -170,7 +244,7 @@ export default function View3DBar({
               <input
                 type="range"
                 min={1}
-                max={4}
+                max={GRID_NZ}
                 step={0.05}
                 value={layer}
                 onChange={(e) => onLayer(Number(e.target.value))}
@@ -182,7 +256,11 @@ export default function View3DBar({
             </label>
           ) : null}
           <Legend kind={field.kind} />
-          {field.planar ? <p className="text-[11px]">Модель хранит это поле только на плоскости; на всех слоях оно одинаково.</p> : null}
+          {field.planar ? (
+            <p className="text-[11px]">
+              Модель хранит это поле только на плоскости; на всех слоях оно одинаково.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -204,7 +282,10 @@ function Legend({ kind }: { kind: string }) {
   const stops = legendStops(kind, 5);
   return (
     <div className="flex flex-col gap-0.5" aria-label={`Шкала ${m.label}, ${m.unit}`}>
-      <div className="h-2.5 w-52 rounded-full" style={{ background: `linear-gradient(90deg, ${stops.map((s) => s.color).join(", ")})` }} />
+      <div
+        className="h-2.5 w-52 rounded-full"
+        style={{ background: `linear-gradient(90deg, ${stops.map((s) => s.color).join(", ")})` }}
+      />
       <div className="flex w-52 justify-between text-[10px] tabular-nums">
         {stops.map((s, i) => (
           <span key={i}>{s.value.toFixed(m.digits)}</span>

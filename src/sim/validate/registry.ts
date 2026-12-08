@@ -150,6 +150,15 @@ export const ASSUMPTIONS: ModelAssumption[] = [
       "скорость DOC = 0.24 · 1.8 · Моно(c, K=0.08) · uptakeCapacity клетки (порядок при c = 0.005 равен 0.9385 < 1, эффективное K_half = 0.0800; в сочетании с GLUCOSE_VMAX_RATIO = 2.5 сохраняет преимущество глюкозы при C-лимите)",
     confidence: "low",
   },
+  {
+    id: "A020",
+    category: "ecology",
+    description:
+      "Материальный перенос запасов C/N/P для паразитов (parasite) и контактных нектарников (sip). Ранее при прикреплении паразита (organisms.ts:think) и контактном обмене sip с фотосинтетиками (interactions.ts:trade) передавалась только энергия. В Phase 15 добавлен консервативный перенос пропорциональных долей reduced C/N/P через partitionMeal с захоронением неусвоенной доли в детрит (chemicals.bury), без изменения энергетического учёта и без создания/потери материи. Частицы нектара (w.nectar) остаются энергетическим сигналом.",
+    approximation:
+      "parasite: takeC = min(h.reduced, drain · 4.5e-5), eff = clamp(0.55 + 0.15·latch, 0.05..0.8); sip: takeC = min(0.25·host.reduced, pull · 3e-5), eff = clamp(0.65 + 0.15·sip, 0.05..0.8); waste → chemicals.bury",
+    confidence: "low",
+  },
 ];
 
 export const LIMITATIONS: KnownLimitation[] = [

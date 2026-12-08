@@ -1,8 +1,8 @@
-# Kaplya (Капля) — v1.2
+# Kaplya (Капля) — Phase 15 (Track B)
 
 Interactive scientific-educational droplet-microcosm simulation (TypeScript, React 19, TanStack Start/Router, Vite 8, Nitro, Tailwind 4, Canvas 2D + lazy Three.js WebGL2 3D view). Live demo: <https://kaplya.vercel.app> (3D benchmark: `?bench=1`).
 
-The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni flow, coffee-ring deposition, Stokes settling), 16×16×4 dissolved chemistry (`C/N/P/O₂/CO₂/DOC/NH₄⁺/NO₃⁻/PO₄³⁻/salts/EPS/signals` plus lazy `glucose`, `antibiotic`, and `copper`), organisms with 23-locus functional genomes, ecology, HGT, phages, biofilm, internal C/N/P reserves (Phases 1–10), growth calibration & domain/persister mechanics (Phase 12, `A015–A017`), structural maturation & single-Monod DOC kinetics across **57 reproducible laboratory presets** (Phase 13, `A018–A019`), and an integrated 7-domain validation audit. Model status on its own audit scorecard: **ПРИБЛИЖЕНИЕ (approximation)**.
+The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni flow, coffee-ring deposition, Stokes settling, `DROP_RADIUS_MAX = √20` up to ~52.7 µL on glass while natural rain flood remains bounded by `FLOOD_RADIUS_MAX = √10`), 16×16×4 dissolved chemistry (`C/N/P/O₂/CO₂/DOC/NH₄⁺/NO₃⁻/PO₄³⁻/salts/EPS/signals` plus lazy `glucose`, `antibiotic`, and `copper`, with conservative `ScalarField.loadPacked` vertical-grid projection ready for future `nz > 4`), organisms with 23-locus functional genomes, ecology, HGT, phages, biofilm, internal C/N/P reserves (Phases 1–10), growth calibration & domain/persister mechanics (Phase 12, `A015–A017`), structural maturation & single-Monod DOC kinetics across **57 reproducible laboratory presets** (Phase 13, `A018–A019`), material C/N/P transfer for `parasite`/`sip` and lab `isolate`/`sow` ordering fixes (Phase 15, `A020`), and an integrated 7-domain validation audit. Model status on its own audit scorecard: **ПРИБЛИЖЕНИЕ (approximation)**.
 
 ## 2D / 3D, «Микроскоп» и управление (Phase 14, read-only к ядру)
 
@@ -28,7 +28,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 - **Интерактивный тур за 30 секунд (`src/ui/tour.ts`, `src/components/hud/tour-overlay.tsx`):** 5 шагов (масштаб `µm`, среда и подложка, инструменты, «Микроскоп» `M`, паспорт клетки и справка `?`), единовременный автозапуск после закрытия стартовых карточек, пропуск (`Esc`) и повторный запуск из `?`, поддержка `prefers-reduced-motion`.
 - **6 сценариев-вызовов и «Что если…» (`src/ui/scenarios.ts`, `src/components/hud/scenario-panel.tsx`):** режимы «Выживание» («Бедная капля»), «Кризис» («Жара и высыхание», «Волна антибиотика», «Медь и биоплёнка») и «Что если…» («бедная капля и медь», «дождь после засухи») поверх публичных `applyEnvironmentProfile`, `disturb()` и `addSubstanceUniform` с детерминированным расписанием по `world.time`. Цели сценариев — игровые ориентиры; научные тесты и 57 пресетов не меняются.
-- **Экспорт и шаринг карточек (`src/ui/share-config.ts`, `src/ui/experiment-card.ts`, `src/components/hud/share-panel.tsx`):** воспроизводимый код конфигурации `kaplya-exp@1` (`?exp=`) с белым списком полей, контрольной суммой `fnv1a`, проверкой версии движка и обязательным модальным подтверждением перед применением; генерация карточки `960×540` в PNG, SVG, JSON и текстового отчёта с базовыми линиями `7dd09c49` / `0694e5b4` и статусом `ПРИБЛИЖЕНИЕ`.
+- **Экспорт и шаринг карточек (`src/ui/share-config.ts`, `src/ui/experiment-card.ts`, `src/components/hud/share-panel.tsx`):** воспроизводимый код конфигурации `kaplya-exp@1` (`?exp=`) с белым списком полей, контрольной суммой `fnv1a`, проверкой версии движка и обязательным модальным подтверждением перед применением; генерация карточки `960×540` в PNG, SVG, JSON и текстового отчёта с актуальными базовыми линиями (`SCIENCE_FINGERPRINT` / `VERDICT_BASELINE`) и статусом `ПРИБЛИЖЕНИЕ`.
 
 ## Scripts
 
@@ -37,7 +37,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run build` — production Vite + Nitro build (+ optional `DATABASE_URL` migrate)
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
-- `npm run test:sim` — 281 scientific & read-only tests (`foundation`, `phase2..13`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
+- `npm run test:sim` — 287 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
 - `npm run test:platform` — 301 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card}.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
@@ -45,11 +45,11 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 ## Science fingerprint rule
 
-`SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, `"7dd09c49"`) and `VERDICT_BASELINE` (`src/sim/validate/baselines.ts`, `"0694e5b4"`) lock the model's behaviour. Non-science changes must not move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md` and `docs/05-dev-rules.md`.
+`SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, `"91cf7c6d"`) and `VERDICT_BASELINE` (`src/sim/validate/baselines.ts`, `"0694e5b4"`) lock the model's behaviour. Non-science changes must not move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md` and `docs/05-dev-rules.md`.
 
 ## Docs
 
-Project documentation: [`docs/00-INDEX.md`](docs/00-INDEX.md) (status report, architecture, scientific model `A001–A019`/`L001–L008`, phase history 1–14, dev rules, extension guide, roadmap, changelog, and phase reports including `docs/reports/phase-12-report.md`, `docs/reports/phase-13-report.md`, and `docs/reports/phase-14-report.md`).
+Project documentation: [`docs/00-INDEX.md`](docs/00-INDEX.md) (status report, architecture, scientific model `A001–A020`/`L001–L008`, phase history 1–15, dev rules, extension guide, roadmap, changelog, and phase reports including `docs/reports/phase-12-report.md`, `docs/reports/phase-13-report.md`, and `docs/reports/phase-14-report.md`).
 
 ## Deploy
 

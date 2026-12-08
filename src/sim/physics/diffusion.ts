@@ -214,4 +214,46 @@ export class ScalarField {
     }
     this.touch();
   }
+
+  /**
+   * Load packed values from a save. Exact copy when length matches; when saved under a
+   * different vertical layer count `oldNz`, projects each column onto `this.nz` by exact
+   * interval overlap so the column mean (and total dissolved mass) is conserved to machine precision.
+   */
+  loadPacked(data: number[] | undefined) {
+    if (!data || data.length === 0) return;
+    if (data.length === this.values.length) {
+      for (let i = 0; i < data.length; i++) {
+        const v = data[i];
+        this.values[i] = typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0;
+      }
+      this.touch();
+      return;
+    }
+    const plane = this.nx * this.ny;
+    if (data.length % plane !== 0) return;
+    const oldNz = data.length / plane;
+    const newNz = this.nz;
+    for (let j = 0; j < this.ny; j++) {
+      for (let i = 0; i < this.nx; i++) {
+        const col = i + this.nx * j;
+        for (let k = 0; k < newNz; k++) {
+          const z0 = k / newNz;
+          const z1 = (k + 1) / newNz;
+          let acc = 0;
+          for (let ok = 0; ok < oldNz; ok++) {
+            const o0 = ok / oldNz;
+            const o1 = (ok + 1) / oldNz;
+            const overlap = Math.min(z1, o1) - Math.max(z0, o0);
+            if (overlap <= 0) continue;
+            const raw = data[col + plane * ok];
+            const val = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, raw) : 0;
+            acc += overlap * val;
+          }
+          this.values[col + plane * k] = acc * newNz;
+        }
+      }
+    }
+    this.touch();
+  }
 }

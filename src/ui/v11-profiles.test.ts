@@ -143,16 +143,17 @@ describe("v1.1 applySubstrate", () => {
 
   it("clamps oversized volume smoothly when moving from mineral to biofilm without conservation residual", () => {
     const w = new World(17);
+    const biofilmBounds = substrateVolumeBoundsUl("biofilm");
+    const oversizedUl = biofilmBounds.maxUl + 5;
     applySubstrate(w, "mineral");
     w.applyLabControls({
       substrate: "mineral",
       contactAngleDeg: substrateContactAngleDeg("mineral"),
-      volumeUl: 15.0,
+      volumeUl: oversizedUl,
       book: false,
     });
-    assert.ok(Math.abs(w.droplet.volumeUl - 15.0) < 1e-5);
+    assert.ok(Math.abs(w.droplet.volumeUl - oversizedUl) < 1e-4);
 
-    const biofilmBounds = substrateVolumeBoundsUl("biofilm");
     const res = applySubstrate(w, "biofilm");
     assert.equal(res.substrate, "biofilm");
     assert.equal(res.clamped, true);

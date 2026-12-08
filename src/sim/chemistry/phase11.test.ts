@@ -95,8 +95,8 @@ const PINNED_23: Record<string, string> = {
 
 describe("worlds without the new substances are bit-identical", () => {
   it("scientific fingerprint is the pinned literal", () => {
-    // Phase 13: intentional scientific shift from b24060e2 to 7dd09c49 (A018 structural maturation, A019 single-Monod DOC + 1.8x/2.5x calibration).
-    assert.equal(SCIENCE_FINGERPRINT, "7dd09c49");
+    // Phase 15: intentional scientific shift from 7dd09c49 to 91cf7c6d (A020 parasite/sip C/N/P transfer, isolate order, World.sow bindSimRng, DROP_RADIUS_MAX = sqrt(20)).
+    assert.equal(SCIENCE_FINGERPRINT, "91cf7c6d");
     assert.equal(fingerprint(), SCIENCE_FINGERPRINT);
   });
 

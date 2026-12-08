@@ -2,20 +2,37 @@
 
 Сюда записывается каждый этап: что сделано, где, чем проверено, что осталось. Новые записи добавляются сверху.
 
-## Текущее состояние (на 2026-12-07)
+## Текущее состояние (на 2026-12-08)
 
 | | |
 |---|---|
-| main | `59f2dda` — релиз `v1.1.0` (PR #19 слит); ветка `v1.2-tour-scenarios-share` (Шаги 1–4) локально не запушена |
+| main | `8d4edce` — релиз `v1.2.0` (PR #20 слит); ветка `phase-15-track-b` (Шаги 1–5) локально не запушена |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
 | Открытые PR | нет |
-| Научная фаза | Phase 12, **Phase 13** (`7dd09c49` / `0694e5b4`), **Phase 14** (UX/Микроскоп), **v1.1** (`59f2dda`) и **v1.2** (не-научная: тур 30 с, сценарии, карточки) |
-| Отпечаток / вердикт | **`7dd09c49`** / **`0694e5b4`** (не менялись в Phase 14, v1.1 и v1.2) |
-| Тесты (локально, v1.2) | `test:sim` **281/281 PASS**, `test:platform` **301/301 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
-| world.ts | 2 147 строк + 12 модулей в `src/sim/world/` |
-| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A019; 57 пресетов |
-| Следующий шаг | Ревью, push и PR `v1.2-tour-scenarios-share` → `main`, затем тег `v1.2.0` |
-| Открытые вопросы | 1) Научные наблюдения Phase 13 и расширение геометрии (`DROP_RADIUS_MAX`, `nz > 4`, `parasite`/`sip` C/N/P, порядок `isolate` ↔ `replacePopulations`, `World.sow()` / `bindSimRng`) — в бэклоге `v1.3+` / Phase 15. 2) Отдельный пресет для `jelly` по желанию позже. |
+| Научная фаза | Phase 12, Phase 13, Phase 14, v1.1 (`59f2dda`), v1.2 (`8d4edce`), **Phase 15 (Track B)** (`91cf7c6d` / `0694e5b4`) |
+| Отпечаток / вердикт | **`91cf7c6d`** / **`0694e5b4`** (сдвиг отпечатка Phase 13 `7dd09c49` → Phase 15 `91cf7c6d` за счёт `A020` материального C/N/P обмена `parasite`/`sip` и порядка `isolate`/`sow`; вердикт аудита не менялся) |
+| Тесты (локально, Phase 15) | `test:sim` **287/287 PASS**, `test:platform` **301/301 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
+| world.ts | ~2 150 строк + 12 модулей в `src/sim/world/` |
+| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A020; 57 пресетов; `DROP_RADIUS_MAX = √20` (~52,7 µL), `FLOOD_RADIUS_MAX = √10` |
+| Следующий шаг | Ревью, push и PR `phase-15-track-b` → `main` |
+| Открытые вопросы | 1) **Phase 16:** переход на `GRID_NZ = 6+` требует анизотропной вертикальной диффузии (`dz = heightUm / nz` с неявным/подшаговым решателем), поскольку изотропный `ScalarField.diffuse()` замедляет вертикальный транспорт `O₂` и меди в `(6/4)² = 2.25×` (инфраструктура `GRID_NZ`, `ScalarField.loadPacked`, динамический `VolumeFx` уже готова в Phase 15). 2) Отдельный пресет для `jelly` по желанию позже. |
+
+---
+
+## 2026-12-08 · Phase 15 (Track B, научная): C/N/P обмен `parasite`/`sip` (`A020`), порядок `isolate`/`sow`, `DROP_RADIUS_MAX = √20` и инфраструктура `GRID_NZ` — ветка `phase-15-track-b`
+
+- **Шаги 1–2 (`e0a5a5d`):**
+  - `src/sim/world/organisms.ts`, `src/sim/world/interactions.ts`, `src/sim/validate/registry.ts`: материальный перенос `reduced/N/P` от хозяина к прикреплённому `parasite` и от фототрофа к `sip`-гостю через `partitionMeal` + `w.chemicals.bury(...)` (допущение `A020`, строгое закрытие баланса элементов `< 1e-9` и `MatterBooks < 1e-12`).
+  - `src/sim/world.ts`: очистка `c.isolate` перенесена строго **после** `replacePopulations(c.populations)` в `applyLabControls` (сохраняя споры генезиса без `setup.isolate = 1`, `antibiotic-dose-uniform` остаётся монотонным); в `World.sow()` добавлена привязка `bindSimRng(this.rng)`.
+- **Шаги 3–4 (`795068a`, `c832a17`):**
+  - `src/sim/world/shared.ts`, `src/sim/world/climate.ts`, `src/view3d/substrate-visuals.ts`: разделены `FLOOD_RADIUS_MAX = √10` (естественный предел дождя) и `DROP_RADIUS_MAX = √20` (~52,7 µL на стекле `68°`); `SLIDE_SPAN_3D` расширен до `96`.
+  - `src/sim/physics/diffusion.ts`, `src/sim/chemistry/environment.ts`, `src/sim/chemistry/lazy.ts`, `src/view3d/fx/volume.ts`, `src/components/view3d-bar.tsx`: экспортирована константа `GRID_NZ`, добавлена консервативная вертикальная проекция `ScalarField.loadPacked(data)` при загрузке сейвов с другим `nz`, динамическое пересоздание `Data3DTexture` в `VolumeFx` и слайдер среза `max={GRID_NZ}`.
+  - **Stop-Gate B (научная находка, `c832a17`):** при проверке `GRID_NZ = 6` изотропный решатель `ScalarField.diffuse(dt, spacingUm)` замедлил вертикальный транспорт `O₂`/меди в `(6/4)² = 2.25×`, нарушив 5 калиброванных биологических тестов `phase11`/`phase12`. В соответствии с запретом на ослабление ранних научных тестов живой `GRID_NZ` оставлен `4`, инфраструктура `GRID_NZ`/`loadPacked`/`VolumeFx` сохранена, а анизотропная вертикальная диффузия (`dz = heightUm / nz`) вынесена в **Phase 16**.
+  - Добавлен набор `src/sim/chemistry/phase15.test.ts` (`6/6 PASS`) и зарегистрирован в `package.json` (`test:sim`).
+- **Шаг 5 (выделенный коммит базовых линий и документации):**
+  - `SCIENCE_FINGERPRINT` обновлён `"7dd09c49"` → `"91cf7c6d"` (`src/sim/perf/baselines.ts`, `scripts/check-baselines.mjs`, `src/sim/chemistry/phase11.test.ts`); `VERDICT_BASELINE = "0694e5b4"` не изменился.
+  - Обновлены 5 golden-хешей в `src/sim/world-golden.test.ts` (все `5/5` `restored === continuous` и `13/13` в `persistence.test.ts`; все `57` лабораторных пресетов сохранили свои `experimentHash`).
+- **Проверки на `phase-15-track-b`:** `typecheck`, `lint`, `check:baselines` (`91cf7c6d`/`0694e5b4`), `scientific-audit`, `build` **OK**; `test:sim` **287/287 PASS** (229 + 58); `test:platform` **301/301 PASS**.
 
 ---
 

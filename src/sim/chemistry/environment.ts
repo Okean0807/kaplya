@@ -94,10 +94,13 @@ export function poolCarbon(biomassPg: number) {
  * Inorganic carbon is the CO₂ field (DIC proxy). pH is derived, not diffused.
  * Nitrogen is ammonium + nitrate. Phosphorus is phosphate.
  */
+/** Vertical chemistry grid layers (kept at 4 until anisotropic vertical diffusion dz = heightUm/nz). */
+export const GRID_NZ = 4;
+
 export class ChemicalEnvironment {
   readonly nx = 16;
   readonly ny = 16;
-  readonly nz = 4;
+  readonly nz = GRID_NZ;
   readonly oxygen: ScalarField;
   readonly carbonDioxide: ScalarField;
   readonly doc: ScalarField;
@@ -777,12 +780,7 @@ export class ChemicalEnvironment {
   unpack(raw: Partial<ReturnType<ChemicalEnvironment["pack"]>> | undefined) {
     if (!raw) return;
     const take = (field: ScalarField, data: number[] | undefined) => {
-      if (!data || data.length !== field.values.length) return;
-      for (let i = 0; i < data.length; i++) {
-        const v = data[i];
-        field.values[i] = typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0;
-      }
-      field.touch();
+      field.loadPacked(data);
     };
     take(this.oxygen, raw.oxygen);
     take(this.carbonDioxide, raw.carbonDioxide);

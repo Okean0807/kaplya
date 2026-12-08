@@ -197,7 +197,7 @@ describe("Phase 14 event feed & droplet size helpers", () => {
   it("maps droplet volumes cleanly between µL, radiusScale, presets, and geometry", () => {
     const { minUl, maxUl } = dropletVolumeBoundsUl();
     assert.ok(minUl > 0.15 && minUl < 0.3);
-    assert.ok(maxUl > 15 && maxUl < 20);
+    assert.ok(maxUl > 40 && maxUl < 60);
     for (const t of [0, 0.25, 0.5, 0.75, 1]) {
       const ul = sliderToVolumeUl(t, minUl, maxUl);
       assert.ok(Math.abs(volumeUlToSlider(ul, minUl, maxUl) - t) < 1e-9);

@@ -146,12 +146,7 @@ export class LazySubstances {
   unpack(raw: Partial<LazyPack> | undefined) {
     if (!raw || typeof raw !== "object") return;
     const fill = (f: ScalarField, data: number[] | undefined) => {
-      if (!data || data.length !== f.values.length) return;
-      for (let i = 0; i < data.length; i++) {
-        const v = data[i];
-        f.values[i] = typeof v === "number" && Number.isFinite(v) ? Math.max(0, v) : 0;
-      }
-      f.touch();
+      f.loadPacked(data);
     };
     for (const id of LAZY_IDS) {
       const data = raw.fields?.[id];
