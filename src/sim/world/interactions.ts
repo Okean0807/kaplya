@@ -111,6 +111,24 @@ export function trade(w: World, a: Organism, b: Organism, dist: number, contact:
     host.energy -= pull * 0.5;
     guest.energy = Math.min(90, guest.energy + pull);
     if (guest.minerals > 0.2) host.minerals = Math.min(1, host.minerals + dt * 0.035);
+    // Phase 15 (A020): material C/N/P exudate transfer from phototroph host to sip guest (closed via bury).
+    const availC = Math.max(0, host.reduced);
+    const wantC = pull * 0.00003;
+    const takeC = Math.min(availC * 0.25, wantC);
+    if (takeC > 1e-12 && availC > 0) {
+      const share = takeC / availC;
+      const takeN = Math.max(0, host.reducedN) * share;
+      const takeP = Math.max(0, host.reducedP) * share;
+      host.reduced -= takeC;
+      host.reducedN -= takeN;
+      host.reducedP -= takeP;
+      const meal = partitionMeal(takeC, 0.65 + guest.sip * 0.15);
+      const keptFrac = meal.kept / takeC;
+      guest.reduced += meal.kept;
+      guest.reducedN += takeN * keptFrac;
+      guest.reducedP += takeP * keptFrac;
+      w.chemicals.bury(meal.waste, takeN * (1 - keptFrac), takeP * (1 - keptFrac));
+    }
   };
   sip(a, b);
   sip(b, a);

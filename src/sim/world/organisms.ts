@@ -22,6 +22,7 @@ import { temperatureResponse } from "../chemistry/rates.ts";
 import { locusIndex, allele, type Locus } from "../genetics/genome.ts";
 import { transferAllele } from "../genetics/transfer.ts";
 import {
+  partitionMeal,
   toxinHarm,
 } from "../ecology/foodweb.ts";
 import { lightAvoid } from "../ecology/taxis.ts";
@@ -70,6 +71,24 @@ export function think(w: World, o: Organism, dt: number) {
       const drain = o.latch * (0.62 + (1 - h.armor) * 0.95) * dt * (h.favored ? 0.72 : 1);
       h.energy -= drain;
       o.energy = Math.min(90, o.energy + drain * 1.05);
+      // Phase 15 (A020): material C/N/P transfer from host reserves to attached parasite (closed via bury).
+      const availC = Math.max(0, h.reduced);
+      const wantC = drain * 0.000045;
+      const takeC = Math.min(availC, wantC);
+      if (takeC > 1e-12 && availC > 0) {
+        const share = takeC / availC;
+        const takeN = Math.max(0, h.reducedN) * share;
+        const takeP = Math.max(0, h.reducedP) * share;
+        h.reduced -= takeC;
+        h.reducedN -= takeN;
+        h.reducedP -= takeP;
+        const meal = partitionMeal(takeC, 0.55 + o.latch * 0.15);
+        const keptFrac = meal.kept / takeC;
+        o.reduced += meal.kept;
+        o.reducedN += takeN * keptFrac;
+        o.reducedP += takeP * keptFrac;
+        w.chemicals.bury(meal.waste, takeN * (1 - keptFrac), takeP * (1 - keptFrac));
+      }
       if (simRandom() < dt * 0.012 * (0.35 + o.mutate) * w.mutation) stealGene(w, o, h);
       return;
     }

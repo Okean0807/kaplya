@@ -617,6 +617,7 @@ export class World {
 
   sow(preset: Genome, x: number, y: number) {
     if (!this.contains(x, y, 12) || this.living() >= this.birthCap) return;
+    bindSimRng(this.rng);
     const born = this.inoculate(preset, 0.05);
     const id = this.foundLineage(born.traits, 1, true, null, born.genes);
     const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain);
@@ -952,6 +953,7 @@ export class World {
       this.windY = 0;
     }
     if (typeof c.incline === "number" && Number.isFinite(c.incline)) this.incline = clamp(c.incline, 0, 0.45);
+    if (c.populations && c.populations.length > 0 && c.book !== false) this.replacePopulations(c.populations);
     if (c.isolate && c.book !== false) {
       this.motes = [];
       this.detritus = [];
@@ -962,7 +964,6 @@ export class World {
       this.puffs = [];
       this.parcels = [];
     }
-    if (c.populations && c.populations.length > 0 && c.book !== false) this.replacePopulations(c.populations);
     if (typeof c.phageCount === "number" && Number.isFinite(c.phageCount) && c.book !== false) {
       this.microbes.clear();
       const n = Math.max(0, Math.min(480, Math.floor(c.phageCount)));
