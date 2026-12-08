@@ -60,7 +60,9 @@ export function TopHud({
         <div className="flex items-start justify-between gap-2 sm:gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <h1 className="font-display text-xl leading-none tracking-tight sm:text-3xl">Капля</h1>
+              <h1 className="font-display text-xl leading-none tracking-tight sm:text-3xl">
+                Капля
+              </h1>
               <p className="text-xs text-muted sm:text-sm">
                 {snap ? (
                   <>
@@ -77,9 +79,7 @@ export function TopHud({
                     {activeProfileLabel ? (
                       <span className="hidden sm:inline"> · {activeProfileLabel}</span>
                     ) : null}
-                    {volumeHeld ? (
-                      <span className="hidden md:inline"> · объём удержан</span>
-                    ) : null}
+                    {volumeHeld ? <span className="hidden md:inline"> · объём удержан</span> : null}
                     {" · "}
                     {counts?.total ?? 0} {ru(counts?.total ?? 0, "особь", "особи", "особей")}
                     {" · "}
@@ -151,6 +151,7 @@ export function TopHud({
               </div>
               <button
                 type="button"
+                data-tour="microscope"
                 aria-pressed={microscopeOn}
                 onClick={onToggleMicroscope}
                 title="Режим микроскопа (M)"
@@ -164,109 +165,115 @@ export function TopHud({
                 <Eye className="size-4" />
                 <span className="hidden sm:inline">Микроскоп</span>
               </button>
-              <HudIconButton
-                label="Горячие клавиши (?)"
-                pressed={shortcutsOpen}
-                tone="live"
-                onClick={onToggleShortcuts}
-              >
-                <HelpCircle className="size-4" />
-              </HudIconButton>
+              <span data-tour="help" className="inline-flex">
+                <HudIconButton
+                  label="Горячие клавиши (?)"
+                  pressed={shortcutsOpen}
+                  tone="live"
+                  onClick={onToggleShortcuts}
+                >
+                  <HelpCircle className="size-4" />
+                </HudIconButton>
+              </span>
             </div>
 
             {!glOk ? <p className="text-right text-[11px] text-muted">3D: нужен WebGL2</p> : null}
           </div>
         </div>
 
-      {!fold ? (
-        <div className="mt-2 flex flex-col gap-1.5">
-          {snap?.pace ? (
-            <p className="text-xs text-muted tabular-nums">
-              {snap.pace.fps.toFixed(0)} кадр/с · {snap.pace.sps.toFixed(0)} шаг/с ·{" "}
-              {snap.pace.agents} клеток · {snap.pace.stepMs.toFixed(1)} мс · {snap.pace.bottleneck}
-              {snap.pace.memoryMB > 0 ? ` · ${snap.pace.memoryMB.toFixed(0)} МБ` : ""}
-              {snap.pace.mode !== "full" ? " · упрощённый рисунок" : ""}
-            </p>
-          ) : null}
-
-          {counts ? (
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-              {ROLE_SWATCH.filter((role) => counts[role.id] > 0).map((role) => (
-                <span key={role.id} className="inline-flex items-center gap-1">
-                  <span className={`size-2 rounded-full ${role.className}`} />
-                  <span className="tabular-nums">
-                    {counts[role.id]}
-                    <span className="ml-1 hidden md:inline">{role.label}</span>
-                  </span>
-                </span>
-              ))}
-              <span className="tabular-nums">минералы {counts.motes}</span>
-              <span className="tabular-nums">планктон {counts.plankton}</span>
-              <span className="tabular-nums">нектар {counts.nectar}</span>
-              {counts.spores > 0 ? <span className="tabular-nums">споры {counts.spores}</span> : null}
-            </div>
-          ) : null}
-
-          {snap ? (
-            <p className="text-xs text-muted tabular-nums">
-              {Math.round(snap.medium.temperatureC)}° · pH {snap.medium.pH.toFixed(1)} · O₂{" "}
-              {snap.medium.oxygen.toFixed(2)} · CO₂ {snap.medium.co2.toFixed(2)} · DOC{" "}
-              {snap.medium.doc.toFixed(2)} · N {snap.medium.nitrogen.toFixed(2)} · P{" "}
-              {snap.medium.phosphorus.toFixed(2)} · био {(snap.medium.biomassPg / 1000).toFixed(1)} нг
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap items-center gap-1 overflow-x-auto pb-0.5">
-            <span className="shrink-0 pr-1 text-xs text-muted">время</span>
-            {SPEEDS.map((speed) => (
-              <button
-                key={speed}
-                type="button"
-                aria-pressed={snap?.speed === speed && !snap.paused}
-                aria-label={speed === 1 ? "Настоящее время" : `Ускорить время в ${speed} раз`}
-                onClick={() => onSetSpeed(speed)}
-                className={`h-9 shrink-0 rounded-xl px-2.5 text-xs font-medium tabular-nums ${
-                  snap?.speed === speed && !snap.paused
-                    ? "bg-biolume text-biolume-ink"
-                    : "bg-ink-2/85 text-mist"
-                }`}
-              >
-                ×{speed}
-              </button>
-            ))}
-
-            {snap && snap.mode !== "laboratory" ? (
-              <>
-                <span className="ml-2 shrink-0 pr-1 text-xs text-muted">ход</span>
-                {(
-                  [
-                    ["full", "Полный"],
-                    ["balanced", "Ровный"],
-                    ["fast", "Быстрый"],
-                  ] as const
-                ).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={snap.pace.mode === mode}
-                    onClick={() => onSetPerfMode(mode)}
-                    className={`h-9 shrink-0 rounded-full px-2.5 text-xs ${
-                      snap.pace.mode === mode
-                        ? "bg-biolume text-biolume-ink"
-                        : "bg-ink-2/85 text-mist"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </>
+        {!fold ? (
+          <div className="mt-2 flex flex-col gap-1.5">
+            {snap?.pace ? (
+              <p className="text-xs text-muted tabular-nums">
+                {snap.pace.fps.toFixed(0)} кадр/с · {snap.pace.sps.toFixed(0)} шаг/с ·{" "}
+                {snap.pace.agents} клеток · {snap.pace.stepMs.toFixed(1)} мс ·{" "}
+                {snap.pace.bottleneck}
+                {snap.pace.memoryMB > 0 ? ` · ${snap.pace.memoryMB.toFixed(0)} МБ` : ""}
+                {snap.pace.mode !== "full" ? " · упрощённый рисунок" : ""}
+              </p>
             ) : null}
-          </div>
 
-          {view3dSlot}
-          {trendSlot}
-        </div>
-      ) : null}
+            {counts ? (
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+                {ROLE_SWATCH.filter((role) => counts[role.id] > 0).map((role) => (
+                  <span key={role.id} className="inline-flex items-center gap-1">
+                    <span className={`size-2 rounded-full ${role.className}`} />
+                    <span className="tabular-nums">
+                      {counts[role.id]}
+                      <span className="ml-1 hidden md:inline">{role.label}</span>
+                    </span>
+                  </span>
+                ))}
+                <span className="tabular-nums">минералы {counts.motes}</span>
+                <span className="tabular-nums">планктон {counts.plankton}</span>
+                <span className="tabular-nums">нектар {counts.nectar}</span>
+                {counts.spores > 0 ? (
+                  <span className="tabular-nums">споры {counts.spores}</span>
+                ) : null}
+              </div>
+            ) : null}
+
+            {snap ? (
+              <p className="text-xs text-muted tabular-nums">
+                {Math.round(snap.medium.temperatureC)}° · pH {snap.medium.pH.toFixed(1)} · O₂{" "}
+                {snap.medium.oxygen.toFixed(2)} · CO₂ {snap.medium.co2.toFixed(2)} · DOC{" "}
+                {snap.medium.doc.toFixed(2)} · N {snap.medium.nitrogen.toFixed(2)} · P{" "}
+                {snap.medium.phosphorus.toFixed(2)} · био{" "}
+                {(snap.medium.biomassPg / 1000).toFixed(1)} нг
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-1 overflow-x-auto pb-0.5">
+              <span className="shrink-0 pr-1 text-xs text-muted">время</span>
+              {SPEEDS.map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  aria-pressed={snap?.speed === speed && !snap.paused}
+                  aria-label={speed === 1 ? "Настоящее время" : `Ускорить время в ${speed} раз`}
+                  onClick={() => onSetSpeed(speed)}
+                  className={`h-9 shrink-0 rounded-xl px-2.5 text-xs font-medium tabular-nums ${
+                    snap?.speed === speed && !snap.paused
+                      ? "bg-biolume text-biolume-ink"
+                      : "bg-ink-2/85 text-mist"
+                  }`}
+                >
+                  ×{speed}
+                </button>
+              ))}
+
+              {snap && snap.mode !== "laboratory" ? (
+                <>
+                  <span className="ml-2 shrink-0 pr-1 text-xs text-muted">ход</span>
+                  {(
+                    [
+                      ["full", "Полный"],
+                      ["balanced", "Ровный"],
+                      ["fast", "Быстрый"],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={snap.pace.mode === mode}
+                      onClick={() => onSetPerfMode(mode)}
+                      className={`h-9 shrink-0 rounded-full px-2.5 text-xs ${
+                        snap.pace.mode === mode
+                          ? "bg-biolume text-biolume-ink"
+                          : "bg-ink-2/85 text-mist"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </>
+              ) : null}
+            </div>
+
+            {view3dSlot}
+            {trendSlot}
+          </div>
+        ) : null}
       </div>
     </div>
   );

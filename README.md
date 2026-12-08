@@ -1,4 +1,4 @@
-# Kaplya (Капля) — v1.1
+# Kaplya (Капля) — v1.2
 
 Interactive scientific-educational droplet-microcosm simulation (TypeScript, React 19, TanStack Start/Router, Vite 8, Nitro, Tailwind 4, Canvas 2D + lazy Three.js WebGL2 3D view). Live demo: <https://kaplya.vercel.app> (3D benchmark: `?bench=1`).
 
@@ -22,6 +22,14 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - **Удержание объёма:** `rainInput = 0` с сохранением газообмена `O₂/CO₂`, чтобы капля не высыхала.
 - **3D-камера:** дальность до `120`, `fit()` подгоняется под размер предметного стекла.
 
+## Тур 30 с, сценарии-вызовы и экспорт карточек (v1.2, не-научная, read-only к ядру)
+
+Надстройка онбординга, сценариев и экспорта в `src/ui/` и `src/components/hud/` без изменений в `src/sim/`:
+
+- **Интерактивный тур за 30 секунд (`src/ui/tour.ts`, `src/components/hud/tour-overlay.tsx`):** 5 шагов (масштаб `µm`, среда и подложка, инструменты, «Микроскоп» `M`, паспорт клетки и справка `?`), единовременный автозапуск после закрытия стартовых карточек, пропуск (`Esc`) и повторный запуск из `?`, поддержка `prefers-reduced-motion`.
+- **6 сценариев-вызовов и «Что если…» (`src/ui/scenarios.ts`, `src/components/hud/scenario-panel.tsx`):** режимы «Выживание» («Бедная капля»), «Кризис» («Жара и высыхание», «Волна антибиотика», «Медь и биоплёнка») и «Что если…» («бедная капля и медь», «дождь после засухи») поверх публичных `applyEnvironmentProfile`, `disturb()` и `addSubstanceUniform` с детерминированным расписанием по `world.time`. Цели сценариев — игровые ориентиры; научные тесты и 57 пресетов не меняются.
+- **Экспорт и шаринг карточек (`src/ui/share-config.ts`, `src/ui/experiment-card.ts`, `src/components/hud/share-panel.tsx`):** воспроизводимый код конфигурации `kaplya-exp@1` (`?exp=`) с белым списком полей, контрольной суммой `fnv1a`, проверкой версии движка и обязательным модальным подтверждением перед применением; генерация карточки `960×540` в PNG, SVG, JSON и текстового отчёта с базовыми линиями `7dd09c49` / `0694e5b4` и статусом `ПРИБЛИЖЕНИЕ`.
+
 ## Scripts
 
 - `npm ci` — clean install from `package-lock.json`
@@ -30,7 +38,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
 - `npm run test:sim` — 281 scientific & read-only tests (`foundation`, `phase2..13`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 279 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/phase14.test.ts`, `src/ui/v11-profiles.test.ts`)
+- `npm run test:platform` — 301 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card}.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)

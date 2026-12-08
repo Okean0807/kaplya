@@ -40,6 +40,7 @@ export function CameraHud({
     <div className="pointer-events-none flex flex-col items-end gap-1.5">
       {bar ? (
         <div
+          data-tour="scale"
           className="pointer-events-auto flex items-center gap-2 rounded-xl border border-line/80 bg-ink/85 px-2.5 py-1.5 text-[11px] font-medium tabular-nums text-mist backdrop-blur-sm"
           aria-label={`Масштабная линейка ${bar.label}`}
         >
@@ -113,9 +114,7 @@ export function CameraHud({
               title={follow ? "Отпустить (F)" : "Следить (F)"}
               onClick={onToggleFollow}
               className={`flex size-8 items-center justify-center rounded-lg ${
-                follow
-                  ? "bg-biolume text-biolume-ink"
-                  : "text-mist hover:bg-line/70"
+                follow ? "bg-biolume text-biolume-ink" : "text-mist hover:bg-line/70"
               }`}
             >
               <LocateFixed className="size-4" />

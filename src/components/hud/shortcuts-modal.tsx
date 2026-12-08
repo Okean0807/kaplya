@@ -4,7 +4,15 @@ import { SHORTCUT_GROUPS } from "@/ui/tool-preview";
 /**
  * Accessible keyboard & gesture cheatsheet modal toggled by `?` or TopHud help button.
  */
-export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ShortcutsModal({
+  open,
+  onClose,
+  onStartTour,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onStartTour?: () => void;
+}) {
   if (!open) return null;
 
   return (
@@ -23,7 +31,10 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 id="kaplya-shortcuts-title" className="font-display text-xl leading-tight sm:text-2xl">
+            <h2
+              id="kaplya-shortcuts-title"
+              className="font-display text-xl leading-tight sm:text-2xl"
+            >
               Управление и горячие клавиши
             </h2>
             <p className="mt-1 text-xs text-muted">
@@ -67,6 +78,15 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs text-muted">
           <span>Нажмите Esc или кликните вне окна, чтобы вернуться к наблюдению.</span>
+          {onStartTour ? (
+            <button
+              type="button"
+              onClick={onStartTour}
+              className="h-9 rounded-full border border-line px-4 text-xs font-medium text-mist hover:bg-line/70"
+            >
+              Пройти тур заново
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onClose}

@@ -36,7 +36,7 @@
 | 13-phase-12-drug-mechanism.md | Phase 12: бактериостатик действует на синтез, а не на порог деления | выполнена (интегрируется в `release/v1.0`) |
 
 Phase 13 выполнена в ветке `phase-13-lifecycle-kinetics` (допущения A018–A019, отчёт `docs/reports/phase-13-report.md`).
-Phase 14 (не-научная: UX/UI-редизайн, камера 2D/3D, режим «Микроскоп» и read-only инспектор клетки) выполнена в ветке `phase-14-ux-microscope` (отчёт `docs/reports/phase-14-report.md`). Интеграция Phases 12–14 с `main` — в ветке `release/v1.0`.
+Phase 14 (не-научная: UX/UI-редизайн, камера 2D/3D, режим «Микроскоп» и read-only инспектор клетки) выполнена в ветке `phase-14-ux-microscope` (отчёт `docs/reports/phase-14-report.md`). Интеграция Phases 12–14 с `main` вошла в релиз `v1.0.0`, подложки/профили/«Пруд» — в релиз `v1.1.0`, а тур 30 с, сценарии и экспорт карточек `v1.2` подготовлены в ветке `v1.2-tour-scenarios-share` (подробности в `08-changelog.md`).
 
 ## Порядок работы
 
