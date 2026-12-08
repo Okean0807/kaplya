@@ -3,18 +3,13 @@ import { SUBSTRATE_PROFILES } from "../ui/environment-profiles.ts";
 import { MODES, type MicroscopeMode } from "./microscope.ts";
 
 /**
- * Wider than max pond footprint (~49.6 scene units at SCENE_PER_UM = 0.01),
+ * Wider than max footprint at DROP_RADIUS_MAX = sqrt(20) (~70.1 scene units at SCENE_PER_UM = 0.01),
  * so large ponds and drops stay centered on the slide plate.
  */
-export const SLIDE_SPAN_3D = 72;
+export const SLIDE_SPAN_3D = 96;
 
 export type SubstratePattern2D =
-  | "none"
-  | "micro-dots"
-  | "brushed"
-  | "mineral-grain"
-  | "leaf-veins"
-  | "biofilm-mesh";
+  "none" | "micro-dots" | "brushed" | "mineral-grain" | "leaf-veins" | "biofilm-mesh";
 
 export type SubstrateVisualSpec = {
   id: SubstrateId;
@@ -174,11 +169,7 @@ function mixRgb(
   weightB: number,
 ): [number, number, number] {
   const w = Math.max(0, Math.min(1, weightB));
-  return [
-    a[0] * (1 - w) + b[0] * w,
-    a[1] * (1 - w) + b[1] * w,
-    a[2] * (1 - w) + b[2] * w,
-  ];
+  return [a[0] * (1 - w) + b[0] * w, a[1] * (1 - w) + b[1] * w, a[2] * (1 - w) + b[2] * w];
 }
 
 export function resolveSlideMaterial(

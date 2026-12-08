@@ -91,7 +91,7 @@ describe("3D view is read-only", () => {
     assert.ok(parts.count.mineral + parts.count.plankton > 0);
     w.setFieldView("oxygen");
     const vol = fieldVolume(w);
-    assert.ok(vol && vol.nx === 16 && vol.ny === 16 && vol.nz === 4 && vol.values.length === 1024 && !vol.planar);
+    assert.ok(vol && vol.nx === 16 && vol.ny === 16 && vol.nz === w.chemicals.nz && vol.values.length === vol.nx * vol.ny * vol.nz && !vol.planar);
     w.setFieldView("temp");
     assert.equal(fieldVolume(w)?.planar, true);
     w.setFieldView("flow");

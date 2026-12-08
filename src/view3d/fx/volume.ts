@@ -87,22 +87,16 @@ export class VolumeFx {
   readonly mesh: THREE.Mesh;
   private tex: THREE.Data3DTexture;
   private data: Uint8Array;
+  private dims: [number, number, number] = [16, 16, 6];
   private uniforms: Record<string, THREE.IUniform>;
   private kind = "";
 
   constructor() {
-    this.data = new Uint8Array(16 * 16 * 4);
-    this.tex = new THREE.Data3DTexture(this.data, 16, 16, 4);
-    this.tex.format = THREE.RedFormat;
-    this.tex.type = THREE.UnsignedByteType;
-    this.tex.minFilter = THREE.LinearFilter;
-    this.tex.magFilter = THREE.LinearFilter;
-    this.tex.wrapS = this.tex.wrapT = this.tex.wrapR = THREE.ClampToEdgeWrapping;
-    this.tex.unpackAlignment = 1;
-    this.tex.needsUpdate = true;
+    this.data = new Uint8Array(16 * 16 * 6);
+    this.tex = this.makeTexture(this.data, 16, 16, 6);
     this.uniforms = {
       uVol: { value: this.tex },
-      uN: { value: new THREE.Vector3(16, 16, 4) },
+      uN: { value: new THREE.Vector3(16, 16, 6) },
       uCy: { value: 0 },
       uR: { value: 1 },
       uH: { value: 1 },
@@ -133,12 +127,32 @@ export class VolumeFx {
     this.mesh.visible = false;
   }
 
+  private makeTexture(data: Uint8Array, nx: number, ny: number, nz: number) {
+    const tex = new THREE.Data3DTexture(data, nx, ny, nz);
+    tex.format = THREE.RedFormat;
+    tex.type = THREE.UnsignedByteType;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping;
+    tex.unpackAlignment = 1;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   hide() {
     this.mesh.visible = false;
   }
 
   /** Upload a new field copy (call a few times a second, not every frame). */
   upload(volume: FieldVolume) {
+    if (volume.nx !== this.dims[0] || volume.ny !== this.dims[1] || volume.nz !== this.dims[2]) {
+      this.dims = [volume.nx, volume.ny, volume.nz];
+      this.data = new Uint8Array(volume.nx * volume.ny * volume.nz);
+      this.tex.dispose();
+      this.tex = this.makeTexture(this.data, volume.nx, volume.ny, volume.nz);
+      this.uniforms.uVol!.value = this.tex;
+      (this.uniforms.uN!.value as THREE.Vector3).set(volume.nx, volume.ny, volume.nz);
+    }
     for (let i = 0; i < volume.values.length; i++) this.data[i] = Math.round(normalizeField(volume.kind, volume.values[i]!) * 255);
     this.tex.needsUpdate = true;
     if (volume.kind !== this.kind) {

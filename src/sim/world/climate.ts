@@ -2,7 +2,7 @@ import * as particles from "./particles.ts";
 import { simRandom } from "../physics/rng.ts";
 import { temperatureCFromLegacy } from "../physics/units.ts";
 import type { World } from "../world.ts";
-import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, SEASON_LABEL, VOL_MIN, WEATHER_LABEL, clamp, seasonOf } from "./shared.ts";
+import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, FLOOD_RADIUS_MAX, SEASON_LABEL, VOL_MIN, WEATHER_LABEL, clamp, seasonOf } from "./shared.ts";
 import type { SeasonId, WeatherId } from "./shared.ts";
 
 const SEASON_BASE: Record<SeasonId, { light: number; temp: number; chem: number; vol: number }> = {
@@ -141,7 +141,7 @@ export function volumeGoal(w: World) {
   const base = SEASON_BASE[w.season];
   const shift = WEATHER_SHIFT[w.weather];
   const seasonal = clamp(base.vol + shift.vol, 0.84, 1.08);
-  return clamp(seasonal + w.flood * (DROP_RADIUS_MAX - seasonal), VOL_MIN, DROP_RADIUS_MAX);
+  return clamp(seasonal + w.flood * (FLOOD_RADIUS_MAX - seasonal), VOL_MIN, DROP_RADIUS_MAX);
 }
 
 export function announceSky(w: World) {
