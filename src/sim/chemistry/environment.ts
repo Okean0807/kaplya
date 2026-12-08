@@ -94,8 +94,8 @@ export function poolCarbon(biomassPg: number) {
  * Inorganic carbon is the CO₂ field (DIC proxy). pH is derived, not diffused.
  * Nitrogen is ammonium + nitrate. Phosphorus is phosphate.
  */
-/** Vertical chemistry grid layers (Phase 15: expanded from 4 to 6). */
-export const GRID_NZ = 6;
+/** Vertical chemistry grid layers (kept at 4 until anisotropic vertical diffusion dz = heightUm/nz). */
+export const GRID_NZ = 4;
 
 export class ChemicalEnvironment {
   readonly nx = 16;

@@ -87,16 +87,16 @@ export class VolumeFx {
   readonly mesh: THREE.Mesh;
   private tex: THREE.Data3DTexture;
   private data: Uint8Array;
-  private dims: [number, number, number] = [16, 16, 6];
+  private dims: [number, number, number] = [16, 16, 4];
   private uniforms: Record<string, THREE.IUniform>;
   private kind = "";
 
   constructor() {
-    this.data = new Uint8Array(16 * 16 * 6);
-    this.tex = this.makeTexture(this.data, 16, 16, 6);
+    this.data = new Uint8Array(16 * 16 * 4);
+    this.tex = this.makeTexture(this.data, 16, 16, 4);
     this.uniforms = {
       uVol: { value: this.tex },
-      uN: { value: new THREE.Vector3(16, 16, 6) },
+      uN: { value: new THREE.Vector3(16, 16, 4) },
       uCy: { value: 0 },
       uR: { value: 1 },
       uH: { value: 1 },

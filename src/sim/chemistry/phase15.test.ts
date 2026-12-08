@@ -203,11 +203,11 @@ describe("Phase 15: expanded DROP_RADIUS_MAX and GRID_NZ = 6 chemistry grid", ()
     assert.equal(JSON.stringify(b.capture()), JSON.stringify(a.capture()));
   });
 
-  it("runs 16x16x6 chemistry grid with uniform/z-targeted dosing and conservative 4->6 migration", () => {
-    assert.equal(GRID_NZ, 6);
+  it("runs GRID_NZ chemistry grid with uniform/z-targeted dosing and conservative 4->6 loadPacked migration", () => {
+    assert.equal(GRID_NZ, 4);
 
     const w = new World(4105);
-    assert.equal(w.chemicals.nz, 6);
+    assert.equal(w.chemicals.nz, GRID_NZ);
     w.setMode("laboratory");
     w.setProtocolLock(true);
     w.applyLabControls({ orbit: false, isolate: true, book: true, phageCount: 0 });
@@ -216,7 +216,7 @@ describe("Phase 15: expanded DROP_RADIUS_MAX and GRID_NZ = 6 chemistry grid", ()
     w.addSubstance("copper", 0.02 * vol, CX, CY, 0);
 
     const abx = w.chemicals.lazy!.fields.antibiotic!;
-    assert.equal(abx.nz, 6);
+    assert.equal(abx.nz, GRID_NZ);
     const abxLayers = Array.from({ length: abx.nz }, (_, k) => layerMean(abx, k));
     assert.ok(Math.max(...abxLayers) - Math.min(...abxLayers) < 1e-12);
 
