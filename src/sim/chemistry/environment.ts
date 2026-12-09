@@ -94,8 +94,8 @@ export function poolCarbon(biomassPg: number) {
  * Inorganic carbon is the CO₂ field (DIC proxy). pH is derived, not diffused.
  * Nitrogen is ammonium + nitrate. Phosphorus is phosphate.
  */
-/** Vertical chemistry grid layers (kept at 4 until anisotropic vertical diffusion dz = heightUm/nz). */
-export const GRID_NZ = 4;
+/** Vertical chemistry grid layers (Phase 16 raises GRID_NZ from 4 to 6 with anisotropic TDMA vertical diffusion). */
+export const GRID_NZ = 6;
 
 export class ChemicalEnvironment {
   readonly nx = 16;
@@ -570,7 +570,8 @@ export class ChemicalEnvironment {
     if (!state.open || dt <= 0) return;
     const k = this.gas.piston(state);
     if (k <= 0) return;
-    const relax = 1 - Math.exp(-k * dt);
+    const kLayer = k * (this.nz / 4);
+    const relax = 1 - Math.exp(-kLayer * dt);
     const o2Before = this.oxygen.mean();
     const co2Before = this.carbonDioxide.mean();
     this.relaxSurface(this.oxygen, this.gas.oxygenTarget(state), relax);
@@ -652,13 +653,20 @@ export class ChemicalEnvironment {
     const ci = Math.min(this.nx - 1, Math.max(0, Math.floor(u * this.nx)));
     const cj = Math.min(this.ny - 1, Math.max(0, Math.floor(v * this.ny)));
     const ck = Math.min(this.nz - 1, Math.max(0, Math.floor(w * this.nz)));
+    const zScale = this.nz / 4;
+    const rz = Math.ceil(2 * zScale);
     const cells: number[] = [];
     const weights: number[] = [];
     let total = 0;
-    for (let k = Math.max(0, ck - 2); k <= Math.min(this.nz - 1, ck + 2); k++) {
+    for (let k = Math.max(0, ck - rz); k <= Math.min(this.nz - 1, ck + rz); k++) {
+      const dz = (k - ck) / zScale;
+      const dz2 = dz * dz;
+      if (dz2 > 4) continue;
       for (let j = Math.max(0, cj - 2); j <= Math.min(this.ny - 1, cj + 2); j++) {
+        const dy2 = (j - cj) ** 2;
+        if (dy2 + dz2 > 4) continue;
         for (let i = Math.max(0, ci - 2); i <= Math.min(this.nx - 1, ci + 2); i++) {
-          const d2 = (i - ci) ** 2 + (j - cj) ** 2 + (k - ck) ** 2;
+          const d2 = (i - ci) ** 2 + dy2 + dz2;
           if (d2 > 4) continue;
           const g = Math.exp(-d2 / 2);
           cells.push(i + this.nx * (j + this.ny * k));
@@ -686,7 +694,7 @@ export class ChemicalEnvironment {
     return booked;
   }
 
-  /** Phase 13: add a substance uniformly across all 16x16x4 cells (well-mixed lab assay) with exact bookkeeping. */
+  /** Phase 13+: add a substance uniformly across all 16x16xGRID_NZ cells (well-mixed lab assay) with exact bookkeeping. */
   addSubstanceUniform(id: SubstanceId, amount: number, volumeUl: number): number {
     const def = substanceOf(id);
     if (!def || !def.pipette || !Number.isFinite(amount) || amount <= 0) return 0;

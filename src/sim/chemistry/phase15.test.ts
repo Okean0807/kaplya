@@ -204,7 +204,8 @@ describe("Phase 15: expanded DROP_RADIUS_MAX and GRID_NZ = 6 chemistry grid", ()
   });
 
   it("runs GRID_NZ chemistry grid with uniform/z-targeted dosing and conservative 4->6 loadPacked migration", () => {
-    assert.equal(GRID_NZ, 4);
+    // Phase 16 raises GRID_NZ from 4 to 6 with anisotropic TDMA vertical diffusion; keep >= 4 guard here.
+    assert.ok(GRID_NZ >= 4);
 
     const w = new World(4105);
     assert.equal(w.chemicals.nz, GRID_NZ);
