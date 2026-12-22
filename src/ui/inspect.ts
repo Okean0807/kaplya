@@ -126,7 +126,7 @@ export type DivisionGate = {
 };
 
 export type CellLocusInfo = {
-  locus: Locus;
+  locus: Locus | "catalase";
   label: string;
   category: GeneCategory;
   groupLabel: string;
@@ -419,6 +419,11 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
       expression: genes ? (genes.e[i] ?? 0) : 0,
     };
   });
+
+  // Phase 18 (A027): the optional catalase gene, present only after contact with H₂O₂
+  if (genes?.catalase !== undefined) {
+    loci.push({ locus: "catalase", label: "Каталаза", category: "stress", groupLabel: LOCUS_GROUP_LABEL.stress, present: true, allele: genes.catalase, expression: 1 });
+  }
 
   const activeLociCount = loci.filter((item) => item.present).length;
   const expectedLifespanS =

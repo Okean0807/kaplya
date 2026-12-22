@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { presetList } from "../lab/presets.ts";
+import { PHASE18_PRESET_IDS } from "../lab/presets-phase18.ts";
 import { oxidativeStep } from "../physiology/model.ts";
 import { ASSUMPTIONS } from "../validate/registry.ts";
 import { CX, CY, PRESETS, World } from "../world.ts";
@@ -303,8 +304,8 @@ describe("Phase 17: contract", () => {
     }
   });
 
-  it("adds no lab preset and none of the existing ones uses a reagent", () => {
-    const text = JSON.stringify(presetList());
+  it("none of the 57 earlier presets uses a reagent", () => {
+    const text = JSON.stringify(presetList().filter((p) => !PHASE18_PRESET_IDS.includes(p.id)));
     for (const id of REAGENT_IDS) assert.ok(!text.includes(`"substance":"${id}"`), id);
   });
 });

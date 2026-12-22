@@ -19,6 +19,7 @@ import {
   drugSensitivity,
 } from "../chemistry/phase11.ts";
 import { ammoniaDamage, copperAvailability } from "../chemistry/phase17.ts";
+import { CATALASE_STANDING_SD, catalaseShield, catalaseUpkeep } from "../chemistry/phase18.ts";
 import { phFromCo2, temperatureResponse } from "../chemistry/rates.ts";
 import { locusIndex, allele, type Locus } from "../genetics/genome.ts";
 import { transferAllele } from "../genetics/transfer.ts";
@@ -376,6 +377,12 @@ export function stealGene(w: World, o: Organism, host: Organism) {
   }
 }
 
+/** Antioxidant capacity (A007) of a cell: its ancestral catalase level. */
+export function antioxidantOf(o: Organism): number {
+  const genes = o.genes?.a ? o.genes : null;
+  return antioxidantCapacity(genes ? allele(genes, "oxygen") : 0.5, o.armor, genes ? allele(genes, "heat") : 0.34);
+}
+
 export function metabolize(w: World, o: Organism, dt: number) {
   const light = w.lightAt(o.x, o.y);
   const dissolved = 0.28 + 0.72 * Math.sqrt(Math.max(0, w.mineralRich));
@@ -488,7 +495,13 @@ export function metabolize(w: World, o: Organism, dt: number) {
     if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;
     if (o.photo < 0.5) glucose *= uptakeCapacity(o);
   }
+  // Phase 18 (A027): the catalase allele starts to matter, and to be tracked, at the first contact with H₂O₂
+  const ancestral = peroxideHere > 0 || o.genes?.catalase !== undefined ? antioxidantOf(o) : 0;
+  if (peroxideHere > 0 && o.genes?.a && o.genes.catalase === undefined) {
+    o.genes = { ...o.genes, catalase: clamp(ancestral + w.geneRng().gauss() * CATALASE_STANDING_SD, 0, 1) };
+  }
   const genes = o.genes;
+  const catalase = genes?.catalase ?? ancestral;
   const plan = planPhysiology({
     photo: o.photo,
     scavenge: o.scavenge,
@@ -523,7 +536,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
       temperature: localT,
       osmolarity: sample.solids,
       ...(copperToxic > 0 ? { copper: copperToxic } : {}),
-      ...(peroxideHere > 0 ? { peroxide: peroxideHere } : {}),
+      ...(peroxideHere > 0 ? { peroxide: peroxideHere * catalaseShield(catalase, ancestral) } : {}),
     },
     velocity: Math.hypot(o.vx, o.vy),
     seeking: !o.dormant && o.sense > 0.15,
@@ -538,6 +551,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   hetero *= plan.heteroScale;
   if (glucose > 0) glucose *= plan.heteroScale;
   maintenance += plan.maintenanceAdd;
+  if (genes?.catalase !== undefined) maintenance += catalaseUpkeep(catalase, ancestral, peroxideHere) * metabolismScale(o.physio);
   if (drugHere > 1e-9) {
     // Bacteriostatic drug (A012): slows biomass synthesis, costs a futile cycle, binds to the cell; resting cells hardly feel it
     const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.domain);
@@ -560,8 +574,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     if (taken > 0) o.cu = (o.cu ?? 0) + taken;
   }
   if (peroxideHere > 0) {
-    const anti = antioxidantCapacity(genes?.a ? allele(genes, "oxygen") : 0.5, o.armor, genes?.a ? allele(genes, "heat") : 0.34);
-    w.chemicals.catalase(uv.u, uv.v, uv.w, anti, !o.dormant, dt, w.geometry.volumeUl);
+    w.chemicals.catalase(uv.u, uv.v, uv.w, catalase, !o.dormant, dt, w.geometry.volumeUl);
   }
   o.phys = plan.phys;
   const harm = toxinHarm(w.toxinConcentration(o), o.armor);

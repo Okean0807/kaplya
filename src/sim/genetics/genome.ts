@@ -102,6 +102,8 @@ export type PackedGenome = {
   rules: RegulatoryRule[];
   mobile: MobileElement[];
   mode: ReproductionMode;
+  /** Phase 18 (A027): catalase allele. Absent until the cell or an ancestor met H₂O₂; kept out of LOCI so other worlds draw the same random numbers. */
+  catalase?: number;
 };
 
 export type TraitBag = {
@@ -212,6 +214,7 @@ export function cloneGenome(g: PackedGenome): PackedGenome {
     rules: g.rules.map((r) => ({ ...r })),
     mobile: g.mobile.map((m) => ({ ...m })),
     mode: g.mode,
+    ...(g.catalase !== undefined ? { catalase: g.catalase } : {}),
   };
 }
 
@@ -302,6 +305,11 @@ export function mutate(
     if (lose) events.push({ locus: m.id, kind: "deletion", previous: 1, next: 0 });
     return !lose;
   });
+  if (out.catalase !== undefined) {
+    const previous = out.catalase;
+    out.catalase = clamp01(previous + rng.gauss() * scale);
+    events.push({ locus: "catalase", kind: "allele", previous, next: out.catalase });
+  }
   return { genome: out, events };
 }
 
@@ -318,6 +326,10 @@ export function recombine(a: PackedGenome, b: PackedGenome, amp: number, rng: Rn
   }
   child.mode = rng.next() < 0.5 ? a.mode : b.mode;
   if (a.mode === "flexible" || b.mode === "flexible") child.mode = rng.next() < 0.65 ? "flexible" : child.mode;
+  if (a.catalase !== undefined || b.catalase !== undefined) {
+    const own = a.catalase ?? b.catalase ?? 0;
+    child.catalase = clamp01((rng.next() < 0.5 ? own : (b.catalase ?? own)) + rng.gauss() * amp * 0.45);
+  }
   const donated = b.mobile.filter((m) => rng.next() < m.transfer * 0.5);
   for (const m of donated) {
     if (!child.mobile.some((x) => x.id === m.id)) child.mobile.push({ ...m });
