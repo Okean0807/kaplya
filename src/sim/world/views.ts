@@ -472,7 +472,7 @@ export type FieldVolume = {
 };
 
 /**
- * The selected FieldView as a 3D array on the 16×16×4 chemistry grid (pure read; nothing in the model changes).
+ * The selected FieldView as a 3D array on the 16×16×GRID_NZ chemistry grid (pure read; nothing in the model changes).
  * Fields without a vertical structure in the model (phage, temp, evap, tension, deposit) are repeated over the layers.
  * Returns null when no field is selected, or for "flow" (a vector field).
  */

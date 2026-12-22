@@ -5,7 +5,7 @@
  * Seed 7, laboratory, protocol lock, 8 steps of 0.15 s.
  * Performance-only changes must not drift this hash.
  */
-export const SCIENCE_FINGERPRINT = "91cf7c6d";
+export const SCIENCE_FINGERPRINT = "35b4b337";
 export const FINGERPRINT_SEED = 7;
 export const FINGERPRINT_STEPS = 8;
 export const FINGERPRINT_DT = 0.15;

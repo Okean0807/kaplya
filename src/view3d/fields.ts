@@ -6,7 +6,7 @@ import { capRadiusAt, SCENE_PER_UM, type Cap } from "./units.ts";
 const N = 96;
 
 /**
- * Horizontal slice through the selected field: the chemistry grid (16×16×4) sampled trilinearly
+ * Horizontal slice through the selected field: the chemistry grid (16×16×GRID_NZ) sampled trilinearly
  * at a chosen height. The slice is clipped to the drop's cross-section at that height.
  */
 export class FieldSlice {
