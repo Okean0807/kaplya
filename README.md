@@ -37,8 +37,8 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run build` — production Vite + Nitro build (+ optional `DATABASE_URL` migrate)
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
-- `npm run test:sim` — 287 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 301 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card}.test.ts`)
+- `npm run test:sim` — 309 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase17`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
+- `npm run test:platform` — 324 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card}.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)
