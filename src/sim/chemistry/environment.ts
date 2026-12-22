@@ -718,6 +718,7 @@ export class ChemicalEnvironment {
     else if (id === "bicarbonate") lazy.reagentBooks.bicarbonateIn += booked;
     else if (id === "peroxide") lazy.reagentBooks.peroxideIn += booked;
     else if (id === "chelator") lazy.reagentBooks.chelatorIn += booked;
+    else if (id === "hardness") lazy.reagentBooks.hardnessIn += booked;
     if (id === "acid" || id === "base" || id === "bicarbonate") this.refreshPH(this.alkalinity);
   }
 
@@ -791,7 +792,7 @@ export class ChemicalEnvironment {
     lazy.decayDrug(dt, volumeUl);
     lazy.sorbCopper(dt, this.eps, this.detritusC, volumeUl);
     if (!lazy.hasReagents()) return;
-    lazy.chelate(dt);
+    if (!lazy.chelateHardness(dt)) lazy.chelate(dt);
     lazy.reactIons(dt, this.carbonDioxide, volumeUl);
     this.waterOxygen += lazy.decayPeroxide(dt, light, this.oxygen, volumeUl);
   }

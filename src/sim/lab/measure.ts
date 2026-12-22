@@ -79,6 +79,7 @@ export type LabReading = {
   peroxide: number;
   chelator: number;
   copperChelated: number;
+  hardness: number;
   /** Mean catalase allele (A027) of the live cells that carry one. NaN before the first contact with H₂O₂. */
   catalase: number;
   rng: number;
@@ -191,6 +192,7 @@ export function readWorld(world: World): LabReading {
     peroxide: lazy?.fields.peroxide?.mean() ?? 0,
     chelator: lazy?.fields.chelator?.mean() ?? 0,
     copperChelated: lazy?.copperChelate?.mean() ?? 0,
+    hardness: lazy?.fields.hardness?.mean() ?? 0,
     catalase: cells.catalase,
     rng: world.rng.state >>> 0,
   };
@@ -270,6 +272,7 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "peroxide", name: formulaOf("peroxide"), unit: "отн. ед.", group: "chemical", read: (s) => s.peroxide },
   { id: "chelator", name: "ЭДТА свободная", unit: "отн. ед.", group: "chemical", read: (s) => s.chelator },
   { id: "copperChelated", name: "Cu в комплексе с ЭДТА", unit: "отн. ед.", group: "chemical", read: (s) => s.copperChelated },
+  { id: "hardness", name: "Ca²⁺ + Mg²⁺ свободные", unit: "отн. ед.", group: "chemical", read: (s) => s.hardness },
   { id: "catalase", name: "Аллель каталазы (средний)", unit: "0–1", group: "evolutionary", read: (s) => s.catalase },
 ];
 

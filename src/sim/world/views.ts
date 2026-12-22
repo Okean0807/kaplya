@@ -13,7 +13,7 @@ import * as climate from "./climate.ts";
 import { substanceByView } from "../chemistry/substances.ts";
 
 /** Views that show one dissolved substance of the registry (the older ones have their own branches above). */
-const SUBSTANCE_VIEWS = new Set<string>(["ammonium", "nitrate", "phosphate", "salt", "glucose", "antibiotic", "copper", "acid", "base", "bicarbonate", "peroxide", "chelator"]);
+const SUBSTANCE_VIEWS = new Set<string>(["ammonium", "nitrate", "phosphate", "salt", "glucose", "antibiotic", "copper", "acid", "base", "bicarbonate", "peroxide", "chelator", "hardness"]);
 
 export function conservation(w: World) {
   const stores = w.stores();

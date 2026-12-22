@@ -100,7 +100,7 @@ export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; lab
         { id: "doc", label: "DOC" },
         { id: "nutrient", label: "N/P" },
         ...(
-          ["phosphate", "ammonium", "nitrate", "glucose", "salt", "antibiotic", "copper", "acid", "base", "bicarbonate", "peroxide", "chelator"] as const
+          ["phosphate", "ammonium", "nitrate", "glucose", "salt", "antibiotic", "copper", "acid", "base", "bicarbonate", "peroxide", "chelator", "hardness"] as const
         ).map((id) => ({
           id,
           label: substanceByView(id)?.display.menu ?? id,

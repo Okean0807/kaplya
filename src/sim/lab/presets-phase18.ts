@@ -4,7 +4,7 @@ type Make = (partial: Partial<ExperimentDefinition> & Pick<ExperimentDefinition,
 
 export const PEROXIDE_DOSES = [0, 0.1, 0.2, 0.4, 0.6] as const;
 
-/** Ids of the Phase 18 experiments: pH, hydrogen peroxide, EDTA. */
+/** Ids of the Phase 18 experiments: pH, hydrogen peroxide, EDTA, hardness. */
 export const PHASE18_PRESET_IDS: readonly string[] = [
   "ph-control",
   "ph-acid",
@@ -17,6 +17,8 @@ export const PHASE18_PRESET_IDS: readonly string[] = [
   "edta-half",
   "edta-copper-only",
   "edta-control",
+  "copper-hard-water",
+  "edta-hard-water",
 ];
 
 const dose = (time: number, substance: string, amount: number) => ({ time, type: "ADD_SUBSTANCE" as const, parameters: { substance, amount, uniform: 1 } });
@@ -136,5 +138,29 @@ export function phase18Presets(make: Make, core: readonly string[]): ExperimentD
       interventions: [dose(1, "copper", 0.3)],
     }),
     make({ ...metal, id: "edta-control", name: "ЭДТА: контроль без меди", description: "Те же бактерии, ни меди, ни ЭДТА.", group: "control" }),
+    make({
+      ...metal,
+      measurements: [...metal.measurements, "hardness"],
+      id: "copper-hard-water",
+      name: "Жёсткая вода против меди",
+      description: "Медь 0,3 отн. ед. в воде с 3 отн. ед. Ca²⁺ + Mg²⁺ (≈ 6 °dH). Сравнивать с «ЭДТА: медь без ЭДТА», там та же медь в мягкой воде.",
+      group: "treatment",
+      hypothesis: {
+        statement: "Кальций и магний занимают места связывания меди на клетке: выживших больше, чем в мягкой воде.",
+        independentVariables: ["ADD_SUBSTANCE hardness"],
+        dependentVariables: ["population", "cellDamage"],
+        expectedDirection: { cellDamage: "decrease" },
+      },
+      interventions: [dose(0.5, "hardness", 3), dose(1, "copper", 0.3)],
+    }),
+    make({
+      ...metal,
+      measurements: [...metal.measurements, "hardness"],
+      id: "edta-hard-water",
+      name: "ЭДТА в жёсткой воде",
+      description: "Те же медь 0,3 и ЭДТА 0,35, но вода жёсткая: ЭДТА занята кальцием и магнием, медь вытесняет их медленно.",
+      group: "treatment",
+      interventions: [dose(0.5, "hardness", 3), dose(1, "copper", 0.3), dose(1, "chelator", 0.35)],
+    }),
   ];
 }

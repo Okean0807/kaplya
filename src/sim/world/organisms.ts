@@ -19,6 +19,7 @@ import {
   drugSensitivity,
 } from "../chemistry/phase11.ts";
 import { ammoniaDamage, copperAvailability } from "../chemistry/phase17.ts";
+import { copperSiteShare } from "../chemistry/hardness.ts";
 import { CATALASE_STANDING_SD, catalaseShield, catalaseUpkeep } from "../chemistry/phase18.ts";
 import { phFromCo2, temperatureResponse } from "../chemistry/rates.ts";
 import { locusIndex, allele, type Locus } from "../genetics/genome.ts";
@@ -400,7 +401,10 @@ export function metabolize(w: World, o: Organism, dt: number) {
   // Phase 17: with acid, base or bicarbonate in the drop, pH also sets the free share of copper and ammonia (A023)
   const ions = lazy?.hasIons() ?? false;
   const peroxideHere = lazy?.fields.peroxide?.sample(uv.u, uv.v, uv.w) ?? 0;
-  const copperToxic = ions && copperHere > 0 ? copperHere * copperAvailability(sample.pH, phFromCo2(sample.co2, w.chemicals.alkalinity)) : copperHere;
+  // Phase 18 (A028): Ca²⁺ and Mg²⁺ hold part of the copper binding sites of the cell
+  const site = copperHere > 0 && lazy?.fields.hardness ? copperSiteShare(lazy.fields.hardness.sample(uv.u, uv.v, uv.w)) : 1;
+  const copperFree = ions && copperHere > 0 ? copperHere * copperAvailability(sample.pH, phFromCo2(sample.co2, w.chemicals.alkalinity)) : copperHere;
+  const copperToxic = copperFree * site;
   w.paintPhenotype(o, {
     oxygen: sample.oxygen,
     salt: sample.solids,
@@ -570,7 +574,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     delete o.drugHold;
   }
   if (copperHere > 0) {
-    const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size), w.geometry.volumeUl);
+    const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size) * site, w.geometry.volumeUl);
     if (taken > 0) o.cu = (o.cu ?? 0) + taken;
   }
   if (peroxideHere > 0) {

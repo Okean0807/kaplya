@@ -8,6 +8,7 @@ import {
   copperOnEps,
   decayFraction,
 } from "./phase11.ts";
+import { CALCIUM_EXCHANGE_RATE, D_HARDNESS } from "./hardness.ts";
 import {
   CHELATION_RATE,
   CO2_HYDROXYL_RATE,
@@ -19,9 +20,9 @@ import {
   peroxideDecayRate,
 } from "./phase17.ts";
 
-/** Phase 17 reagents. */
-export type ReagentId = "acid" | "base" | "bicarbonate" | "peroxide" | "chelator";
-export const REAGENT_IDS: readonly ReagentId[] = ["acid", "base", "bicarbonate", "peroxide", "chelator"];
+/** Phase 17 reagents and the hardness of Phase 18. */
+export type ReagentId = "acid" | "base" | "bicarbonate" | "peroxide" | "chelator" | "hardness";
+export const REAGENT_IDS: readonly ReagentId[] = ["acid", "base", "bicarbonate", "peroxide", "chelator", "hardness"];
 
 /** Substances that exist only after their first pipette dose (Phase 11, then Phase 17). */
 export type LazyId = "glucose" | "antibiotic" | "copper" | ReagentId;
@@ -36,6 +37,7 @@ const DIFFUSION: Record<LazyId, number> = {
   bicarbonate: D_BICARBONATE,
   peroxide: D_PEROXIDE,
   chelator: D_CHELATOR,
+  hardness: D_HARDNESS,
 };
 
 /**
@@ -63,6 +65,8 @@ export class ReagentBooks {
   bicarbonateIn = 0;
   peroxideIn = 0;
   chelatorIn = 0;
+  /** Phase 18: Ca²⁺ + Mg²⁺. */
+  hardnessIn = 0;
   /** H⁺ + OH⁻ → H₂O. */
   neutralized = 0;
   /** H⁺ + HCO₃⁻ → CO₂ + H₂O. */
@@ -80,6 +84,8 @@ export type LazyPack = {
   books: LazyBooks;
   /** Phase 17, only in drops that received one of its reagents. */
   copperChelate?: number[];
+  /** Phase 18, only in drops that received both EDTA and hardness. */
+  calciumChelate?: number[];
   reagentBooks?: ReagentBooks;
 };
 
@@ -90,6 +96,8 @@ export class LazySubstances {
   books = new LazyBooks();
   /** Copper held by the chelator (Cu-EDTA). Dissolved and mobile, not toxic. */
   copperChelate: ScalarField | null = null;
+  /** Ca- and Mg-EDTA. Appears once the drop has both EDTA and hardness. */
+  calciumChelate: ScalarField | null = null;
   reagentBooks = new ReagentBooks();
 
   readonly nx: number;
@@ -109,6 +117,9 @@ export class LazySubstances {
       this.fields[id] = f;
       if (id === "chelator") this.copperChelate = new ScalarField(this.nx, this.ny, this.nz, 0, D_CHELATOR);
       if (id === "copper") this.copperEps = new ScalarField(this.nx, this.ny, this.nz, 0, 0);
+      if (this.fields.chelator && this.fields.hardness && !this.calciumChelate) {
+        this.calciumChelate = new ScalarField(this.nx, this.ny, this.nz, 0, D_CHELATOR);
+      }
     }
     return f;
   }
@@ -118,6 +129,7 @@ export class LazySubstances {
     for (const id of LAZY_IDS) this.fields[id]?.scale(factor);
     this.copperEps?.scale(factor);
     this.copperChelate?.scale(factor);
+    this.calciumChelate?.scale(factor);
   }
 
   hasReagents(): boolean {
@@ -132,6 +144,7 @@ export class LazySubstances {
   diffuse(dt: number, spacingUm: number, resistance?: ArrayLike<number>) {
     for (const id of LAZY_IDS) this.fields[id]?.diffuse(dt, spacingUm, resistance);
     this.copperChelate?.diffuse(dt, spacingUm, resistance);
+    this.calciumChelate?.diffuse(dt, spacingUm, resistance);
   }
 
   /**
@@ -220,6 +233,42 @@ export class LazySubstances {
     bound.touch();
   }
 
+  /**
+   * Phase 18 (A028), instead of chelate() when hardness is present: Ca²⁺/Mg²⁺ and Cu²⁺ share the free EDTA in proportion
+   * to their concentrations, and Cu²⁺ slowly displaces Ca²⁺ from the complex. False when the drop has no such pair.
+   */
+  chelateHardness(dt: number): boolean {
+    const ca = this.fields.hardness;
+    const edta = this.fields.chelator;
+    const held = this.calciumChelate;
+    const bound = this.copperChelate;
+    if (!ca || !edta || !held || !bound) return false;
+    if (dt <= 0) return true;
+    const free = this.fields.copper;
+    const k = 1 - Math.exp(-CHELATION_RATE * dt);
+    const kx = 1 - Math.exp(-CALCIUM_EXCHANGE_RATE * dt);
+    for (let i = 0; i < ca.values.length; i++) {
+      const h = ca.values[i] ?? 0;
+      const e = edta.values[i] ?? 0;
+      const cu = free?.values[i] ?? 0;
+      const c = held.values[i] ?? 0;
+      const rivals = h + cu;
+      const pull = rivals > 0 ? (Math.min(e, rivals) * k) / rivals : 0;
+      const taken = pull * h;
+      const caught = pull * cu;
+      const swap = Math.min(c, cu - caught) * kx;
+      ca.values[i] = h - taken + swap;
+      edta.values[i] = Math.max(0, e - taken - caught);
+      held.values[i] = c + taken - swap;
+      if (free) {
+        free.values[i] = cu - caught - swap;
+        bound.values[i] = (bound.values[i] ?? 0) + caught + swap;
+      }
+    }
+    for (const f of [ca, edta, held, bound, free]) f?.touch();
+    return true;
+  }
+
   /** What is held now + what reacted - what came in, per reagent. Zero when matter is conserved. */
   reagentResiduals(volumeUl: number): Record<ReagentId, number> {
     const v = Math.max(1e-6, volumeUl);
@@ -230,7 +279,8 @@ export class LazySubstances {
       base: held("base") + b.neutralized + b.baseToBicarbonate - b.baseIn,
       bicarbonate: held("bicarbonate") + b.acidToCo2 - b.baseToBicarbonate - b.bicarbonateIn,
       peroxide: held("peroxide") + b.peroxideDecayed + b.peroxideCatalase - b.peroxideIn,
-      chelator: held("chelator") + (this.copperChelate?.mean() ?? 0) * v - b.chelatorIn,
+      chelator: held("chelator") + ((this.copperChelate?.mean() ?? 0) + (this.calciumChelate?.mean() ?? 0)) * v - b.chelatorIn,
+      hardness: held("hardness") + (this.calciumChelate?.mean() ?? 0) * v - b.hardnessIn,
     };
   }
 
@@ -304,6 +354,7 @@ export class LazySubstances {
     }
     if (this.copperEps) out.copperEps = Array.from(this.copperEps.values);
     if (this.copperChelate) out.copperChelate = Array.from(this.copperChelate.values);
+    if (this.calciumChelate) out.calciumChelate = Array.from(this.calciumChelate.values);
     if (this.hasReagents()) out.reagentBooks = { ...this.reagentBooks };
     return out;
   }
@@ -319,6 +370,7 @@ export class LazySubstances {
     }
     if (this.copperEps && raw.copperEps) fill(this.copperEps, raw.copperEps);
     if (this.copperChelate && raw.copperChelate) fill(this.copperChelate, raw.copperChelate);
+    if (this.calciumChelate && raw.calciumChelate) fill(this.calciumChelate, raw.calciumChelate);
     if (raw.reagentBooks && typeof raw.reagentBooks === "object") {
       for (const k of Object.keys(this.reagentBooks) as (keyof ReagentBooks)[]) {
         const v = raw.reagentBooks[k];

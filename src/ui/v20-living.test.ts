@@ -49,7 +49,7 @@ describe("reagent rack", () => {
     const ids = (tab: "food" | "gases" | "stress" | "biology") => reagentsOf(tab).map((r) => r.id);
     assert.deepEqual(ids("food"), ["glucose", "doc", "ammonium", "nitrate", "phosphate"]);
     assert.deepEqual(ids("gases"), ["oxygen", "carbonDioxide", "acid", "base", "bicarbonate"]);
-    assert.deepEqual(ids("stress"), ["antibiotic", "copper", "peroxide", "chelator", "dissolvedSolids"]);
+    assert.deepEqual(ids("stress"), ["antibiotic", "copper", "peroxide", "chelator", "hardness", "dissolvedSolids"]);
     assert.deepEqual(ids("biology"), ["phage", "cells-algae", "cells-school", "cells-hunter", "cells-scavenger", "cells-spore"]);
     assert.equal(new Set(REAGENTS.map((r) => r.id)).size, REAGENTS.length);
   });

@@ -7,6 +7,9 @@ import { experimentHash, presetList, runToEnd, validate } from "../lab/runner.ts
 import { Rng } from "../physics/rng.ts";
 import { ASSUMPTIONS } from "../validate/registry.ts";
 import { CX, CY, PRESETS, World } from "../world.ts";
+import { ChemicalEnvironment } from "./environment.ts";
+import { copperSiteShare, unitsToGermanDegrees } from "./hardness.ts";
+import { micromolarToUnits } from "./phase17.ts";
 import { catalaseShield, catalaseUpkeep } from "./phase18.ts";
 import type { SubstanceId } from "./substances.ts";
 
@@ -119,11 +122,11 @@ describe("Phase 18: catalase gene (A027)", () => {
       assert.ok(w.living() > 0, `seed ${seed}: survivors`);
       return mean(alleles(w)) - founders;
     };
-    for (const seed of [1, 2, 3, 4]) {
-      const [stress, trace] = [shift(seed, 0.2), shift(seed, 1e-9)];
-      assert.ok(stress > 0.05, `seed ${seed}: ${stress}`);
-      assert.ok(trace < 0.03, `seed ${seed}, trace: ${trace}`);
-    }
+    const seeds = [1, 2, 3, 4];
+    const [stress, trace] = [0.2, 1e-9].map((d) => seeds.map((s) => shift(s, d)));
+    seeds.forEach((s, i) => assert.ok(stress![i]! > 0 && stress![i]! > trace![i]!, `seed ${s}: ${stress![i]} vs ${trace![i]}`));
+    assert.ok(mean(stress!) > 0.07, `H₂O₂: ${stress}`);
+    assert.ok(Math.abs(mean(trace!)) < 0.02, `trace: ${trace}`);
   });
 
   it("keeps the oxygen book closed and is saved and continued exactly", () => {
@@ -137,6 +140,81 @@ describe("Phase 18: catalase gene (A027)", () => {
     run(a, 200);
     run(b, 200);
     assert.ok(alleles(a).every(Number.isFinite));
+    assert.equal(json(b), json(a));
+  });
+});
+
+describe("Phase 18: hardness (A028)", () => {
+  const VOL = 1.3;
+  const make = (doses: [SubstanceId, number][]) => {
+    const e = new ChemicalEnvironment();
+    for (const [id, d] of doses) e.addSubstanceUniform(id, d * VOL, VOL);
+    return e;
+  };
+  /** EDTA reactions alone, without the sorption of copper on detritus (A014). */
+  const react = (e: ChemicalEnvironment, n: number) => {
+    for (let i = 0; i < n; i++) if (!e.lazy!.chelateHardness(DT)) e.lazy!.chelate(DT);
+  };
+
+  it("is neutral at zero, and 1 mM protects about five times", () => {
+    assert.ok(ASSUMPTIONS.some((a) => a.id === "A028"));
+    assert.equal(copperSiteShare(0), 1);
+    near(1 / copperSiteShare(micromolarToUnits(1000)), 1 + 10 ** 3.6 * 1e-3, 1e-9, "biotic ligand model");
+    near(unitsToGermanDegrees(micromolarToUnits(178.3)), 1, 1e-12, "°dH");
+  });
+
+  it("holds EDTA, and copper displaces it slowly: the same end, a later rescue", () => {
+    const soft = make([["copper", 0.2], ["chelator", 0.25]]);
+    const hard = make([["copper", 0.2], ["chelator", 0.25], ["hardness", 3]]);
+    react(soft, 50);
+    react(hard, 10);
+    assert.ok(hard.lazy!.copperChelate!.mean() < 0.25 * hard.lazy!.calciumChelate!.mean(), "EDTA is shared by concentration");
+    react(hard, 40);
+    const free = (e: ChemicalEnvironment) => e.lazy!.fields.copper!.mean();
+    assert.ok(free(soft) < 1e-3 && free(hard) > 0.1, `${free(soft)} vs ${free(hard)}`);
+    react(hard, 6000);
+    assert.ok(free(hard) < 2e-3, `after 10 min: ${free(hard)}`);
+    near(hard.lazy!.copperChelate!.mean(), 0.2, 2e-3, "Cu-EDTA");
+    near(hard.lazy!.calciumChelate!.mean(), 0.05, 2e-3, "Ca-EDTA keeps the excess");
+  });
+
+  it("closes the calcium, EDTA and copper ledgers through reactions, diffusion and evaporation, in any order of doses", () => {
+    for (const order of [["hardness", "chelator", "copper"], ["copper", "chelator", "hardness"], ["chelator", "hardness", "copper"]] as const) {
+      const e = new ChemicalEnvironment();
+      for (const id of order) e.addSubstance(id, 0.04 * VOL, 0.4, 0.5, 0.5, VOL);
+      for (let i = 0; i < 100; i++) {
+        e.stepLazy(DT, VOL);
+        e.diffuse(DT, 90, 0);
+      }
+      e.scaleDissolved(2);
+      for (const [id, r] of Object.entries(e.lazy!.reagentResiduals(VOL / 2))) near(r, 0, 1e-12, `${order}: ${id}`);
+      near(e.lazy!.copperResidual(VOL / 2, 0), 0, 1e-12, `${order}: copper`);
+      for (const f of [e.lazy!.fields.hardness!, e.lazy!.calciumChelate!, e.lazy!.fields.chelator!]) assert.ok(f.values.every((v) => v >= 0));
+    }
+  });
+
+  it("protects bacteria from copper on every seed", () => {
+    for (const seed of [1, 2, 3]) {
+      const [soft, hard] = [0, 3].map((h) => {
+        const w = lab(seed, 24);
+        if (h > 0) dose(w, "hardness", h);
+        dose(w, "copper", 0.3);
+        run(w, 450);
+        return w.living();
+      });
+      assert.ok(hard! >= 2 * Math.max(1, soft!), `seed ${seed}: ${soft} soft, ${hard} hard`);
+    }
+  });
+
+  it("is saved and continued exactly together with EDTA and copper", () => {
+    const a = lab(8, 24);
+    for (const [id, d] of [["hardness", 2], ["chelator", 0.1], ["copper", 0.1]] as const) dose(a, id, d);
+    run(a, 60);
+    const b = new World(999);
+    assert.equal(b.applyCapture(json(a)), true);
+    assert.equal(json(b), json(a));
+    run(a, 100);
+    run(b, 100);
     assert.equal(json(b), json(a));
   });
 });
@@ -176,5 +254,11 @@ describe("Phase 18: lab presets", () => {
     assert.ok(half!.copper! > 0.01 && half!.cellDamage! > full!.cellDamage! + 0.1);
     near(half!.copperChelated!, 0.15, 0.01, "1 : 1");
     assert.ok(none!.population! <= 0.25 * control!.population!);
+  });
+
+  it("hard water: less damage from the same copper, and a slower EDTA rescue", () => {
+    const [soft, hard, edtaHard, edtaSoft] = ["edta-copper-only", "copper-hard-water", "edta-hard-water", "edta-rescue"].map(final);
+    assert.ok(hard!.population! >= 2 * soft!.population!);
+    assert.ok(edtaHard!.copper! > edtaSoft!.copper! + 0.005, `${edtaHard!.copper} vs ${edtaSoft!.copper}`);
   });
 });

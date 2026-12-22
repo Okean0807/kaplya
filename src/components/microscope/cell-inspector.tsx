@@ -416,6 +416,7 @@ export function CellInspector({
               <EnvRow label="Антибиотик" value={fmtOptConc(details.medium.antibiotic)} muted={details.medium.antibiotic == null} />
               <EnvRow label="Медь Cu²⁺" value={fmtOptConc(details.medium.copper)} muted={details.medium.copper == null} />
               <EnvRow label="Перекись H₂O₂" value={fmtOptConc(details.medium.peroxide)} muted={details.medium.peroxide == null} />
+              <EnvRow label="Ca²⁺/Mg²⁺" value={fmtOptConc(details.medium.hardness)} muted={details.medium.hardness == null} />
             </div>
           </div>
 

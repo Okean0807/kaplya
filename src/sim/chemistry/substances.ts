@@ -26,7 +26,7 @@ export type BaseSubstanceId =
   | "signalC";
 
 /** Phase 11 and 17: fields that exist only after their first pipette dose. */
-export type LazySubstanceId = "glucose" | "antibiotic" | "copper" | "acid" | "base" | "bicarbonate" | "peroxide" | "chelator";
+export type LazySubstanceId = "glucose" | "antibiotic" | "copper" | "acid" | "base" | "bicarbonate" | "peroxide" | "chelator" | "hardness";
 export type SubstanceId = BaseSubstanceId | LazySubstanceId;
 
 /** Linear colour ramp: channel = round(a + b·t), t in 0..1. Same for the 2D map and the 3D slice. */
@@ -422,6 +422,29 @@ export const SUBSTANCES: readonly SubstanceDef[] = [
       transfer: { low: [0.25, 0.45, 0.3], high: [0.65, 1.0, 0.6], gain: 3, curve: 1.2, cloud: 0.55 },
     },
     assumptions: ["A022", "A025"],
+    pipette: true,
+    lazy: true,
+  },
+  {
+    id: "hardness",
+    name: "Жёсткость (кальций и магний)",
+    formula: "Ca²⁺/Mg²⁺",
+    unit: "отн. ед.",
+    unitNote: "Сумма свободных Ca²⁺ и Mg²⁺, вносится хлоридом; 1 отн. ед. ≈ 364 мкМ (A022) ≈ 2 °dH. В солёность не входит.",
+    diffusionUm2PerS: 1335, // CaCl₂ 1.335e-9 m²/s, ambipolar
+    reference: 0,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "ion",
+    display: {
+      view: "hardness",
+      menu: "Ca²⁺/Mg²⁺",
+      range: [0, 5],
+      digits: 2,
+      palette: { r: [90, 130], g: [90, 120], b: [80, 90] },
+      transfer: { low: [0.35, 0.35, 0.3], high: [0.9, 0.85, 0.7], gain: 3, curve: 1.2, cloud: 0.5 },
+    },
+    assumptions: ["A022", "A028"],
     pipette: true,
     lazy: true,
   },

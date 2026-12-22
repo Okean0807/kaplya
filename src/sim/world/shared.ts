@@ -303,6 +303,7 @@ export type FieldView =
   | "bicarbonate"
   | "peroxide"
   | "chelator"
+  | "hardness"
   | "phage"
   | "temp"
   | "evap"

@@ -1,4 +1,5 @@
 import { ABX_IC50 } from "../sim/chemistry/phase11.ts";
+import { unitsToGermanDegrees } from "../sim/chemistry/hardness.ts";
 import { unitsToMicromolar } from "../sim/chemistry/phase17.ts";
 import { PIPETTE_MAX_MEAN, rampRgb, substanceOf, type SubstanceId } from "../sim/chemistry/substances.ts";
 import type { World } from "../sim/world.ts";
@@ -74,6 +75,7 @@ export const REAGENTS: readonly Reagent[] = [
   chem("stress", "copper", "Медь", [0.02, 0.1, 0.3], "Окислительный яд: ударная доза убивает бактерии меньше чем за минуту."),
   chem("stress", "peroxide", "Перекись водорода", [0.05, 0.2, 0.6], "Жжёт клетки со слабой защитой и распадается на воду и O₂."),
   chem("stress", "chelator", "ЭДТА", [0.05, 0.2, 0.4], "Свяжет свободную медь один к одному и снимет отравление.", "ЭДТА"),
+  chem("stress", "hardness", "Жёсткость", [0.5, 3, 10], "Прикроет клетки от меди, но займёт ЭДТА: спасение ею пойдёт медленнее.", "Ca²⁺/Mg²⁺"),
   chem("stress", "dissolvedSolids", "Соль", [0.05, 0.15, 0.4], "Осмотический удар: вода потянется из клеток.", "NaCl"),
   {
     id: "phage",
@@ -135,6 +137,7 @@ export function formatDose(reagent: Reagent, dose: number): string {
   const um = unitsToMicromolar(dose);
   const unit = reagent.id === "acid" || reagent.id === "base" ? "экв/л" : "M";
   const text = um >= 1000 ? `${(um / 1000).toFixed(2)} м${unit === "M" ? "М" : unit}` : `${um < 10 ? um.toFixed(1) : um.toFixed(0)} мк${unit === "M" ? "М" : unit}`;
+  if (reagent.id === "hardness") return `${rel} ≈ ${text} (${unitsToGermanDegrees(dose).toFixed(1)} °dH)`;
   return `${rel} ≈ ${text}`;
 }
 
