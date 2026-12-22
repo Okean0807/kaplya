@@ -38,6 +38,7 @@ import { OrganismLayer } from "./organisms.ts";
 import { ParticleLayer } from "./particles.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
+import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld } from "./units.ts";
 
 export type View3DOptions = {
@@ -45,6 +46,8 @@ export type View3DOptions = {
   getTool: () => string;
   /** A point in world coordinates for the tool, same contract as the 2D view's pointer handler. */
   onPoint: (p: { x: number; y: number }, fromMove: boolean) => void;
+  /** Dosing zone to draw under the cursor, or null. Asked once per rendered frame. */
+  getDosePreview?: () => DosePreview3D | null;
   /** Optional double-click on a cell (selects and focuses in microscope close-up). */
   onDoubleClickCell?: (p: { x: number; y: number }) => void;
   /** Free pixels taken by the host's top and bottom panels. */
@@ -141,7 +144,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const slice = new FieldSlice();
   const tracerLayer = new TracerLayer();
   const tracerState = createTracers();
-  scene.add(droplet.group, organisms.group, particles.group, slice.mesh, tracerLayer.lines);
+  const dosePreview = new DosePreviewLayer(droplet);
+  scene.add(droplet.group, organisms.group, particles.group, slice.mesh, tracerLayer.lines, dosePreview.group);
   const settings: Settings = opts.settings ?? loadSettings();
   const persist = opts.persist !== false;
   const remember = () => {
@@ -326,6 +330,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let tap: { x: number; y: number; t: number } | null = null;
   let dragging = false;
   let panSpace = false;
+  let hover: { x: number; y: number } | null = null;
 
   const rayAt = (clientX: number, clientY: number) => {
     const r = canvas.getBoundingClientRect();
@@ -395,7 +400,11 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     dragging = true;
     opts.onPoint(p, false);
   };
+  const onLeave = () => {
+    hover = null;
+  };
   const onMove = (e: PointerEvent) => {
+    hover = e.pointerType === "touch" ? null : { x: e.clientX, y: e.clientY };
     if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null;
     if (!dragging || pointers.size >= 2 || panSpace) return;
     const p = worldFromRay(e.clientX, e.clientY);
@@ -427,6 +436,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerleave", onLeave);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onCancel);
   canvas.addEventListener("dblclick", onDoubleClick);
@@ -484,6 +494,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       stepTracers(tracerState, world, TRACERS[level]);
       tracerLayer.update(tracerState);
     }
+    const dose = hover ? (opts.getDosePreview?.() ?? null) : null;
+    dosePreview.update(dose, dose && hover ? worldFromRay(hover.x, hover.y) : null, t);
     const md = MODES[mode];
 
     lamp.position.set(lightFrame.x, lightFrame.y, lightFrame.z);
@@ -705,12 +717,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);
       canvas.removeEventListener("dblclick", onDoubleClick);
       canvas.removeEventListener("contextmenu", onContextMenu);
       organisms.dispose();
       particles.dispose();
+      dosePreview.dispose();
       droplet.dispose();
       slice.dispose();
       tracerLayer.dispose();

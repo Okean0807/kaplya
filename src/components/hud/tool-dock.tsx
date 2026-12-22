@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bell, Dna, Download, Flag, Maximize2, Share2, SlidersHorizontal } from "lucide-react";
+import { Bell, Dna, Download, Flag, FlaskRound, Maximize2, Share2, SlidersHorizontal, Trophy } from "lucide-react";
 import type { Snapshot } from "@/sim/world";
 import {
   PIPETTE_DOSES,
@@ -28,6 +28,7 @@ export function ToolDock({
   snap,
   eventCount,
   scenarioActive,
+  rackLabel,
 }: {
   tool: Tool;
   onSelectTool: (next: Tool) => void;
@@ -46,6 +47,8 @@ export function ToolDock({
   snap: Snapshot | null;
   eventCount: number;
   scenarioActive?: boolean;
+  /** Reagent loaded from the rack; the simple pipette panel then steps aside. */
+  rackLabel?: string | null;
 }) {
   const active = TOOLS.find((item) => item.id === tool) ?? TOOLS[0]!;
   const sub = substanceOf(pipetteId);
@@ -53,7 +56,12 @@ export function ToolDock({
   return (
     <div data-tour="dock" className="flex min-w-0 max-w-full flex-col gap-2">
       <div className="flex min-w-0 max-w-full flex-col gap-2">
-        {tool === "pipette" ? (
+        {tool === "pipette" && rackLabel ? (
+          <p className="kaplya-hud-surface w-fit max-w-full rounded-xl px-2.5 py-1 text-xs text-mist sm:text-sm">
+            В пипетке: {rackLabel}. Коснитесь капли.
+          </p>
+        ) : null}
+        {tool === "pipette" && !rackLabel ? (
           <div className="kaplya-hud-surface flex min-w-0 max-w-full flex-col gap-2 rounded-2xl p-2.5">
             <div className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto pb-0.5">
               {pipetteSubstances().map((item) => (
@@ -153,7 +161,7 @@ export function ToolDock({
 
         <p
           className={`kaplya-hud-surface w-fit max-w-full rounded-xl px-2.5 py-1 text-xs text-muted sm:text-sm ${
-            show3d && snap?.selected ? "hidden" : ""
+            (show3d && snap?.selected) || (tool === "pipette" && rackLabel && !follow) ? "hidden" : ""
           }`}
         >
           {follow
@@ -194,6 +202,13 @@ export function ToolDock({
         <div className="mx-0.5 h-10 w-px shrink-0 bg-line/80" aria-hidden="true" />
 
         <DrawerButton
+          label="Реагенты"
+          open={activeDrawer === "reagents"}
+          onClick={() => onToggleDrawer("reagents")}
+        >
+          <FlaskRound className="size-4" />
+        </DrawerButton>
+        <DrawerButton
           label="Среда"
           open={activeDrawer === "env"}
           onClick={() => onToggleDrawer("env")}
@@ -227,6 +242,13 @@ export function ToolDock({
           onClick={() => onToggleDrawer("events")}
         >
           <Bell className="size-4" />
+        </DrawerButton>
+        <DrawerButton
+          label="Рекорды"
+          open={activeDrawer === "records"}
+          onClick={() => onToggleDrawer("records")}
+        >
+          <Trophy className="size-4" />
         </DrawerButton>
         <DrawerButton
           label={scenarioActive ? "Сценарий ●" : "Сценарии"}

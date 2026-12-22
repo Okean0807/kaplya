@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Volume2, VolumeX, X } from "lucide-react";
 import { PRESETS, ROLE_LABEL, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
 import type { SubstrateId } from "@/sim/physics/surface";
@@ -34,6 +34,7 @@ import type { MicroscopeMode } from "@/view3d/microscope";
 import type { View3D, View3DState } from "@/view3d/scene";
 import { Sheet3D } from "@/components/sheet3d";
 import { PIPETTE_DOSES, type SubstanceId } from "@/sim/chemistry/substances";
+import { UM_PER_WORLD } from "@/sim/physics/units";
 import { MICROSCOPE_ZOOM_2D, panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
 import {
@@ -63,9 +64,26 @@ import {
 } from "@/ui/throttle";
 import {
   buildCursorPreview2D,
+  pipetteDispersionRadiusWorld,
   resolveEscapeAction,
   type PipetteDeliveryMode,
 } from "@/ui/tool-preview";
+import {
+  applyCocktail,
+  applyReagent,
+  clampDose,
+  deliveriesOf,
+  doseChips,
+  formatDose,
+  reagentById,
+  reagentTone,
+  type Cocktail,
+} from "@/ui/reagents";
+import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
+import { RecordsPanel } from "@/components/drawers/records-panel";
+import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
+import { LensBar } from "@/components/hud/lens-bar";
+import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
@@ -170,6 +188,9 @@ function DropletMain() {
   const [pipetteId, setPipetteId] = useState<SubstanceId>("phosphate");
   const [pipetteDose, setPipetteDose] = useState(1);
   const [pipetteMode, setPipetteMode] = useState<PipetteDeliveryMode>("spread");
+  const [rack, setRack] = useState<RackChoice | null>(null);
+  const [rackNote, setRackNote] = useState("");
+  const [lensOpen, setLensOpen] = useState(false);
   const [hint, setHint] = useState(true);
   const [news, setNews] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
@@ -210,6 +231,7 @@ function DropletMain() {
   const pipetteIdRef = useRef<SubstanceId>("phosphate");
   const pipetteDoseRef = useRef(1);
   const pipetteModeRef = useRef<PipetteDeliveryMode>("spread");
+  const rackRef = useRef<RackChoice | null>(null);
   const presetIdRef = useRef("algae");
   const activeDrawerRef = useRef<DrawerId>(null);
   const shortcutsOpenRef = useRef(false);
@@ -227,6 +249,14 @@ function DropletMain() {
   const escapeRef = useRef<() => void>(() => {});
   const uiGateRef = useRef<ThrottleGate | null>(null);
   const camGateRef = useRef<ThrottleGate | null>(null);
+  const labBusy = () => runnerRef.current.tookPond || stashRef.current != null;
+  const living = useLivingDrop({
+    worldRef,
+    isBusy: labBusy,
+    profileId: activeProfileId,
+    recordsOpen: activeDrawer === "records",
+  });
+  const livingTick = living.tick;
 
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
@@ -237,6 +267,7 @@ function DropletMain() {
   pipetteIdRef.current = pipetteId;
   pipetteDoseRef.current = pipetteDose;
   pipetteModeRef.current = pipetteMode;
+  rackRef.current = rack;
   presetIdRef.current = preset;
   activeDrawerRef.current = activeDrawer;
   shortcutsOpenRef.current = shortcutsOpen;
@@ -266,6 +297,8 @@ function DropletMain() {
     envTab,
     tool,
     pipetteMode,
+    rack?.id,
+    rackNote,
     snap?.selected?.id,
     view,
     snap?.fieldView,
@@ -366,6 +399,7 @@ function DropletMain() {
         }
       }
       syncWorldLocal(true);
+      livingTick.current();
       readCam(true);
       const v = view3dRef.current;
       if (v) {
@@ -584,7 +618,7 @@ function DropletMain() {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, []);
+  }, [livingTick]);
 
   // The 3D view is a separate chunk (three.js). It loads only when 3D is switched on, and it takes over
   // the frame loop (stepping the model) from the 2D canvas while it is active.
@@ -613,6 +647,16 @@ function DropletMain() {
             const nextFeed = readWorldEventFeed(world, eventFilterRef.current);
             setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
           },
+          getDosePreview: () => {
+            if (toolRef.current !== "pipette") return null;
+            const load = pipetteLoad();
+            const spread = pipetteDispersionRadiusWorld(world.geometry.footprintRadiusWorld);
+            return {
+              mode: load.mode,
+              tone: load.tone,
+              radiusUm: spread * UM_PER_WORLD * (load.reagent?.cells ? 1.5 : 1),
+            };
+          },
           getInsets: () => insetsRef.current,
           quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
         });
@@ -639,6 +683,82 @@ function DropletMain() {
       }
     };
   }, [view]);
+
+  /** What the pipette holds now: a reagent from the rack or a substance of the simple panel. */
+  function pipetteLoad() {
+    const choice = rackRef.current;
+    const item = choice ? reagentById(choice.id) : undefined;
+    const wanted = pipetteModeRef.current;
+    if (!choice || !item) {
+      const plain = reagentById(pipetteIdRef.current);
+      return { item: undefined, mode: wanted, dose: 0, reagent: null, tone: plain ? reagentTone(plain) : "#8ce0ff" };
+    }
+    const mode = deliveriesOf(item).includes(wanted) ? wanted : "spread";
+    const dose = clampDose(item, mode, choice.dose);
+    const tone = reagentTone(item);
+    const reagent = {
+      label: item.label,
+      dose: formatDose(item, dose),
+      tone,
+      cells: item.kind.type !== "substance",
+    };
+    return { item, mode, dose, reagent, tone };
+  }
+
+  function chooseReagent(next: RackChoice) {
+    setRack(next);
+    setRackNote("");
+    if (toolRef.current !== "pipette") setTool("pipette");
+  }
+
+  function dispenseReagent(next: RackChoice, at?: { x: number; y: number }) {
+    const world = worldRef.current;
+    const item = reagentById(next.id);
+    if (!world || !item) return;
+    const wanted = pipetteModeRef.current;
+    const mode = deliveriesOf(item).includes(wanted) ? wanted : "spread";
+    const got = applyReagent(world, item, next.dose, mode, {
+      x: at?.x ?? 0,
+      y: at?.y ?? 0,
+      zUm: view === "3d" ? world.geometry.heightUm * 0.8 : undefined,
+    });
+    setRackNote(
+      got > 0
+        ? `Внесено: ${item.label}, ${formatDose(item, got)}`
+        : item.kind.type === "phage"
+          ? "Фагам некого заражать: рядом нет живых клеток."
+          : item.kind.type === "cells"
+            ? "Клетки не поместились: капля полна или точка вне воды."
+            : "Точка вне капли: ничего не внесено.",
+    );
+    sync();
+  }
+
+  function pourCocktail(cocktail: Cocktail) {
+    const world = worldRef.current;
+    if (!world) return;
+    const parts = applyCocktail(world, cocktail);
+    setRackNote(parts.length > 0 ? `${cocktail.label}: ${parts.join(", ")}` : `${cocktail.label}: капля ничего не приняла.`);
+    sync();
+  }
+
+  function showCell(cellId: number) {
+    const world = worldRef.current;
+    const cell = world?.find(cellId);
+    if (!world || !cell || cell.dead) return;
+    world.selectedId = cellId;
+    setActiveDrawer(null);
+    setMicroscopeActive(true);
+    sync();
+  }
+
+  function restoreBookmark(id: number) {
+    const back = living.restore(id);
+    if (!back) return;
+    handleStopScenario();
+    setActiveProfileId(back.profileId as EnvironmentProfileId | null);
+    sync();
+  }
 
   function chooseView(next: "2d" | "3d") {
     if (next === "3d" && !glOk) return;
@@ -718,6 +838,7 @@ function DropletMain() {
       return;
     }
     const activePreset = PRESET_LIST.find((item) => item.id === presetIdRef.current);
+    const load = pipetteLoad();
     const mateOrg = world.mateId != null ? world.find(world.mateId) : null;
     const mateName = mateOrg ? world.lineages.get(mateOrg.lineage)?.name : undefined;
     setCursorPreview2D(
@@ -729,7 +850,8 @@ function DropletMain() {
         membraneRadius0: world.membraneRadius(0),
         pipetteId: pipetteIdRef.current,
         pipetteDoseIndex: pipetteDoseRef.current,
-        pipetteMode: pipetteModeRef.current,
+        pipetteMode: load.mode,
+        reagent: load.reagent,
         presetLabel: activePreset?.label ?? "Штамм",
         presetGene: activePreset?.gene ?? PRESETS.algae,
         mate: mateOrg && !mateOrg.dead ? { x: mateOrg.x, y: mateOrg.y, name: mateName } : null,
@@ -739,7 +861,7 @@ function DropletMain() {
 
   useEffect(() => {
     refreshCursorPreviewRef.current();
-  }, [tool, pipetteId, pipetteDose, pipetteMode, preset, snap?.mateId, show3d]);
+  }, [tool, pipetteId, pipetteDose, pipetteMode, rack, preset, snap?.mateId, show3d]);
 
   escapeRef.current = () => {
     if (pendingImportRef.current) {
@@ -809,7 +931,10 @@ function DropletMain() {
     else if (current === "nutrient") world.dropNutrients(p.x, p.y);
     else if (current === "toxin") world.dropToxin(p.x, p.y);
     else if (fromMove) return;
-    else if (current === "pipette") {
+    else if (current === "pipette" && rackRef.current) {
+      dispenseReagent(rackRef.current, p);
+      return;
+    } else if (current === "pipette") {
       // 3D taps land on the free surface or the substrate: the tip reaches the upper part of the drop there
       const dose = PIPETTE_DOSES[pipetteDoseRef.current] ?? PIPETTE_DOSES[1] ?? 0.08;
       const amount = dose * world.geometry.volumeUl;
@@ -817,6 +942,8 @@ function DropletMain() {
         if (world.contains(p.x, p.y, 0)) {
           world.addSubstanceUniform(pipetteIdRef.current, amount);
         }
+      } else if (pipetteModeRef.current === "surface") {
+        if (world.contains(p.x, p.y, 0)) world.addSubstanceSurface(pipetteIdRef.current, amount);
       } else {
         world.addSubstance(
           pipetteIdRef.current,
@@ -1305,7 +1432,31 @@ function DropletMain() {
           />
         </div>
 
-        <div className="pointer-events-none flex justify-end px-3 pb-1">
+        <div className="pointer-events-none flex flex-wrap items-end justify-between gap-2 px-3 pb-1">
+          <div className={`flex min-w-0 items-end gap-1 ${lensOpen ? "w-full sm:w-auto" : ""}`}>
+            <LensBar
+              view={snap?.fieldView ?? null}
+              open={lensOpen}
+              onOpen={setLensOpen}
+              onView={(next) => {
+                worldRef.current?.setFieldView(next);
+                sync();
+              }}
+            />
+            <button
+              type="button"
+              aria-pressed={living.soundOn}
+              aria-label={living.soundOn ? "Выключить звук капли" : "Включить звук капли"}
+              title={living.soundOn ? "Выключить звук капли" : "Включить звук капли"}
+              onClick={living.toggleSound}
+              className={`pointer-events-auto flex size-9 shrink-0 items-center justify-center rounded-xl border border-line/70 ${
+                living.soundOn ? "bg-biolume text-biolume-ink" : "bg-ink-2/90 text-mist"
+              }`}
+            >
+              {living.soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            </button>
+          </div>
+          <div className="ml-auto shrink-0">
           <CameraHud
             show3d={show3d}
             preset3d={v3?.preset ?? "top"}
@@ -1359,6 +1510,7 @@ function DropletMain() {
               syncCam();
             }}
           />
+          </div>
         </div>
 
         <div
@@ -1529,6 +1681,43 @@ function DropletMain() {
                     setEventFeed((prev) => (eventFeedEqual(prev, nextFeed) ? prev : nextFeed));
                   }
                 }}
+                onClose={() => setActiveDrawer(null)}
+              >
+                <BookmarksPanel
+                  items={living.bookmarks}
+                  auto={living.autoMark}
+                  blocked={labBusy() ? "Идёт опыт лаборатории: сначала верните каплю." : ""}
+                  note={living.note}
+                  onAuto={living.setAutoMark}
+                  onSave={living.save}
+                  onRestore={restoreBookmark}
+                  onRemove={living.remove}
+                />
+              </EventFeedDrawer>
+            ) : null}
+
+            {activeDrawer === "reagents" && snap ? (
+              <ReagentRack
+                choice={rack}
+                mode={pipetteMode}
+                readout={`pH ${snap.medium.pH.toFixed(1)} · O₂ ${snap.medium.oxygen.toFixed(2)} · ${snap.counts.total} кл.`}
+                note={rackNote}
+                onChoose={chooseReagent}
+                onMode={(next) => {
+                  setPipetteMode(next);
+                  const item = rack ? reagentById(rack.id) : undefined;
+                  if (item) setRack({ id: item.id, dose: doseChips(item, next)[1] });
+                }}
+                onDispense={(next) => dispenseReagent(next)}
+                onCocktail={pourCocktail}
+                onClose={() => setActiveDrawer(null)}
+              />
+            ) : null}
+
+            {activeDrawer === "records" ? (
+              <RecordsPanel
+                rows={living.records}
+                onShow={showCell}
                 onClose={() => setActiveDrawer(null)}
               />
             ) : null}
@@ -1971,6 +2160,8 @@ function DropletMain() {
                 const world = worldRef.current;
                 if (world) world.mateId = null;
               }
+              // the dock button takes the simple pipette; the rack loads its own
+              if (nextTool === "pipette" && activeDrawer !== "reagents") setRack(null);
               setTool(nextTool);
               sync();
             }}
@@ -1989,6 +2180,12 @@ function DropletMain() {
             snap={snap}
             eventCount={eventFeed.length}
             scenarioActive={scenarioRun != null}
+            rackLabel={(() => {
+              const item = rack ? reagentById(rack.id) : undefined;
+              if (!rack || !item) return null;
+              const mode = deliveriesOf(item).includes(pipetteMode) ? pipetteMode : "spread";
+              return `${item.label}, ${formatDose(item, clampDose(item, mode, rack.dose))}`;
+            })()}
           />
         </div>
       </div>

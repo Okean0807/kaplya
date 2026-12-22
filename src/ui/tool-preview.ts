@@ -1,7 +1,7 @@
 import { PIPETTE_DOSES, rampRgb, substanceOf, type SubstanceId } from "../sim/chemistry/substances.ts";
 import { radiusOf, type Genome } from "../sim/world/shared.ts";
 
-export type PipetteDeliveryMode = "spread" | "uniform";
+export type PipetteDeliveryMode = "spread" | "uniform" | "surface";
 
 export type CursorPreview2D = {
   kind: "pipette" | "seed" | "cross" | "brush";
@@ -34,6 +34,8 @@ export function buildCursorPreview2D(opts: {
   pipetteId: SubstanceId;
   pipetteDoseIndex: number;
   pipetteMode: PipetteDeliveryMode;
+  /** Reagent chosen in the rack; replaces the substance and dose of the simple pipette. */
+  reagent?: { label: string; dose: string; tone: string; cells: boolean } | null;
   presetLabel: string;
   presetGene: Pick<Genome, "size" | "hue">;
   mate: { x: number; y: number; name?: string } | null;
@@ -45,8 +47,21 @@ export function buildCursorPreview2D(opts: {
     const def = substanceOf(opts.pipetteId);
     const dose = PIPETTE_DOSES[opts.pipetteDoseIndex] ?? PIPETTE_DOSES[1] ?? 0.08;
     const rgb = def ? rampRgb(def.display.palette, 0.85) : ([140, 224, 255] as [number, number, number]);
-    const tone = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
-    const label = `${def?.formula ?? opts.pipetteId} +${dose}`;
+    const tone = opts.reagent?.tone ?? `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    const label = opts.reagent ? `${opts.reagent.label} ${opts.reagent.dose}` : `${def?.formula ?? opts.pipetteId} +${dose}`;
+    if (opts.pipetteMode === "surface") {
+      return {
+        kind: "pipette",
+        x,
+        y,
+        radius: 18,
+        uniformRadius: Math.max(40, opts.membraneRadius0),
+        tone,
+        label,
+        sublabel: "на поверхность",
+        mode: "surface",
+      };
+    }
     if (opts.pipetteMode === "uniform") {
       return {
         kind: "pipette",
@@ -64,7 +79,7 @@ export function buildCursorPreview2D(opts: {
       kind: "pipette",
       x,
       y,
-      radius: pipetteDispersionRadiusWorld(opts.footprintRadiusWorld),
+      radius: pipetteDispersionRadiusWorld(opts.footprintRadiusWorld) * (opts.reagent?.cells ? 1.5 : 1),
       tone,
       label,
       sublabel: "точечно (spread)",

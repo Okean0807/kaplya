@@ -259,6 +259,7 @@ export type CellDetails = {
     glucose: number | null;
     antibiotic: number | null;
     copper: number | null;
+    peroxide: number | null;
     temperatureC: number;
   };
 
@@ -404,6 +405,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
   const glucoseField = world.chemicals.anyField("glucose");
   const antibioticField = world.chemicals.anyField("antibiotic");
   const copperField = world.chemicals.anyField("copper");
+  const peroxideField = world.chemicals.anyField("peroxide");
 
   const loci: CellLocusInfo[] = LOCI.map((locus, i) => {
     const isOn = genes ? present(genes, i) : true;
@@ -543,6 +545,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
       glucose: glucoseField ? glucoseField.sample(c.u, c.v, c.w) : null,
       antibiotic: antibioticField ? antibioticField.sample(c.u, c.v, c.w) : null,
       copper: copperField ? copperField.sample(c.u, c.v, c.w) : null,
+      peroxide: peroxideField ? peroxideField.sample(c.u, c.v, c.w) : null,
       temperatureC: world.temperature.celsius,
     },
 

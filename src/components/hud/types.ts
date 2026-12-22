@@ -7,7 +7,7 @@ export type Tool =
   "watch" | "light" | "nutrient" | "pipette" | "toxin" | "seed" | "favor" | "cross";
 
 export type DrawerId =
-  "env" | "species" | "genes" | "events" | "droplet" | "scenarios" | "share" | null;
+  "env" | "species" | "genes" | "events" | "droplet" | "scenarios" | "share" | "reagents" | "records" | null;
 
 export type EnvTab = "medium" | "droplet" | "fields" | "lab";
 
@@ -100,7 +100,7 @@ export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; lab
         { id: "doc", label: "DOC" },
         { id: "nutrient", label: "N/P" },
         ...(
-          ["phosphate", "ammonium", "nitrate", "glucose", "salt", "antibiotic", "copper"] as const
+          ["phosphate", "ammonium", "nitrate", "glucose", "salt", "antibiotic", "copper", "acid", "base", "bicarbonate", "peroxide", "chelator"] as const
         ).map((id) => ({
           id,
           label: substanceByView(id)?.display.menu ?? id,

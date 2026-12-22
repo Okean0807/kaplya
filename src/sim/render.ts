@@ -347,12 +347,20 @@ function drawCursorPreview(ctx: CanvasRenderingContext2D, world: World) {
   ctx.fillStyle = c.tone;
   ctx.lineWidth = Math.max(0.7, 1.5 * inv);
 
-  if (c.kind === "pipette" && c.mode === "uniform") {
+  if (c.kind === "pipette" && (c.mode === "uniform" || c.mode === "surface")) {
     const rim = Math.max(40, c.uniformRadius ?? world.membraneRadius(0));
-    ctx.globalAlpha = 0.06;
     ctx.beginPath();
     ctx.arc(CX, CY, rim, 0, Math.PI * 2);
+    if (c.mode === "surface") {
+      // a film: denser toward the rim, unlike the even tint of a mixed dose
+      const film = ctx.createRadialGradient(CX, CY, rim * 0.35, CX, CY, rim);
+      film.addColorStop(0, "transparent");
+      film.addColorStop(1, c.tone);
+      ctx.fillStyle = film;
+      ctx.globalAlpha = 0.45;
+    } else ctx.globalAlpha = 0.06;
     ctx.fill();
+    ctx.fillStyle = c.tone;
     ctx.globalAlpha = 0.55;
     ctx.setLineDash([6 * inv, 4 * inv]);
     ctx.stroke();
@@ -364,10 +372,15 @@ function drawCursorPreview(ctx: CanvasRenderingContext2D, world: World) {
     ctx.stroke();
   } else if (c.kind === "pipette") {
     const r = Math.max(6, c.radius);
-    ctx.globalAlpha = 0.14;
+    const cloud = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
+    cloud.addColorStop(0, c.tone);
+    cloud.addColorStop(1, "transparent");
+    ctx.fillStyle = cloud;
+    ctx.globalAlpha = 0.4;
     ctx.beginPath();
-    ctx.arc(c.x, c.y, r * 0.52, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = c.tone;
     ctx.globalAlpha = 0.88;
     ctx.setLineDash([4 * inv, 3 * inv]);
     ctx.beginPath();
