@@ -9,7 +9,7 @@
  * Concentrations are in "pool units": mass = mean concentration × droplet volume (µL).
  */
 
-export type SubstanceKind = "gas" | "nutrient" | "organic" | "salt" | "matrix" | "signal" | "drug" | "metal";
+export type SubstanceKind = "gas" | "nutrient" | "organic" | "salt" | "matrix" | "signal" | "drug" | "metal" | "ion" | "oxidant" | "chelator";
 
 /** Field names of ChemicalEnvironment that are diffused ScalarFields. */
 export type BaseSubstanceId =
@@ -25,8 +25,8 @@ export type BaseSubstanceId =
   | "signalB"
   | "signalC";
 
-/** Phase 11: fields that exist only after their first pipette dose. */
-export type LazySubstanceId = "glucose" | "antibiotic" | "copper";
+/** Phase 11 and 17: fields that exist only after their first pipette dose. */
+export type LazySubstanceId = "glucose" | "antibiotic" | "copper" | "acid" | "base" | "bicarbonate" | "peroxide" | "chelator";
 export type SubstanceId = BaseSubstanceId | LazySubstanceId;
 
 /** Linear colour ramp: channel = round(a + b·t), t in 0..1. Same for the 2D map and the 3D slice. */
@@ -73,7 +73,7 @@ export type SubstanceDef = {
   display: SubstanceDisplay;
   /** Entries of the assumptions registry (validate/registry.ts). */
   assumptions: string[];
-  /** The pipette may add it (nutrient, organic, salt, gas, drug, metal; not signal or matrix). */
+  /** The pipette may add it (nutrient, organic, salt, gas, drug, metal, ion, oxidant, chelator; not signal or matrix). */
   pipette: boolean;
   /** Phase 11: the field is created at the first dose (see chemistry/lazy.ts). */
   lazy?: boolean;
@@ -311,6 +311,121 @@ export const SUBSTANCES: readonly SubstanceDef[] = [
     lazy: true,
   },
   {
+    id: "acid",
+    name: "Сильная кислота (HCl)",
+    formula: "H⁺",
+    unit: "отн. ед.",
+    unitNote: "Эквиваленты сильной кислоты; 1 отн. ед. ≈ 364 мкэкв/л (A022). Фоновая щёлочность капли ≈ 0.3 отн. ед.",
+    diffusionUm2PerS: 3300, // HCl 3.3e-9 m²/s, ambipolar, dilute water at 25 °C
+    reference: 0,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "ion",
+    display: {
+      view: "acid",
+      menu: "кислота",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [130, 120], g: [70, 20], b: [50, 10] },
+      transfer: { low: [0.5, 0.2, 0.1], high: [1.0, 0.35, 0.2], gain: 3, curve: 1.2, cloud: 0.6 },
+    },
+    assumptions: ["A022", "A023"],
+    pipette: true,
+    lazy: true,
+  },
+  {
+    id: "base",
+    name: "Сильная щёлочь (NaOH)",
+    formula: "OH⁻",
+    unit: "отн. ед.",
+    unitNote: "Эквиваленты свободной щёлочи; 1 отн. ед. ≈ 364 мкэкв/л (A022). С CO₂ она превращается в HCO₃⁻.",
+    diffusionUm2PerS: 2130, // NaOH 2.13e-9 m²/s, ambipolar
+    reference: 0,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "ion",
+    display: {
+      view: "base",
+      menu: "щёлочь",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [60, 40], g: [60, 50], b: [140, 110] },
+      transfer: { low: [0.2, 0.2, 0.5], high: [0.45, 0.45, 1.0], gain: 3, curve: 1.2, cloud: 0.6 },
+    },
+    assumptions: ["A022", "A023"],
+    pipette: true,
+    lazy: true,
+  },
+  {
+    id: "bicarbonate",
+    name: "Гидрокарбонат (сода, буфер)",
+    formula: "HCO₃⁻",
+    unit: "отн. ед. углерода",
+    unitNote: "Единица = один атом C и один эквивалент щёлочности; 1 отн. ед. ≈ 364 мкМ (A022). Углерод учитывается в пуле C.",
+    diffusionUm2PerS: 1260, // NaHCO₃ 1.26e-9 m²/s, ambipolar
+    reference: 0,
+    elements: { C: 1, N: 0, P: 0 },
+    volatile: false,
+    kind: "ion",
+    display: {
+      view: "bicarbonate",
+      menu: "HCO₃⁻",
+      range: [0, 0.5],
+      digits: 2,
+      palette: { r: [60, 100], g: [100, 120], b: [110, 110] },
+      transfer: { low: [0.25, 0.4, 0.45], high: [0.65, 0.95, 0.95], gain: 2.8, curve: 1.2, cloud: 0.5 },
+    },
+    assumptions: ["A022", "A023"],
+    pipette: true,
+    lazy: true,
+  },
+  {
+    id: "peroxide",
+    name: "Перекись водорода",
+    formula: "H₂O₂",
+    unit: "отн. ед.",
+    unitNote: "1 отн. ед. ≈ 364 мкМ (A022). Молекула несёт два атома O: они входят в книгу кислорода при внесении и остаются в ней при распаде.",
+    diffusionUm2PerS: 1400, // 1.4e-9 m²/s, dilute water at 25 °C
+    reference: 0,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "oxidant",
+    display: {
+      view: "peroxide",
+      menu: "H₂O₂",
+      range: [0, 0.4],
+      digits: 3,
+      palette: { r: [120, 130], g: [110, 130], b: [150, 100] },
+      transfer: { low: [0.4, 0.35, 0.55], high: [1.0, 0.95, 1.0], gain: 3, curve: 1.2, cloud: 0.6 },
+    },
+    assumptions: ["A022", "A024"],
+    pipette: true,
+    lazy: true,
+  },
+  {
+    id: "chelator",
+    name: "Хелатор металлов (ЭДТА)",
+    formula: "EDTA",
+    unit: "отн. ед.",
+    unitNote: "Свободный хелатор; 1 отн. ед. ≈ 364 мкМ (A022) и связывает 1 отн. ед. Cu²⁺. Молекула не разлагается клетками, её C и N в общие книги не входят: учёт в собственной книге.",
+    diffusionUm2PerS: 600, // ~6e-10 m²/s, EDTA in dilute water
+    reference: 0,
+    elements: { C: 0, N: 0, P: 0 },
+    volatile: false,
+    kind: "chelator",
+    display: {
+      view: "chelator",
+      menu: "ЭДТА",
+      range: [0, 0.2],
+      digits: 3,
+      palette: { r: [70, 90], g: [120, 120], b: [80, 70] },
+      transfer: { low: [0.25, 0.45, 0.3], high: [0.65, 1.0, 0.6], gain: 3, curve: 1.2, cloud: 0.55 },
+    },
+    assumptions: ["A022", "A025"],
+    pipette: true,
+    lazy: true,
+  },
+  {
     id: "eps",
     name: "Внеклеточный матрикс (EPS)",
     formula: "EPS",
@@ -361,7 +476,7 @@ export const SUBSTANCES: readonly SubstanceDef[] = [
 const BY_ID = new Map<string, SubstanceDef>(SUBSTANCES.map((s) => [s.id, s]));
 
 export function isLazy(id: string): id is LazySubstanceId {
-  return id === "glucose" || id === "antibiotic" || id === "copper";
+  return substanceOf(id)?.lazy === true;
 }
 
 export function substanceOf(id: string): SubstanceDef | undefined {

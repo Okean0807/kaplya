@@ -18,7 +18,8 @@ import {
   antibioticGrowth,
   drugSensitivity,
 } from "../chemistry/phase11.ts";
-import { temperatureResponse } from "../chemistry/rates.ts";
+import { ammoniaDamage, copperAvailability } from "../chemistry/phase17.ts";
+import { phFromCo2, temperatureResponse } from "../chemistry/rates.ts";
 import { locusIndex, allele, type Locus } from "../genetics/genome.ts";
 import { transferAllele } from "../genetics/transfer.ts";
 import {
@@ -28,6 +29,7 @@ import {
 import { lightAvoid } from "../ecology/taxis.ts";
 import { uptakeCapacity, uptakeFactor } from "../ecology/trophic.ts";
 import {
+  antioxidantCapacity,
   defaultPhys,
   planPhysiology,
 } from "../physiology/model.ts";
@@ -388,6 +390,10 @@ export function metabolize(w: World, o: Organism, dt: number) {
   const glucoseHere = lazy?.fields.glucose?.sample(uv.u, uv.v, uv.w) ?? 0;
   const drugHere = lazy?.fields.antibiotic?.sample(uv.u, uv.v, uv.w) ?? 0;
   const copperHere = lazy?.fields.copper?.sample(uv.u, uv.v, uv.w) ?? 0;
+  // Phase 17: with acid, base or bicarbonate in the drop, pH also sets the free share of copper and ammonia (A023)
+  const ions = lazy?.hasIons() ?? false;
+  const peroxideHere = lazy?.fields.peroxide?.sample(uv.u, uv.v, uv.w) ?? 0;
+  const copperToxic = ions && copperHere > 0 ? copperHere * copperAvailability(sample.pH, phFromCo2(sample.co2, w.chemicals.alkalinity)) : copperHere;
   w.paintPhenotype(o, {
     oxygen: sample.oxygen,
     salt: sample.solids,
@@ -516,7 +522,8 @@ export function metabolize(w: World, o: Organism, dt: number) {
       pH: sample.pH,
       temperature: localT,
       osmolarity: sample.solids,
-      ...(copperHere > 0 ? { copper: copperHere } : {}),
+      ...(copperToxic > 0 ? { copper: copperToxic } : {}),
+      ...(peroxideHere > 0 ? { peroxide: peroxideHere } : {}),
     },
     velocity: Math.hypot(o.vx, o.vy),
     seeking: !o.dormant && o.sense > 0.15,
@@ -551,6 +558,10 @@ export function metabolize(w: World, o: Organism, dt: number) {
   if (copperHere > 0) {
     const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size), w.geometry.volumeUl);
     if (taken > 0) o.cu = (o.cu ?? 0) + taken;
+  }
+  if (peroxideHere > 0) {
+    const anti = antioxidantCapacity(genes?.a ? allele(genes, "oxygen") : 0.5, o.armor, genes?.a ? allele(genes, "heat") : 0.34);
+    w.chemicals.catalase(uv.u, uv.v, uv.w, anti, !o.dormant, dt, w.geometry.volumeUl);
   }
   o.phys = plan.phys;
   const harm = toxinHarm(w.toxinConcentration(o), o.armor);
@@ -616,6 +627,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.osmoticHurt = clamp(o.osmoticHurt + meta.damage.osmotic * dt, 0, 1.4);
   o.heatHurt = clamp(o.heatHurt + meta.damage.heat * dt, 0, 1.4);
   o.phHurt = clamp(o.phHurt + meta.damage.ph * dt, 0, 1.4);
+  if (ions) o.phHurt = clamp(o.phHurt + ammoniaDamage(sample.ammonium, sample.pH) * dt, 0, 1.4);
   o.nutrientStress = meta.state.nutrientStress;
   o.toxinStress = meta.state.toxinStress;
   if (harm > 0) {

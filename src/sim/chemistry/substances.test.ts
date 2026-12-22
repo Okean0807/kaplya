@@ -69,7 +69,7 @@ describe("substance registry", () => {
       assert.equal(s.pipette, s.kind !== "signal" && s.kind !== "matrix", `${s.id} pipette follows kind`);
       assert.equal(s.volatile, s.kind === "gas", `${s.id} volatile follows kind`);
     }
-    assert.deepEqual(pipetteSubstances().map((s) => s.id), ["oxygen", "carbonDioxide", "doc", "ammonium", "nitrate", "phosphate", "dissolvedSolids", "glucose", "antibiotic", "copper"]);
+    assert.deepEqual(pipetteSubstances().map((s) => s.id), ["oxygen", "carbonDioxide", "doc", "ammonium", "nitrate", "phosphate", "dissolvedSolids", "glucose", "antibiotic", "copper", "acid", "base", "bicarbonate", "peroxide", "chelator"]);
     assert.ok(ASSUMPTIONS.some((a) => a.id === "A010"));
   });
 
