@@ -67,5 +67,5 @@ for (const id of process.argv[2]?.split(",") ?? DEFAULT) {
   const rows = Array.from({ length: SEEDS }, (_, k) => measure(id, k * 101));
   const keys = Object.keys(rows[0]!) as (keyof (typeof rows)[number])[];
   const mean = Object.fromEntries(keys.map((k) => [k, Number((rows.reduce((s, r) => s + r[k], 0) / SEEDS).toPrecision(4))]));
-  console.log(JSON.stringify({ id, seeds: SEEDS, mean, oxidativeBySeed: rows.map((r) => r.oxidative), populationBySeed: rows.map((r) => r.population) }));
+  console.log(JSON.stringify({ id, seeds: SEEDS, mean, oxidativeBySeed: rows.map((r) => r.oxidative), birthsBySeed: rows.map((r) => r.births), populationBySeed: rows.map((r) => r.population) }));
 }

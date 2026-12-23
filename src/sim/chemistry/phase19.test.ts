@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ExperimentRunner } from "../lab/runner.ts";
+import { presetById } from "../lab/presets.ts";
+import { ASSUMPTIONS } from "../validate/registry.ts";
 import { CX, CY, PRESETS, World } from "../world.ts";
 import { ChemicalEnvironment, GRID_NZ } from "./environment.ts";
 import { ABX_BIND_RATE, CU_CELL_UPTAKE } from "./phase11.ts";
-import { catalaseRate } from "./phase17.ts";
+import { catalaseRate, OXIDATIVE_LETHAL_DAMAGE } from "./phase17.ts";
 import { layerShare } from "./phase19.ts";
 import type { SubstanceId } from "./substances.ts";
 
@@ -115,5 +118,53 @@ describe("Phase 19: uptake by a cell does not depend on the number of layers (A0
       const c = w.conservation();
       for (const key of ["carbon", "nitrogen", "phosphorus", "oxygen"] as const) near(c[key].residual, 0, 1e-9, `seed ${seed} ${key}`);
     }
+  });
+});
+
+/** One run of a preset: births, living cells, deaths the model itself calls oxidative, highest damage of a living cell. */
+function outcome(id: string, k: number) {
+  const preset = presetById(id)!;
+  const runner = new ExperimentRunner();
+  runner.definition = { ...structuredClone(preset), replicates: 1, seed: preset.seed + k * 101 };
+  const w = new World(runner.definition.seed);
+  runner.start(w);
+  let oxidative = 0;
+  const note = w.note.bind(w);
+  w.note = (...args: Parameters<World["note"]>) => {
+    if (args[0] === "death" && args[1] === "oxidative") oxidative++;
+    note(...args);
+  };
+  let peakDamage = 0;
+  while (runner.status === "running") {
+    runner.advance(w, 1);
+    for (const o of w.orgs) if (!o.dead) peakDamage = Math.max(peakDamage, o.phys?.damage ?? 0);
+  }
+  let births = 0;
+  for (const l of w.lineages.values()) births += l.births;
+  return { births, living: w.living(), oxidative, peakDamage };
+}
+const eightSeeds = (id: string) => Array.from({ length: 8 }, (_, k) => outcome(id, k));
+const total = <K extends string>(rows: readonly Record<K, number>[], key: K) => rows.reduce((s, r) => s + r[key], 0);
+
+describe("Phase 19: weak stress and oxidative death (A016, A026)", () => {
+  for (const [control, stressed] of [["edta-control", "edta-half"], ["peroxide-dose-0", "peroxide-dose-0.1"]] as const) {
+    it(`${stressed}: weak stress lowers births on 8 seeds although more cells are alive at the end`, () => {
+      const c = eightSeeds(control);
+      const s = eightSeeds(stressed);
+      assert.ok(total(s, "births") < total(c, "births"), `births ${total(s, "births")} vs ${total(c, "births")}`);
+      s.forEach((r, k) => assert.ok(r.births <= c[k]!.births, `seed ${k}: births ${r.births} vs ${c[k]!.births}`));
+      assert.ok(total(s, "living") > total(c, "living"), "persisters age slower, so the living count hides the harm");
+    });
+  }
+
+  it("copper kills by oxidation at the lethal limit, a drop without copper does not", () => {
+    const copper = eightSeeds("copper-weak-eps");
+    assert.ok(total(copper, "oxidative") > 0, "oxidative deaths under copper");
+    for (const r of copper) assert.ok(r.peakDamage <= OXIDATIVE_LETHAL_DAMAGE, `damage ${r.peakDamage}`);
+    assert.equal(total(eightSeeds("copper-control"), "oxidative"), 0);
+  });
+
+  it("registers the assumption", () => {
+    assert.ok(ASSUMPTIONS.some((a) => a.id === "A029"));
   });
 });
