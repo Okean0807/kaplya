@@ -4,8 +4,8 @@ import type { Domain } from "../sim/chemistry/phase12.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../sim/chemistry/phase17.ts";
 import type { PhysioState } from "../sim/microbial/types.ts";
 import { ROLE_LABEL, type FieldView, type Role } from "../sim/world/shared.ts";
-import { DOMAIN_LABEL, LOCUS_LABEL, PHYSIO_LABEL, type CellDetails, type CellLocusInfo } from "./inspect.ts";
-import { formatDose, type Reagent, type ReagentTab } from "./reagents.ts";
+import { DOMAIN_LABEL, LOCUS_LABEL, PHYSIO_LABEL, type CellDetails, type CellLocusInfo, type DivisionGateId, ZONE_LABEL } from "./inspect.ts";
+import { doseChips, formatDose, type Reagent, type ReagentTab } from "./reagents.ts";
 import { formatUm } from "./scale-bar.ts";
 import type { PipetteDeliveryMode } from "./tool-preview.ts";
 import type { StorageLike } from "./tour.ts";
@@ -189,11 +189,11 @@ export const reagentName = (r: Reagent, science: boolean) => (science ? r.label 
 export const reagentRole = (r: Reagent, science: boolean) => (science ? r.role : (PLAIN_REAGENT[r.id]?.role ?? r.role));
 
 /** Dose in the scientific view; in the plain one only counts are shown, the rest is said by «Мало / Норма / Ударная». */
-export function reagentDose(r: Reagent, dose: number, science: boolean): string {
+export function reagentDose(r: Reagent, mode: PipetteDeliveryMode, dose: number, science: boolean): string {
   if (science) return formatDose(r, dose);
   if (r.kind.type === "phage") return `${Math.round(dose)} вирусов`;
   if (r.kind.type === "cells") return `${Math.round(dose)} клеток`;
-  const share = dose / r.doses[1];
+  const share = dose / doseChips(r, mode)[1];
   return share < 0.6 ? "мало" : share <= 1.6 ? "норма" : "много";
 }
 
@@ -229,3 +229,28 @@ export function healthShare(damage: number): number {
 
 export const deliveryName = (id: PipetteDeliveryMode) => ({ spread: "В одну точку", uniform: "Во всю каплю", surface: "На поверхность" })[id];
 export const reagentTabName = (id: ReagentTab) => ({ food: "Еда", gases: "Газы и кислотность", stress: "Яды и защита", biology: "Живое и вирусы" })[id];
+
+const PLAIN_ZONE: Record<CellDetails["zone"], string> = { surface: "У поверхности", interior: "В толще воды", bottom: "У дна", contact: "У края капли" };
+export const zoneName = (id: CellDetails["zone"], science: boolean) => (science ? ZONE_LABEL : PLAIN_ZONE)[id];
+
+export const PLAIN_STRESS: Record<keyof CellDetails["stresses"], string> = {
+  hypoxia: "Мало кислорода",
+  osmotic: "Солёная вода",
+  heat: "Тепло или холод",
+  ph: "Кислотность",
+  toxin: "Яды",
+  nutrient: "Голод",
+  wound: "Рана",
+};
+
+export const PLAIN_GATE: Record<DivisionGateId, string> = {
+  state: "Не спит",
+  age: "Подросла",
+  energy: "Хватает энергии",
+  maturity: "Тело выросло",
+  reserve: "Есть запас для потомка",
+  space: "Есть место рядом",
+};
+
+/** The model keeps the energy of a cell at 90 or lower. */
+export const energyShare = (energy: number) => Math.min(1, Math.max(0, energy / 90));

@@ -4,14 +4,17 @@ import { describe, it } from "node:test";
 import { pipetteSubstances, SUBSTANCES } from "../sim/chemistry/substances.ts";
 import { LOCI } from "../sim/genetics/genome.ts";
 import { ROLE_KEYS } from "../sim/world/shared.ts";
-import { DOMAIN_LABEL, PHYSIO_LABEL } from "./inspect.ts";
+import { DOMAIN_LABEL, PHYSIO_LABEL, ZONE_LABEL } from "./inspect.ts";
 import {
   PLAIN_FIELD,
   PLAIN_SUBSTANCE,
+  PLAIN_GATE,
+  PLAIN_STRESS,
   acidityName,
   cellStatus,
   cocktailText,
   domainName,
+  energyShare,
   healthShare,
   infectionName,
   lengthName,
@@ -24,8 +27,9 @@ import {
   roleName,
   saveScience,
   substanceName,
+  zoneName,
 } from "./plain-language.ts";
-import { COCKTAILS, REAGENTS, reagentById } from "./reagents.ts";
+import { COCKTAILS, REAGENTS, deliveriesOf, doseChips, reagentById } from "./reagents.ts";
 
 const BANNED_CLAIMS_RE =
   /(физически точн|реалистичн|доказывает биолог|как в природе|настоящая биолог|верифицирован|calibrated against real|true to nature|physically exact)/i;
@@ -43,6 +47,8 @@ describe("plain language", () => {
     for (const [id, text] of Object.entries(PLAIN_FIELD)) plainOk(text, id);
     for (const id of Object.keys(PHYSIO_LABEL) as (keyof typeof PHYSIO_LABEL)[]) plainOk(physioName(id, false), id);
     for (const id of Object.keys(DOMAIN_LABEL) as (keyof typeof DOMAIN_LABEL)[]) plainOk(domainName(id, false), id);
+    for (const id of Object.keys(ZONE_LABEL) as (keyof typeof ZONE_LABEL)[]) plainOk(zoneName(id, false), id);
+    for (const text of [...Object.values(PLAIN_STRESS), ...Object.values(PLAIN_GATE)]) plainOk(text, "cell card");
     for (const id of ROLE_KEYS) plainOk(roleName(id, false), id);
     for (const id of [...LOCI, "catalase" as const]) plainOk(locusName(id, false), id);
     for (const lysogenic of [true, false]) plainOk(infectionName({ lysogenic }, false), "infection");
@@ -50,7 +56,11 @@ describe("plain language", () => {
     for (const r of REAGENTS) {
       plainOk(reagentName(r, false), r.id);
       plainOk(reagentRole(r, false), r.id);
-      for (const d of r.doses) plainOk(reagentDose(r, d, false), r.id);
+      for (const mode of deliveriesOf(r)) {
+        const words = doseChips(r, mode).map((d) => reagentDose(r, mode, d, false));
+        for (const text of words) plainOk(text, r.id);
+        if (r.kind.type === "substance") assert.deepEqual(words, ["мало", "норма", "много"], `${r.id} ${mode}`);
+      }
     }
     for (const c of COCKTAILS) {
       plainOk(cocktailText(c, false).label, c.id);
@@ -84,6 +94,7 @@ describe("plain language", () => {
     assert.equal(cell({ physio: "persister", physiology: { damage: 1.4 } }).text, "В спячке (защита)");
     assert.equal(cell({ infection: { lysogenic: false, latent: true, elapsed: 0 }, physio: "dormant" }).text, "Заражена вирусом");
     assert.deepEqual([0, 1, 2, 9].map(healthShare), [1, 0.5, 0, 0]);
+    assert.deepEqual([-3, 0, 45, 90, 200].map(energyShare), [0, 0, 0.5, 1, 1]);
   });
 
   it("remembers the switch, starts plain and survives a closed storage", () => {

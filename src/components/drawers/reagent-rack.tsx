@@ -209,12 +209,12 @@ function ReagentCard({
                 {label}
               </button>
             ))}
-            <span className="text-xs tabular-nums text-mist">{reagentDose(reagent, dose, science)}</span>
+            <span className="text-xs tabular-nums text-mist">{reagentDose(reagent, active, dose, science)}</span>
           </div>
           <input
             type="range"
             aria-label={`Доза: ${name}`}
-            aria-valuetext={reagentDose(reagent, dose, science)}
+            aria-valuetext={reagentDose(reagent, active, dose, science)}
             min={range.min}
             max={range.max}
             step={range.step}

@@ -65,7 +65,7 @@ export function TopHud({
           <HudIconButton label={snap?.paused ? "Пуск" : "Пауза"} pressed={snap?.paused ?? false} tone="alert" onClick={onTogglePause}>
             {snap?.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
           </HudIconButton>
-          <div role="group" aria-label="Вид" className="flex h-10 overflow-hidden rounded-xl border border-line/70 bg-ink-2/90 text-xs font-medium">
+          <div role="group" aria-label="Вид" className="flex h-10 overflow-hidden rounded-xl bg-ink-2/90 text-xs font-medium ring-1 ring-inset ring-line/70">
             {(["2d", "3d"] as const).map((id) => {
               const off = id === "3d" && !glOk;
               return (

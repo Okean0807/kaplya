@@ -32,7 +32,6 @@ import {
 } from "@/view3d/support";
 import type { MicroscopeMode } from "@/view3d/microscope";
 import type { View3D, View3DState } from "@/view3d/scene";
-import { Sheet3D } from "@/components/sheet3d";
 import { UM_PER_WORLD } from "@/sim/physics/units";
 import { MICROSCOPE_ZOOM_2D, panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
@@ -123,7 +122,7 @@ import {
 import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
 import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
-import { CellInspector } from "@/components/microscope/cell-inspector";
+import { CellCard } from "@/components/microscope/cell-card";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
 import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
 
@@ -704,7 +703,7 @@ function DropletMain() {
     const tone = reagentTone(item);
     const reagent = {
       label: reagentName(item, science),
-      dose: reagentDose(item, dose, science),
+      dose: reagentDose(item, mode, dose, science),
       tone,
       cells: item.kind.type !== "substance",
     };
@@ -732,7 +731,7 @@ function DropletMain() {
     });
     setRackNote(
       got > 0
-        ? `Внесено: ${reagentName(item, science)}, ${reagentDose(item, got, science)}`
+        ? `Внесено: ${reagentName(item, science)}, ${reagentDose(item, mode, got, science)}`
         : item.kind.type === "phage"
           ? `${reagentName(item, science)}: некого заражать, рядом нет живых клеток.`
           : item.kind.type === "cells"
@@ -1332,7 +1331,7 @@ function DropletMain() {
     const info = TOOLS.find((t) => t.id === tool);
     if (tool === "pipette" && rack && item) {
       const mode = deliveriesOf(item).includes(pipetteMode) ? pipetteMode : "spread";
-      return `${reagentName(item, science)} · ${reagentDose(item, clampDose(item, mode, rack.dose), science)}: коснитесь капли`;
+      return `${reagentName(item, science)} · ${reagentDose(item, mode, clampDose(item, mode, rack.dose), science)}: коснитесь капли`;
     }
     if (tool === "cross" && snap?.mateId) return "Скрестить: теперь коснитесь второй клетки";
     return info ? `${info.label}: ${info.hint}` : "";
@@ -2115,62 +2114,58 @@ function DropletMain() {
           </div>
           {cellDetails ? (
             <div className={`pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
-              <Sheet3D
-                resetKey={cellDetails.id}
-                title={`${cellDetails.name} · ${cellDetails.roleLabel}`}
-              >
-                <CellInspector
-                  details={cellDetails}
-                  microscopeOn={microscopeOn}
-                  follow={follow}
-                  matePending={snap?.mateId === cellDetails.id}
-                  highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
-                  onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
-                  onOpenLab={() => setLabCell(cellDetails)}
-                  onToggleFollow={() => applyFollow(!follow)}
-                  onFeed={() => {
-                    worldRef.current?.feedSelected();
-                    sync();
-                  }}
-                  onSplit={() => {
-                    worldRef.current?.splitSelected();
-                    sync();
-                  }}
-                  onMutate={() => {
-                    worldRef.current?.mutateSelected();
-                    sync();
-                  }}
-                  onCross={() => {
-                    const world = worldRef.current;
-                    if (!world || cellDetails.dormant) return;
-                    world.mateId = cellDetails.id;
-                    setTool("cross");
-                    sync();
-                  }}
-                  onShed={() => {
-                    worldRef.current?.shedSelected();
-                    setActiveDrawer("genes");
-                    sync();
-                  }}
-                  onRemove={() => {
-                    worldRef.current?.removeSelected();
-                    sync();
-                  }}
-                  onClose={() => {
-                    if (worldRef.current) worldRef.current.selectedId = null;
-                    sync();
-                  }}
-                  onKin={() => {
-                    const world = worldRef.current;
-                    if (!world) return;
-                    const on = world.highlightLineage !== cellDetails.lineageId;
-                    world.highlightLineage = on ? cellDetails.lineageId : null;
-                    applyFollow(on);
-                    setActiveDrawer("species");
-                    sync();
-                  }}
-                />
-              </Sheet3D>
+              <CellCard
+                key={cellDetails.id}
+                details={cellDetails}
+                microscopeOn={microscopeOn}
+                follow={follow}
+                matePending={snap?.mateId === cellDetails.id}
+                highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
+                onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
+                onOpenLab={() => setLabCell(cellDetails)}
+                onToggleFollow={() => applyFollow(!follow)}
+                onFeed={() => {
+                  worldRef.current?.feedSelected();
+                  sync();
+                }}
+                onSplit={() => {
+                  worldRef.current?.splitSelected();
+                  sync();
+                }}
+                onMutate={() => {
+                  worldRef.current?.mutateSelected();
+                  sync();
+                }}
+                onCross={() => {
+                  const world = worldRef.current;
+                  if (!world || cellDetails.dormant) return;
+                  world.mateId = cellDetails.id;
+                  setTool("cross");
+                  sync();
+                }}
+                onShed={() => {
+                  worldRef.current?.shedSelected();
+                  setActiveDrawer("genes");
+                  sync();
+                }}
+                onRemove={() => {
+                  worldRef.current?.removeSelected();
+                  sync();
+                }}
+                onClose={() => {
+                  if (worldRef.current) worldRef.current.selectedId = null;
+                  sync();
+                }}
+                onKin={() => {
+                  const world = worldRef.current;
+                  if (!world) return;
+                  const on = world.highlightLineage !== cellDetails.lineageId;
+                  world.highlightLineage = on ? cellDetails.lineageId : null;
+                  applyFollow(on);
+                  setActiveDrawer("species");
+                  sync();
+                }}
+              />
             </div>
           ) : null}
           <ToolDock
