@@ -56,8 +56,7 @@ export function ReagentRack({
   return (
     <section
       aria-label="Стойка реагентов"
-      // phones: a short sheet, the drop stays in sight; wide screens: a column at the left, beside the drop
-      className="max-h-[42dvh] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md lg:fixed lg:bottom-56 lg:left-3 lg:z-10 lg:max-h-[calc(100dvh-27.5rem)] lg:w-[27rem]"
+      className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">

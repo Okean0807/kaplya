@@ -1475,8 +1475,7 @@ function DropletMain() {
           />
         </div>
 
-        <div className="pointer-events-none flex flex-wrap items-end justify-between gap-2 px-3 pb-1">
-          <div className="ml-auto shrink-0">
+        <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails ? "sm:pr-[24rem]" : ""}`}>
           <CameraHud
             show3d={show3d}
             preset3d={v3?.preset ?? "top"}
@@ -1522,16 +1521,23 @@ function DropletMain() {
               syncCam();
             }}
           />
-          </div>
         </div>
 
         <div
           ref={botRef}
-          className={`pointer-events-auto flex flex-col gap-2 ${show3d ? "p-2" : "p-3"} ${
-            activeDrawer != null ? "max-h-[72%]" : "max-h-1/2"
-          }`}
+          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[62%] sm:max-h-[72%]" : "max-h-[70%]"}`}
         >
-          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+          {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
+          <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:max-h-[calc(100dvh-10.5rem)] lg:w-[26rem]">
+            <SectionTabs
+              tool={tool}
+              activeDrawer={activeDrawer}
+              envTab={envTab}
+              eventCount={eventFeed.length}
+              scenarioActive={scenarioRun != null}
+              onEntry={openEntry}
+            />
+          <div className="pointer-events-auto flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain empty:hidden">
             {counts && counts.total === 0 ? (
               <p className="rounded-2xl border border-line bg-ink-2/85 px-3 py-2 text-sm text-mist backdrop-blur-md">
                 Капля пуста. Посейте жизнь или начните заново.
@@ -1607,74 +1613,6 @@ function DropletMain() {
                 onStop={handleStopScenario}
               />
             ) : null}
-
-            {cellDetails ? (
-              <Sheet3D
-                resetKey={cellDetails.id}
-                title={`${cellDetails.name} · ${cellDetails.roleLabel}`}
-              >
-                <CellInspector
-                  details={cellDetails}
-                  microscopeOn={microscopeOn}
-                  follow={follow}
-                  matePending={snap?.mateId === cellDetails.id}
-                  highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
-                  onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
-                  onOpenLab={() => setLabCell(cellDetails)}
-                  onToggleFollow={() => applyFollow(!follow)}
-                  onFeed={() => {
-                    worldRef.current?.feedSelected();
-                    sync();
-                  }}
-                  onSplit={() => {
-                    worldRef.current?.splitSelected();
-                    sync();
-                  }}
-                  onMutate={() => {
-                    worldRef.current?.mutateSelected();
-                    sync();
-                  }}
-                  onCross={() => {
-                    const world = worldRef.current;
-                    if (!world || cellDetails.dormant) return;
-                    world.mateId = cellDetails.id;
-                    setTool("cross");
-                    sync();
-                  }}
-                  onShed={() => {
-                    worldRef.current?.shedSelected();
-                    setActiveDrawer("genes");
-                    sync();
-                  }}
-                  onRemove={() => {
-                    worldRef.current?.removeSelected();
-                    sync();
-                  }}
-                  onClose={() => {
-                    if (worldRef.current) worldRef.current.selectedId = null;
-                    sync();
-                  }}
-                  onKin={() => {
-                    const world = worldRef.current;
-                    if (!world) return;
-                    const on = world.highlightLineage !== cellDetails.lineageId;
-                    world.highlightLineage = on ? cellDetails.lineageId : null;
-                    applyFollow(on);
-                    setActiveDrawer("species");
-                    sync();
-                  }}
-                />
-              </Sheet3D>
-            ) : null}
-
-            <SectionTabs
-              tool={tool}
-              activeDrawer={activeDrawer}
-              envTab={envTab}
-              eventCount={eventFeed.length}
-              scenarioActive={scenarioRun != null}
-              onEntry={openEntry}
-            />
 
             {activeDrawer === "events" ? (
               <EventFeedDrawer
@@ -2174,7 +2112,67 @@ function DropletMain() {
               />
             ) : null}
           </div>
-
+          </div>
+          {cellDetails ? (
+            <div className={`pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
+              <Sheet3D
+                resetKey={cellDetails.id}
+                title={`${cellDetails.name} · ${cellDetails.roleLabel}`}
+              >
+                <CellInspector
+                  details={cellDetails}
+                  microscopeOn={microscopeOn}
+                  follow={follow}
+                  matePending={snap?.mateId === cellDetails.id}
+                  highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
+                  onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
+                  onOpenLab={() => setLabCell(cellDetails)}
+                  onToggleFollow={() => applyFollow(!follow)}
+                  onFeed={() => {
+                    worldRef.current?.feedSelected();
+                    sync();
+                  }}
+                  onSplit={() => {
+                    worldRef.current?.splitSelected();
+                    sync();
+                  }}
+                  onMutate={() => {
+                    worldRef.current?.mutateSelected();
+                    sync();
+                  }}
+                  onCross={() => {
+                    const world = worldRef.current;
+                    if (!world || cellDetails.dormant) return;
+                    world.mateId = cellDetails.id;
+                    setTool("cross");
+                    sync();
+                  }}
+                  onShed={() => {
+                    worldRef.current?.shedSelected();
+                    setActiveDrawer("genes");
+                    sync();
+                  }}
+                  onRemove={() => {
+                    worldRef.current?.removeSelected();
+                    sync();
+                  }}
+                  onClose={() => {
+                    if (worldRef.current) worldRef.current.selectedId = null;
+                    sync();
+                  }}
+                  onKin={() => {
+                    const world = worldRef.current;
+                    if (!world) return;
+                    const on = world.highlightLineage !== cellDetails.lineageId;
+                    world.highlightLineage = on ? cellDetails.lineageId : null;
+                    applyFollow(on);
+                    setActiveDrawer("species");
+                    sync();
+                  }}
+                />
+              </Sheet3D>
+            </div>
+          ) : null}
           <ToolDock
             tool={tool}
             toolLabel={toolLabel}
