@@ -6,6 +6,7 @@ import type { SubstrateId } from "@/sim/physics/surface";
 import { SEASON_LABEL, WEATHER_LABEL } from "@/sim/world/shared";
 import type { LabDashboard } from "@/sim/lab/runner";
 import { LabPanel, type AuditCard } from "@/components/lab-panel";
+import { DropSummary } from "@/components/drawers/drop-summary";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import {
   ENVIRONMENT_PROFILES,
@@ -17,6 +18,7 @@ import {
 } from "@/ui/environment-profiles";
 import {
   FIELD_GROUPS,
+  ru,
   wordChem,
   wordExposure,
   wordLight,
@@ -160,6 +162,8 @@ export function EnvironmentDrawer({
             Снаружи {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
             {" · "}
             {droplet.volumeUl.toFixed(2)} мкл
+            {" · "}
+            {snap.species} {ru(snap.species, "вид", "вида", "видов")}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-muted">
             Дождь настежь разливает каплю почти в десять раз: вода пресная, жизнь редеет, потом капля снова
@@ -464,6 +468,7 @@ export function EnvironmentDrawer({
 
       {activeTab === "fields" ? (
         <div className="mt-3 flex flex-col gap-3">
+          <DropSummary snap={snap} />
           {FIELD_GROUPS.map((group) => (
             <div key={group.title}>
               <p className="text-xs text-muted">{group.title}</p>

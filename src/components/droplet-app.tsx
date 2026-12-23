@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Volume2, VolumeX, X } from "lucide-react";
+import { X } from "lucide-react";
 import { PRESETS, ROLE_LABEL, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
 import type { SubstrateId } from "@/sim/physics/surface";
@@ -82,7 +82,7 @@ import {
 import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
 import { RecordsPanel } from "@/components/drawers/records-panel";
 import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
-import { LensBar } from "@/components/hud/lens-bar";
+import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
@@ -114,7 +114,7 @@ import {
 } from "@/ui/share-config";
 import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
 import { ToolDock } from "@/components/hud/tool-dock";
-import { TopHud } from "@/components/hud/top-hud";
+import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { CellInspector } from "@/components/microscope/cell-inspector";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
 import { PRESET_LIST, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
@@ -194,7 +194,8 @@ function DropletMain() {
   const [pipetteMode, setPipetteMode] = useState<PipetteDeliveryMode>("spread");
   const [rack, setRack] = useState<RackChoice | null>(null);
   const [rackNote, setRackNote] = useState("");
-  const [lensOpen, setLensOpen] = useState(false);
+  const [hudMenu, setHudMenu] = useState<HudMenu>(null);
+  const hudMenuRef = useRef<HudMenu>(null);
   const [hint, setHint] = useState(true);
   const [news, setNews] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
@@ -209,7 +210,6 @@ function DropletMain() {
   const [v3, setV3] = useState<View3DState | null>(null);
   const [qualityChoice, setQualityChoice] = useState("auto");
   const [layer, setLayer] = useState(2);
-  const [topOpen, setTopOpen] = useState(true);
   const [barOpen, setBarOpen] = useState(false);
   const [microscopeOn, setMicroscopeOn] = useState(false);
   const [opticalMode, setOpticalMode] = useState<MicroscopeMode>("bright");
@@ -277,6 +277,7 @@ function DropletMain() {
   presetIdRef.current = preset;
   activeDrawerRef.current = activeDrawer;
   shortcutsOpenRef.current = shortcutsOpen;
+  hudMenuRef.current = hudMenu;
   tourOpenRef.current = tourOpen;
   pendingImportRef.current = pendingImport;
   scenarioRunRef.current = scenarioRun;
@@ -308,7 +309,6 @@ function DropletMain() {
     snap?.selected?.id,
     view,
     snap?.fieldView,
-    topOpen,
     barOpen,
     show3d,
     microscopeOn,
@@ -353,7 +353,6 @@ function DropletMain() {
     setQualityChoice(loadQualityChoice());
     setScience(loadScience(window.localStorage));
     if (gl && loadViewMode() === "3d") setView("3d");
-    if (window.innerWidth < 640) setTopOpen(false);
     if (localStorage.getItem("kaplya-hint") === "1") setHint(false);
     if (
       localStorage.getItem("kaplya-hint") === "1" &&
@@ -781,6 +780,16 @@ function DropletMain() {
     setCam((prev) => (cameraHudEqual(prev, nextHud) ? prev : nextHud));
   }
 
+  function resetZoom() {
+    if (view3dRef.current) {
+      view3dRef.current.home();
+      setV3(view3dRef.current.state());
+      return;
+    }
+    resetCamera();
+    syncCam();
+  }
+
   function applyFollow(on: boolean) {
     if (view3dRef.current) {
       view3dRef.current.setFollow(on);
@@ -879,6 +888,10 @@ function DropletMain() {
     if (tourOpenRef.current) {
       saveTourRecord(window.localStorage, "skipped");
       setTourOpen(false);
+      return;
+    }
+    if (hudMenuRef.current && !shortcutsOpenRef.current) {
+      setHudMenu(null);
       return;
     }
     const world = worldRef.current;
@@ -1330,8 +1343,8 @@ function DropletMain() {
         <TopHud
           containerRef={topRef}
           snap={snap}
-          topOpen={topOpen}
-          onToggleOpen={() => setTopOpen((v) => !v)}
+          menu={hudMenu}
+          onMenu={setHudMenu}
           onTogglePause={() => {
             worldRef.current?.togglePause();
             sync();
@@ -1340,25 +1353,30 @@ function DropletMain() {
             worldRef.current?.setSpeed(speed);
             sync();
           }}
-          onSetPerfMode={(mode) => {
-            worldRef.current?.setPerformanceMode(mode);
-            sync();
-          }}
           view={view}
           glOk={glOk}
           onChooseView={chooseView}
-          microscopeOn={microscopeOn}
-          onToggleMicroscope={() => setMicroscopeActive(!microscopeOn)}
+          layersOn={microscopeOn || snap?.fieldView != null}
           shortcutsOpen={shortcutsOpen}
-          onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
-          eventItems={eventFeed}
-          eventsOpen={activeDrawer === "events"}
-          onToggleEvents={() => setActiveDrawer((prev) => (prev === "events" ? null : "events"))}
-          activeProfileLabel={
-            activeProfileId ? environmentProfileOf(activeProfileId).shortLabel : null
-          }
-          volumeHeld={volumeHeld}
-          view3dSlot={
+          onToggleShortcuts={() => {
+            setHudMenu(null);
+            setShortcutsOpen((prev) => !prev);
+          }}
+          layersSlot={
+            <LayersPanel
+              view={snap?.fieldView ?? null}
+              onView={(next) => {
+                worldRef.current?.setFieldView(next);
+                sync();
+              }}
+              microscopeOn={microscopeOn}
+              onToggleMicroscope={() => {
+                setMicroscopeActive(!microscopeOn);
+                setHudMenu(null);
+              }}
+              onResetZoom={resetZoom}
+              glOk={glOk}
+              view3dSlot={
             show3d && v3 && view3dRef.current ? (
               <Suspense fallback={null}>
                 <View3DBar
@@ -1398,13 +1416,8 @@ function DropletMain() {
                 />
               </Suspense>
             ) : null
-          }
-          trendSlot={
-            snap && snap.history.length > 1 ? (
-              <div className="hidden max-w-xs sm:block">
-                <Trend history={snap.history} />
-              </div>
-            ) : null
+              }
+            />
           }
         />
 
@@ -1441,29 +1454,6 @@ function DropletMain() {
         </div>
 
         <div className="pointer-events-none flex flex-wrap items-end justify-between gap-2 px-3 pb-1">
-          <div className={`flex min-w-0 items-end gap-1 ${lensOpen ? "w-full sm:w-auto" : ""}`}>
-            <LensBar
-              view={snap?.fieldView ?? null}
-              open={lensOpen}
-              onOpen={setLensOpen}
-              onView={(next) => {
-                worldRef.current?.setFieldView(next);
-                sync();
-              }}
-            />
-            <button
-              type="button"
-              aria-pressed={living.soundOn}
-              aria-label={living.soundOn ? "Выключить звук капли" : "Включить звук капли"}
-              title={living.soundOn ? "Выключить звук капли" : "Включить звук капли"}
-              onClick={living.toggleSound}
-              className={`pointer-events-auto flex size-9 shrink-0 items-center justify-center rounded-xl border border-line/70 ${
-                living.soundOn ? "bg-biolume text-biolume-ink" : "bg-ink-2/90 text-mist"
-              }`}
-            >
-              {living.soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-            </button>
-          </div>
           <div className="ml-auto shrink-0">
           <CameraHud
             show3d={show3d}
@@ -1499,15 +1489,7 @@ function DropletMain() {
               zoomCenter(canvas, 1 / 1.18, insetsRef.current);
               syncCam();
             }}
-            onResetZoom={() => {
-              if (view3dRef.current) {
-                view3dRef.current.home();
-                setV3(view3dRef.current.state());
-                return;
-              }
-              resetCamera();
-              syncCam();
-            }}
+            onResetZoom={resetZoom}
             onToggleFollow={() => {
               if (view3dRef.current) {
                 view3dRef.current.setFollow(!view3dRef.current.state().follow);
@@ -2325,50 +2307,4 @@ function GeneStudy({ hgt, onClose }: { hgt: Snapshot["hgt"]; onClose: () => void
       </p>
     </div>
   );
-}
-
-function Trend({ history }: { history: Snapshot["history"] }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const cssW = canvas.clientWidth || 240;
-    const cssH = canvas.clientHeight || 48;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
-    const style = getComputedStyle(document.documentElement);
-    const colors = [
-      style.getPropertyValue("--color-role-photo").trim() || "#c6e35a",
-      style.getPropertyValue("--color-role-graze").trim() || "#e2a63a",
-      style.getPropertyValue("--color-role-hunt").trim() || "#ff5d73",
-      style.getPropertyValue("--color-role-scavenge").trim() || "#b48cff",
-      style.getPropertyValue("--color-role-filter").trim() || "#3ec8d8",
-      style.getPropertyValue("--color-role-sip").trim() || "#ff8ec7",
-      style.getPropertyValue("--color-role-latch").trim() || "#ff9a62",
-      style.getPropertyValue("--color-role-venom").trim() || "#6dffa8",
-    ];
-    const keys = ["photo", "graze", "hunt", "scavenge", "filter", "sip", "latch", "venom"] as const;
-    let max = 1;
-    for (const sample of history) {
-      for (const key of keys) max = Math.max(max, sample[key]);
-    }
-    keys.forEach((key, series) => {
-      ctx.beginPath();
-      ctx.strokeStyle = colors[series] ?? "#d7f4ff";
-      ctx.lineWidth = 1.5;
-      history.forEach((sample, i) => {
-        const x = history.length === 1 ? 0 : (i / (history.length - 1)) * cssW;
-        const y = cssH - 2 - (sample[key] / max) * (cssH - 6);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    });
-  }, [history]);
-  return <canvas ref={ref} className="h-12 w-full" aria-hidden="true" />;
 }

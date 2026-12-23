@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bell, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   EVENT_CATEGORIES,
   formatSimTime,
@@ -14,36 +14,6 @@ const CATEGORY_DOT: Record<EventFeedItem["category"], string> = {
   environment: "bg-role-filter",
   lab: "bg-role-graze",
 };
-
-export function EventTicker({
-  items,
-  open,
-  onClick,
-}: {
-  items: EventFeedItem[];
-  open: boolean;
-  onClick: () => void;
-}) {
-  const latest = items[0];
-  return (
-    <button
-      type="button"
-      aria-pressed={open}
-      onClick={onClick}
-      className={`mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-left text-xs transition ${
-        open ? "bg-biolume text-biolume-ink" : "bg-ink-2/75 text-mist hover:bg-line/80"
-      }`}
-    >
-      <Bell className="size-3.5 shrink-0" />
-      <span className="truncate">
-        {latest ? latest.text : "Хроника: пока тихо"}
-      </span>
-      {items.length > 1 ? (
-        <span className="shrink-0 tabular-nums opacity-70">({items.length})</span>
-      ) : null}
-    </button>
-  );
-}
 
 export function EventFeedDrawer({
   items,
