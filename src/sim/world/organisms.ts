@@ -18,7 +18,10 @@ import {
   antibioticGrowth,
   drugSensitivity,
 } from "../chemistry/phase11.ts";
-import { temperatureResponse } from "../chemistry/rates.ts";
+import { ammoniaDamage, copperAvailability } from "../chemistry/phase17.ts";
+import { copperSiteShare } from "../chemistry/hardness.ts";
+import { CATALASE_STANDING_SD, catalaseShield, catalaseUpkeep } from "../chemistry/phase18.ts";
+import { phFromCo2, temperatureResponse } from "../chemistry/rates.ts";
 import { locusIndex, allele, type Locus } from "../genetics/genome.ts";
 import { transferAllele } from "../genetics/transfer.ts";
 import {
@@ -28,6 +31,7 @@ import {
 import { lightAvoid } from "../ecology/taxis.ts";
 import { uptakeCapacity, uptakeFactor } from "../ecology/trophic.ts";
 import {
+  antioxidantCapacity,
   defaultPhys,
   planPhysiology,
 } from "../physiology/model.ts";
@@ -374,6 +378,12 @@ export function stealGene(w: World, o: Organism, host: Organism) {
   }
 }
 
+/** Antioxidant capacity (A007) of a cell: its ancestral catalase level. */
+export function antioxidantOf(o: Organism): number {
+  const genes = o.genes?.a ? o.genes : null;
+  return antioxidantCapacity(genes ? allele(genes, "oxygen") : 0.5, o.armor, genes ? allele(genes, "heat") : 0.34);
+}
+
 export function metabolize(w: World, o: Organism, dt: number) {
   const light = w.lightAt(o.x, o.y);
   const dissolved = 0.28 + 0.72 * Math.sqrt(Math.max(0, w.mineralRich));
@@ -388,6 +398,13 @@ export function metabolize(w: World, o: Organism, dt: number) {
   const glucoseHere = lazy?.fields.glucose?.sample(uv.u, uv.v, uv.w) ?? 0;
   const drugHere = lazy?.fields.antibiotic?.sample(uv.u, uv.v, uv.w) ?? 0;
   const copperHere = lazy?.fields.copper?.sample(uv.u, uv.v, uv.w) ?? 0;
+  // Phase 17: with acid, base or bicarbonate in the drop, pH also sets the free share of copper and ammonia (A023)
+  const ions = lazy?.hasIons() ?? false;
+  const peroxideHere = lazy?.fields.peroxide?.sample(uv.u, uv.v, uv.w) ?? 0;
+  // Phase 18 (A028): Ca²⁺ and Mg²⁺ hold part of the copper binding sites of the cell
+  const site = copperHere > 0 && lazy?.fields.hardness ? copperSiteShare(lazy.fields.hardness.sample(uv.u, uv.v, uv.w)) : 1;
+  const copperFree = ions && copperHere > 0 ? copperHere * copperAvailability(sample.pH, phFromCo2(sample.co2, w.chemicals.alkalinity)) : copperHere;
+  const copperToxic = copperFree * site;
   w.paintPhenotype(o, {
     oxygen: sample.oxygen,
     salt: sample.solids,
@@ -482,7 +499,13 @@ export function metabolize(w: World, o: Organism, dt: number) {
     if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;
     if (o.photo < 0.5) glucose *= uptakeCapacity(o);
   }
+  // Phase 18 (A027): the catalase allele starts to matter, and to be tracked, at the first contact with H₂O₂
+  const ancestral = peroxideHere > 0 || o.genes?.catalase !== undefined ? antioxidantOf(o) : 0;
+  if (peroxideHere > 0 && o.genes?.a && o.genes.catalase === undefined) {
+    o.genes = { ...o.genes, catalase: clamp(ancestral + w.geneRng().gauss() * CATALASE_STANDING_SD, 0, 1) };
+  }
   const genes = o.genes;
+  const catalase = genes?.catalase ?? ancestral;
   const plan = planPhysiology({
     photo: o.photo,
     scavenge: o.scavenge,
@@ -516,7 +539,8 @@ export function metabolize(w: World, o: Organism, dt: number) {
       pH: sample.pH,
       temperature: localT,
       osmolarity: sample.solids,
-      ...(copperHere > 0 ? { copper: copperHere } : {}),
+      ...(copperToxic > 0 ? { copper: copperToxic } : {}),
+      ...(peroxideHere > 0 ? { peroxide: peroxideHere * catalaseShield(catalase, ancestral) } : {}),
     },
     velocity: Math.hypot(o.vx, o.vy),
     seeking: !o.dormant && o.sense > 0.15,
@@ -531,6 +555,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   hetero *= plan.heteroScale;
   if (glucose > 0) glucose *= plan.heteroScale;
   maintenance += plan.maintenanceAdd;
+  if (genes?.catalase !== undefined) maintenance += catalaseUpkeep(catalase, ancestral, peroxideHere) * metabolismScale(o.physio);
   if (drugHere > 1e-9) {
     // Bacteriostatic drug (A012): slows biomass synthesis, costs a futile cycle, binds to the cell; resting cells hardly feel it
     const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.domain);
@@ -549,8 +574,11 @@ export function metabolize(w: World, o: Organism, dt: number) {
     delete o.drugHold;
   }
   if (copperHere > 0) {
-    const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size), w.geometry.volumeUl);
+    const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size) * site, w.geometry.volumeUl);
     if (taken > 0) o.cu = (o.cu ?? 0) + taken;
+  }
+  if (peroxideHere > 0) {
+    w.chemicals.catalase(uv.u, uv.v, uv.w, catalase, !o.dormant, dt, w.geometry.volumeUl);
   }
   o.phys = plan.phys;
   const harm = toxinHarm(w.toxinConcentration(o), o.armor);
@@ -616,6 +644,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.osmoticHurt = clamp(o.osmoticHurt + meta.damage.osmotic * dt, 0, 1.4);
   o.heatHurt = clamp(o.heatHurt + meta.damage.heat * dt, 0, 1.4);
   o.phHurt = clamp(o.phHurt + meta.damage.ph * dt, 0, 1.4);
+  if (ions) o.phHurt = clamp(o.phHurt + ammoniaDamage(sample.ammonium, sample.pH) * dt, 0, 1.4);
   o.nutrientStress = meta.state.nutrientStress;
   o.toxinStress = meta.state.toxinStress;
   if (harm > 0) {

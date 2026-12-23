@@ -1,6 +1,7 @@
 import { geometryFromRadiusScale } from "../physics/droplet.ts";
 import type { ExperimentDefinition } from "./model.ts";
 import { simSecondsFromNarrativeHours } from "./model.ts";
+import { phase18Presets } from "./presets-phase18.ts";
 
 const CORE = ["volume", "oxygen", "co2", "pH", "temperature", "biomass", "population", "evaporation", "carbonGap", "waterGap"];
 
@@ -201,6 +202,7 @@ export function presetList(): ExperimentDefinition[] {
     ...phase11Presets(),
     ...phase12Presets(),
     ...phase13Presets(),
+    ...phase18Presets(worldBase, CORE),
   ];
 }
 

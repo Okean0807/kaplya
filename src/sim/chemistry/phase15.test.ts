@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { presetList } from "../lab/presets.ts";
+import { PHASE18_PRESET_IDS } from "../lab/presets-phase18.ts";
 import { ScalarField } from "../physics/diffusion.ts";
 import { geometryFromRadiusScale } from "../physics/droplet.ts";
 import { ASSUMPTIONS } from "../validate/registry.ts";
@@ -131,7 +132,7 @@ describe("Phase 15: material C/N/P transfer for parasite and sip (A020)", () => 
 
 describe("Phase 15: lab isolate order, World.sow RNG isolation, and 57 presets", () => {
   it("runs isolate cleanup after replacePopulations and keeps all 57 lab presets", () => {
-    assert.equal(presetList().length, 57);
+    assert.equal(presetList().filter((p) => !PHASE18_PRESET_IDS.includes(p.id)).length, 57);
 
     const w = new World(4103);
     w.setMode("laboratory");

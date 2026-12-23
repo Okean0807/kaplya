@@ -126,7 +126,7 @@ export type DivisionGate = {
 };
 
 export type CellLocusInfo = {
-  locus: Locus;
+  locus: Locus | "catalase";
   label: string;
   category: GeneCategory;
   groupLabel: string;
@@ -259,6 +259,8 @@ export type CellDetails = {
     glucose: number | null;
     antibiotic: number | null;
     copper: number | null;
+    peroxide: number | null;
+    hardness: number | null;
     temperatureC: number;
   };
 
@@ -404,6 +406,8 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
   const glucoseField = world.chemicals.anyField("glucose");
   const antibioticField = world.chemicals.anyField("antibiotic");
   const copperField = world.chemicals.anyField("copper");
+  const peroxideField = world.chemicals.anyField("peroxide");
+  const hardnessField = world.chemicals.anyField("hardness");
 
   const loci: CellLocusInfo[] = LOCI.map((locus, i) => {
     const isOn = genes ? present(genes, i) : true;
@@ -417,6 +421,11 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
       expression: genes ? (genes.e[i] ?? 0) : 0,
     };
   });
+
+  // Phase 18 (A027): the optional catalase gene, present only after contact with H₂O₂
+  if (genes?.catalase !== undefined) {
+    loci.push({ locus: "catalase", label: "Каталаза", category: "stress", groupLabel: LOCUS_GROUP_LABEL.stress, present: true, allele: genes.catalase, expression: 1 });
+  }
 
   const activeLociCount = loci.filter((item) => item.present).length;
   const expectedLifespanS =
@@ -543,6 +552,8 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
       glucose: glucoseField ? glucoseField.sample(c.u, c.v, c.w) : null,
       antibiotic: antibioticField ? antibioticField.sample(c.u, c.v, c.w) : null,
       copper: copperField ? copperField.sample(c.u, c.v, c.w) : null,
+      peroxide: peroxideField ? peroxideField.sample(c.u, c.v, c.w) : null,
+      hardness: hardnessField ? hardnessField.sample(c.u, c.v, c.w) : null,
       temperatureC: world.temperature.celsius,
     },
 

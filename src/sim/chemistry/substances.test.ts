@@ -6,6 +6,7 @@ import { ChemicalEnvironment } from "./environment.ts";
 import { PIPETTE_DOSES, PIPETTE_MAX_MEAN, SUBSTANCES, type BaseSubstanceId, pipetteSubstances, rampRgb, substanceByView, substanceOf, type SubstanceId } from "./substances.ts";
 import { ExperimentRunner, experimentHash } from "../lab/runner.ts";
 import { PHASE11_PRESET_IDS, PHASE12_PRESET_IDS, PHASE13_PRESET_IDS, headlineExperiment, presetById, presetList } from "../lab/presets.ts";
+import { PHASE18_PRESET_IDS } from "../lab/presets-phase18.ts";
 import { MEASUREMENTS } from "../lab/measure.ts";
 import { ASSUMPTIONS } from "../validate/registry.ts";
 import { sliceColor, fieldMeta, transferOf } from "../../view3d/volume.ts";
@@ -69,7 +70,7 @@ describe("substance registry", () => {
       assert.equal(s.pipette, s.kind !== "signal" && s.kind !== "matrix", `${s.id} pipette follows kind`);
       assert.equal(s.volatile, s.kind === "gas", `${s.id} volatile follows kind`);
     }
-    assert.deepEqual(pipetteSubstances().map((s) => s.id), ["oxygen", "carbonDioxide", "doc", "ammonium", "nitrate", "phosphate", "dissolvedSolids", "glucose", "antibiotic", "copper"]);
+    assert.deepEqual(pipetteSubstances().map((s) => s.id), ["oxygen", "carbonDioxide", "doc", "ammonium", "nitrate", "phosphate", "dissolvedSolids", "glucose", "antibiotic", "copper", "acid", "base", "bicarbonate", "peroxide", "chelator", "hardness"]);
     assert.ok(ASSUMPTIONS.some((a) => a.id === "A010"));
   });
 
@@ -130,7 +131,7 @@ describe("existing presets are untouched", () => {
   });
 
   it("the new phosphate pair is the only addition (besides the Phase 11 families, pinned in phase11.test.ts)", () => {
-    const ids = presetList().map((p) => p.id).filter((id) => !(id in pinned) && !PHASE11_PRESET_IDS.includes(id) && !PHASE12_PRESET_IDS.includes(id) && !PHASE13_PRESET_IDS.includes(id));
+    const ids = presetList().map((p) => p.id).filter((id) => !(id in pinned) && !PHASE11_PRESET_IDS.includes(id) && !PHASE12_PRESET_IDS.includes(id) && !PHASE13_PRESET_IDS.includes(id) && !PHASE18_PRESET_IDS.includes(id));
     assert.deepEqual(ids.sort(), ["phosphate-pulse", "phosphate-pulse-control"]);
   });
 });

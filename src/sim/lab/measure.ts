@@ -72,16 +72,28 @@ export type LabReading = {
   divisions: number;
   /** Mean energy of the live cells. */
   cellEnergy: number;
+  /** Phase 17 and 18. Zero while the reagent has never been added. */
+  acid: number;
+  base: number;
+  bicarbonate: number;
+  peroxide: number;
+  chelator: number;
+  copperChelated: number;
+  hardness: number;
+  /** Mean catalase allele (A027) of the live cells that carry one. NaN before the first contact with H₂O₂. */
+  catalase: number;
   rng: number;
 };
 
-function cellStats(world: World): { persisters: number; damage: number; growth: number; cu: number; divisions: number; energy: number } {
+function cellStats(world: World): { persisters: number; damage: number; growth: number; cu: number; divisions: number; energy: number; catalase: number } {
   let live = 0;
   let energy = 0;
   let persisters = 0;
   let damage = 0;
   let growthSum = 0;
   let cu = 0;
+  let alleles = 0;
+  let carriers = 0;
   for (const o of world.orgs) {
     if (o.dead) continue;
     live++;
@@ -90,10 +102,14 @@ function cellStats(world: World): { persisters: number; damage: number; growth: 
     damage += o.phys?.damage ?? 0;
     growthSum += o.growthMult ?? 1;
     cu += o.cu ?? 0;
+    if (o.genes?.catalase !== undefined) {
+      alleles += o.genes.catalase;
+      carriers++;
+    }
   }
   let divisions = 0;
   for (const l of world.lineages.values()) divisions += l.births;
-  return { persisters, damage: live ? damage / live : 0, growth: live ? growthSum / live : 1, cu, divisions, energy: live ? energy / live : 0 };
+  return { persisters, damage: live ? damage / live : 0, growth: live ? growthSum / live : 1, cu, divisions, energy: live ? energy / live : 0, catalase: carriers ? alleles / carriers : Number.NaN };
 }
 
 export function readWorld(world: World): LabReading {
@@ -170,6 +186,14 @@ export function readWorld(world: World): LabReading {
     drugGrowth: cells.growth,
     divisions: cells.divisions,
     cellEnergy: cells.energy,
+    acid: lazy?.fields.acid?.mean() ?? 0,
+    base: lazy?.fields.base?.mean() ?? 0,
+    bicarbonate: lazy?.fields.bicarbonate?.mean() ?? 0,
+    peroxide: lazy?.fields.peroxide?.mean() ?? 0,
+    chelator: lazy?.fields.chelator?.mean() ?? 0,
+    copperChelated: lazy?.copperChelate?.mean() ?? 0,
+    hardness: lazy?.fields.hardness?.mean() ?? 0,
+    catalase: cells.catalase,
     rng: world.rng.state >>> 0,
   };
 }
@@ -242,6 +266,14 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "drugGrowth", name: "Скорость роста под препаратом", unit: "×", group: "biological", read: (s) => s.drugGrowth },
   { id: "cellEnergy", name: "Энергия клетки (средняя)", unit: "энергия", group: "biological", read: (s) => s.cellEnergy },
   { id: "divisions", name: "Деления (накоплено)", unit: "события", group: "biological", read: (s) => s.divisions },
+  { id: "acid", name: formulaOf("acid"), unit: "отн. ед.", group: "chemical", read: (s) => s.acid },
+  { id: "base", name: formulaOf("base"), unit: "отн. ед.", group: "chemical", read: (s) => s.base },
+  { id: "bicarbonate", name: formulaOf("bicarbonate"), unit: "отн. ед.", group: "chemical", read: (s) => s.bicarbonate },
+  { id: "peroxide", name: formulaOf("peroxide"), unit: "отн. ед.", group: "chemical", read: (s) => s.peroxide },
+  { id: "chelator", name: "ЭДТА свободная", unit: "отн. ед.", group: "chemical", read: (s) => s.chelator },
+  { id: "copperChelated", name: "Cu в комплексе с ЭДТА", unit: "отн. ед.", group: "chemical", read: (s) => s.copperChelated },
+  { id: "hardness", name: "Ca²⁺ + Mg²⁺ свободные", unit: "отн. ед.", group: "chemical", read: (s) => s.hardness },
+  { id: "catalase", name: "Аллель каталазы (средний)", unit: "0–1", group: "evolutionary", read: (s) => s.catalase },
 ];
 
 const BY_ID = new Map(MEASUREMENTS.map((m) => [m.id, m]));

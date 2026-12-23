@@ -18,6 +18,7 @@ export type DeathCause =
   | "starvation"
   | "hypoxia"
   | "osmoticStress"
+  | "oxidative"
   | "temperature"
   | "pH"
   | "toxicity"

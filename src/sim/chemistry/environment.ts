@@ -4,6 +4,7 @@ import { GasExchangeModel, type GasState } from "./gas.ts";
 import { monod, phFromCo2, temperatureResponse } from "./rates.ts";
 import { PIPETTE_MAX_MEAN, substanceOf, type BaseSubstanceId, type SubstanceId } from "./substances.ts";
 import { LAZY_IDS, LazySubstances, type LazyId, type LazyPack } from "./lazy.ts";
+import { catalaseRate, phWithIons } from "./phase17.ts";
 
 export type DissolvedName =
   | "oxygen"
@@ -181,8 +182,14 @@ export class ChemicalEnvironment {
       nitrogen: ammonium + nitrate,
       phosphorus: this.phosphate.sample(u, v, w),
       solids: this.dissolvedSolids.sample(u, v, w),
-      pH: phFromCo2(co2, this.alkalinity),
+      pH: this.lazy?.hasIons() ? this.ionPH(u, v, w, co2) : phFromCo2(co2, this.alkalinity),
     };
+  }
+
+  /** Phase 17: pH of a point in a drop that received acid, base or bicarbonate. */
+  private ionPH(u: number, v: number, w: number, co2: number): number {
+    const f = this.lazy!.fields;
+    return phWithIons(co2, this.alkalinity, f.acid?.sample(u, v, w) ?? 0, f.base?.sample(u, v, w) ?? 0, f.bicarbonate?.sample(u, v, w) ?? 0);
   }
 
   nitrogenMean() {
@@ -198,6 +205,19 @@ export class ChemicalEnvironment {
   refreshPH(alkalinity: number) {
     this.alkalinity = Math.max(0.25, alkalinity);
     const n = this.cells();
+    if (this.lazy?.hasIons()) {
+      const { acid, base, bicarbonate } = this.lazy.fields;
+      for (let i = 0; i < n; i++) {
+        this.pH[i] = phWithIons(
+          this.carbonDioxide.values[i] ?? 0,
+          this.alkalinity,
+          acid?.values[i] ?? 0,
+          base?.values[i] ?? 0,
+          bicarbonate?.values[i] ?? 0,
+        );
+      }
+      return;
+    }
     for (let i = 0; i < n; i++) this.pH[i] = phFromCo2(this.carbonDioxide.values[i] ?? 0, this.alkalinity);
   }
 
@@ -229,6 +249,8 @@ export class ChemicalEnvironment {
       Math.max(0, reduced);
     const glucose = this.lazy?.fields.glucose;
     if (glucose) mass += glucose.mean() * volumeUl;
+    const bicarbonate = this.lazy?.fields.bicarbonate;
+    if (bicarbonate) mass += bicarbonate.mean() * volumeUl;
     return mass;
   }
 
@@ -241,7 +263,9 @@ export class ChemicalEnvironment {
   }
 
   oxygenMass(volumeUl: number) {
-    return this.oxygen.mean() * volumeUl + this.waterOxygen;
+    const mass = this.oxygen.mean() * volumeUl + this.waterOxygen;
+    const peroxide = this.lazy?.fields.peroxide;
+    return peroxide ? mass + peroxide.mean() * volumeUl : mass;
   }
 
   mark(volumeUl: number, reduced: number, reducedN = 0, reducedP = 0) {
@@ -684,13 +708,41 @@ export class ChemicalEnvironment {
     }
     field.touch();
     const booked = (field.mean() - before) * vol;
-    const { C, N, P } = def.elements;
-    if (id === "oxygen") this.books.oxygenIn += booked;
+    this.bookInput(id, booked, def.elements);
+    return booked;
+  }
+
+  private bookInput(id: SubstanceId, booked: number, { C, N, P }: { C: number; N: number; P: number }) {
+    if (id === "oxygen" || id === "peroxide") this.books.oxygenIn += booked;
     if (C > 0) this.books.carbonIn += booked * C;
     if (N > 0) this.books.nitrogenIn += booked * N;
     if (P > 0) this.books.phosphorusIn += booked * P;
-    if (id === "antibiotic") this.lazy!.books.antibioticIn += booked;
-    if (id === "copper") this.lazy!.books.copperIn += booked;
+    const lazy = this.lazy;
+    if (!lazy) return;
+    if (id === "antibiotic") lazy.books.antibioticIn += booked;
+    else if (id === "copper") lazy.books.copperIn += booked;
+    else if (id === "acid") lazy.reagentBooks.acidIn += booked;
+    else if (id === "base") lazy.reagentBooks.baseIn += booked;
+    else if (id === "bicarbonate") lazy.reagentBooks.bicarbonateIn += booked;
+    else if (id === "peroxide") lazy.reagentBooks.peroxideIn += booked;
+    else if (id === "chelator") lazy.reagentBooks.chelatorIn += booked;
+    else if (id === "hardness") lazy.reagentBooks.hardnessIn += booked;
+    if (id === "acid" || id === "base" || id === "bicarbonate") this.refreshPH(this.alkalinity);
+  }
+
+  /** Phase 17: the same dose spread over the top layer of the grid (a reagent falling on the free surface). */
+  addSubstanceSurface(id: SubstanceId, amount: number, volumeUl: number): number {
+    const def = substanceOf(id);
+    if (!def || !def.pipette || !Number.isFinite(amount) || amount <= 0) return 0;
+    const vol = Math.max(1e-6, volumeUl);
+    const field = (LAZY_IDS as readonly string[]).includes(id) ? this.ensureLazy(id as LazyId) : this.fieldById(id as BaseSubstanceId);
+    const before = field.mean();
+    const first = this.nx * this.ny * (this.nz - 1);
+    const perCell = (amount / vol) * this.nz;
+    for (let i = first; i < field.values.length; i++) field.values[i] = (field.values[i] ?? 0) + perCell;
+    field.touch();
+    const booked = (field.mean() - before) * vol;
+    this.bookInput(id, booked, def.elements);
     return booked;
   }
 
@@ -703,13 +755,7 @@ export class ChemicalEnvironment {
     const before = field.mean();
     field.addUniform(amount / vol);
     const booked = (field.mean() - before) * vol;
-    const { C, N, P } = def.elements;
-    if (id === "oxygen") this.books.oxygenIn += booked;
-    if (C > 0) this.books.carbonIn += booked * C;
-    if (N > 0) this.books.nitrogenIn += booked * N;
-    if (P > 0) this.books.phosphorusIn += booked * P;
-    if (id === "antibiotic") this.lazy!.books.antibioticIn += booked;
-    if (id === "copper") this.lazy!.books.copperIn += booked;
+    this.bookInput(id, booked, def.elements);
     return booked;
   }
 
@@ -733,12 +779,30 @@ export class ChemicalEnvironment {
     return (got / this.cells()) * Math.max(1e-6, volumeUl);
   }
 
-  /** Phase 11 reactions that are not tied to a cell: drug decay and copper sorption. No-op until a lazy substance exists. */
-  stepLazy(dt: number, volumeUl: number) {
+  /** Phase 17: catalase of one cell, H₂O₂ → H₂O + ½ O₂ in its grid cell. Returns the peroxide destroyed (pool units). */
+  catalase(u: number, v: number, w: number, antioxidant: number, active: boolean, dt: number, volumeUl: number): number {
+    const field = this.lazy?.fields.peroxide;
+    if (!field || dt <= 0) return 0;
+    const idx = this.index(u, v, w);
+    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * (1 - Math.exp(-catalaseRate(antioxidant, active) * dt)));
+    if (got <= 0) return 0;
+    this.giveCell(this.oxygen, idx, got * 0.5);
+    const mass = (got / this.cells()) * Math.max(1e-6, volumeUl);
+    this.waterOxygen += mass * 0.5;
+    this.lazy!.reagentBooks.peroxideCatalase += mass;
+    return mass;
+  }
+
+  /** Reactions of lazy substances that are not tied to a cell. No-op until a lazy substance exists. */
+  stepLazy(dt: number, volumeUl: number, light = 0) {
     const lazy = this.lazy;
     if (!lazy || dt <= 0) return;
     lazy.decayDrug(dt, volumeUl);
     lazy.sorbCopper(dt, this.eps, this.detritusC, volumeUl);
+    if (!lazy.hasReagents()) return;
+    if (!lazy.chelateHardness(dt)) lazy.chelate(dt);
+    lazy.reactIons(dt, this.carbonDioxide, volumeUl);
+    this.waterOxygen += lazy.decayPeroxide(dt, light, this.oxygen, volumeUl);
   }
 
   /** Transport only. Reactions belong in commit, decompose, nitrify and exchangeGases. */

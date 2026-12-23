@@ -1,5 +1,6 @@
 import { relativeMonod } from "../chemistry/rates.ts";
 import { copperPressure } from "../chemistry/phase11.ts";
+import { peroxidePressure } from "../chemistry/phase17.ts";
 
 /**
  * Physiology sits on top of the existing assimilation.
@@ -80,6 +81,8 @@ export type LocalMedium = {
   osmolarity: number;
   /** Phase 11: free copper around the cell. Absent = none. */
   copper?: number;
+  /** Phase 17: hydrogen peroxide around the cell. Absent = none. */
+  peroxide?: number;
 };
 
 export const SWITCH_SECONDS = 2.8;
@@ -364,10 +367,12 @@ export function repairStep(damage: number, antioxidant: number, energy: number, 
   return { damage: damage - repaired, energyCost: repaired * 6 };
 }
 
-export function oxidativeStep(activity: number, oxygen: number, antioxidant: number, ros: number, dt: number, copper = 0): { ros: number; damageAdd: number } {
+export function oxidativeStep(activity: number, oxygen: number, antioxidant: number, ros: number, dt: number, copper = 0, peroxide = 0): { ros: number; damageAdd: number } {
   let pressure = Math.max(0, activity) * Math.max(0, oxygen) * (1 - clamp01(antioxidant));
   // Phase 11: free copper adds Fenton-like pressure through the same ROS -> damage -> repair machinery (A013)
   if (copper > 0) pressure += copperPressure(copper, oxygen) * (1 - clamp01(antioxidant));
+  // Phase 17: H2O2 is reactive oxygen itself (A024)
+  if (peroxide > 0) pressure += peroxidePressure(peroxide) * (1 - clamp01(antioxidant));
   const next = Math.min(1.5, Math.max(0, ros + dt * (pressure * 0.08 - antioxidant * 0.05)));
   const damageAdd = dt * Math.max(0, next - 0.55) * 0.08;
   return { ros: next, damageAdd };
@@ -431,7 +436,7 @@ export function planPhysiology(input: PhysioInput): PhysioPlan {
   const anti = antioxidantCapacity(input.oxygenAllele, input.armor, input.heatAllele);
   const switched = advanceSwitch(mode, input.phys.pathway, input.phys.switchLeft, input.local.oxygen, input.dt);
   const activity = Math.max(0, input.photoRate + input.heteroRate) / 8;
-  const oxidized = input.local.copper ? oxidativeStep(activity, input.local.oxygen, anti, input.phys.ros, input.dt, input.local.copper) : oxidativeStep(activity, input.local.oxygen, anti, input.phys.ros, input.dt);
+  const oxidized = input.local.copper || input.local.peroxide ? oxidativeStep(activity, input.local.oxygen, anti, input.phys.ros, input.dt, input.local.copper ?? 0, input.local.peroxide ?? 0) : oxidativeStep(activity, input.local.oxygen, anti, input.phys.ros, input.dt);
   let damage = input.phys.damage + oxidized.damageAdd;
   const repair = materialRepairStep(
     damage,

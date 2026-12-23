@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Bell, X } from "lucide-react";
 import {
   EVENT_CATEGORIES,
@@ -51,6 +52,7 @@ export function EventFeedDrawer({
   onMode,
   onCategory,
   onClose,
+  children,
 }: {
   items: EventFeedItem[];
   mode: EventFeedMode;
@@ -58,6 +60,7 @@ export function EventFeedDrawer({
   onMode: (mode: EventFeedMode) => void;
   onCategory: (category: EventCategory) => void;
   onClose: () => void;
+  children?: ReactNode;
 }) {
   return (
     <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
@@ -131,6 +134,7 @@ export function EventFeedDrawer({
           ))}
         </ul>
       )}
+      {children}
     </div>
   );
 }

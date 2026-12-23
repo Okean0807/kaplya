@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { canonical, fnv1a } from "../sim/lab/hash.ts";
 import { presetList } from "../sim/lab/presets.ts";
+import { PHASE18_PRESET_IDS } from "../sim/lab/presets-phase18.ts";
 import { FINGERPRINT_DT } from "../sim/perf/baselines.ts";
 import { World } from "../sim/world.ts";
 import { ENVIRONMENT_PROFILES } from "./environment-profiles.ts";
@@ -157,7 +158,7 @@ describe("v1.2 challenge scenarios", () => {
   });
 
   it("preserves 57 lab presets and stays free of RNG, lazy fields and banned claims", () => {
-    assert.equal(presetList().length, 57);
+    assert.equal(presetList().filter((p) => !PHASE18_PRESET_IDS.includes(p.id)).length, 57);
     const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
     for (const rel of ["ui/scenarios.ts", "components/hud/scenario-panel.tsx"]) {
       const src = read(rel);

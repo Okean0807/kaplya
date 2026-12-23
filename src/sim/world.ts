@@ -608,6 +608,28 @@ export class World {
     return booked;
   }
 
+  /** Phase 17: the same dose spread over the free surface (top layer of the chemistry grid). No random numbers. */
+  addSubstanceSurface(id: SubstanceId, amount: number): number {
+    const booked = this.chemicals.addSubstanceSurface(id, amount, this.geometry.volumeUl);
+    if (booked > 0 && id === "dissolvedSolids") this.salt = clamp(this.chemicals.dissolvedSolids.mean(), 0, 1);
+    if (booked > 0) this.logLab("pipette", id);
+    return booked;
+  }
+
+  /** Phase 17: free phages from the pipette, near living cells within reach of (x, y). Phages carry no booked matter. */
+  releasePhages(count: number, x: number, y: number, reach = Infinity): number {
+    const n = Math.min(60, Math.max(0, Math.floor(count)));
+    if (n === 0) return 0;
+    const anchors = this.orgs
+      .filter((o) => !o.dead && Math.hypot(o.x - x, o.y - y) <= reach)
+      .map((o) => ({ x: o.x, y: o.y, lineage: o.lineage, armor: o.armor }));
+    if (anchors.length === 0) return 0;
+    bindSimRng(this.rng);
+    this.microbes.seed(n, { next: () => simRandom(), gauss: () => simGauss() }, anchors);
+    this.logLab("pipette", "phage");
+    return n;
+  }
+
   /** @internal world module */
   inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome; domain: Domain } {
     const born = mutateGenes(encodeTraits(preset), amp, this.geneRng(), 0);
@@ -615,7 +637,8 @@ export class World {
     return { traits: this.traitsFromPhenotype(preset, ph), genes: born.genome, domain: presetDomain(preset) };
   }
 
-  sow(preset: Genome, x: number, y: number) {
+  /** `zUm`: height above the substrate; without it the cell starts where makeOrg puts it. */
+  sow(preset: Genome, x: number, y: number, zUm?: number) {
     if (!this.contains(x, y, 12) || this.living() >= this.birthCap) return;
     bindSimRng(this.rng);
     const born = this.inoculate(preset, 0.05);
@@ -623,6 +646,7 @@ export class World {
     const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain);
     o.x = x;
     o.y = y;
+    if (zUm !== undefined && Number.isFinite(zUm)) o.z = zUm;
     o.energy = 34;
     o.minerals = 0.85;
     this.contain(o);
@@ -1031,6 +1055,12 @@ export class World {
       copperIn: lazy.books.copperIn,
       antibioticIn: lazy.books.antibioticIn,
     };
+  }
+
+  /** Phase 17: residual of every reagent's own ledger, pool units. Null while none was ever added. */
+  reagentBalance() {
+    const lazy = this.chemicals.lazy;
+    return lazy?.hasReagents() ? lazy.reagentResiduals(this.geometry.volumeUl) : null;
   }
 
   /** Visible numerical failures. Nothing here is repaired. */
@@ -1660,6 +1690,8 @@ export class World {
         return "Температура добила клетку";
       case "pH":
         return "Среда стала слишком едкой";
+      case "oxidative":
+        return "Окисление разрушило клетку";
       case "toxicity":
         return "Клетку отравили";
       case "predation":
