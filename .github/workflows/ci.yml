@@ -16,7 +16,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run test:sim
+      # phase10 measures real step time, so it runs alone; the rest is `test:sim` from package.json without this file
+      - name: test:sim, phase10 alone
+        run: node --experimental-strip-types --test src/sim/physiology/phase10.test.ts
+      - name: test:sim, all other files
+        run: |
+          all=$(node -p "require('./package.json').scripts['test:sim']")
+          rest=${all/ src\/sim\/physiology\/phase10.test.ts/}
+          [ "$rest" != "$all" ] || { echo "phase10.test.ts is not in test:sim"; exit 1; }
+          $rest
       - run: npm run scientific-audit
       - run: npm run check:baselines
 
