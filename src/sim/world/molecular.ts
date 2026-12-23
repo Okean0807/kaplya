@@ -1,0 +1,64 @@
+import { metabolismScale } from "../microbial/dormancy.ts";
+import {
+  DNA_MAX,
+  dnaStep,
+  phageMrna,
+  relaxReadout,
+  repairCapacity,
+  steadyProfile,
+  type MolProfile,
+  type MolSignals,
+} from "../chemistry/phase20.ts";
+import type { Organism } from "./shared.ts";
+
+/** Reused every call: a step creates no signal object per cell. */
+const SIGNALS: MolSignals = { growth: 0, ros: 0, eps: 0, drugGrowth: 1, activity: 1 };
+
+/** The same traits and thresholds that make a cell shed slime (`epsShedMass`), 0..1. */
+function epsSignal(o: Organism): number {
+  if (o.school < 0.4 && o.armor < 0.5 && o.latch < 0.4) return 0;
+  return ((o.school * 0.6 + o.armor * 0.3 + o.latch * 0.4) / 1.3) * (o.quorumOn ? 1 : 1 / 2.6);
+}
+
+function signalsOf(o: Organism): MolSignals {
+  SIGNALS.growth = o.phys?.growth ?? 0;
+  SIGNALS.ros = o.phys?.ros ?? 0;
+  SIGNALS.eps = epsSignal(o);
+  SIGNALS.drugGrowth = o.growthMult ?? 1;
+  SIGNALS.activity = metabolismScale(o.dormant ? "dormant" : o.physio);
+  return SIGNALS;
+}
+
+/** The profile of a cell; it starts from the steady levels at the first stress. */
+export function ensureMol(o: Organism): MolProfile {
+  return (o.mol ??= steadyProfile(0, signalsOf(o)));
+}
+
+/** One step of the molecular profile (A030). Cells that never met a stress have none and cost nothing. */
+export function stepMolecular(o: Organism, damageAdded: number, dt: number): void {
+  if (!o.mol && damageAdded <= 0 && o.growthMult === undefined) return;
+  const m = ensureMol(o);
+  const s = signalsOf(o);
+  if (m.dna > 0 || damageAdded > 0) m.dna = dnaStep(m.dna, damageAdded, repairCapacity(o.energy, o.mutate, s.activity), dt).dna;
+  relaxReadout(m, s, dt);
+}
+
+/** Read-only levels for the view: the profile, or the steady levels of a cell without one. Never writes to the cell. */
+export function readMolecular(o: Organism): MolProfile & { phage: number } {
+  return { ...(o.mol ?? steadyProfile(0, signalsOf(o))), phage: phageMrna(o.infection) };
+}
+
+/** Fixed key order and bounds; undefined when the save has no profile. */
+export function normalizeMol(raw: unknown): MolProfile | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Partial<Record<keyof MolProfile, unknown>>;
+  const num = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : 0);
+  return {
+    dna: num(r.dna, DNA_MAX),
+    growth: num(r.growth, 1),
+    stress: num(r.stress, 1),
+    repair: num(r.repair, 1),
+    eps: num(r.eps, 1),
+    translation: num(r.translation, 1),
+  };
+}

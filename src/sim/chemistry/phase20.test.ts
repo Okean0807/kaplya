@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { normalizeMol, readMolecular } from "../world/molecular.ts";
+import { World } from "../world.ts";
 import {
   DNA_CRITICAL,
   DNA_MAX,
@@ -80,5 +83,65 @@ describe("Phase 20: kinetics of DNA breaks and mRNA (A030)", () => {
     assert.equal(phageMrna(null), 0);
     near(phageMrna({ elapsed: 2, lysogenic: false, genome: { latent: 4 } }), 0.5, 1e-12, "phage");
     assert.equal(phageMrna({ elapsed: 2, lysogenic: true, genome: { latent: 4 } }), 0);
+  });
+});
+
+const DT = 1 / 30;
+const run = (w: World, n: number) => {
+  for (let i = 0; i < n; i++) w.step(DT);
+};
+const profiles = (w: World) => w.orgs.filter((o) => !o.dead && o.mol).length;
+const stressed = (seed: number) => {
+  const w = new World(seed);
+  w.addSubstanceUniform("peroxide", 0.15 * w.geometry.volumeUl);
+  w.addSubstanceUniform("antibiotic", 0.03 * w.geometry.volumeUl);
+  w.releasePhages(20, 500, 500);
+  return w;
+};
+
+describe("Phase 20: the profile in a cell and in a save", () => {
+  it("a drop without stress has no profile and no key in the save, even with phages", () => {
+    const w = new World(7);
+    w.releasePhages(20, 500, 500);
+    run(w, 300);
+    assert.equal(profiles(w), 0);
+    assert.ok(!JSON.stringify(w.capture()).includes('"mol"'));
+  });
+
+  it("loads a save that has no mol and starts from the steady levels", () => {
+    const fixture = readFileSync(new URL("../fixtures/save-v4-seed7-200.json", import.meta.url), "utf8");
+    const w = new World(1);
+    assert.equal(w.applyCapture(fixture), true);
+    assert.equal(profiles(w), 0);
+    const o = w.orgs.find((x) => !x.dead)!;
+    assert.equal(readMolecular(o).dna, 0);
+    run(w, 60);
+  });
+
+  it("a stressed drop is saved and continued exactly", () => {
+    for (const seed of [3, 8]) {
+      const a = stressed(seed);
+      run(a, 240);
+      assert.ok(profiles(a) > 0);
+      const b = new World(999);
+      assert.equal(b.applyCapture(JSON.stringify(a.capture())), true);
+      run(a, 240);
+      run(b, 240);
+      assert.equal(JSON.stringify(b.capture()), JSON.stringify(a.capture()));
+    }
+  });
+
+  it("repairs a damaged profile and refuses rubbish", () => {
+    assert.equal(normalizeMol(undefined), undefined);
+    assert.equal(normalizeMol("x"), undefined);
+    assert.deepEqual(normalizeMol({ dna: 1e9, growth: -1, stress: Number.NaN, translation: 0.5 }), { dna: DNA_MAX, growth: 0, stress: 0, repair: 0, eps: 0, translation: 0.5 });
+  });
+
+  it("reading the levels for the view changes nothing", () => {
+    const w = stressed(5);
+    run(w, 120);
+    const before = JSON.stringify(w.capture());
+    for (const o of w.orgs) readMolecular(o);
+    assert.equal(JSON.stringify(w.capture()), before);
   });
 });

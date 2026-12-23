@@ -3,6 +3,7 @@ import { poolCarbon } from "../chemistry/environment.ts";
 import { type LifePhase } from "../chemistry/metabolism.ts";
 import { type PackedGenome } from "../genetics/genome.ts";
 import type { Domain } from "../chemistry/phase12.ts";
+import type { MolProfile } from "../chemistry/phase20.ts";
 import type { Infection, MicrobialView, PhysioState } from "../microbial/types.ts";
 import {
   type DropletPhase,
@@ -167,6 +168,8 @@ export type Organism = Genome & {
   cu?: number;
   growthMult?: number;
   drugHold?: boolean;
+  /** Phase 20 (A030), set only after the first stress: oxidative damage, UV or an antibiotic. */
+  mol?: MolProfile;
   /** Phase 12 (A017): prokaryote or eukaryote. Set by the founding preset, inherited vertically only. Not a locus. */
   domain: Domain;
 };
@@ -881,6 +884,8 @@ export function roleOf(g: Pick<Genome, Role>): Role {
 export function cloneGenome(g: Genome): Genome {
   const out = finishGenome(g);
   if (typeof g.hue === "number" && g.hue >= 0 && g.hue < 360) out.hue = g.hue;
+  // Phase 20: a copy in a spore or a DNA parcel must not share the profile that the living cell keeps updating
+  delete (out as Partial<Organism>).mol;
   return out;
 }
 

@@ -18,6 +18,7 @@ import {
   antibioticGrowth,
   drugSensitivity,
 } from "../chemistry/phase11.ts";
+import { stepMolecular } from "./molecular.ts";
 import { ammoniaDamage, copperAvailability } from "../chemistry/phase17.ts";
 import { copperSiteShare } from "../chemistry/hardness.ts";
 import { CATALASE_STANDING_SD, catalaseShield, catalaseUpkeep } from "../chemistry/phase18.ts";
@@ -581,6 +582,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     w.chemicals.catalase(uv.u, uv.v, uv.w, catalase, !o.dormant, dt, w.geometry.volumeUl);
   }
   o.phys = plan.phys;
+  stepMolecular(o, plan.damageAdded, dt);
   const harm = toxinHarm(w.toxinConcentration(o), o.armor);
   const damageLossFrac = Math.min(0.05, Math.max(0, plan.damageAdded) * 0.05);
   const damageC = Math.min(Math.max(0, o.structuralC), Math.max(0, o.structuralC) * damageLossFrac);

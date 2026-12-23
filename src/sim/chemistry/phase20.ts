@@ -79,26 +79,29 @@ export function mutationBoost(dna: number): number {
   return 1 + (3 * d) / (d + 10);
 }
 
-export function mrnaTargets(dna: number, s: MolSignals): Omit<MolProfile, "dna"> {
+type Readout = Omit<MolProfile, "dna">;
+const emptyReadout = (): Readout => ({ growth: 0, stress: 0, repair: 0, eps: 0, translation: 0 });
+const TARGET = emptyReadout();
+
+export function mrnaTargets(dna: number, s: MolSignals, out: Readout = emptyReadout()): Readout {
   const activity = clamp01(s.activity);
   const ros = Math.max(0, s.ros);
   const breaks = Math.max(0, dna);
-  return {
-    growth: clamp01(s.growth) * activity,
-    stress: (ros / (ros + 0.4)) * activity,
-    repair: (breaks / (breaks + 3)) * activity,
-    eps: clamp01(s.eps) * activity,
-    translation: clamp01(s.drugGrowth) * activity,
-  };
+  out.growth = clamp01(s.growth) * activity;
+  out.stress = (ros / (ros + 0.4)) * activity;
+  out.repair = (breaks / (breaks + 3)) * activity;
+  out.eps = clamp01(s.eps) * activity;
+  out.translation = clamp01(s.drugGrowth) * activity;
+  return out;
 }
 
 export function steadyProfile(dna: number, s: MolSignals): MolProfile {
   return { dna, ...mrnaTargets(dna, s) };
 }
 
-/** Moves the readout towards its targets, in place and without allocating per pool. */
+/** Moves the readout towards its targets, in place and without allocating. */
 export function relaxReadout(m: MolProfile, s: MolSignals, dt: number): void {
-  const t = mrnaTargets(m.dna, s);
+  const t = mrnaTargets(m.dna, s, TARGET);
   const k = 1 - Math.exp(-dt / MRNA_TAU);
   m.growth += (t.growth - m.growth) * k;
   m.stress += (t.stress - m.stress) * k;
