@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { normalizeMol, readMolecular } from "../world/molecular.ts";
+import { ensureMol, normalizeMol, readMolecular, stepMolecular } from "../world/molecular.ts";
 import { World } from "../world.ts";
 import {
-  DNA_CRITICAL,
   DNA_MAX,
+  DNA_REPAIR_COST,
   DNA_REPAIR_RATE,
   dnaStep,
   mrnaTargets,
@@ -27,10 +27,10 @@ describe("Phase 20: kinetics of DNA breaks and mRNA (A030)", () => {
     assert.equal(dnaStep(0, 0, 1, 0.1).dna, 0);
     let worst = 0;
     for (let i = 0; i < 6000; i++) worst = dnaStep(worst, 0.076 * 0.1, 0, 0.1).dna;
-    assert.ok(worst > DNA_CRITICAL && worst <= DNA_MAX, `without repair ${worst}`);
+    assert.ok(worst > 30 && worst <= DNA_MAX, `without repair ${worst}`);
     let fixed = 0;
     for (let i = 0; i < 6000; i++) fixed = dnaStep(fixed, 0.076 * 0.1, 0.85, 0.1).dna;
-    assert.ok(fixed < DNA_CRITICAL, `with repair ${fixed}`);
+    assert.ok(fixed < worst / 1.5, `with repair ${fixed}`);
     assert.equal(repairCapacity(8, 0.3, 1), 0);
     assert.ok(repairCapacity(30, 0.3, 1) > repairCapacity(12, 0.3, 1));
     assert.ok(repairCapacity(30, 0.3, 0.12) < repairCapacity(30, 0.3, 1));
@@ -79,7 +79,7 @@ describe("Phase 20: kinetics of DNA breaks and mRNA (A030)", () => {
   it("UV: a larger dose makes more breaks and reactive oxygen, within the limits; phage mRNA follows the infection", () => {
     assert.deepEqual(uvHit(3, 0.2, 0), { dna: 3, ros: 0.2 });
     const [weak, strong] = [uvHit(0, 0, 0.3), uvHit(0, 0, 3)];
-    assert.ok(weak.dna < DNA_CRITICAL && strong.dna > DNA_CRITICAL && strong.dna <= DNA_MAX && strong.ros <= 1.5);
+    assert.ok(weak.dna < 15 && strong.dna > 2 * weak.dna && strong.dna <= DNA_MAX && strong.ros <= 1.5);
     assert.equal(phageMrna(null), 0);
     near(phageMrna({ elapsed: 2, lysogenic: false, genome: { latent: 4 } }), 0.5, 1e-12, "phage");
     assert.equal(phageMrna({ elapsed: 2, lysogenic: true, genome: { latent: 4 } }), 0);
@@ -143,5 +143,30 @@ describe("Phase 20: the profile in a cell and in a save", () => {
     const before = JSON.stringify(w.capture());
     for (const o of w.orgs) readMolecular(o);
     assert.equal(JSON.stringify(w.capture()), before);
+  });
+});
+
+describe("Phase 20: what DNA breaks do to the drop", () => {
+  it("repair costs the cell energy, and only when there is something to repair", () => {
+    const w = new World(7);
+    const o = w.orgs.find((x) => !x.dead)!;
+    o.energy = 40;
+    assert.equal(stepMolecular(o, 0, DT), 0);
+    ensureMol(o).dna = 10;
+    const cost = stepMolecular(o, 0, DT);
+    assert.ok(cost > 0 && o.mol!.dna < 10);
+    near(cost, (10 - o.mol!.dna) * DNA_REPAIR_COST, 1e-9, "price per break");
+    o.energy = 5;
+    assert.equal(stepMolecular(o, 0, DT), 0);
+  });
+
+  it("unrepaired breaks raise the mutation size at division", () => {
+    const w = new World(7);
+    const o = w.orgs.find((x) => !x.dead)!;
+    const calmAmp = w.mutAmp(o);
+    ensureMol(o);
+    assert.equal(w.mutAmp(o), calmAmp);
+    o.mol!.dna = 20;
+    near(w.mutAmp(o) / calmAmp, mutationBoost(20), 1e-12, "amplitude");
   });
 });

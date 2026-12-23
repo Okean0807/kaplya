@@ -3,7 +3,8 @@
  *
  * A cell gets a profile only at its first stress (oxidative damage, UV or an antibiotic). Before that its levels are the
  * steady ones, `steadyProfile`, so worlds without stress are computed and saved as before.
- * DNA breaks cost energy to repair, raise the size of mutations and, when very many, damage the cell.
+ * DNA breaks cost energy to repair and make mutations larger. They do not kill by themselves: UV and reagents kill through
+ * reactive oxygen and the existing limit of oxidative damage (A026).
  * The mRNA pools and translation are a readout: they do not act on the cell, because the brake of the antibiotic (A012)
  * and the price of catalase (A027) are already in the model.
  */
@@ -39,9 +40,6 @@ export const DNA_REPAIR_RATE = 1.5;
 export const DNA_REPAIR_K = 2;
 /** Energy for one repaired break. */
 export const DNA_REPAIR_COST = 0.3;
-/** Above this many breaks the cell itself is damaged (death stays with A026). */
-export const DNA_CRITICAL = 25;
-export const DNA_CRITICAL_RATE = 0.05;
 export const MRNA_TAU = 4;
 export const TRANSLATION_TAU = 2;
 export const UV_MAX_DOSE = 3;
@@ -66,11 +64,6 @@ export function dnaStep(dna: number, oxidative: number, capacity: number, dt: nu
   const next = Math.min(DNA_MAX, Math.max(0, steady + (dna - steady) * Math.exp(-loss * dt)));
   const mean = steady + ((dna - next) / (loss * dt));
   return { dna: next, repaired: Math.max(0, fix * mean * dt) };
-}
-
-/** Damage of the cell per second from a genome in pieces. */
-export function criticalDamage(dna: number): number {
-  return DNA_CRITICAL_RATE * Math.max(0, dna - DNA_CRITICAL);
 }
 
 /** Unrepaired breaks at division make the mutations of the child larger, up to four times. */

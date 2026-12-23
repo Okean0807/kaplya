@@ -1,6 +1,7 @@
 import { metabolismScale } from "../microbial/dormancy.ts";
 import {
   DNA_MAX,
+  DNA_REPAIR_COST,
   dnaStep,
   phageMrna,
   relaxReadout,
@@ -34,13 +35,19 @@ export function ensureMol(o: Organism): MolProfile {
   return (o.mol ??= steadyProfile(0, signalsOf(o)));
 }
 
-/** One step of the molecular profile (A030). Cells that never met a stress have none and cost nothing. */
-export function stepMolecular(o: Organism, damageAdded: number, dt: number): void {
-  if (!o.mol && damageAdded <= 0 && o.growthMult === undefined) return;
+/** One step of the molecular profile (A030); returns the energy spent on repair. Cells that never met a stress have none. */
+export function stepMolecular(o: Organism, damageAdded: number, dt: number): number {
+  if (!o.mol && damageAdded <= 0 && o.growthMult === undefined) return 0;
   const m = ensureMol(o);
   const s = signalsOf(o);
-  if (m.dna > 0 || damageAdded > 0) m.dna = dnaStep(m.dna, damageAdded, repairCapacity(o.energy, o.mutate, s.activity), dt).dna;
+  let cost = 0;
+  if (m.dna > 0 || damageAdded > 0) {
+    const step = dnaStep(m.dna, damageAdded, repairCapacity(o.energy, o.mutate, s.activity), dt);
+    m.dna = step.dna;
+    cost = step.repaired * DNA_REPAIR_COST;
+  }
   relaxReadout(m, s, dt);
+  return cost;
 }
 
 /** Read-only levels for the view: the profile, or the steady levels of a cell without one. Never writes to the cell. */

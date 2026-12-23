@@ -27,6 +27,7 @@ import { mobilityFactor, waterViscosity } from "./physics/viscosity.ts";
 import { ChemicalEnvironment } from "./chemistry/environment.ts";
 import { substanceOf, type SubstanceId } from "./chemistry/substances.ts";
 import { type DeathCause } from "./chemistry/metabolism.ts";
+import { mutationBoost } from "./chemistry/phase20.ts";
 import type { ResourceOrigin } from "./physics/resources.ts";
 import { encodeTraits, geneticDistance, mutate as mutateGenes, recombine, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
 import { extinctionState } from "./genetics/population.ts";
@@ -1721,7 +1722,9 @@ export class World {
   mutAmp(parent: Organism) {
     const line = this.lineages.get(parent.lineage);
     const founder = line && line.alive <= 2 ? 1.15 : 1;
-    return 0.011 * (0.35 + parent.mutate * 0.65) * this.mutation * founder * (0.92 + (this.temp - 1) * 0.2);
+    const amp = 0.011 * (0.35 + parent.mutate * 0.65) * this.mutation * founder * (0.92 + (this.temp - 1) * 0.2);
+    // Phase 20 (A030): unrepaired DNA breaks make larger mutations; no extra random numbers
+    return parent.mol ? amp * mutationBoost(parent.mol.dna) : amp;
   }
 
   private placeChild(parent: Organism, g: Genome, generation: number, energy: number, genes?: PackedGenome) {

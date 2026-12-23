@@ -582,7 +582,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     w.chemicals.catalase(uv.u, uv.v, uv.w, catalase, !o.dormant, dt, w.geometry.volumeUl);
   }
   o.phys = plan.phys;
-  stepMolecular(o, plan.damageAdded, dt);
+  plan.energyDelta -= stepMolecular(o, plan.damageAdded, dt);
   const harm = toxinHarm(w.toxinConcentration(o), o.armor);
   const damageLossFrac = Math.min(0.05, Math.max(0, plan.damageAdded) * 0.05);
   const damageC = Math.min(Math.max(0, o.structuralC), Math.max(0, o.structuralC) * damageLossFrac);
