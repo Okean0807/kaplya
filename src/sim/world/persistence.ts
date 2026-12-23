@@ -6,6 +6,7 @@ import { encodeTraits } from "../genetics/genome.ts";
 import { MicrobialProcesses } from "../microbial/processes.ts";
 import { substrateOf, type SubstrateId } from "../physics/surface.ts";
 import { normalizePhys } from "../physiology/model.ts";
+import { normalizeMol } from "./molecular.ts";
 import type { World } from "../world.ts";
 import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, inferDomain, nearestSpeed, radiusOf, seasonOf } from "./shared.ts";
 import type { ExchangeMode, FieldView, HgtKind, Lineage, Mote, Organism, SeasonId, SimMode, Spore, WeatherId, WorldEvent } from "./shared.ts";
@@ -409,22 +410,24 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
 }
 
 /**
- * Phase 11: the optional per-cell fields (copper held, drug growth multiplier, drug hold) are written last and in a
+ * Phase 11: the optional per-cell fields (copper held, drug growth multiplier, drug hold; Phase 20: mol) are written last and in a
  * fixed order, so a restored world re-captures to the same text whatever order they were first set in at run time.
  * Cells that never met copper or a drug are passed through untouched (same object, same bytes as before).
  */
 function canonicalExtras(o: Organism): Organism {
-  if (o.cu === undefined && o.growthMult === undefined && o.drugHold === undefined) return o;
-  const { cu, growthMult, drugHold, ...rest } = o;
+  if (o.cu === undefined && o.growthMult === undefined && o.drugHold === undefined && o.mol === undefined) return o;
+  const { cu, growthMult, drugHold, mol, ...rest } = o;
   return {
     ...rest,
     ...(cu !== undefined ? { cu } : {}),
     ...(growthMult !== undefined ? { growthMult } : {}),
     ...(drugHold !== undefined ? { drugHold } : {}),
+    ...(mol !== undefined ? { mol: { ...mol } } : {}),
   };
 }
 
 export function revive(w: World, raw: Partial<Organism>): Organism  {
+  const mol = normalizeMol(raw.mol);
   const g = exactGenome(raw);
   return {
     ...g,
@@ -491,5 +494,7 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
     ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),
     ...(typeof raw.drugHold === "boolean" ? { drugHold: raw.drugHold } : {}),
+    // Phase 20: only present in cells that met a stress
+    ...(mol ? { mol } : {}),
   };
 }
