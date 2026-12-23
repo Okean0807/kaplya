@@ -141,10 +141,10 @@ export class LazySubstances {
     return this.fields.acid !== undefined || this.fields.base !== undefined || this.fields.bicarbonate !== undefined;
   }
 
-  diffuse(dt: number, spacingUm: number, resistance?: ArrayLike<number>) {
-    for (const id of LAZY_IDS) this.fields[id]?.diffuse(dt, spacingUm, resistance);
-    this.copperChelate?.diffuse(dt, spacingUm, resistance);
-    this.calciumChelate?.diffuse(dt, spacingUm, resistance);
+  diffuse(dt: number, spacingUm: number, resistance?: ArrayLike<number>, dzUm?: number) {
+    for (const id of LAZY_IDS) this.fields[id]?.diffuse(dt, spacingUm, resistance, dzUm);
+    this.copperChelate?.diffuse(dt, spacingUm, resistance, dzUm);
+    this.calciumChelate?.diffuse(dt, spacingUm, resistance, dzUm);
   }
 
   /**

@@ -2,20 +2,48 @@
 
 Сюда записывается каждый этап: что сделано, где, чем проверено, что осталось. Новые записи добавляются сверху.
 
-## Текущее состояние (на 2026-12-08)
+## Текущее состояние (на 2026-12-22)
 
 | | |
 |---|---|
-| main | `8d4edce` — релиз `v1.2.0` (PR #20 слит); ветка `phase-15-track-b` (Шаги 1–5) локально не запушена |
+| main | `v1.3.0` + Phase 16 (PR #22) + Phase 17 / v2.0 и Phase 18 (PR ветки `ccr-19d56557-77oij9`) |
 | Сайт | https://kaplya.vercel.app (бенчмарк: `?bench=1`) |
 | Открытые PR | нет |
-| Научная фаза | Phase 12, Phase 13, Phase 14, v1.1 (`59f2dda`), v1.2 (`8d4edce`), **Phase 15 (Track B)** (`91cf7c6d` / `0694e5b4`) |
-| Отпечаток / вердикт | **`91cf7c6d`** / **`0694e5b4`** (сдвиг отпечатка Phase 13 `7dd09c49` → Phase 15 `91cf7c6d` за счёт `A020` материального C/N/P обмена `parasite`/`sip` и порядка `isolate`/`sow`; вердикт аудита не менялся) |
-| Тесты (локально, Phase 15) | `test:sim` **287/287 PASS**, `test:platform` **301/301 PASS**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `build` **OK** |
+| Научная фаза | Phase 12–15, **Phase 16** (`35b4b337`), **Phase 17 / v2.0**, **Phase 18**; вердикт `0694e5b4` |
+| Отпечаток / вердикт | **`35b4b337`** / **`0694e5b4`** (сдвиг отпечатка Phase 15 `91cf7c6d` → Phase 16 `35b4b337` за счёт анизотропной вертикальной диффузии `XY explicit + Z TDMA`, `dz = H_eff / nz`, `nz`-инвариантных `exchangeGases`/пипетки и `GRID_NZ = 6`; вердикт аудита не менялся) |
+| Тесты (Phase 16–18 вместе) | `test:sim` **333/333**, `test:platform` **324/324**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `vite build` **OK** |
 | world.ts | ~2 150 строк + 12 модулей в `src/sim/world/` |
-| Вещества | 11 базовых полей + 3 «ленивых» (глюкоза, антибиотик, Cu²⁺); равномерный ввод `uniform: 1` и `z`; допущения A010–A020; 57 пресетов; `DROP_RADIUS_MAX = √20` (~52,7 µL), `FLOOD_RADIUS_MAX = √10` |
-| Следующий шаг | Ревью, push и PR `phase-15-track-b` → `main` |
-| Открытые вопросы | 1) **Phase 16:** переход на `GRID_NZ = 6+` требует анизотропной вертикальной диффузии (`dz = heightUm / nz` с неявным/подшаговым решателем), поскольку изотропный `ScalarField.diffuse()` замедляет вертикальный транспорт `O₂` и меди в `(6/4)² = 2.25×` (инфраструктура `GRID_NZ`, `ScalarField.loadPacked`, динамический `VolumeFx` уже готова в Phase 15). 2) Отдельный пресет для `jelly` по желанию позже. |
+| Вещества | 11 базовых полей + 9 «ленивых» (глюкоза, антибиотик, Cu²⁺, кислота, щёлочь, HCO₃⁻, H₂O₂, ЭДТА, жёсткость); сетка **`16×16×6`**; допущения A001–A028; 74 пресета (57 прежних + 17 Phase 18); `DROP_RADIUS_MAX = √20` (~52,7 µL), `FLOOD_RADIUS_MAX = √10` |
+| Следующий шаг | Решить открытые вопросы ниже |
+| Открытые вопросы | 1) Аудиторская находка (не исправлена в Phase 16): `bindDrug` и `uptakeCopper` (`src/sim/chemistry/environment.ts`) вычисляют массу через `got/this.cells()·vol`, поэтому поглощение клетками падает на ~33% при `GRID_NZ = 6`. 2) Гены резистентности, сульфат/нитрат и единицы в µM — бэклог. 3) Отдельный пресет для `jelly` по желанию позже. |
+
+---
+
+## 2026-12-23 · Объединение Phase 16, 17 и 18 в `main`
+
+- Комплексы Cu-ЭДТА и Ca-ЭДТА тоже диффундируют по новой схеме с `dz`.
+- **Отпечаток не сдвинулся:** `35b4b337`. Состояние всех 51 пресета с живой каплей побитово равно чистой Phase 16 (медь и антибиотик до 400 с, остальные первые 40 с, `headline` 20 с). Наибольшее повреждение в медных пресетах 1,78 при пороге гибели 2 (`A026`).
+- **Кислотный дождь:** через 5 с у дна 0,248 отн. ед. при 6 слоях против 0,246 при 4; со старой диффузией при 6 слоях было 0,036.
+- Записи Phase 17 и 18 ниже сделаны до объединения, их числа и отпечаток относятся к 4 слоям.
+
+---
+
+## 2026-12-22 · Phase 16 (научная): анизотропная вертикальная диффузия (`XY explicit + Z TDMA`, `H_eff`, `A021`) и `GRID_NZ = 6` — ветка `phase-16-anisotropic-nz`
+
+- **Шаг 1 (`978d635`, Stop-Gate A пройден):**
+  - `src/sim/physics/droplet.ts`: добавлена объёмно-взвешенная геометрическая высота сферического сегмента `effectiveColumnHeightUm(g)` = H·(3 + cos θ) / (2·(2 + cos θ)) с безопасной обработкой пределов.
+  - `src/sim/physics/diffusion.ts`, `src/sim/chemistry/environment.ts`, `src/sim/chemistry/lazy.ts`, `src/sim/world/chemistry-step.ts`: реализовано расщепление Lie (`XY explicit` + `Z implicit Backward-Euler TDMA` с переиспользуемыми `Float64Array`-буферами) в `ScalarField.diffuse(dt, spacingUm, resistance?, dzUm?)`, шаг `dz = Math.max(1, effectiveColumnHeightUm(geometry) / nz)`.
+  - `src/sim/validate/registry.ts`: добавлено допущение `A021`.
+- **Шаг 2 (`e26b61b`, Stop-Gate B пройден по варианту A, правило 8a):**
+  - `src/sim/chemistry/environment.ts`: `GRID_NZ` поднят `4 → 6`; `exchangeGases` масштабирует скорость поверхностного слоя как `k·(nz/4)`; ядро пипетки `addSubstance` масштабирует вертикальный охват (`zScale = nz/4`, `rz = ceil(2·zScale)`, `dz = (k - ck)/zScale`).
+  - `src/sim/validate/registry.ts`, `src/view3d/fx/volume.ts`, `src/components/hud/tool-dock.tsx`, `src/sim/chemistry/phase15.test.ts`: обновлены `A010`/`A021`, 3D-объём и подписи сетки `16×16×${GRID_NZ}`.
+  - По правилу 8a усилены 3 протокола тестов без ослабления утверждений (`src/sim/chemistry/phase11.test.ts`, `src/sim/chemistry/phase13.test.ts`): `antibiotic-dose-uniform` (6 повторов, строгая монотонность среднего), медь/EPS (`bareCuEps < slimyCuEps·1e-3 && < 1e-5`), `glucose-vs-doc` (12 сидов, `winsC ≥ 10`, `winsPop ≥ 9`, среднее G > D).
+- **Шаг 3 (`6768c5b`):**
+  - Добавлен `src/sim/chemistry/phase16.test.ts` (`8/8 PASS`) и подключён в `package.json` (`test:sim`): релаксация косинусной моды при `dz = H/nz`, масса/неотрицательность/принцип максимума TDMA при экстремальной анизотропии, `nz`-инвариантность `exchangeGases`, работа пипетки на `GRID_NZ = 6` (`k = 0` и верхний слой), консервативная миграция сейва `16×16×4 → 16×16×6` с точным продолжением, `fieldVolume.nz === 6` / `H_eff` / `A021` и бюджет времени шага.
+- **Шаг 4 (отдельный финальный коммит базовых линий и документации):**
+  - `SCIENCE_FINGERPRINT` обновлён `"91cf7c6d"` → `"35b4b337"` (`src/sim/perf/baselines.ts`, `scripts/check-baselines.mjs`, `src/sim/chemistry/phase11.test.ts`); `VERDICT_BASELINE = "0694e5b4"` (`ПРИБЛИЖЕНИЕ`) не изменился.
+  - Обновлены 5 golden-хешей в `src/sim/world-golden.test.ts` (все `5/5` `restored === continuous`, `legacy*` сохранены; все `57` лабораторных пресетов сохранили свои `experimentHash`).
+  - Обновлены комментарии `16×16×4` → `16×16×GRID_NZ` (`src/sim/world.ts`, `src/sim/chemistry/substances.ts`, `src/sim/world/views.ts`, `src/ui/tool-preview.ts`, `src/view3d/fields.ts`) и документация (`AGENTS.md`, `README.md`, `docs/00-INDEX.md`, `docs/05-dev-rules.md`, `docs/07-roadmap.md`, `docs/08-changelog.md`).
 
 ---
 

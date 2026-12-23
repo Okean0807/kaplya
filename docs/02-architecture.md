@@ -34,7 +34,7 @@ src/
     physics/               ← геометрия капли, испарение, температура, вязкость,
                              броуновское движение, диффузия (ScalarField), течение,
                              осаждение, поверхность (Марангони, кофейное кольцо), RNG, единицы
-    chemistry/             ← ChemicalEnvironment (поля 16×16×4), газообмен, Моно/Q10/pH,
+    chemistry/             ← ChemicalEnvironment (поля 16×16×6), газообмен, Моно/Q10/pH,
                              assimilate() — ассимиляция, MatterBooks — бухгалтерия материи
     ecology/               ← трофические стратегии, пищевая сеть, таксисы, метрики разнообразия, возмущения
     genetics/              ← упакованный геном (23 локуса), мутация, рекомбинация,
@@ -85,7 +85,7 @@ migrations/, server/, .grok/  ← обвязка генератора прило
 
 ## Химическая среда
 
-`ChemicalEnvironment` (`chemistry/environment.ts`) — 12 скалярных полей `ScalarField` 16×16×4 с явной диффузией и непроницаемыми (Неймана) границами: `oxygen`, `carbonDioxide`, `doc`, `ammonium`, `nitrate`, `phosphate`, `dissolvedSolids`, `eps`, `signalA/B/C`. Коэффициенты диффузии заданы в мкм²/с.
+`ChemicalEnvironment` (`chemistry/environment.ts`) — 12 скалярных полей `ScalarField` 16×16×6 с явной диффузией и непроницаемыми (Неймана) границами: `oxygen`, `carbonDioxide`, `doc`, `ammonium`, `nitrate`, `phosphate`, `dissolvedSolids`, `eps`, `signalA/B/C`. Коэффициенты диффузии заданы в мкм²/с.
 
 Обмен клетки со средой идёт только через `commit(...)`: на вход скорости фото- и гетеротрофии, содержание, запасы `reduced/reducedN/reducedP`; на выход новые запасы и фактические потоки. `audit(...)` сверяет бухгалтерию. `pack()/unpack()` сериализуют поля для сохранения.
 

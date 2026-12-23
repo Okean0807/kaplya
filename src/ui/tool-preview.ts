@@ -19,7 +19,7 @@ export type CursorPreview2D = {
 };
 
 /**
- * Spatial footprint of the pipette truncated Gaussian kernel (`d2 <= 4`, radius 2 cells on `16×16×4`).
+ * Spatial footprint of the pipette truncated Gaussian kernel (`d2 <= 4`, radius 2 cells on `16×16×GRID_NZ`).
  */
 export function pipetteDispersionRadiusWorld(footprintRadiusWorld: number, gridNx = 16): number {
   return Math.max(16, (4 * Math.max(40, footprintRadiusWorld)) / Math.max(1, gridNx));

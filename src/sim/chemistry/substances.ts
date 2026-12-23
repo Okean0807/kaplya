@@ -61,7 +61,7 @@ export type SubstanceDef = {
   /** Unit label and what it honestly is. */
   unit: string;
   unitNote: string;
-  /** Diffusion coefficient on the 16×16×4 grid (µm²/s, model units). */
+  /** Diffusion coefficient on the 16×16×GRID_NZ grid (µm²/s, model units). */
   diffusionUm2PerS: number;
   /** Reference (initial, well-mixed) concentration. */
   reference: number;

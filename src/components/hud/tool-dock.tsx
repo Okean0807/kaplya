@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Bell, Dna, Download, Flag, FlaskRound, Maximize2, Share2, SlidersHorizontal, Trophy } from "lucide-react";
 import type { Snapshot } from "@/sim/world";
+import { GRID_NZ } from "@/sim/chemistry/environment";
 import {
   PIPETTE_DOSES,
   pipetteSubstances,
@@ -119,7 +120,7 @@ export function ToolDock({
                   type="button"
                   aria-pressed={pipetteMode === "uniform"}
                   onClick={() => onPipetteMode("uniform")}
-                  title="Равномерно по всей 3D-сетке 16×16×4 (uniform: 1)"
+                  title={`Равномерно по всей 3D-сетке 16×16×${GRID_NZ} (uniform: 1)`}
                   className={`px-2.5 ${
                     pipetteMode === "uniform"
                       ? "bg-biolume font-medium text-biolume-ink"
@@ -134,7 +135,7 @@ export function ToolDock({
               {sub?.name} ({sub?.formula}).{" "}
               {pipetteMode === "uniform"
                 ? `Равномерное перемешивание по 3D-сетке (${sub?.unit}).`
-                : `Локальное облако в ячейках 16×16×4 вокруг точки (${sub?.unit}).`}
+                : `Локальное облако в ячейках 16×16×${GRID_NZ} вокруг точки (${sub?.unit}).`}
             </p>
           </div>
         ) : null}

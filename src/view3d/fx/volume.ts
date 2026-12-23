@@ -1,13 +1,14 @@
 /**
  * Volume rendering of the chemistry grid inside the dome (lazy chunk, High quality only).
  *
- * The 16×16×4 grid goes into a Data3DTexture (one byte per cell on the field's fixed range) and is raymarched inside
+ * The 16×16×GRID_NZ grid goes into a Data3DTexture (one byte per cell on the field's fixed range) and is raymarched inside
  * the spherical cap. The proxy geometry is a box drawn back-faced, so every ray through the box is shaded exactly
  * once; the shader intersects the ray with the sphere and the substrate analytically. Sampling reproduces the
  * trilinear convention of `sampleVolume`, a transfer function per field gives colour and opacity, and slow
  * deterministic noise (time only) makes the fog read as clouds.
  */
 import * as THREE from "three";
+import { GRID_NZ } from "../../sim/chemistry/environment.ts";
 import type { FieldVolume } from "../../sim/world/views.ts";
 import { normalizeField, transferOf } from "../volume.ts";
 import type { Cap } from "../units.ts";
@@ -87,16 +88,16 @@ export class VolumeFx {
   readonly mesh: THREE.Mesh;
   private tex: THREE.Data3DTexture;
   private data: Uint8Array;
-  private dims: [number, number, number] = [16, 16, 4];
+  private dims: [number, number, number] = [16, 16, GRID_NZ];
   private uniforms: Record<string, THREE.IUniform>;
   private kind = "";
 
   constructor() {
-    this.data = new Uint8Array(16 * 16 * 4);
-    this.tex = this.makeTexture(this.data, 16, 16, 4);
+    this.data = new Uint8Array(16 * 16 * GRID_NZ);
+    this.tex = this.makeTexture(this.data, 16, 16, GRID_NZ);
     this.uniforms = {
       uVol: { value: this.tex },
-      uN: { value: new THREE.Vector3(16, 16, 4) },
+      uN: { value: new THREE.Vector3(16, 16, GRID_NZ) },
       uCy: { value: 0 },
       uR: { value: 1 },
       uH: { value: 1 },

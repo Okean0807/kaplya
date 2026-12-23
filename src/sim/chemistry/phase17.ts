@@ -110,7 +110,7 @@ export function peroxidePressure(peroxide: number): number {
 /**
  * Lethal oxidative damage (A026). Growth already stops at damage > 1 (splitBudget); without a lethal limit damage grew
  * without bound and poisoned cells, resting as persisters, outlived healthy ones. The value is twice the growth stop.
- * The highest damage any cell reaches in the earlier copper presets is 1.96, so their trajectories do not change.
+ * The highest damage any cell reaches in the earlier copper presets is 1.96 on 4 grid layers and 1.78 on 6, so their trajectories do not change.
  */
 export const OXIDATIVE_LETHAL_DAMAGE = 2;
 
