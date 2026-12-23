@@ -30,6 +30,15 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - **6 сценариев-вызовов и «Что если…» (`src/ui/scenarios.ts`, `src/components/hud/scenario-panel.tsx`):** режимы «Выживание» («Бедная капля»), «Кризис» («Жара и высыхание», «Волна антибиотика», «Медь и биоплёнка») и «Что если…» («бедная капля и медь», «дождь после засухи») поверх публичных `applyEnvironmentProfile`, `disturb()` и `addSubstanceUniform` с детерминированным расписанием по `world.time`. Цели сценариев — игровые ориентиры; научные тесты и 74 пресета не меняются.
 - **Экспорт и шаринг карточек (`src/ui/share-config.ts`, `src/ui/experiment-card.ts`, `src/components/hud/share-panel.tsx`):** воспроизводимый код конфигурации `kaplya-exp@1` (`?exp=`) с белым списком полей, контрольной суммой `fnv1a`, проверкой версии движка и обязательным модальным подтверждением перед применением; генерация карточки `960×540` в PNG, SVG, JSON и текстового отчёта с актуальными базовыми линиями (`SCIENCE_FINGERPRINT` / `VERDICT_BASELINE`) и статусом `ПРИБЛИЖЕНИЕ`.
 
+## Живой разрез клетки (`Cell Lab`, не-научная, `src/sim/` не меняется)
+
+Кнопка «Разрез» в карточке клетки открывает лабораторию одной клетки (`src/cell-lab/`, `src/components/cell-lab/`):
+
+- Разрез на Canvas 2D: ядро, поры и ЭПР у эукариот; нуклеоид с рибосомами 70S у прокариот. Видны разрывы и ремонт ДНК, поток мРНК и рост белка.
+- Воздействия: УФ, H₂O₂, Cu²⁺, блок транскрипции, блок трансляции, фаг; переключатели всех генов; графики и журнал.
+- Молекулярная часть **иллюстрация** (пунктирная рамка): модель капли её не считает. Данные модели стоят в сплошной рамке с меткой «Из капли».
+- Капля на паузе, пока лаборатория открыта. Вернуть в каплю можно H₂O₂, Cu²⁺, фага (только прокариоты), случайную мутацию, корм и выброс ДНК, каждый раз отдельной кнопкой и только в песочнице.
+
 ## Scripts
 
 - `npm ci` — clean install from `package-lock.json`
@@ -38,7 +47,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
 - `npm run test:sim` — 333 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 324 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card}.test.ts`)
+- `npm run test:platform` — 348 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card}.test.ts`, `src/cell-lab/*.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)
