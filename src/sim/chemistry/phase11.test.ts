@@ -93,6 +93,18 @@ const PINNED_23: Record<string, string> = {
   "phosphate-pulse-control": "c94987b0",
 };
 
+/** Two-sided exact sign test; ties are left out. */
+function signTestP(wins: number, losses: number): number {
+  const n = wins + losses;
+  let term = 1;
+  let tail = 0;
+  for (let k = 0; k <= Math.min(wins, losses); k++) {
+    tail += term;
+    term = (term * (n - k)) / (k + 1);
+  }
+  return Math.min(1, (2 * tail) / 2 ** n);
+}
+
 describe("worlds without the new substances are bit-identical", () => {
   it("scientific fingerprint is the pinned literal", () => {
     // Phase 15: intentional scientific shift from 7dd09c49 to 91cf7c6d (A020 parasite/sip C/N/P transfer, isolate order, World.sow bindSimRng, DROP_RADIUS_MAX = sqrt(20)).
@@ -707,12 +719,22 @@ describe("lab presets of Phase 11", () => {
     let winsC = 0;
     let winsPop = 0;
     // Phase 16 (rule 8a): 12 seeds with proportionally scaled thresholds (was 5/6 on 6 seeds), plus a mean check.
-    const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    // Phase 19 (rule 8a): the same thresholds on the same 12 seeds, plus a sign test and a mean check on 36 seeds.
+    const SEEDS = Array.from({ length: 36 }, (_, i) => i + 1);
     let sumG = 0;
     let sumD = 0;
+    let sumG36 = 0;
+    let sumD36 = 0;
+    let wins36 = 0;
+    let losses36 = 0;
     for (const seed of SEEDS) {
       const g = runArm("glucose", seed);
       const d = runArm("doc", seed);
+      sumG36 += g.pop;
+      sumD36 += d.pop;
+      if (g.pop > d.pop) wins36++;
+      if (g.pop < d.pop) losses36++;
+      if (seed > 12) continue;
       sumG += g.pop;
       sumD += d.pop;
       if (g.deltaC > d.deltaC) winsC++;
@@ -721,5 +743,8 @@ describe("lab presets of Phase 11", () => {
     assert.ok(winsC >= 10, `glucose carbon gain wins ${winsC}/12`);
     assert.ok(winsPop >= 9, `glucose population wins ${winsPop}/12`);
     assert.ok(sumG > sumD, `glucose mean population ${sumG / 12} vs doc ${sumD / 12}`);
+    const p = signTestP(wins36, losses36);
+    assert.ok(wins36 > losses36 && p < 0.01, `36 seeds: ${wins36} wins, ${losses36} losses, p = ${p}`);
+    assert.ok(sumG36 > sumD36, `36 seeds: glucose mean ${sumG36 / 36} vs doc ${sumD36 / 36}`);
   });
 });

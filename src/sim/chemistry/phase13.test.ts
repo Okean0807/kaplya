@@ -315,10 +315,14 @@ describe("Phase 13: presets, 45 preserved hashes, ecological pairs, and exact re
     // Phase 16 (rule 8a): same claim, measured on 6 seeded replicates (seeds 3302..3307) instead of one.
     // A single seed with a tolerance of 0 on a discrete division counter is brittle against the +-1 division
     // that a thinner bottom layer (GRID_NZ = 6) can move; the replicate mean must still be strictly monotone.
-    const REPS = 6;
+    // Phase 19 (rule 8a): 24 seeds (3302..3325), same criterion. The 0.01 dose changes divisions by less than their noise
+    // (0.06 ± 0.10 over 96 seeds), so its effect is also required in the growth rate, strictly and on every seed.
+    const REPS = 24;
     const meanDivs: number[] = [];
+    const growth: number[][] = [];
     for (const d of ABX_DOSES) {
       const res = runToEnd({ ...presetById(`antibiotic-dose-uniform-${d}`)!, replicates: REPS });
+      growth.push(res.replicates.map((rep) => rep.final.drugGrowth!));
       assert.equal(res.replicates.length, REPS);
       let sum = 0;
       for (const rep of res.replicates) {
@@ -329,6 +333,11 @@ describe("Phase 13: presets, 45 preserved hashes, ecological pairs, and exact re
     }
     const rel = relativeTo(meanDivs);
     assert.ok(isMonotoneDecreasing(meanDivs, 0), `mean divisions not monotone: ${meanDivs.join(",")}`);
+    assert.deepEqual(ABX_DOSES.slice(0, 3), [0, 0.01, 0.025]);
+    for (let k = 0; k < REPS; k++) {
+      const [none, weak, mid] = growth.map((g) => g[k]!);
+      assert.ok(none! > weak! && weak! > mid!, `replicate ${k}: growth ${none}, ${weak}, ${mid}`);
+    }
     assert.ok(rel[rel.length - 1]! < 0.35, `high dose rel=${rel[rel.length - 1]}`);
     const fit = fitHill(ABX_DOSES, rel);
     assert.ok(fit.ic50 > ABX_IC50 / 2.5 && fit.ic50 < ABX_IC50 * 2.5, `uniform IC50=${fit.ic50.toFixed(3)}`);
