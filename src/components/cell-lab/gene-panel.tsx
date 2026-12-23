@@ -20,7 +20,7 @@ export function GenePanel({ lab, genes, act, drop }: { lab: CellLab; genes: LabG
       </p>
       <div className="rounded-lg border border-solid border-line bg-ink-2/70 p-2">
         <div className="flex flex-wrap items-center gap-2">
-          <SourceTag source="drop" />
+          <SourceTag source="toDrop" />
           <DropButton action={{ type: "mutate" }} drop={drop} label="Случайная мутация в капле" />
         </div>
         <Refusal text={drop.refusal({ type: "mutate" })} />

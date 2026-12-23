@@ -71,7 +71,7 @@ export function ActionPanel({ lab, act, drop }: { lab: CellLab; act: (a: LabActi
       )}
       <LabButton disabled={off} onClick={() => act({ type: "wash" })}>Промыть клетку в лаборатории</LabButton>
 
-      <SourceBox source="drop" title="Сразу с клеткой в капле">
+      <SourceBox source="toDrop" title="Сразу с клеткой в капле">
         <p className="mb-2 text-xs text-muted">Эти кнопки меняют каплю, а не лабораторию.</p>
         <div className="flex flex-wrap gap-1.5">
           <DropButton action={{ type: "feed" }} drop={drop} label="Накормить" />
@@ -109,7 +109,7 @@ function Action({ title, text, children, local, back, drop }: {
       {back && drop ? (
         <div className="mt-2 rounded-lg border border-solid border-line bg-ink-2/70 p-2">
           <div className="flex flex-wrap items-center gap-2">
-            <SourceTag source="drop" />
+            <SourceTag source="toDrop" />
             <DropButton action={back.action} drop={drop} label={`Применить к капле: ${back.dose}`} />
           </div>
           {refusal ? <Refusal text={refusal} /> : <p className="mt-1.5 text-xs text-muted">{drop.neighbours > 0 ? `Затронет и соседей. Клеток рядом: ${drop.neighbours}.` : "Соседей рядом нет."}</p>}

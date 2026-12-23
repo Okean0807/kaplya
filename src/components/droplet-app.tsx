@@ -118,6 +118,7 @@ import { PRESET_LIST, type DrawerId, type EnvTab, type Tool } from "@/components
 
 const View3DBar = lazy(() => import("@/components/view3d-bar"));
 const Bench3D = lazy(() => import("@/components/bench3d"));
+const CellLabDialog = lazy(() => import("@/components/cell-lab/cell-lab-dialog"));
 
 function clearExpQueryParam() {
   if (typeof window === "undefined") return;
@@ -247,6 +248,7 @@ function DropletMain() {
   const lastHoverWorldRef = useRef<{ x: number; y: number } | null>(null);
   const refreshCursorPreviewRef = useRef<() => void>(() => {});
   const escapeRef = useRef<() => void>(() => {});
+  const [labCell, setLabCell] = useState<CellDetails | null>(null);
   const uiGateRef = useRef<ThrottleGate | null>(null);
   const camGateRef = useRef<ThrottleGate | null>(null);
   const labBusy = () => runnerRef.current.tookPond || stashRef.current != null;
@@ -1608,6 +1610,7 @@ function DropletMain() {
                   matePending={snap?.mateId === cellDetails.id}
                   highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
                   onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
+                  onOpenLab={() => setLabCell(cellDetails)}
                   onToggleFollow={() => applyFollow(!follow)}
                   onFeed={() => {
                     worldRef.current?.feedSelected();
@@ -2189,6 +2192,18 @@ function DropletMain() {
           />
         </div>
       </div>
+
+      {labCell && worldRef.current ? (
+        <Suspense fallback={null}>
+          <CellLabDialog
+            world={worldRef.current}
+            initial={labCell}
+            isBusy={() => labBusy() || (scenarioRunRef.current != null && !scenarioRunRef.current.settled)}
+            onDropChanged={sync}
+            onClose={() => setLabCell(null)}
+          />
+        </Suspense>
+      ) : null}
 
       <ShortcutsModal
         open={shortcutsOpen}

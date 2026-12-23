@@ -30,19 +30,21 @@ export function CellCanvas({
   const ids = [...new Set(shapes.map((s) => s.id))].reverse();
   return (
     <div className="flex min-h-0 flex-col gap-2">
-      <div className="relative min-h-0 flex-1 rounded-2xl border border-dashed border-mist/35 bg-ink-2/40">
-        <canvas
-          ref={canvasRef}
-          role="img"
-          aria-label={domain === "prokaryote" ? "Разрез бактериальной клетки, иллюстрация" : "Разрез клетки с ядром, иллюстрация"}
-          className="absolute inset-0 size-full cursor-pointer touch-manipulation"
-          onClick={(e) => {
-            const box = e.currentTarget.getBoundingClientRect();
-            const fit = fitView(box.width, box.height);
-            onSelect(organelleAt(shapes, toCell(fit, e.clientX - box.left, e.clientY - box.top)));
-          }}
-        />
-        <ul className="pointer-events-none absolute inset-x-2 bottom-1.5 flex flex-wrap gap-x-3 text-[11px] text-muted">
+      <div className="flex min-h-0 flex-1 flex-col rounded-2xl border border-dashed border-mist/35 bg-ink-2/40">
+        <div className="relative min-h-0 flex-1">
+          <canvas
+            ref={canvasRef}
+            role="img"
+            aria-label={domain === "prokaryote" ? "Разрез бактериальной клетки, иллюстрация" : "Разрез клетки с ядром, иллюстрация"}
+            className="absolute inset-0 size-full cursor-pointer touch-manipulation"
+            onClick={(e) => {
+              const box = e.currentTarget.getBoundingClientRect();
+              const fit = fitView(box.width, box.height);
+              onSelect(organelleAt(shapes, toCell(fit, e.clientX - box.left, e.clientY - box.top)));
+            }}
+          />
+        </div>
+        <ul className="flex shrink-0 flex-wrap gap-x-2.5 px-2 pb-1.5 text-[11px] text-muted">
           {LEGEND.map((l) => (
             <li key={l.label} className="flex items-center gap-1">
               <span className="size-2 rounded-full" style={{ background: l.color }} />

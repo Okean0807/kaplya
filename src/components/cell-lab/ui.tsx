@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 /** Solid frame: numbers of the droplet model. Dashed frame: the molecular illustration. Never mixed in one box. */
-export function SourceBox({ source, title, children }: { source: "drop" | "lab"; title: string; children: ReactNode }) {
-  const drop = source === "drop";
+export function SourceBox({ source, title, children }: { source: "drop" | "lab" | "toDrop"; title: string; children: ReactNode }) {
+  const drop = source !== "lab";
   return (
     <section className={`rounded-xl border p-3 ${drop ? "border-solid border-muted/60 bg-ink-2/70" : "border-dashed border-mist/35 bg-transparent"}`}>
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -14,10 +14,10 @@ export function SourceBox({ source, title, children }: { source: "drop" | "lab";
   );
 }
 
-export function SourceTag({ source }: { source: "drop" | "lab" }) {
+export function SourceTag({ source }: { source: "drop" | "lab" | "toDrop" }) {
   return (
-    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] text-mist ${source === "drop" ? "border-solid border-mist/60" : "border-dashed border-mist/50"}`}>
-      {source === "drop" ? "Из капли" : "Иллюстрация"}
+    <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] text-mist ${source === "lab" ? "border-dashed border-mist/50" : "border-solid border-mist/60"}`}>
+      {source === "lab" ? "Иллюстрация" : source === "drop" ? "Из капли" : "В каплю"}
     </span>
   );
 }

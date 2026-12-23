@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, Eye, LocateFixed, X } from "lucide-react";
+import { Check, Dna, Eye, LocateFixed, X } from "lucide-react";
 import type { CellDetails, CellLocusInfo } from "@/ui/inspect";
 
 type InspectorTab = "state" | "metabolism" | "genome";
@@ -47,6 +47,7 @@ export function CellInspector({
   matePending,
   highlightedLineage,
   onEnterMicroscope,
+  onOpenLab,
   onToggleFollow,
   onFeed,
   onSplit,
@@ -63,6 +64,7 @@ export function CellInspector({
   matePending: boolean;
   highlightedLineage: boolean;
   onEnterMicroscope: () => void;
+  onOpenLab: () => void;
   onToggleFollow: () => void;
   onFeed: () => void;
   onSplit: () => void;
@@ -129,6 +131,16 @@ export function CellInspector({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenLab}
+            aria-label="Разрез"
+            title="Живой разрез клетки: ДНК, РНК, белки"
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-line bg-ink-2 px-2.5 text-xs text-mist hover:bg-line/70"
+          >
+            <Dna className="size-3.5" />
+            <span className="max-sm:hidden">Разрез</span>
+          </button>
           <button
             type="button"
             aria-pressed={microscopeOn}
@@ -480,6 +492,13 @@ export function CellInspector({
           className="h-9 shrink-0 rounded-full bg-biolume px-3 text-xs font-medium text-biolume-ink"
         >
           Накормить
+        </button>
+        <button
+          type="button"
+          onClick={onOpenLab}
+          className="h-9 shrink-0 rounded-full border border-biolume/60 px-3 text-xs text-biolume sm:hidden"
+        >
+          Живой разрез
         </button>
         <button
           type="button"
