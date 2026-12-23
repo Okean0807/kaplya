@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { SHORTCUT_GROUPS } from "@/ui/tool-preview";
 
@@ -8,10 +9,12 @@ export function ShortcutsModal({
   open,
   onClose,
   onStartTour,
+  settings,
 }: {
   open: boolean;
   onClose: () => void;
   onStartTour?: () => void;
+  settings: ReactNode;
 }) {
   if (!open) return null;
 
@@ -35,7 +38,7 @@ export function ShortcutsModal({
               id="kaplya-shortcuts-title"
               className="font-display text-xl leading-tight sm:text-2xl"
             >
-              Управление и горячие клавиши
+              Справка и настройки
             </h2>
             <p className="mt-1 text-xs text-muted">
               Работает одинаково в 2D-срезе и 3D-режиме; раскладка клавиатуры не влияет на команды.
@@ -50,6 +53,8 @@ export function ShortcutsModal({
             <X className="size-4" />
           </button>
         </div>
+
+        {settings}
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {SHORTCUT_GROUPS.map((group, idx) => (

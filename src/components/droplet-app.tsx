@@ -90,6 +90,9 @@ import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
 import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
+import { SettingsPanel } from "@/components/hud/settings-panel";
+import { ScienceContext } from "@/components/science-context";
+import { loadScience, saveScience } from "@/ui/plain-language";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { TourOverlay } from "@/components/hud/tour-overlay";
 import { buildExperimentCardData } from "@/ui/experiment-card";
@@ -197,6 +200,7 @@ function DropletMain() {
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [science, setScience] = useState(false);
   const [envTab, setEnvTab] = useState<EnvTab>("medium");
   const [cam, setCam] = useState({ zoom: 1, follow: false, umPerPixel: 0 });
   const [view, setView] = useState<"2d" | "3d">("2d");
@@ -347,6 +351,7 @@ function DropletMain() {
     const gl = webgl2Available();
     setGlOk(gl);
     setQualityChoice(loadQualityChoice());
+    setScience(loadScience(window.localStorage));
     if (gl && loadViewMode() === "3d") setView("3d");
     if (window.innerWidth < 640) setTopOpen(false);
     if (localStorage.getItem("kaplya-hint") === "1") setHint(false);
@@ -1299,6 +1304,7 @@ function DropletMain() {
   const canFollow = Boolean(snap?.selected || snap?.highlightLineage);
 
   return (
+    <ScienceContext.Provider value={science}>
     <main
       data-optics={microscopeOn ? opticalMode : "sky"}
       className="fixed inset-0 select-none overflow-hidden bg-ink text-mist"
@@ -2208,6 +2214,22 @@ function DropletMain() {
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+        settings={
+          <SettingsPanel
+            science={science}
+            onScience={(on) => {
+              setScience(on);
+              saveScience(window.localStorage, on);
+            }}
+            soundOn={living.soundOn}
+            onToggleSound={living.toggleSound}
+            snap={snap}
+            onSetPerfMode={(mode) => {
+              worldRef.current?.setPerformanceMode(mode);
+              sync();
+            }}
+          />
+        }
         onStartTour={() => {
           setShortcutsOpen(false);
           setTourOpen(true);
@@ -2236,6 +2258,7 @@ function DropletMain() {
         />
       ) : null}
     </main>
+    </ScienceContext.Provider>
   );
 }
 
