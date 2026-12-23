@@ -5,6 +5,7 @@ import { monod, phFromCo2, temperatureResponse } from "./rates.ts";
 import { PIPETTE_MAX_MEAN, substanceOf, type BaseSubstanceId, type SubstanceId } from "./substances.ts";
 import { LAZY_IDS, LazySubstances, type LazyId, type LazyPack } from "./lazy.ts";
 import { catalaseRate, phWithIons } from "./phase17.ts";
+import { layerShare } from "./phase19.ts";
 
 export type DissolvedName =
   | "oxygen"
@@ -764,7 +765,7 @@ export class ChemicalEnvironment {
     const field = this.lazy?.fields.antibiotic;
     if (!field || fraction <= 0) return 0;
     const idx = this.index(u, v, w);
-    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * Math.min(0.5, fraction));
+    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * Math.min(0.5, layerShare(fraction, this.nz)));
     const mass = (got / this.cells()) * Math.max(1e-6, volumeUl);
     this.lazy!.books.antibioticBound += mass;
     return mass;
@@ -775,7 +776,7 @@ export class ChemicalEnvironment {
     const field = this.lazy?.fields.copper;
     if (!field || fraction <= 0) return 0;
     const idx = this.index(u, v, w);
-    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * Math.min(0.5, fraction));
+    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * Math.min(0.5, layerShare(fraction, this.nz)));
     return (got / this.cells()) * Math.max(1e-6, volumeUl);
   }
 
