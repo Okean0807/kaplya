@@ -68,8 +68,9 @@ export const ASSUMPTIONS: ModelAssumption[] = [
     id: "A010",
     category: "chemistry",
     description:
-      "Пипетка вносит вещество мгновенно в объём ячеек сетки 16×16×4 (без капли-носителя и без перемешивания струёй).",
-    approximation: "усечённое гауссово ядро σ = 1 ячейка, радиус 2; доза ≤ 0.05 от среднего по капле; вклад идёт во входной счёт C, N, P или O₂",
+      "Пипетка вносит вещество мгновенно в объём ячеек сетки 16×16×6 (без капли-носителя и без перемешивания струёй).",
+    approximation:
+      "усечённое гауссово ядро σ_xy = 1 ячейка, σ_z = 0.25·H, радиус 2 в нормированных координатах; доза ≤ 0.05 от среднего по капле; вклад идёт во входной счёт C, N, P или O₂",
     confidence: "medium",
   },
   {
@@ -158,6 +159,15 @@ export const ASSUMPTIONS: ModelAssumption[] = [
     approximation:
       "parasite: takeC = min(h.reduced, drain · 4.5e-5), eff = clamp(0.55 + 0.15·latch, 0.05..0.8); sip: takeC = min(0.25·host.reduced, pull · 3e-5), eff = clamp(0.65 + 0.15·sip, 0.05..0.8); waste → chemicals.bury",
     confidence: "low",
+  },
+  {
+    id: "A021",
+    category: "physics",
+    description:
+      "Анизотропная вертикальная диффузия растворённых веществ и nz-инвариантный газообмен: горизонтальный перенос считается явно по шагу dx = 2·a/nx, а вертикальный — неявной 1D-схемой Эйлера (метод прогонки TDMA) с объёмно-взвешенным геометрическим шагом сферического сегмента dz = H_eff/nz (где H_eff = H·(3 + cos θ)/(2·(2 + cos θ))) и граничными условиями Неймана; скорость поверхностного газообмена масштабируется как k·(nz/4) для сохранения физического потока воздух–вода независимо от числа слоёв nz.",
+    approximation:
+      "Lie splitting: XY explicit (CFL ≤ 0.15) → Z implicit Backward-Euler TDMA с g_k = (D·dt/dz²)·conductance(k, k+1), dz = max(1, H_eff / nz), H_eff = H·(3 + cos θ)/(2·(2 + cos θ)); exchangeGases k_layer = k·(nz/4)",
+    confidence: "medium",
   },
 ];
 

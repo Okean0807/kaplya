@@ -1,4 +1,4 @@
-/** Explicit diffusion of a scalar on a uniform grid. Neumann (no-flux) boundaries. */
+/** Anisotropic 3D diffusion (explicit XY, implicit Backward-Euler TDMA along Z). Neumann boundaries. */
 export class ScalarField {
   readonly nx: number;
   readonly ny: number;
@@ -11,6 +11,9 @@ export class ScalarField {
   private meanValid = false;
   private meanValue = 0;
   private scratch: Float64Array | null = null;
+  private tdmaC: Float64Array | null = null;
+  private tdmaD: Float64Array | null = null;
+  private tdmaInv: Float64Array | null = null;
 
   constructor(nx: number, ny: number, nz: number, fill: number, diffusion: number) {
     this.nx = nx;
@@ -162,14 +165,18 @@ export class ScalarField {
     return -take;
   }
 
-  /** ∂C/∂t = D ∇²C. Pairwise edge flux keeps the closed field mean exactly conserved. */
-  diffuse(dt: number, spacingUm: number, resistance?: ArrayLike<number>) {
+  /**
+   * Anisotropic diffusion ∂C/∂t = D ∇²C (Lie splitting: explicit pairwise XY + implicit Backward-Euler TDMA Z).
+   * Conserves total mass to machine precision and stays strictly non-negative for arbitrarily thin layers `dzUm`.
+   */
+  diffuse(dt: number, spacingUm: number, resistance?: ArrayLike<number>, dzUm?: number) {
     if (dt <= 0 || this.diffusion <= 0) return;
     const dx2 = spacingUm * spacingUm;
-    const dIndex = this.diffusion / dx2;
-    const limit = 0.15 / Math.max(1e-9, dIndex);
+    const dxy = this.diffusion / dx2;
+    const limit = 0.15 / Math.max(1e-9, dxy);
     const steps = Math.max(1, Math.ceil(dt / limit));
     const h = dt / steps;
+    const hDxy = h * dxy;
     const values = this.values;
     if (!this.scratch || this.scratch.length !== values.length) this.scratch = new Float64Array(values.length);
     const next = this.scratch;
@@ -182,36 +189,120 @@ export class ScalarField {
       const rb = resistance ? Math.min(0.92, Math.max(0, resistance[b] ?? 0)) : 0;
       return 1 - (ra + rb) * 0.5;
     };
+
+    // Pass 1: horizontal XY explicit conservative pairwise edge fluxes
     for (let s = 0; s < steps; s++) {
       next.set(values);
-      for (let k = 0; k < nz; k++) {
-        for (let j = 0; j < ny; j++) {
-          for (let i = 0; i < nx; i++) {
-            const idx = i + nx * (j + ny * k);
-            const c = values[idx] ?? 0;
-            if (i + 1 < nx) {
-              const ni = idx + 1;
-              const flux = h * dIndex * conductance(idx, ni) * ((values[ni] ?? 0) - c);
-              next[idx] += flux;
-              next[ni] -= flux;
+      if (resistance) {
+        for (let k = 0; k < nz; k++) {
+          const zBase = k * plane;
+          for (let j = 0; j < ny; j++) {
+            const rowBase = zBase + j * nx;
+            for (let i = 0; i < nx; i++) {
+              const idx = rowBase + i;
+              const c = values[idx] ?? 0;
+              if (i + 1 < nx) {
+                const ni = idx + 1;
+                const flux = hDxy * conductance(idx, ni) * ((values[ni] ?? 0) - c);
+                next[idx] += flux;
+                next[ni] -= flux;
+              }
+              if (j + 1 < ny) {
+                const ni = idx + nx;
+                const flux = hDxy * conductance(idx, ni) * ((values[ni] ?? 0) - c);
+                next[idx] += flux;
+                next[ni] -= flux;
+              }
             }
-            if (j + 1 < ny) {
-              const ni = idx + nx;
-              const flux = h * dIndex * conductance(idx, ni) * ((values[ni] ?? 0) - c);
-              next[idx] += flux;
-              next[ni] -= flux;
-            }
-            if (k + 1 < nz) {
-              const ni = idx + plane;
-              const flux = h * dIndex * conductance(idx, ni) * ((values[ni] ?? 0) - c);
-              next[idx] += flux;
-              next[ni] -= flux;
+          }
+        }
+      } else {
+        for (let k = 0; k < nz; k++) {
+          const zBase = k * plane;
+          for (let j = 0; j < ny; j++) {
+            const rowBase = zBase + j * nx;
+            for (let i = 0; i < nx; i++) {
+              const idx = rowBase + i;
+              const c = values[idx] ?? 0;
+              if (i + 1 < nx) {
+                const ni = idx + 1;
+                const flux = hDxy * ((values[ni] ?? 0) - c);
+                next[idx] += flux;
+                next[ni] -= flux;
+              }
+              if (j + 1 < ny) {
+                const ni = idx + nx;
+                const flux = hDxy * ((values[ni] ?? 0) - c);
+                next[idx] += flux;
+                next[ni] -= flux;
+              }
             }
           }
         }
       }
       values.set(next);
     }
+
+    // Pass 2: vertical Z implicit 1D Backward-Euler via TDMA (Neumann no-flux boundaries)
+    if (nz > 1) {
+      const dz = Math.max(1e-9, dzUm ?? spacingUm);
+      const dzRate = (dt * this.diffusion) / (dz * dz);
+      if (dzRate > 0) {
+        if (!this.tdmaC || this.tdmaC.length !== nz) this.tdmaC = new Float64Array(nz);
+        if (!this.tdmaD || this.tdmaD.length !== nz) this.tdmaD = new Float64Array(nz);
+        if (!this.tdmaInv || this.tdmaInv.length !== nz) this.tdmaInv = new Float64Array(nz);
+        const cBuf = this.tdmaC;
+        const dBuf = this.tdmaD;
+        const invBuf = this.tdmaInv;
+
+        if (resistance) {
+          for (let col = 0; col < plane; col++) {
+            let gNext = dzRate * conductance(col, col + plane);
+            let denom = 1 + gNext;
+            cBuf[0] = -gNext / denom;
+            dBuf[0] = (values[col] ?? 0) / denom;
+            for (let k = 1; k < nz; k++) {
+              const gPrev = gNext;
+              const idx = col + k * plane;
+              gNext = k + 1 < nz ? dzRate * conductance(idx, idx + plane) : 0;
+              const b = 1 + gPrev + gNext;
+              denom = b + gPrev * cBuf[k - 1]!;
+              cBuf[k] = k + 1 < nz ? -gNext / denom : 0;
+              dBuf[k] = ((values[idx] ?? 0) + gPrev * dBuf[k - 1]!) / denom;
+            }
+            let prev = dBuf[nz - 1]!;
+            values[col + (nz - 1) * plane] = prev;
+            for (let k = nz - 2; k >= 0; k--) {
+              prev = dBuf[k]! - cBuf[k]! * prev;
+              values[col + k * plane] = prev;
+            }
+          }
+        } else {
+          const g = dzRate;
+          invBuf[0] = 1 / (1 + g);
+          cBuf[0] = -g * invBuf[0]!;
+          for (let k = 1; k < nz; k++) {
+            const b = k + 1 < nz ? 1 + 2 * g : 1 + g;
+            const denom = b + g * cBuf[k - 1]!;
+            invBuf[k] = 1 / denom;
+            cBuf[k] = k + 1 < nz ? -g * invBuf[k]! : 0;
+          }
+          for (let col = 0; col < plane; col++) {
+            dBuf[0] = (values[col] ?? 0) * invBuf[0]!;
+            for (let k = 1; k < nz; k++) {
+              dBuf[k] = ((values[col + k * plane] ?? 0) + g * dBuf[k - 1]!) * invBuf[k]!;
+            }
+            let prev = dBuf[nz - 1]!;
+            values[col + (nz - 1) * plane] = prev;
+            for (let k = nz - 2; k >= 0; k--) {
+              prev = dBuf[k]! - cBuf[k]! * prev;
+              values[col + k * plane] = prev;
+            }
+          }
+        }
+      }
+    }
+
     this.touch();
   }
 

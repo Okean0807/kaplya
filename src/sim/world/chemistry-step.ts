@@ -1,5 +1,6 @@
 import { matrixResistance } from "../microbial/biofilm.ts";
 import { decompMultiplier } from "../ecology/disturbance.ts";
+import { effectiveColumnHeightUm } from "../physics/droplet.ts";
 import type { World } from "../world.ts";
 import { clamp } from "./shared.ts";
 
@@ -21,6 +22,7 @@ export function projectSolutes(w: World) {
 
 export function tickChemistry(w: World, dt: number) {
   const spacing = (w.geometry.footprintRadiusUm * 2) / w.chemicals.nx;
+  const dz = Math.max(1, effectiveColumnHeightUm(w.geometry) / w.chemicals.nz);
   const vol = Math.max(1e-6, w.geometry.volumeUl);
   w.chemicals.alkalinity = Math.max(0.2, 1 - w.chemistry * 0.15 + w.alkalinityBias);
   w.alkalinityBias *= Math.exp(-dt * 0.12);
@@ -62,7 +64,7 @@ export function tickChemistry(w: World, dt: number) {
   const docD = w.chemicals.doc.diffusion;
   w.chemicals.doc.diffusion = docD / (1 + gel * 2);
   const resist = matrixResistance(w.chemicals.eps);
-  w.chemicals.diffuse(dt, spacing, lift, resist);
+  w.chemicals.diffuse(dt, spacing, lift, resist, dz);
   w.chemicals.doc.diffusion = docD;
   w.organic = clamp(w.chemicals.doc.mean(), 0, 1);
   w.salt = clamp(w.chemicals.dissolvedSolids.mean(), 0, 1);

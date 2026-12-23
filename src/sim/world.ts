@@ -579,7 +579,7 @@ export class World {
 
   /**
    * Pipette (stage A1): add `amount` of a registry substance (pool units; see chemistry/substances.ts) at world
-   * point (x, y) at height `zUm` above the substrate (default: mid-height). Instant, into the cells of the 16×16×4
+   * point (x, y) at height `zUm` above the substrate (default: mid-height). Instant, into the cells of the 16×16×GRID_NZ (6)
    * grid around the point (assumption A010). Uses no random numbers. Returns the booked amount (0 if refused:
    * point outside the drop, unknown or non-pipette substance, amount ≤ 0).
    */
@@ -596,7 +596,7 @@ export class World {
   }
 
   /**
-   * Phase 13: add a pipette substance uniformly across the entire 16×16×4 droplet grid (well-mixed laboratory dose).
+   * Phase 13: add a pipette substance uniformly across the entire 16×16×GRID_NZ droplet grid (well-mixed laboratory dose).
    * Uses no random numbers and books exact C/N/P/O₂ and lazy substance mass.
    */
   addSubstanceUniform(id: SubstanceId, amount: number): number {

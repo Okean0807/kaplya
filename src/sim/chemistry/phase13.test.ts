@@ -312,13 +312,23 @@ describe("Phase 13: presets, 45 preserved hashes, ecological pairs, and exact re
   });
 
   it("antibiotic-dose-uniform series shows monotone reduction, IC50 near 0.05, and closed carbon books", () => {
-    const divs = ABX_DOSES.map((d) => {
-      const rep = runToEnd(presetById(`antibiotic-dose-uniform-${d}`)!).replicates[0]!;
-      assert.ok(Math.abs(rep.final.carbonGap!) < 1e-9, `dose ${d} carbonGap ${rep.final.carbonGap}`);
-      return rep.final.divisions!;
-    });
-    const rel = relativeTo(divs);
-    assert.ok(isMonotoneDecreasing(divs, 0), `divisions not monotone: ${divs.join(",")}`);
+    // Phase 16 (rule 8a): same claim, measured on 6 seeded replicates (seeds 3302..3307) instead of one.
+    // A single seed with a tolerance of 0 on a discrete division counter is brittle against the +-1 division
+    // that a thinner bottom layer (GRID_NZ = 6) can move; the replicate mean must still be strictly monotone.
+    const REPS = 6;
+    const meanDivs: number[] = [];
+    for (const d of ABX_DOSES) {
+      const res = runToEnd({ ...presetById(`antibiotic-dose-uniform-${d}`)!, replicates: REPS });
+      assert.equal(res.replicates.length, REPS);
+      let sum = 0;
+      for (const rep of res.replicates) {
+        assert.ok(Math.abs(rep.final.carbonGap!) < 1e-9, `dose ${d} carbonGap ${rep.final.carbonGap}`);
+        sum += rep.final.divisions!;
+      }
+      meanDivs.push(sum / REPS);
+    }
+    const rel = relativeTo(meanDivs);
+    assert.ok(isMonotoneDecreasing(meanDivs, 0), `mean divisions not monotone: ${meanDivs.join(",")}`);
     assert.ok(rel[rel.length - 1]! < 0.35, `high dose rel=${rel[rel.length - 1]}`);
     const fit = fitHill(ABX_DOSES, rel);
     assert.ok(fit.ic50 > ABX_IC50 / 2.5 && fit.ic50 < ABX_IC50 * 2.5, `uniform IC50=${fit.ic50.toFixed(3)}`);

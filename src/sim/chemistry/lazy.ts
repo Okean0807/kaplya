@@ -68,8 +68,8 @@ export class LazySubstances {
     this.copperEps?.scale(factor);
   }
 
-  diffuse(dt: number, spacingUm: number, resistance?: ArrayLike<number>) {
-    for (const id of LAZY_IDS) this.fields[id]?.diffuse(dt, spacingUm, resistance);
+  diffuse(dt: number, spacingUm: number, resistance?: ArrayLike<number>, dzUm?: number) {
+    for (const id of LAZY_IDS) this.fields[id]?.diffuse(dt, spacingUm, resistance, dzUm);
   }
 
   /** First-order decay of the drug. Returns the mass that decayed (pool units). */
