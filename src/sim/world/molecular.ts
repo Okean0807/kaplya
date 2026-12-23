@@ -7,9 +7,12 @@ import {
   relaxReadout,
   repairCapacity,
   steadyProfile,
+  uvHit,
+  UV_MAX_DOSE,
   type MolProfile,
   type MolSignals,
 } from "../chemistry/phase20.ts";
+import type { World } from "../world.ts";
 import type { Organism } from "./shared.ts";
 
 /** Reused every call: a step creates no signal object per cell. */
@@ -48,6 +51,25 @@ export function stepMolecular(o: Organism, damageAdded: number, dt: number): num
   }
   relaxReadout(m, s, dt);
   return cost;
+}
+
+/**
+ * UV pulse (A031): every living cell within `radius` gets the full dose at once: DNA breaks and reactive oxygen. It carries no matter
+ * and uses no random numbers. Returns the number of cells hit; 0 when refused (a locked protocol, a point outside the drop).
+ */
+export function uvPulse(w: World, x: number, y: number, radius: number, dose: number): number {
+  if (w.protocolLock || !(radius > 0) || !(dose > 0) || !w.contains(x, y, 0)) return 0;
+  let hit = 0;
+  for (const o of w.orgs) {
+    if (o.dead || Math.hypot(o.x - x, o.y - y) > radius) continue;
+    const m = ensureMol(o);
+    const after = uvHit(m.dna, o.phys.ros, dose);
+    m.dna = after.dna;
+    o.phys.ros = after.ros;
+    hit++;
+  }
+  if (hit > 0) w.logLab("uv", `доза ${Math.min(UV_MAX_DOSE, dose).toFixed(1)}`);
+  return hit;
 }
 
 /** Read-only levels for the view: the profile, or the steady levels of a cell without one. Never writes to the cell. */

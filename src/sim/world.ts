@@ -28,6 +28,7 @@ import { ChemicalEnvironment } from "./chemistry/environment.ts";
 import { substanceOf, type SubstanceId } from "./chemistry/substances.ts";
 import { type DeathCause } from "./chemistry/metabolism.ts";
 import { mutationBoost } from "./chemistry/phase20.ts";
+import { uvPulse } from "./world/molecular.ts";
 import type { ResourceOrigin } from "./physics/resources.ts";
 import { encodeTraits, geneticDistance, mutate as mutateGenes, recombine, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
 import { extinctionState } from "./genetics/population.ts";
@@ -629,6 +630,11 @@ export class World {
     this.microbes.seed(n, { next: () => simRandom(), gauss: () => simGauss() }, anchors);
     this.logLab("pipette", "phage");
     return n;
+  }
+
+  /** Phase 20 (A031): UV pulse at (x, y), dose 0..3. Returns the number of cells hit; 0 when refused. */
+  uvPulse(x: number, y: number, radius: number, dose: number): number {
+    return uvPulse(this, x, y, radius, dose);
   }
 
   /** @internal world module */

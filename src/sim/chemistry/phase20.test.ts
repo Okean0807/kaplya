@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { ensureMol, normalizeMol, readMolecular, stepMolecular } from "../world/molecular.ts";
-import { World } from "../world.ts";
+import { CX, CY, PRESETS, World } from "../world.ts";
 import {
   DNA_MAX,
   DNA_REPAIR_COST,
@@ -168,5 +168,90 @@ describe("Phase 20: what DNA breaks do to the drop", () => {
     assert.equal(w.mutAmp(o), calmAmp);
     o.mol!.dna = 20;
     near(w.mutAmp(o) / calmAmp, mutationBoost(20), 1e-12, "amplitude");
+  });
+});
+
+/** Laboratory drop with 24 bacteria, protocol not locked. */
+function bacteria(seed: number) {
+  const w = new World(seed);
+  w.setMode("laboratory");
+  for (const o of w.orgs) o.dead = true;
+  w.recount();
+  w.microbes.clear();
+  w.chemicals.doc.values.fill(0.6);
+  w.chemicals.doc.touch();
+  for (let i = 0; i < 24; i++) {
+    const r = 170 * Math.sqrt((i + 0.5) / 24);
+    w.sow(PRESETS.scavenger, CX + Math.cos(i * 2.399) * r, CY + Math.sin(i * 2.399) * r);
+  }
+  w.markBooks();
+  return w;
+}
+const residuals = (w: World) => {
+  const c = w.conservation();
+  return [c.carbon, c.nitrogen, c.phosphorus, c.oxygen].map((x) => Math.abs(x.residual));
+};
+
+describe("Phase 20: UV pulse (A031)", () => {
+  it("hits the cells within the radius only and makes breaks and reactive oxygen at once", () => {
+    const w = bacteria(1);
+    const target = w.orgs.find((o) => !o.dead)!;
+    const inside = w.orgs.filter((o) => !o.dead && Math.hypot(o.x - target.x, o.y - target.y) <= 40).length;
+    const rng = w.rng.state;
+    assert.equal(w.uvPulse(target.x, target.y, 40, 1), inside);
+    assert.equal(w.rng.state, rng);
+    assert.equal(profiles(w), inside);
+    assert.ok(target.mol!.dna > 10 && target.phys.ros >= 0.5);
+  });
+
+  it("is refused under a locked protocol, outside the drop and without a dose, and then changes nothing", () => {
+    const w = bacteria(1);
+    const before = JSON.stringify(w.capture());
+    assert.equal(w.uvPulse(CX, CY, 400, 0), 0);
+    assert.equal(w.uvPulse(CX, CY, Number.NaN, 1), 0);
+    assert.equal(w.uvPulse(-1e5, CY, 400, 1), 0);
+    assert.equal(JSON.stringify(w.capture()), before);
+    w.setProtocolLock(true);
+    const locked = JSON.stringify(w.capture());
+    assert.equal(w.uvPulse(CX, CY, 400, 3), 0);
+    assert.equal(JSON.stringify(w.capture()), locked);
+  });
+
+  it("a strong dose kills by the existing oxidative limit, a weak one does not", () => {
+    const deaths = (dose: number) => {
+      let n = 0;
+      for (const seed of [1, 2, 3]) {
+        const w = bacteria(seed);
+        run(w, 60);
+        w.uvPulse(CX, CY, 400, dose);
+        for (let i = 0; i < 600; i++) w.step(0.1);
+        n += w.journal.filter((e) => e.type === "death" && e.detail === "oxidative").length;
+      }
+      return n;
+    };
+    const [weak, strong] = [deaths(0.3), deaths(3)];
+    assert.equal(weak, 0);
+    assert.ok(strong >= 10, `strong ${strong}`);
+  });
+
+  it("carries no matter, keeps every book closed and continues exactly after a save", () => {
+    for (const seed of [2, 6]) {
+      const a = bacteria(seed);
+      a.addSubstanceUniform("peroxide", 0.05 * a.geometry.volumeUl);
+      a.addSubstanceUniform("copper", 0.05 * a.geometry.volumeUl);
+      run(a, 60);
+      const before = residuals(a);
+      a.uvPulse(CX, CY, 400, 3);
+      assert.deepEqual(residuals(a), before);
+      run(a, 60);
+      const b = new World(999);
+      assert.equal(b.applyCapture(JSON.stringify(a.capture())), true);
+      run(a, 600);
+      run(b, 600);
+      assert.equal(JSON.stringify(b.capture()), JSON.stringify(a.capture()));
+      for (const r of residuals(a)) assert.ok(r < 1e-9, `seed ${seed}: ${r}`);
+      assert.ok(Math.abs(a.lazyBalance()!.copper) < 1e-12);
+      for (const r of Object.values(a.chemicals.lazy!.reagentResiduals(a.geometry.volumeUl))) assert.ok(Math.abs(r) < 1e-12);
+    }
   });
 });
