@@ -2,12 +2,10 @@ import { useState } from "react";
 import { Orbit, RotateCcw, Wind, X } from "lucide-react";
 import type { FieldView, SimMode, Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
-import type { SubstrateId } from "@/sim/physics/surface";
 import { SEASON_LABEL, WEATHER_LABEL } from "@/sim/world/shared";
 import type { LabDashboard } from "@/sim/lab/runner";
 import { LabPanel, type AuditCard } from "@/components/lab-panel";
 import { DropSummary } from "@/components/drawers/drop-summary";
-import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import {
   ENVIRONMENT_PROFILES,
   environmentProfileOf,
@@ -27,18 +25,12 @@ import {
   type EnvTab,
 } from "@/components/hud/types";
 
-const TABS: { id: EnvTab; label: string }[] = [
-  { id: "medium", label: "Условия" },
-  { id: "droplet", label: "Капля" },
-  { id: "fields", label: "Поля и сводка" },
-  { id: "lab", label: "Опыт" },
-];
+const TITLE: Record<EnvTab, string> = { medium: "Погода и условия", fields: "Слои и сводка", lab: "Лаборатория" };
 
 export function EnvironmentDrawer({
   snap,
   droplet,
   activeTab,
-  onTab,
   onClose,
   labView,
   labNote,
@@ -49,8 +41,6 @@ export function EnvironmentDrawer({
   onModeChange,
   onApplyProfile,
   onPondSubmode,
-  onChangeSubstrate,
-  onToggleVolumeHold,
   onLabPreset,
   onLabSeed,
   onLabParam,
@@ -73,7 +63,6 @@ export function EnvironmentDrawer({
   onTemp,
   onMutation,
   onChemistry,
-  onChangeVolumeUl,
   onToggleOrbit,
   onStir,
   onResetWorld,
@@ -81,7 +70,6 @@ export function EnvironmentDrawer({
   snap: Snapshot;
   droplet: DropletGeometry;
   activeTab: EnvTab;
-  onTab: (tab: EnvTab) => void;
   onClose: () => void;
   labView: LabDashboard;
   labNote: string;
@@ -95,8 +83,6 @@ export function EnvironmentDrawer({
     opts: { resetCommunity: boolean; pondSubmode?: PondSubmode },
   ) => void;
   onPondSubmode: (submode: PondSubmode) => void;
-  onChangeSubstrate: (id: SubstrateId) => void;
-  onToggleVolumeHold: (hold: boolean) => void;
   onLabPreset: (id: string) => void;
   onLabSeed: (seed: number) => void;
   onLabParam: (id: string, value: number) => void;
@@ -119,7 +105,6 @@ export function EnvironmentDrawer({
   onTemp: (v: number) => void;
   onMutation: (v: number) => void;
   onChemistry: (v: number) => void;
-  onChangeVolumeUl: (volumeUl: number, conserve: boolean) => void;
   onToggleOrbit: () => void;
   onStir: () => void;
   onResetWorld: () => void;
@@ -131,21 +116,7 @@ export function EnvironmentDrawer({
   return (
     <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-        <div className="flex flex-wrap items-center gap-1">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={activeTab === tab.id}
-              onClick={() => onTab(tab.id)}
-              className={`h-9 rounded-full px-3 text-xs ${
-                activeTab === tab.id ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <p className="font-display text-lg leading-tight">{TITLE[activeTab]}</p>
         <button
           type="button"
           onClick={onClose}
@@ -450,19 +421,6 @@ export function EnvironmentDrawer({
               </div>
             ) : null}
           </div>
-        </div>
-      ) : null}
-
-      {activeTab === "droplet" ? (
-        <div className="mt-3">
-          <DropletSizePanel
-            droplet={droplet}
-            substrate={snap.physics.substrate}
-            volumeHeld={volumeHeld}
-            onChangeVolumeUl={onChangeVolumeUl}
-            onChangeSubstrate={onChangeSubstrate}
-            onToggleVolumeHold={onToggleVolumeHold}
-          />
         </div>
       ) : null}
 

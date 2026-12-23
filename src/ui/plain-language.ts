@@ -5,8 +5,9 @@ import { OXIDATIVE_LETHAL_DAMAGE } from "../sim/chemistry/phase17.ts";
 import type { PhysioState } from "../sim/microbial/types.ts";
 import { ROLE_LABEL, type FieldView, type Role } from "../sim/world/shared.ts";
 import { DOMAIN_LABEL, LOCUS_LABEL, PHYSIO_LABEL, type CellDetails, type CellLocusInfo } from "./inspect.ts";
-import { formatDose, type Reagent } from "./reagents.ts";
+import { formatDose, type Reagent, type ReagentTab } from "./reagents.ts";
 import { formatUm } from "./scale-bar.ts";
+import type { PipetteDeliveryMode } from "./tool-preview.ts";
 import type { StorageLike } from "./tour.ts";
 
 /**
@@ -225,3 +226,6 @@ export function cellStatus(d: Pick<CellDetails, "infection" | "physio" | "readyT
 export function healthShare(damage: number): number {
   return Math.min(1, Math.max(0, 1 - damage / OXIDATIVE_LETHAL_DAMAGE));
 }
+
+export const deliveryName = (id: PipetteDeliveryMode) => ({ spread: "В одну точку", uniform: "Во всю каплю", surface: "На поверхность" })[id];
+export const reagentTabName = (id: ReagentTab) => ({ food: "Еда", gases: "Газы и кислотность", stress: "Яды и защита", biology: "Живое и вирусы" })[id];

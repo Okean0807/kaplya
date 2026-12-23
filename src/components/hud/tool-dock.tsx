@@ -1,297 +1,148 @@
 import type { ReactNode } from "react";
-import { Bell, Dna, Download, Flag, FlaskRound, Maximize2, Share2, SlidersHorizontal, Trophy } from "lucide-react";
-import type { Snapshot } from "@/sim/world";
-import { GRID_NZ } from "@/sim/chemistry/environment";
-import {
-  PIPETTE_DOSES,
-  pipetteSubstances,
-  substanceOf,
-  type SubstanceId,
-} from "@/sim/chemistry/substances";
-import type { PipetteDeliveryMode } from "@/ui/tool-preview";
-import { PRESET_LIST, TOOLS, type DrawerId, type Tool } from "@/components/hud/types";
+import { Dna, Droplet, FlaskConical, Pipette, X } from "lucide-react";
+import { SECTIONS, entryIsOpen, sectionOfDrawer, sectionOfTool, type SectionEntry, type SectionId } from "@/ui/sections";
+import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
 
+const ICON: Record<SectionId, typeof Dna> = { substances: Pipette, drop: Droplet, cells: Dna, experiments: FlaskConical };
+
+/** Bottom menu: four sections, and above them only what is in hand right now. */
 export function ToolDock({
   tool,
-  onSelectTool,
+  toolLabel,
+  onDropTool,
   activeDrawer,
-  onToggleDrawer,
-  pipetteId,
-  onPipetteId,
-  pipetteDose,
-  onPipetteDose,
-  pipetteMode,
-  onPipetteMode,
+  envTab,
+  onEntry,
+  onCloseDrawer,
   preset,
   onPreset,
-  follow,
-  show3d,
-  snap,
-  eventCount,
-  scenarioActive,
-  rackLabel,
+  lineageHeld,
+  onReleaseLineage,
 }: {
   tool: Tool;
-  onSelectTool: (next: Tool) => void;
+  /** What the tool holds or what to do next, for example «Медь · норма». */
+  toolLabel: string;
+  onDropTool: () => void;
   activeDrawer: DrawerId;
-  onToggleDrawer: (id: Exclude<DrawerId, null>) => void;
-  pipetteId: SubstanceId;
-  onPipetteId: (id: SubstanceId) => void;
-  pipetteDose: number;
-  onPipetteDose: (index: number) => void;
-  pipetteMode: PipetteDeliveryMode;
-  onPipetteMode: (mode: PipetteDeliveryMode) => void;
+  envTab: EnvTab;
+  onEntry: (entry: SectionEntry) => void;
+  onCloseDrawer: () => void;
   preset: string;
   onPreset: (id: string) => void;
-  follow: boolean;
-  show3d: boolean;
-  snap: Snapshot | null;
-  eventCount: number;
-  scenarioActive?: boolean;
-  /** Reagent loaded from the rack; the simple pipette panel then steps aside. */
-  rackLabel?: string | null;
+  lineageHeld: boolean;
+  onReleaseLineage: () => void;
 }) {
-  const active = TOOLS.find((item) => item.id === tool) ?? TOOLS[0]!;
-  const sub = substanceOf(pipetteId);
+  const open = sectionOfDrawer(activeDrawer, envTab);
+  const held = sectionOfTool(tool);
 
   return (
-    <div data-tour="dock" className="flex min-w-0 max-w-full flex-col gap-2">
-      <div className="flex min-w-0 max-w-full flex-col gap-2">
-        {tool === "pipette" && rackLabel ? (
-          <p className="kaplya-hud-surface w-fit max-w-full rounded-xl px-2.5 py-1 text-xs text-mist sm:text-sm">
-            В пипетке: {rackLabel}. Коснитесь капли.
-          </p>
-        ) : null}
-        {tool === "pipette" && !rackLabel ? (
-          <div className="kaplya-hud-surface flex min-w-0 max-w-full flex-col gap-2 rounded-2xl p-2.5">
-            <div className="flex min-w-0 max-w-full gap-1.5 overflow-x-auto pb-0.5">
-              {pipetteSubstances().map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={pipetteId === item.id}
-                  onClick={() => onPipetteId(item.id)}
-                  title={`${item.name}, ${item.unit}`}
-                  className={`h-9 shrink-0 rounded-full border border-line/70 px-3 text-xs sm:text-sm ${
-                    pipetteId === item.id
-                      ? "bg-biolume font-medium text-biolume-ink"
-                      : "bg-ink-2/90 text-mist"
-                  }`}
-                >
-                  {item.formula}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(["малая", "средняя", "большая"] as const).map((label, i) => (
-                <button
-                  key={label}
-                  type="button"
-                  aria-pressed={pipetteDose === i}
-                  onClick={() => onPipetteDose(i)}
-                  className={`h-8 rounded-full border border-line/70 px-2.5 text-xs ${
-                    pipetteDose === i
-                      ? "bg-biolume font-medium text-biolume-ink"
-                      : "bg-ink-2/90 text-mist"
-                  }`}
-                >
-                  {label} · +{PIPETTE_DOSES[i]}
-                </button>
-              ))}
-
-              <div
-                role="group"
-                aria-label="Способ внесения вещества"
-                className="flex h-8 overflow-hidden rounded-full border border-line/70 bg-ink-2/90 text-xs"
-              >
-                <button
-                  type="button"
-                  aria-pressed={pipetteMode === "spread"}
-                  onClick={() => onPipetteMode("spread")}
-                  className={`px-2.5 ${
-                    pipetteMode === "spread"
-                      ? "bg-biolume font-medium text-biolume-ink"
-                      : "text-mist"
-                  }`}
-                >
-                  Точечно
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={pipetteMode === "uniform"}
-                  onClick={() => onPipetteMode("uniform")}
-                  title={`Равномерно по всей 3D-сетке 16×16×${GRID_NZ} (uniform: 1)`}
-                  className={`px-2.5 ${
-                    pipetteMode === "uniform"
-                      ? "bg-biolume font-medium text-biolume-ink"
-                      : "text-mist"
-                  }`}
-                >
-                  Равномерно 3D
-                </button>
-              </div>
-            </div>
-            <p className="text-xs text-muted">
-              {sub?.name} ({sub?.formula}).{" "}
-              {pipetteMode === "uniform"
-                ? `Равномерное перемешивание по 3D-сетке (${sub?.unit}).`
-                : `Локальное облако в ячейках 16×16×${GRID_NZ} вокруг точки (${sub?.unit}).`}
-            </p>
-          </div>
-        ) : null}
-
-        {tool === "seed" ? (
-          <div className="kaplya-hud-surface flex min-w-0 max-w-full gap-1.5 overflow-x-auto rounded-2xl p-2">
-            {PRESET_LIST.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={preset === item.id}
-                onClick={() => onPreset(item.id)}
-                className={`h-9 shrink-0 rounded-full border border-line/70 px-3 text-xs sm:text-sm ${
-                  preset === item.id
-                    ? "bg-biolume font-medium text-biolume-ink"
-                    : "bg-ink-2/90 text-mist"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        <p
-          className={`kaplya-hud-surface w-fit max-w-full rounded-xl px-2.5 py-1 text-xs text-muted sm:text-sm ${
-            (show3d && snap?.selected) || (tool === "pipette" && rackLabel && !follow) ? "hidden" : ""
-          }`}
-        >
-          {follow
-            ? snap?.selected
-              ? "Камера держит выбранную клетку. Имя рода стоит над ней."
-              : "Камера держит подсвеченный род. Нажмите «Следить» ещё раз, чтобы отпустить."
-            : tool === "cross" && snap?.mateId
-              ? "Первая клетка отмечена розовым. Коснитесь второй — родится гибрид."
-              : active.hint}
-        </p>
-      </div>
-
-      <div className="flex min-w-0 max-w-full shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5 sm:gap-2">
-        {TOOLS.map((item) => {
-          const Icon = item.icon;
-          const on = tool === item.id;
-          const danger = item.id === "toxin" && on;
-          return (
+    <div className="flex min-w-0 max-w-full flex-col items-center gap-1.5">
+      {tool === "seed" ? (
+        <div className="kaplya-hud-surface pointer-events-auto flex min-w-0 max-w-full gap-1.5 overflow-x-auto rounded-2xl p-1.5">
+          {PRESET_LIST.map((item) => (
             <button
               key={item.id}
               type="button"
-              aria-pressed={on}
-              onClick={() => onSelectTool(item.id)}
-              className={`flex h-13 w-[3.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-line/70 text-[11px] sm:h-14 sm:w-16 sm:text-xs ${
-                danger
-                  ? "bg-coral text-ink"
-                  : on
-                    ? "bg-biolume font-medium text-biolume-ink"
-                    : "bg-ink-2/90 text-mist"
+              aria-pressed={preset === item.id}
+              onClick={() => onPreset(item.id)}
+              className={`h-10 shrink-0 rounded-xl px-3 text-xs sm:text-sm ${
+                preset === item.id ? "bg-biolume font-medium text-biolume-ink" : "bg-line/70 text-mist"
               }`}
             >
-              <Icon className="size-4" />
               {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {tool !== "watch" && activeDrawer !== "reagents" ? (
+        <HeldChip label="Убрать инструмент" onClose={onDropTool}>
+          {toolLabel}
+        </HeldChip>
+      ) : lineageHeld ? (
+        <HeldChip label="Отпустить вид" onClose={onReleaseLineage}>
+          Камера держит подсвеченный вид
+        </HeldChip>
+      ) : null}
+
+      <nav
+        data-tour="dock"
+        aria-label="Разделы"
+        className="kaplya-hud-surface pointer-events-auto grid w-full max-w-md grid-cols-4 gap-1 rounded-2xl p-1"
+      >
+        {SECTIONS.map((section) => {
+          const Icon = ICON[section.id];
+          const on = open?.id === section.id;
+          return (
+            <button
+              key={section.id}
+              type="button"
+              aria-expanded={on}
+              onClick={() => (on ? onCloseDrawer() : onEntry(section.entries[0]))}
+              className={`flex h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] sm:text-xs ${
+                on ? "bg-biolume font-medium text-biolume-ink" : held?.id === section.id ? "bg-line text-biolume" : "text-mist hover:bg-line/60"
+              }`}
+            >
+              <Icon className="size-4.5" />
+              {section.label}
             </button>
           );
         })}
-
-        <div className="mx-0.5 h-10 w-px shrink-0 bg-line/80" aria-hidden="true" />
-
-        <DrawerButton
-          label="Реагенты"
-          open={activeDrawer === "reagents"}
-          onClick={() => onToggleDrawer("reagents")}
-        >
-          <FlaskRound className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label="Среда"
-          open={activeDrawer === "env"}
-          onClick={() => onToggleDrawer("env")}
-        >
-          <SlidersHorizontal className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label="Капля"
-          open={activeDrawer === "droplet"}
-          onClick={() => onToggleDrawer("droplet")}
-        >
-          <Maximize2 className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label="Виды"
-          open={activeDrawer === "species"}
-          onClick={() => onToggleDrawer("species")}
-        >
-          <Dna className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label="Гены"
-          open={activeDrawer === "genes"}
-          onClick={() => onToggleDrawer("genes")}
-        >
-          <Share2 className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label={eventCount > 0 ? `Хроника (${eventCount})` : "Хроника"}
-          open={activeDrawer === "events"}
-          onClick={() => onToggleDrawer("events")}
-        >
-          <Bell className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label="Рекорды"
-          open={activeDrawer === "records"}
-          onClick={() => onToggleDrawer("records")}
-        >
-          <Trophy className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label={scenarioActive ? "Сценарий ●" : "Сценарии"}
-          open={activeDrawer === "scenarios"}
-          onClick={() => onToggleDrawer("scenarios")}
-        >
-          <Flag className="size-4" />
-        </DrawerButton>
-        <DrawerButton
-          label="Карточка"
-          open={activeDrawer === "share"}
-          onClick={() => onToggleDrawer("share")}
-        >
-          <Download className="size-4" />
-        </DrawerButton>
-      </div>
+      </nav>
     </div>
   );
 }
 
-function DrawerButton({
-  label,
-  open,
-  onClick,
-  children,
+/** Entries of the open section, shown over its panel. */
+export function SectionTabs({
+  tool,
+  activeDrawer,
+  envTab,
+  eventCount,
+  scenarioActive,
+  onEntry,
 }: {
-  label: string;
-  open: boolean;
-  onClick: () => void;
-  children: ReactNode;
+  tool: Tool;
+  activeDrawer: DrawerId;
+  envTab: EnvTab;
+  eventCount: number;
+  scenarioActive: boolean;
+  onEntry: (entry: SectionEntry) => void;
 }) {
+  const section = sectionOfDrawer(activeDrawer, envTab);
+  if (!section) return null;
+  const mark = (id: string) => (id === "events" && eventCount > 0 ? ` (${eventCount})` : id === "scenarios" && scenarioActive ? " ●" : "");
   return (
-    <button
-      type="button"
-      aria-pressed={open}
-      onClick={onClick}
-      className={`flex h-13 min-w-[3.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border border-line/70 px-2 text-[11px] sm:h-14 sm:min-w-16 sm:text-xs ${
-        open ? "bg-biolume font-medium text-biolume-ink" : "bg-ink-2/90 text-mist"
-      }`}
-    >
-      {children}
-      <span className="whitespace-nowrap">{label}</span>
-    </button>
+    <div role="group" aria-label={section.label} className="kaplya-hud-surface pointer-events-auto flex shrink-0 gap-1 overflow-x-auto rounded-2xl p-1">
+      {section.entries.map((entry) => {
+        const on = entry.tool ? entry.tool === tool : entryIsOpen(entry, activeDrawer, envTab);
+        const Icon = entry.tool ? TOOLS.find((t) => t.id === entry.tool)?.icon : undefined;
+        return (
+          <button
+            key={entry.id}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onEntry(entry)}
+            className={`flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs ${
+              on ? "bg-biolume font-medium text-biolume-ink" : "text-mist hover:bg-line/60"
+            }`}
+          >
+            {Icon ? <Icon className="size-4" /> : null}
+            {entry.label}
+            {mark(entry.id)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function HeldChip({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div role="status" className="kaplya-hud-surface pointer-events-auto flex max-w-full items-center gap-1 rounded-2xl pl-3 text-xs text-mist">
+      <span className="truncate">{children}</span>
+      <button type="button" aria-label={label} title={label} onClick={onClose} className="flex size-10 shrink-0 items-center justify-center text-muted hover:text-mist">
+        <X className="size-4" />
+      </button>
+    </div>
   );
 }

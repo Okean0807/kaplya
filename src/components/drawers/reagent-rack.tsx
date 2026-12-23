@@ -9,7 +9,6 @@ import {
   deliveriesOf,
   doseChips,
   doseRange,
-  formatDose,
   reagentById,
   reagentTone,
   reagentsOf,
@@ -17,6 +16,8 @@ import {
   type Reagent,
   type ReagentTab,
 } from "@/ui/reagents";
+import { cocktailText, deliveryName, reagentDose, reagentName, reagentRole, reagentTabName } from "@/ui/plain-language";
+import { useScience } from "@/components/science-context";
 import type { PipetteDeliveryMode } from "@/ui/tool-preview";
 
 export type RackChoice = { id: string; dose: number };
@@ -37,7 +38,7 @@ export function ReagentRack({
 }: {
   choice: RackChoice | null;
   mode: PipetteDeliveryMode;
-  /** Current state of the drop, e.g. "pH 7.6 · O₂ 0.72". */
+  /** Current state of the drop in one line. */
   readout: string;
   /** What the last action did. */
   note: string;
@@ -50,6 +51,7 @@ export function ReagentRack({
 }) {
   const current = choice ? reagentById(choice.id) : undefined;
   const [tab, setTab] = useState<ReagentTab>(current?.tab ?? "food");
+  const science = useScience();
 
   return (
     <section
@@ -59,8 +61,8 @@ export function ReagentRack({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-display text-lg leading-tight">Реагенты</p>
-          <p className="text-xs tabular-nums text-muted">Сейчас в капле: {readout}</p>
+          <p className="font-display text-lg leading-tight">Добавить в каплю</p>
+          <p className="text-xs tabular-nums text-muted">{readout}</p>
         </div>
         <button
           type="button"
@@ -81,12 +83,12 @@ export function ReagentRack({
           <button
             key={c.id}
             type="button"
-            title={c.role}
+            title={cocktailText(c, science).role}
             onClick={() => onCocktail(c)}
             className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-biolume/40 bg-biolume/10 px-3 text-xs text-mist hover:bg-biolume/20"
           >
             <FlaskConical className="size-3.5 text-biolume" />
-            {c.label}
+            {cocktailText(c, science).label}
           </button>
         ))}
       </div>
@@ -110,7 +112,7 @@ export function ReagentRack({
             onClick={() => setTab(t.id)}
             className={`h-9 rounded-xl px-2 text-xs ${tab === t.id ? "bg-line font-medium text-mist" : "bg-ink/45 text-muted hover:text-mist"}`}
           >
-            {t.label}
+            {science ? t.label : reagentTabName(t.id)}
           </button>
         ))}
       </div>
@@ -151,6 +153,8 @@ function ReagentCard({
   onMode: (mode: PipetteDeliveryMode) => void;
   onDispense: (choice: RackChoice) => void;
 }) {
+  const science = useScience();
+  const name = reagentName(reagent, science);
   const allowed = deliveriesOf(reagent);
   const active = allowed.includes(mode) ? mode : "spread";
   const chips = doseChips(reagent, active);
@@ -173,9 +177,9 @@ function ReagentCard({
         />
         <span className="min-w-0">
           <span className="block text-sm text-mist">
-            {reagent.label} <span className="text-xs text-muted">{reagent.formula}</span>
+            {name} {science ? <span className="text-xs text-muted">{reagent.formula}</span> : null}
           </span>
-          <span className="block text-xs leading-snug text-muted">{reagent.role}</span>
+          <span className="block text-xs leading-snug text-muted">{reagentRole(reagent, science)}</span>
         </span>
       </button>
 
@@ -190,7 +194,7 @@ function ReagentCard({
                 onClick={() => onMode(m.id)}
                 className={`h-8 ${chip(active === m.id)}`}
               >
-                {m.label}
+                {science ? m.label : deliveryName(m.id)}
               </button>
             ))}
           </div>
@@ -206,12 +210,12 @@ function ReagentCard({
                 {label}
               </button>
             ))}
-            <span className="text-xs tabular-nums text-mist">{formatDose(reagent, dose)}</span>
+            <span className="text-xs tabular-nums text-mist">{reagentDose(reagent, dose, science)}</span>
           </div>
           <input
             type="range"
-            aria-label={`Доза: ${reagent.label}`}
-            aria-valuetext={formatDose(reagent, dose)}
+            aria-label={`Доза: ${name}`}
+            aria-valuetext={reagentDose(reagent, dose, science)}
             min={range.min}
             max={range.max}
             step={range.step}

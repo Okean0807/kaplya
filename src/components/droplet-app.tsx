@@ -33,7 +33,6 @@ import {
 import type { MicroscopeMode } from "@/view3d/microscope";
 import type { View3D, View3DState } from "@/view3d/scene";
 import { Sheet3D } from "@/components/sheet3d";
-import { PIPETTE_DOSES, type SubstanceId } from "@/sim/chemistry/substances";
 import { UM_PER_WORLD } from "@/sim/physics/units";
 import { MICROSCOPE_ZOOM_2D, panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
@@ -74,7 +73,7 @@ import {
   clampDose,
   deliveriesOf,
   doseChips,
-  formatDose,
+  REAGENTS,
   reagentById,
   reagentTone,
   type Cocktail,
@@ -92,7 +91,16 @@ import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
 import { SettingsPanel } from "@/components/hud/settings-panel";
 import { ScienceContext } from "@/components/science-context";
-import { loadScience, saveScience } from "@/ui/plain-language";
+import {
+  acidityName,
+  cocktailText,
+  deliveryName,
+  loadScience,
+  reagentDose,
+  reagentName,
+  saveScience,
+} from "@/ui/plain-language";
+import type { SectionEntry } from "@/ui/sections";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { TourOverlay } from "@/components/hud/tour-overlay";
 import { buildExperimentCardData } from "@/ui/experiment-card";
@@ -113,11 +121,11 @@ import {
   type SharePayload,
 } from "@/ui/share-config";
 import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
-import { ToolDock } from "@/components/hud/tool-dock";
+import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { CellInspector } from "@/components/microscope/cell-inspector";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
-import { PRESET_LIST, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
+import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
 
 const View3DBar = lazy(() => import("@/components/view3d-bar"));
 const Bench3D = lazy(() => import("@/components/bench3d"));
@@ -189,13 +197,12 @@ function DropletMain() {
 
   const [tool, setTool] = useState<Tool>("watch");
   const [preset, setPreset] = useState("algae");
-  const [pipetteId, setPipetteId] = useState<SubstanceId>("phosphate");
-  const [pipetteDose, setPipetteDose] = useState(1);
   const [pipetteMode, setPipetteMode] = useState<PipetteDeliveryMode>("spread");
   const [rack, setRack] = useState<RackChoice | null>(null);
   const [rackNote, setRackNote] = useState("");
   const [hudMenu, setHudMenu] = useState<HudMenu>(null);
   const hudMenuRef = useRef<HudMenu>(null);
+  const pipetteLoadRef = useRef(pipetteLoad);
   const [hint, setHint] = useState(true);
   const [news, setNews] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
@@ -233,8 +240,6 @@ function DropletMain() {
   const opticalModeRef = useRef<MicroscopeMode>("bright");
   const reticleRef = useRef(true);
   const toggleMicroscopeRef = useRef<() => void>(() => {});
-  const pipetteIdRef = useRef<SubstanceId>("phosphate");
-  const pipetteDoseRef = useRef(1);
   const pipetteModeRef = useRef<PipetteDeliveryMode>("spread");
   const rackRef = useRef<RackChoice | null>(null);
   const presetIdRef = useRef("algae");
@@ -270,8 +275,6 @@ function DropletMain() {
   microscopeRef.current = microscopeOn;
   opticalModeRef.current = opticalMode;
   reticleRef.current = reticleOn;
-  pipetteIdRef.current = pipetteId;
-  pipetteDoseRef.current = pipetteDose;
   pipetteModeRef.current = pipetteMode;
   rackRef.current = rack;
   presetIdRef.current = preset;
@@ -655,7 +658,7 @@ function DropletMain() {
           },
           getDosePreview: () => {
             if (toolRef.current !== "pipette") return null;
-            const load = pipetteLoad();
+            const load = pipetteLoadRef.current();
             const spread = pipetteDispersionRadiusWorld(world.geometry.footprintRadiusWorld);
             return {
               mode: load.mode,
@@ -690,26 +693,25 @@ function DropletMain() {
     };
   }, [view]);
 
-  /** What the pipette holds now: a reagent from the rack or a substance of the simple panel. */
+  /** What the pipette holds now. */
   function pipetteLoad() {
     const choice = rackRef.current;
     const item = choice ? reagentById(choice.id) : undefined;
     const wanted = pipetteModeRef.current;
-    if (!choice || !item) {
-      const plain = reagentById(pipetteIdRef.current);
-      return { item: undefined, mode: wanted, dose: 0, reagent: null, tone: plain ? reagentTone(plain) : "#8ce0ff" };
-    }
+    if (!choice || !item) return { item: undefined, mode: wanted, dose: 0, reagent: null, tone: "#8ce0ff" };
     const mode = deliveriesOf(item).includes(wanted) ? wanted : "spread";
     const dose = clampDose(item, mode, choice.dose);
     const tone = reagentTone(item);
     const reagent = {
-      label: item.label,
-      dose: formatDose(item, dose),
+      label: reagentName(item, science),
+      dose: reagentDose(item, dose, science),
       tone,
       cells: item.kind.type !== "substance",
     };
     return { item, mode, dose, reagent, tone };
   }
+
+  pipetteLoadRef.current = pipetteLoad;
 
   function chooseReagent(next: RackChoice) {
     setRack(next);
@@ -730,9 +732,9 @@ function DropletMain() {
     });
     setRackNote(
       got > 0
-        ? `Внесено: ${item.label}, ${formatDose(item, got)}`
+        ? `Внесено: ${reagentName(item, science)}, ${reagentDose(item, got, science)}`
         : item.kind.type === "phage"
-          ? "Фагам некого заражать: рядом нет живых клеток."
+          ? `${reagentName(item, science)}: некого заражать, рядом нет живых клеток.`
           : item.kind.type === "cells"
             ? "Клетки не поместились: капля полна или точка вне воды."
             : "Точка вне капли: ничего не внесено.",
@@ -744,7 +746,12 @@ function DropletMain() {
     const world = worldRef.current;
     if (!world) return;
     const parts = applyCocktail(world, cocktail);
-    setRackNote(parts.length > 0 ? `${cocktail.label}: ${parts.join(", ")}` : `${cocktail.label}: капля ничего не приняла.`);
+    const names = parts.map((label) => {
+      const item = REAGENTS.find((r) => r.label === label);
+      return item ? reagentName(item, science) : label;
+    });
+    const title = cocktailText(cocktail, science).label;
+    setRackNote(names.length > 0 ? `${title}: ${names.join(", ")}` : `${title}: капля ничего не приняла.`);
     sync();
   }
 
@@ -778,6 +785,33 @@ function DropletMain() {
     const next = getCamera();
     const nextHud = { zoom: next.zoom, follow: next.follow, umPerPixel: next.umPerPixel };
     setCam((prev) => (cameraHudEqual(prev, nextHud) ? prev : nextHud));
+  }
+
+  function dropTool() {
+    if (worldRef.current) worldRef.current.mateId = null;
+    setTool("watch");
+    toolRef.current = "watch";
+    setRack(null);
+    setCursorPreview2D(null);
+    sync();
+  }
+
+  function openEntry(entry: SectionEntry) {
+    setHudMenu(null);
+    if (entry.tool) {
+      if (entry.tool === tool) {
+        dropTool();
+        return;
+      }
+      if (entry.tool !== "cross" && worldRef.current) worldRef.current.mateId = null;
+      setRack(null);
+      setTool(entry.tool);
+      setActiveDrawer(null);
+      sync();
+      return;
+    }
+    if (entry.envTab) setEnvTab(entry.envTab);
+    setActiveDrawer(entry.drawer);
   }
 
   function resetZoom() {
@@ -857,27 +891,28 @@ function DropletMain() {
     const load = pipetteLoad();
     const mateOrg = world.mateId != null ? world.find(world.mateId) : null;
     const mateName = mateOrg ? world.lineages.get(mateOrg.lineage)?.name : undefined;
-    setCursorPreview2D(
-      buildCursorPreview2D({
-        tool: toolRef.current,
-        x: hover.x,
-        y: hover.y,
-        footprintRadiusWorld: world.geometry.footprintRadiusWorld,
-        membraneRadius0: world.membraneRadius(0),
-        pipetteId: pipetteIdRef.current,
-        pipetteDoseIndex: pipetteDoseRef.current,
-        pipetteMode: load.mode,
-        reagent: load.reagent,
-        presetLabel: activePreset?.label ?? "Штамм",
-        presetGene: activePreset?.gene ?? PRESETS.algae,
-        mate: mateOrg && !mateOrg.dead ? { x: mateOrg.x, y: mateOrg.y, name: mateName } : null,
-      }),
-    );
+    const cursor = buildCursorPreview2D({
+      tool: toolRef.current,
+      x: hover.x,
+      y: hover.y,
+      footprintRadiusWorld: world.geometry.footprintRadiusWorld,
+      membraneRadius0: world.membraneRadius(0),
+      // the pipette is always loaded from the rack; these two are the fallback of the pure function
+      pipetteId: "phosphate",
+      pipetteDoseIndex: 1,
+      pipetteMode: load.mode,
+      reagent: load.reagent,
+      presetLabel: activePreset?.label ?? "Штамм",
+      presetGene: activePreset?.gene ?? PRESETS.algae,
+      mate: mateOrg && !mateOrg.dead ? { x: mateOrg.x, y: mateOrg.y, name: mateName } : null,
+    });
+    if (cursor?.kind === "pipette" && !science) cursor.sublabel = deliveryName(load.mode).toLowerCase();
+    setCursorPreview2D(cursor);
   };
 
   useEffect(() => {
     refreshCursorPreviewRef.current();
-  }, [tool, pipetteId, pipetteDose, pipetteMode, rack, preset, snap?.mateId, show3d]);
+  }, [tool, pipetteMode, rack, preset, snap?.mateId, show3d, science]);
 
   escapeRef.current = () => {
     if (pendingImportRef.current) {
@@ -910,11 +945,7 @@ function DropletMain() {
     } else if (action === "exit-microscope") {
       setMicroscopeActive(false);
     } else if (action === "reset-tool") {
-      if (world) world.mateId = null;
-      setTool("watch");
-      toolRef.current = "watch";
-      setCursorPreview2D(null);
-      sync();
+      dropTool();
     } else if (action === "clear-selection" && world) {
       world.selectedId = null;
       world.mateId = null;
@@ -954,25 +985,6 @@ function DropletMain() {
     else if (current === "pipette" && rackRef.current) {
       dispenseReagent(rackRef.current, p);
       return;
-    } else if (current === "pipette") {
-      // 3D taps land on the free surface or the substrate: the tip reaches the upper part of the drop there
-      const dose = PIPETTE_DOSES[pipetteDoseRef.current] ?? PIPETTE_DOSES[1] ?? 0.08;
-      const amount = dose * world.geometry.volumeUl;
-      if (pipetteModeRef.current === "uniform") {
-        if (world.contains(p.x, p.y, 0)) {
-          world.addSubstanceUniform(pipetteIdRef.current, amount);
-        }
-      } else if (pipetteModeRef.current === "surface") {
-        if (world.contains(p.x, p.y, 0)) world.addSubstanceSurface(pipetteIdRef.current, amount);
-      } else {
-        world.addSubstance(
-          pipetteIdRef.current,
-          amount,
-          p.x,
-          p.y,
-          view === "3d" ? world.geometry.heightUm * 0.8 : undefined,
-        );
-      }
     } else if (current === "seed") world.sow(presetRef.current, p.x, p.y);
     else if (current === "favor") world.favorAt(p.x, p.y);
     else if (current === "cross") world.crossAt(p.x, p.y);
@@ -1315,6 +1327,16 @@ function DropletMain() {
   const zoomValue = show3d ? (v3?.magnification ?? 1) : cam.zoom;
   const umPerPixel = show3d ? (v3?.umPerPixel ?? 0) : cam.umPerPixel;
   const canFollow = Boolean(snap?.selected || snap?.highlightLineage);
+  const toolLabel = (() => {
+    const item = rack ? reagentById(rack.id) : undefined;
+    const info = TOOLS.find((t) => t.id === tool);
+    if (tool === "pipette" && rack && item) {
+      const mode = deliveriesOf(item).includes(pipetteMode) ? pipetteMode : "spread";
+      return `${reagentName(item, science)} · ${reagentDose(item, clampDose(item, mode, rack.dose), science)}: коснитесь капли`;
+    }
+    if (tool === "cross" && snap?.mateId) return "Скрестить: теперь коснитесь второй клетки";
+    return info ? `${info.label}: ${info.hint}` : "";
+  })();
 
   return (
     <ScienceContext.Provider value={science}>
@@ -1523,7 +1545,7 @@ function DropletMain() {
                   Свет и минералы кормят зелёных, они роняют нектар. Планктон цветёт у луча — его
                   пьёт сито. Пастухи ходят стаями, медузы заманивают и жалят, паразиты садятся на
                   крупных. Споры уносят потомство, соседи скрещиваются, а чужой ген иногда переходит
-                  через ДНК, мостик, фаг или пузырёк — кнопка «Гены».
+                  через ДНК, мостик, вирус или пузырёк: «Клетки», затем «Обмен генами».
                 </p>
                 <button
                   type="button"
@@ -1645,6 +1667,15 @@ function DropletMain() {
               </Sheet3D>
             ) : null}
 
+            <SectionTabs
+              tool={tool}
+              activeDrawer={activeDrawer}
+              envTab={envTab}
+              eventCount={eventFeed.length}
+              scenarioActive={scenarioRun != null}
+              onEntry={openEntry}
+            />
+
             {activeDrawer === "events" ? (
               <EventFeedDrawer
                 items={eventFeed}
@@ -1691,7 +1722,11 @@ function DropletMain() {
               <ReagentRack
                 choice={rack}
                 mode={pipetteMode}
-                readout={`pH ${snap.medium.pH.toFixed(1)} · O₂ ${snap.medium.oxygen.toFixed(2)} · ${snap.counts.total} кл.`}
+                readout={
+                  science
+                    ? `Сейчас в капле: pH ${snap.medium.pH.toFixed(1)} · O₂ ${snap.medium.oxygen.toFixed(2)} · ${snap.counts.total} кл.`
+                    : `Сейчас: ${acidityName(snap.medium.pH, false)}, кислород ${snap.medium.oxygen.toFixed(2)}`
+                }
                 note={rackNote}
                 onChoose={chooseReagent}
                 onMode={(next) => {
@@ -1908,7 +1943,6 @@ function DropletMain() {
                 snap={snap}
                 droplet={dropletGeom}
                 activeTab={envTab}
-                onTab={setEnvTab}
                 onClose={() => setActiveDrawer(null)}
                 labView={dashboard(runnerRef.current, worldRef.current)}
                 labNote={labNote}
@@ -1919,8 +1953,6 @@ function DropletMain() {
                 onModeChange={handleModeChange}
                 onApplyProfile={handleApplyProfile}
                 onPondSubmode={handlePondSubmode}
-                onChangeSubstrate={handleChangeSubstrate}
-                onToggleVolumeHold={handleToggleVolumeHold}
                 onLabPreset={(id) => {
                   const answer = runnerRef.current.selectPreset(id);
                   setLabNote(answer.ok ? "" : (answer.reason ?? ""));
@@ -2123,7 +2155,6 @@ function DropletMain() {
                   world.holdSky("chem");
                   sync();
                 }}
-                onChangeVolumeUl={updateVolumeUl}
                 onToggleOrbit={() => {
                   if (worldRef.current) {
                     worldRef.current.orbit = !worldRef.current.orbit;
@@ -2146,37 +2177,20 @@ function DropletMain() {
 
           <ToolDock
             tool={tool}
-            onSelectTool={(nextTool) => {
-              if (nextTool !== "cross") {
-                const world = worldRef.current;
-                if (world) world.mateId = null;
-              }
-              // the dock button takes the simple pipette; the rack loads its own
-              if (nextTool === "pipette" && activeDrawer !== "reagents") setRack(null);
-              setTool(nextTool);
-              sync();
-            }}
+            toolLabel={toolLabel}
+            onDropTool={dropTool}
             activeDrawer={activeDrawer}
-            onToggleDrawer={(id) => setActiveDrawer((prev) => (prev === id ? null : id))}
-            pipetteId={pipetteId}
-            onPipetteId={setPipetteId}
-            pipetteDose={pipetteDose}
-            onPipetteDose={setPipetteDose}
-            pipetteMode={pipetteMode}
-            onPipetteMode={setPipetteMode}
+            envTab={envTab}
+            onEntry={openEntry}
+            onCloseDrawer={() => setActiveDrawer(null)}
             preset={preset}
             onPreset={setPreset}
-            follow={follow}
-            show3d={show3d}
-            snap={snap}
-            eventCount={eventFeed.length}
-            scenarioActive={scenarioRun != null}
-            rackLabel={(() => {
-              const item = rack ? reagentById(rack.id) : undefined;
-              if (!rack || !item) return null;
-              const mode = deliveriesOf(item).includes(pipetteMode) ? pipetteMode : "spread";
-              return `${item.label}, ${formatDose(item, clampDose(item, mode, rack.dose))}`;
-            })()}
+            lineageHeld={snap?.highlightLineage != null && !snap.selected}
+            onReleaseLineage={() => {
+              if (worldRef.current) worldRef.current.highlightLineage = null;
+              applyFollow(false);
+              sync();
+            }}
           />
         </div>
       </div>
