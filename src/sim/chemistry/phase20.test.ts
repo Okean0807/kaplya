@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { ensureMol, normalizeMol, readMolecular, stepMolecular } from "../world/molecular.ts";
+import { ASSUMPTIONS } from "../validate/registry.ts";
 import { CX, CY, PRESETS, World } from "../world.ts";
 import {
   DNA_MAX,
@@ -253,5 +254,11 @@ describe("Phase 20: UV pulse (A031)", () => {
       assert.ok(Math.abs(a.lazyBalance()!.copper) < 1e-12);
       for (const r of Object.values(a.chemicals.lazy!.reagentResiduals(a.geometry.volumeUl))) assert.ok(Math.abs(r) < 1e-12);
     }
+  });
+});
+
+describe("Phase 20: registry", () => {
+  it("declares the profile and the UV pulse", () => {
+    for (const id of ["A030", "A031"]) assert.ok(ASSUMPTIONS.some((a) => a.id === id), id);
   });
 });
