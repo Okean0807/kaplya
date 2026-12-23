@@ -785,7 +785,7 @@ export class ChemicalEnvironment {
     const field = this.lazy?.fields.peroxide;
     if (!field || dt <= 0) return 0;
     const idx = this.index(u, v, w);
-    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * (1 - Math.exp(-catalaseRate(antioxidant, active) * dt)));
+    const got = this.takeCell(field, idx, (field.values[idx] ?? 0) * layerShare(1 - Math.exp(-catalaseRate(antioxidant, active) * dt), this.nz));
     if (got <= 0) return 0;
     this.giveCell(this.oxygen, idx, got * 0.5);
     const mass = (got / this.cells()) * Math.max(1e-6, volumeUl);

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { CX, CY, PRESETS, World } from "../world.ts";
 import { ChemicalEnvironment, GRID_NZ } from "./environment.ts";
 import { ABX_BIND_RATE, CU_CELL_UPTAKE } from "./phase11.ts";
+import { catalaseRate } from "./phase17.ts";
 import { layerShare } from "./phase19.ts";
 import type { SubstanceId } from "./substances.ts";
 
@@ -56,11 +57,50 @@ describe("Phase 19: uptake by a cell does not depend on the number of layers (A0
     }
   });
 
+  it("catalase: the mass of the 4-layer grid exactly, half of it returned as O₂", () => {
+    for (const active of [true, false]) {
+      for (const antioxidant of [0, 0.3, 1]) {
+        for (const dt of [1 / 30, DT]) {
+          const e = new ChemicalEnvironment();
+          e.ensureLazy("peroxide").addUniform(0.2);
+          const oxygen = e.oxygen.mean();
+          const want = massOn4(e, 0.2, 0.6) * (1 - Math.exp(-catalaseRate(antioxidant, active) * dt));
+          const got = e.catalase(0.5, 0.5, 0.5, antioxidant, active, dt, 0.6);
+          near(got / want, 1, 1e-9, "peroxide");
+          near((e.oxygen.mean() - oxygen) * 0.6, got / 2, 1e-12, "oxygen");
+        }
+      }
+    }
+  });
+
   it("relative error of the uptake is at rounding level too", () => {
     const e = new ChemicalEnvironment();
     e.ensureLazy("copper").addUniform(0.1);
     const got = e.uptakeCopper(0.5, 0.5, 0.5, 0.001, 0.6);
     near(got / (massOn4(e, 0.1, 0.6) * 0.001), 1, 1e-9, "ratio");
+  });
+
+  it("keeps the peroxide and oxygen books closed in a living drop", () => {
+    for (const seed of [1, 2, 3]) {
+      const w = lab(seed);
+      dose(w, "peroxide", 0.1);
+      run(w, 300);
+      const lazy = w.chemicals.lazy!;
+      assert.ok(lazy.reagentBooks.peroxideCatalase > 0, "catalase worked");
+      for (const [id, r] of Object.entries(lazy.reagentResiduals(w.geometry.volumeUl))) near(r, 0, 1e-12, `seed ${seed} ${id}`);
+      near(w.conservation().oxygen.residual, 0, 1e-9, `seed ${seed} oxygen`);
+    }
+  });
+
+  it("is saved and continued exactly with antibiotic, copper and peroxide together", () => {
+    const a = lab(5);
+    for (const [id, d] of [["antibiotic", 0.03], ["copper", 0.03], ["peroxide", 0.05]] as const) dose(a, id, d);
+    run(a, 80);
+    const b = new World(999);
+    assert.equal(b.applyCapture(JSON.stringify(a.capture())), true);
+    run(a, 120);
+    run(b, 120);
+    assert.equal(JSON.stringify(b.capture()), JSON.stringify(a.capture()));
   });
 
   it("keeps the antibiotic and copper books closed in a living drop", () => {
