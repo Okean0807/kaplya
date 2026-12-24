@@ -1,6 +1,8 @@
 import { Crosshair, Eye, LocateFixed, X } from "lucide-react";
 import { formatZoomLabel } from "@/ui/camera-math";
 import { CELL_SCALES, type CellScale } from "@/view3d/effects";
+import { useScience } from "@/components/science-context";
+import { opticsName } from "@/ui/plain-language";
 import { MODES, type MicroscopeMode } from "@/view3d/microscope";
 
 const chip = (active: boolean) =>
@@ -45,6 +47,7 @@ export function MicroscopeOverlay({
   onFocusTarget: () => void;
   onClose: () => void;
 }) {
+  const science = useScience();
   if (!open) return null;
 
   const vignetteStyle =
@@ -92,7 +95,7 @@ export function MicroscopeOverlay({
             <span>Микроскоп</span>
             <span className="tabular-nums text-muted">
               {formatZoomLabel(zoomValue)}
-              {umPerPixel > 0 ? ` · ${umPerPixel >= 1 ? umPerPixel.toFixed(1) : umPerPixel.toFixed(2)} мкм/пкс` : ""}
+              {science && umPerPixel > 0 ? ` · ${umPerPixel >= 1 ? umPerPixel.toFixed(1) : umPerPixel.toFixed(2)} мкм/пкс` : ""}
             </span>
           </span>
 
@@ -118,7 +121,7 @@ export function MicroscopeOverlay({
                 className={chip(opticalMode === mode)}
                 onClick={() => onOpticalMode(mode)}
               >
-                {MODES[mode].label}
+                {opticsName(mode, science)}
               </button>
             ))}
           </div>

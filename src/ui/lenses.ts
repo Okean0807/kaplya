@@ -12,7 +12,7 @@ export type Lens = {
 
 const lens = (id: string, views: readonly LensView[], label: string, hint: string): Lens => ({ id, views, hint, name: () => label });
 
-/** «Рентген капли»: the layers a person looks for first. The full list stays in «Среда → Поля». */
+/** «Слои капли»: the layers a person looks for first. The full list stays in «Среда → Поля». */
 export const LENSES: readonly Lens[] = [
   lens("ph", ["ph"], "pH", "Кислотность по слоям"),
   lens("oxygen", ["oxygen"], "O₂", "Кислород"),

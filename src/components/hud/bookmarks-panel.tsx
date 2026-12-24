@@ -1,4 +1,6 @@
 import { BookmarkPlus, History, Trash2 } from "lucide-react";
+import { usePlainText, useScience } from "@/components/science-context";
+import { volumeName } from "@/ui/plain-text";
 import type { Bookmark } from "@/ui/bookmarks";
 import { formatSimTime } from "@/ui/events";
 
@@ -22,6 +24,8 @@ export function BookmarksPanel({
   onRestore: (id: number) => void;
   onRemove: (id: number) => void;
 }) {
+  const science = useScience();
+  const plain = usePlainText();
   return (
     <section aria-label="Закладки времени" className="mt-3 border-t border-line pt-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -54,7 +58,7 @@ export function BookmarksPanel({
       ) : null}
       {items.length === 0 ? (
         <p className="mt-1.5 text-xs text-muted">
-          Пока пусто. Сохраните момент, чтобы вернуться в него позже. Вспышки фагов, цветение и
+          Пока пусто. Сохраните момент, чтобы вернуться в него позже. Вспышки вирусов, цветение и
           высыхание капля запоминает сама.
         </p>
       ) : (
@@ -65,9 +69,9 @@ export function BookmarksPanel({
               className="flex items-center gap-1.5 rounded-xl bg-ink/45 py-1 pl-2.5 pr-1 text-xs"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-mist">{b.label}</p>
+                <p className="truncate text-mist">{plain(b.label)}</p>
                 <p className="truncate tabular-nums text-[11px] text-muted">
-                  {formatSimTime(b.time).label} · {b.alive} кл. · {b.volumeUl.toFixed(2)} мкл
+                  {formatSimTime(b.time).label} · {b.alive} кл. · {volumeName(b.volumeUl, science)}
                 </p>
               </div>
               <button

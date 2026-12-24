@@ -2,59 +2,24 @@ import { Droplets, Eye, FlaskConical, Heart, Pipette, Sprout, Star, Sun } from "
 import { PRESETS, type FieldView, type Genome, type Role } from "@/sim/world";
 import { temperatureCFromLegacy } from "@/sim/physics/units";
 import { substanceByView } from "@/sim/chemistry/substances";
+import type { SectionDrawer, SectionEnvTab } from "@/ui/sections";
 
 export type Tool =
   "watch" | "light" | "nutrient" | "pipette" | "toxin" | "seed" | "favor" | "cross";
 
-export type DrawerId =
-  "env" | "species" | "genes" | "events" | "droplet" | "scenarios" | "share" | "reagents" | "records" | null;
+export type DrawerId = SectionDrawer | null;
 
-export type EnvTab = "medium" | "droplet" | "fields" | "lab";
+export type EnvTab = SectionEnvTab;
 
 export const TOOLS: { id: Tool; label: string; hint: string; icon: typeof Eye }[] = [
-  {
-    id: "watch",
-    label: "Смотреть",
-    hint: "Коснитесь существа. Колёсико или два пальца приближают каплю, «Следить» держит клетку или род в центре.",
-    icon: Eye,
-  },
-  { id: "light", label: "Свет", hint: "Перетащите луч. Зелёные потянутся за ним.", icon: Sun },
-  {
-    id: "nutrient",
-    label: "Корм",
-    hint: "Минералы для зелёных. Планктон и нектар живут сами.",
-    icon: Droplets,
-  },
-  {
-    id: "pipette",
-    label: "Пипетка",
-    hint: "Выберите вещество и дозу, коснитесь капли: оно мгновенно появится в нескольких ячейках сетки вокруг точки.",
-    icon: Pipette,
-  },
-  {
-    id: "toxin",
-    label: "Яд",
-    hint: "Ядовитое пятно. Броня и циста спасают не всех.",
-    icon: FlaskConical,
-  },
-  {
-    id: "seed",
-    label: "Посев",
-    hint: "Тринадцать форм: сито, медуза, стая, споры, паразит.",
-    icon: Sprout,
-  },
-  {
-    id: "favor",
-    label: "Отбор",
-    hint: "Избранные сытее, и их реже едят. Это ваш отбор.",
-    icon: Star,
-  },
-  {
-    id: "cross",
-    label: "Крест",
-    hint: "Коснитесь первой клетки, затем второй. Потомок получит гены обоих.",
-    icon: Heart,
-  },
+  { id: "watch", label: "Смотреть", hint: "коснитесь клетки", icon: Eye },
+  { id: "light", label: "Свет", hint: "ведите луч, зелёные потянутся за ним", icon: Sun },
+  { id: "nutrient", label: "Корм", hint: "коснитесь капли", icon: Droplets },
+  { id: "pipette", label: "Пипетка", hint: "коснитесь капли", icon: Pipette },
+  { id: "toxin", label: "Яд", hint: "коснитесь капли", icon: FlaskConical },
+  { id: "seed", label: "Посев", hint: "коснитесь капли", icon: Sprout },
+  { id: "favor", label: "Отбор лучших", hint: "коснитесь клетки, она станет избранной", icon: Star },
+  { id: "cross", label: "Скрестить", hint: "коснитесь первой клетки", icon: Heart },
 ];
 
 export const PRESET_LIST: { id: string; label: string; gene: Genome }[] = [
@@ -84,10 +49,11 @@ export const ROLE_SWATCH: { id: Role; label: string; className: string }[] = [
   { id: "venom", label: "яд", className: "bg-role-venom" },
 ];
 
-export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; label: string }[] }[] =
+export const FIELD_GROUPS: { title: string; plainTitle: string; items: readonly { id: FieldView; label: string }[] }[] =
   [
     {
       title: "Газы и кислотность",
+      plainTitle: "Газы и кислотность",
       items: [
         { id: "oxygen", label: "O₂" },
         { id: "co2", label: "CO₂" },
@@ -96,6 +62,7 @@ export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; lab
     },
     {
       title: "Питание и вещества",
+      plainTitle: "Еда и вещества",
       items: [
         { id: "doc", label: "DOC" },
         { id: "nutrient", label: "N/P" },
@@ -109,6 +76,7 @@ export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; lab
     },
     {
       title: "Физика и микробиом",
+      plainTitle: "Вода и невидимая жизнь",
       items: [
         { id: "flow", label: "ток" },
         { id: "eps", label: "EPS" },

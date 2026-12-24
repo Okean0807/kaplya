@@ -1,3 +1,4 @@
+import { useScience } from "@/components/science-context";
 import type { LabDashboard } from "@/sim/lab/runner";
 
 export type AuditCard = {
@@ -29,6 +30,7 @@ type Props = {
 };
 
 export function LabPanel(props: Props) {
+  const science = useScience();
   const view = props.view;
   const active = view.series.find((row) => row.measurementId === view.activeSeries) ?? view.series[0];
   return (
@@ -58,7 +60,7 @@ export function LabPanel(props: Props) {
       {view.hypothesis ? <p className="mt-1 text-xs text-muted">{view.hypothesis}</p> : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <label className="text-xs text-muted">
-          Зерно
+          {science ? "Зерно" : "Код случайности"}
           <input
             className="ml-1 h-9 w-24 rounded-lg bg-line px-2 text-sm text-mist"
             type="number"
@@ -137,12 +139,12 @@ export function LabPanel(props: Props) {
         </label>
       ) : null}
       {active ? <SeriesPlot points={active.points} unit={active.unit} /> : null}
-      {view.stats ? (
+      {science && view.stats ? (
         <p className="mt-1 text-xs text-muted tabular-nums">
           среднее {view.stats.mean.toPrecision(4)} · σ {view.stats.stdev.toPrecision(3)} · {view.stats.min.toPrecision(3)}…{view.stats.max.toPrecision(3)} · n {view.stats.n}
         </p>
       ) : null}
-      {view.conservation ? (
+      {science && view.conservation ? (
         <p className="mt-2 text-xs text-muted tabular-nums">
           Баланс: вода {view.conservation.water.residual.toExponential(2)} · C {view.conservation.carbon.residual.toExponential(2)} · N{" "}
           {view.conservation.nitrogen.residual.toExponential(2)} · P {view.conservation.phosphorus.residual.toExponential(2)} · O₂{" "}
@@ -164,7 +166,8 @@ export function LabPanel(props: Props) {
             <li key={row.name} className="flex justify-between text-xs text-muted">
               <span className="truncate">{row.name}</span>
               <span className="tabular-nums">
-                {row.count} · {(row.biomass / 1000).toFixed(1)} нг
+                {row.count}
+                {science ? ` · ${(row.biomass / 1000).toFixed(1)} нг` : ""}
               </span>
             </li>
           ))}
@@ -186,7 +189,7 @@ export function LabPanel(props: Props) {
             <div key={row.label} className="text-xs text-muted">
               <div className="flex justify-between">
                 <span>{row.label}</span>
-                <span className="tabular-nums">{(row.biomass / 1000).toFixed(1)} нг</span>
+                {science ? <span className="tabular-nums">{(row.biomass / 1000).toFixed(1)} нг</span> : null}
               </div>
               <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-line">
                 <div
@@ -198,18 +201,18 @@ export function LabPanel(props: Props) {
           ))}
         </div>
       ) : null}
-      {view.edges.length > 0 ? (
+      {science && view.edges.length > 0 ? (
         <p className="mt-1 text-xs text-muted">Связи пищи: {view.edges.map((edge) => edge.kind).slice(0, 4).join(", ")}</p>
       ) : null}
-      {view.fluxes.length > 0 ? (
+      {science && view.fluxes.length > 0 ? (
         <p className="mt-1 text-xs text-muted tabular-nums">
           {view.fluxes.map((row) => `${row.label} ${row.value}`).join(" · ")}
         </p>
       ) : null}
-      {view.energy.length > 0 ? (
+      {science && view.energy.length > 0 ? (
         <p className="mt-1 text-xs text-muted tabular-nums">Энергия (скорости, не джоули): {view.energy.map((row) => `${row.label} ${row.value}`).join(" · ")}</p>
       ) : null}
-      {view.biomassNote ? <p className="mt-1 text-xs text-muted">{view.biomassNote}</p> : null}
+      {science && view.biomassNote ? <p className="mt-1 text-xs text-muted">{view.biomassNote}</p> : null}
       {props.audit && props.audit.rows.length > 0 ? (
         <div className="mt-2">
           <p className="text-xs text-muted">Карта проверки — приближение, не ярлык точности.</p>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Bell, X } from "lucide-react";
+import { X } from "lucide-react";
+import { usePlainText } from "@/components/science-context";
 import {
   EVENT_CATEGORIES,
   formatSimTime,
@@ -14,36 +15,6 @@ const CATEGORY_DOT: Record<EventFeedItem["category"], string> = {
   environment: "bg-role-filter",
   lab: "bg-role-graze",
 };
-
-export function EventTicker({
-  items,
-  open,
-  onClick,
-}: {
-  items: EventFeedItem[];
-  open: boolean;
-  onClick: () => void;
-}) {
-  const latest = items[0];
-  return (
-    <button
-      type="button"
-      aria-pressed={open}
-      onClick={onClick}
-      className={`mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-left text-xs transition ${
-        open ? "bg-biolume text-biolume-ink" : "bg-ink-2/75 text-mist hover:bg-line/80"
-      }`}
-    >
-      <Bell className="size-3.5 shrink-0" />
-      <span className="truncate">
-        {latest ? latest.text : "Хроника: пока тихо"}
-      </span>
-      {items.length > 1 ? (
-        <span className="shrink-0 tabular-nums opacity-70">({items.length})</span>
-      ) : null}
-    </button>
-  );
-}
 
 export function EventFeedDrawer({
   items,
@@ -62,12 +33,13 @@ export function EventFeedDrawer({
   onClose: () => void;
   children?: ReactNode;
 }) {
+  const plain = usePlainText();
   return (
     <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <p className="font-display text-lg leading-tight">Хроника</p>
-          <div className="flex h-8 overflow-hidden rounded-full bg-line/70 text-xs">
+          <div className="flex h-10 overflow-hidden rounded-full bg-line/70 text-xs">
             <button
               type="button"
               aria-pressed={mode === "chronicle"}
@@ -123,7 +95,7 @@ export function EventFeedDrawer({
             >
               <div className="flex min-w-0 items-start gap-2">
                 <span className={`mt-1 size-2 shrink-0 rounded-full ${CATEGORY_DOT[item.category]}`} />
-                <span className="text-mist leading-snug">{item.text}</span>
+                <span className="text-mist leading-snug">{plain(item.text)}</span>
               </div>
               {item.time != null ? (
                 <span className="shrink-0 tabular-nums text-[11px] text-muted">

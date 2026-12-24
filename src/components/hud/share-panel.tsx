@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { Copy, Download, FileText, Share2, Upload, X } from "lucide-react";
+import { usePlainText, useScience } from "@/components/science-context";
+import { acidityName } from "@/ui/plain-language";
+import { volumeName } from "@/ui/plain-text";
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
@@ -44,6 +47,8 @@ export function SharePanel({
   onRequestImport: (payload: SharePayload, warnings: string[]) => void;
   onClose: () => void;
 }) {
+  const science = useScience();
+  const plain = usePlainText();
   const [statusMsg, setStatusMsg] = useState("");
   const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState("");
@@ -135,7 +140,7 @@ export function SharePanel({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <p className="text-[11px] uppercase tracking-wide text-biolume">{card.kindLabel}</p>
-            <p className="text-sm font-medium text-mist">{card.title}</p>
+            <p className="text-sm font-medium text-mist">{plain(card.title)}</p>
           </div>
           <span className="rounded-full border border-biolume/40 bg-biolume/15 px-2.5 py-0.5 text-[11px] text-biolume">
             {card.modelStatus}
@@ -144,8 +149,7 @@ export function SharePanel({
 
         <div className="mt-2 grid grid-cols-2 gap-2 text-muted tabular-nums sm:grid-cols-4">
           <span>
-            {card.volumeUl < 1 ? card.volumeUl.toFixed(2) : card.volumeUl.toFixed(1)} мкл ·{" "}
-            {card.substrateLabel}
+            {volumeName(card.volumeUl, science)} · {plain(card.substrateLabel)}
           </span>
           <span>
             День {card.day} ({card.simTimeS.toFixed(0)} с)
@@ -154,15 +158,17 @@ export function SharePanel({
             {card.alive} кл. · {card.species} видов
           </span>
           <span>
-            O₂ {card.oxygen.toFixed(2)} · pH {card.pH.toFixed(2)}
+            {science
+              ? `O₂ ${card.oxygen.toFixed(2)} · pH ${card.pH.toFixed(2)}`
+              : `кислород ${card.oxygen.toFixed(2)} · ${acidityName(card.pH, false)}`}
           </span>
         </div>
 
         {card.scenarioSummary ? (
-          <p className="mt-1.5 text-[11px] text-biolume">{card.scenarioSummary}</p>
+          <p className="mt-1.5 text-[11px] text-biolume">{plain(card.scenarioSummary)}</p>
         ) : null}
 
-        <p className="mt-1.5 text-[11px] text-muted tabular-nums">
+        <p className={science ? "mt-1.5 text-[11px] text-muted tabular-nums" : "hidden"}>
           Базовые линии: {card.fingerprint} / {card.verdict} · {card.engine} v{card.engineVersion}
         </p>
       </div>
@@ -175,7 +181,7 @@ export function SharePanel({
             onChange={(e) => onIncludeSeedChange(e.target.checked)}
             className="accent-biolume"
           />
-          <span>Включить зерно ГСЧ</span>
+          <span>{science ? "Включить зерно ГСЧ" : "Одинаковое начало"}</span>
         </label>
         {includeSeed ? (
           <input
@@ -187,13 +193,14 @@ export function SharePanel({
               const n = Number(e.target.value);
               if (Number.isFinite(n) && n >= 0) onSeedChange(Math.floor(n) >>> 0);
             }}
-            aria-label="Зерно ГСЧ"
+            aria-label={plain("Зерно ГСЧ")}
             className="h-8 w-28 rounded-lg border border-line bg-ink px-2 text-xs text-mist tabular-nums"
           />
         ) : null}
         <span className="text-[11px] text-muted">
-          Воспроизводит стартовую конфигурацию с указанным зерном; ручные правки в процессе не
-          сохраняются.
+          {science
+            ? "Воспроизводит стартовую конфигурацию с указанным зерном; ручные правки в процессе не сохраняются."
+            : "У получателя капля начнёт жизнь точно так же. Ваши действия в неё не попадут."}
         </span>
       </div>
 
@@ -283,6 +290,8 @@ export function ImportConfirmModal({
   onApply: () => void;
   onCancel: () => void;
 }) {
+  const science = useScience();
+  const plain = usePlainText();
   const desc = describeSharePayload(payload);
 
   return (
@@ -316,19 +325,23 @@ export function ImportConfirmModal({
           </button>
         </div>
 
-        <p className="mt-2 text-sm font-medium text-mist">{desc.title}</p>
+        <p className="mt-2 text-sm font-medium text-mist">{plain(desc.title)}</p>
         <ul className="mt-2 flex flex-col gap-1 rounded-xl border border-line/70 bg-ink-2/70 p-2.5 text-xs text-muted">
-          {desc.lines.map((line) => (
-            <li key={line}>{line}</li>
+          {desc.lines.filter((line) => science || !/^(Движок|Базовые линии)/.test(line)).map((line) => (
+            <li key={line}>{plain(line)}</li>
           ))}
         </ul>
 
-        <p className="mt-2 text-xs text-muted">{desc.reproducibilityNote}</p>
+        <p className="mt-2 text-xs text-muted">{science
+            ? desc.reproducibilityNote
+            : typeof payload.seed === "number"
+              ? "Капля начнёт жизнь точно так же, как у автора. Действия автора в ней не сохранены."
+              : "Откроется такая же капля, но её жизнь пойдёт по-своему."}</p>
 
         {warnings.length > 0 ? (
           <div className="mt-2 rounded-xl border border-coral/45 bg-coral/10 p-2.5 text-xs text-coral">
             {warnings.map((w) => (
-              <p key={w}>{w}</p>
+              <p key={w}>{plain(w)}</p>
             ))}
           </div>
         ) : null}

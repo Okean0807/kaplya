@@ -1,4 +1,5 @@
 import { Microscope, Trophy, X } from "lucide-react";
+import { usePlainText } from "@/components/science-context";
 import type { RecordRow } from "@/ui/records";
 
 export function RecordsPanel({
@@ -10,6 +11,7 @@ export function RecordsPanel({
   onShow: (cellId: number) => void;
   onClose: () => void;
 }) {
+  const plain = usePlainText();
   return (
     <section
       aria-label="Рекордсмены капли"
@@ -36,18 +38,18 @@ export function RecordsPanel({
           {rows.map((r) => (
             <li key={r.id} className="flex flex-col gap-1.5 rounded-xl bg-ink/45 p-2.5">
               <div>
-                <p className="text-xs text-muted">{r.title}</p>
+                <p className="text-xs text-muted">{plain(r.title)}</p>
                 <p className="text-sm text-mist">{r.holder}</p>
-                <p className="text-xs tabular-nums text-muted">{r.value}</p>
+                <p className="text-xs tabular-nums text-muted">{plain(r.value)}</p>
               </div>
               {r.cellId != null ? (
                 <button
                   type="button"
                   onClick={() => onShow(r.cellId!)}
-                  className="flex min-h-9 items-center gap-1.5 self-start rounded-full border border-line/70 bg-ink-2 px-3 py-1 text-left text-xs text-mist hover:bg-line/70"
+                  className="flex min-h-10 items-center gap-1.5 self-start rounded-full border border-line/70 bg-ink-2 px-3 py-1 text-left text-xs text-mist hover:bg-line/70"
                 >
                   <Microscope className="size-3.5 shrink-0" />
-                  Сфокусировать камеру и открыть в Микроскопе
+                  Показать в микроскопе
                 </button>
               ) : null}
             </li>
@@ -55,7 +57,7 @@ export function RecordsPanel({
         </ul>
       )}
       <p className="mt-2 text-xs text-muted">
-        Время под антибиотиком, медью и H₂O₂ считается с момента открытия страницы.
+        Время под ядами считается с момента, когда открыта страница.
       </p>
     </section>
   );

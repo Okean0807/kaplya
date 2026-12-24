@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Volume2, VolumeX, X } from "lucide-react";
-import { PRESETS, ROLE_LABEL, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
+import { X } from "lucide-react";
+import { PRESETS, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
 import type { SubstrateId } from "@/sim/physics/surface";
 import { type AuditCard } from "@/components/lab-panel";
@@ -32,8 +32,6 @@ import {
 } from "@/view3d/support";
 import type { MicroscopeMode } from "@/view3d/microscope";
 import type { View3D, View3DState } from "@/view3d/scene";
-import { Sheet3D } from "@/components/sheet3d";
-import { PIPETTE_DOSES, type SubstanceId } from "@/sim/chemistry/substances";
 import { UM_PER_WORLD } from "@/sim/physics/units";
 import { MICROSCOPE_ZOOM_2D, panDeltaFromKeys } from "@/ui/camera-math";
 import { radiusScaleForVolumeUl } from "@/ui/droplet-presets";
@@ -74,15 +72,17 @@ import {
   clampDose,
   deliveriesOf,
   doseChips,
-  formatDose,
+  REAGENTS,
   reagentById,
   reagentTone,
   type Cocktail,
 } from "@/ui/reagents";
 import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
+import { GeneStudy } from "@/components/drawers/gene-study";
+import { SpeciesDrawer } from "@/components/drawers/species-drawer";
 import { RecordsPanel } from "@/components/drawers/records-panel";
 import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
-import { LensBar } from "@/components/hud/lens-bar";
+import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
@@ -90,6 +90,19 @@ import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
 import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
+import { SettingsPanel } from "@/components/hud/settings-panel";
+import { ScienceContext } from "@/components/science-context";
+import {
+  acidityName,
+  cocktailText,
+  deliveryName,
+  loadScience,
+  reagentDose,
+  reagentName,
+  saveScience,
+} from "@/ui/plain-language";
+import { plainText } from "@/ui/plain-text";
+import type { SectionEntry } from "@/ui/sections";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { TourOverlay } from "@/components/hud/tour-overlay";
 import { buildExperimentCardData } from "@/ui/experiment-card";
@@ -110,11 +123,11 @@ import {
   type SharePayload,
 } from "@/ui/share-config";
 import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
-import { ToolDock } from "@/components/hud/tool-dock";
-import { TopHud } from "@/components/hud/top-hud";
-import { CellInspector } from "@/components/microscope/cell-inspector";
+import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
+import { TopHud, type HudMenu } from "@/components/hud/top-hud";
+import { CellCard } from "@/components/microscope/cell-card";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
-import { PRESET_LIST, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
+import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
 
 const View3DBar = lazy(() => import("@/components/view3d-bar"));
 const Bench3D = lazy(() => import("@/components/bench3d"));
@@ -186,17 +199,18 @@ function DropletMain() {
 
   const [tool, setTool] = useState<Tool>("watch");
   const [preset, setPreset] = useState("algae");
-  const [pipetteId, setPipetteId] = useState<SubstanceId>("phosphate");
-  const [pipetteDose, setPipetteDose] = useState(1);
   const [pipetteMode, setPipetteMode] = useState<PipetteDeliveryMode>("spread");
   const [rack, setRack] = useState<RackChoice | null>(null);
   const [rackNote, setRackNote] = useState("");
-  const [lensOpen, setLensOpen] = useState(false);
+  const [hudMenu, setHudMenu] = useState<HudMenu>(null);
+  const hudMenuRef = useRef<HudMenu>(null);
+  const pipetteLoadRef = useRef(pipetteLoad);
   const [hint, setHint] = useState(true);
   const [news, setNews] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [science, setScience] = useState(false);
   const [envTab, setEnvTab] = useState<EnvTab>("medium");
   const [cam, setCam] = useState({ zoom: 1, follow: false, umPerPixel: 0 });
   const [view, setView] = useState<"2d" | "3d">("2d");
@@ -205,7 +219,6 @@ function DropletMain() {
   const [v3, setV3] = useState<View3DState | null>(null);
   const [qualityChoice, setQualityChoice] = useState("auto");
   const [layer, setLayer] = useState(2);
-  const [topOpen, setTopOpen] = useState(true);
   const [barOpen, setBarOpen] = useState(false);
   const [microscopeOn, setMicroscopeOn] = useState(false);
   const [opticalMode, setOpticalMode] = useState<MicroscopeMode>("bright");
@@ -229,8 +242,6 @@ function DropletMain() {
   const opticalModeRef = useRef<MicroscopeMode>("bright");
   const reticleRef = useRef(true);
   const toggleMicroscopeRef = useRef<() => void>(() => {});
-  const pipetteIdRef = useRef<SubstanceId>("phosphate");
-  const pipetteDoseRef = useRef(1);
   const pipetteModeRef = useRef<PipetteDeliveryMode>("spread");
   const rackRef = useRef<RackChoice | null>(null);
   const presetIdRef = useRef("algae");
@@ -266,13 +277,12 @@ function DropletMain() {
   microscopeRef.current = microscopeOn;
   opticalModeRef.current = opticalMode;
   reticleRef.current = reticleOn;
-  pipetteIdRef.current = pipetteId;
-  pipetteDoseRef.current = pipetteDose;
   pipetteModeRef.current = pipetteMode;
   rackRef.current = rack;
   presetIdRef.current = preset;
   activeDrawerRef.current = activeDrawer;
   shortcutsOpenRef.current = shortcutsOpen;
+  hudMenuRef.current = hudMenu;
   tourOpenRef.current = tourOpen;
   pendingImportRef.current = pendingImport;
   scenarioRunRef.current = scenarioRun;
@@ -304,7 +314,6 @@ function DropletMain() {
     snap?.selected?.id,
     view,
     snap?.fieldView,
-    topOpen,
     barOpen,
     show3d,
     microscopeOn,
@@ -347,8 +356,8 @@ function DropletMain() {
     const gl = webgl2Available();
     setGlOk(gl);
     setQualityChoice(loadQualityChoice());
+    setScience(loadScience(window.localStorage));
     if (gl && loadViewMode() === "3d") setView("3d");
-    if (window.innerWidth < 640) setTopOpen(false);
     if (localStorage.getItem("kaplya-hint") === "1") setHint(false);
     if (
       localStorage.getItem("kaplya-hint") === "1" &&
@@ -651,7 +660,7 @@ function DropletMain() {
           },
           getDosePreview: () => {
             if (toolRef.current !== "pipette") return null;
-            const load = pipetteLoad();
+            const load = pipetteLoadRef.current();
             const spread = pipetteDispersionRadiusWorld(world.geometry.footprintRadiusWorld);
             return {
               mode: load.mode,
@@ -686,26 +695,25 @@ function DropletMain() {
     };
   }, [view]);
 
-  /** What the pipette holds now: a reagent from the rack or a substance of the simple panel. */
+  /** What the pipette holds now. */
   function pipetteLoad() {
     const choice = rackRef.current;
     const item = choice ? reagentById(choice.id) : undefined;
     const wanted = pipetteModeRef.current;
-    if (!choice || !item) {
-      const plain = reagentById(pipetteIdRef.current);
-      return { item: undefined, mode: wanted, dose: 0, reagent: null, tone: plain ? reagentTone(plain) : "#8ce0ff" };
-    }
+    if (!choice || !item) return { item: undefined, mode: wanted, dose: 0, reagent: null, tone: "#8ce0ff" };
     const mode = deliveriesOf(item).includes(wanted) ? wanted : "spread";
     const dose = clampDose(item, mode, choice.dose);
     const tone = reagentTone(item);
     const reagent = {
-      label: item.label,
-      dose: formatDose(item, dose),
+      label: reagentName(item, science),
+      dose: reagentDose(item, mode, dose, science),
       tone,
       cells: item.kind.type !== "substance",
     };
     return { item, mode, dose, reagent, tone };
   }
+
+  pipetteLoadRef.current = pipetteLoad;
 
   function chooseReagent(next: RackChoice) {
     setRack(next);
@@ -726,9 +734,9 @@ function DropletMain() {
     });
     setRackNote(
       got > 0
-        ? `Внесено: ${item.label}, ${formatDose(item, got)}`
+        ? `Внесено: ${reagentName(item, science)}, ${reagentDose(item, mode, got, science)}`
         : item.kind.type === "phage"
-          ? "Фагам некого заражать: рядом нет живых клеток."
+          ? `${reagentName(item, science)}: некого заражать, рядом нет живых клеток.`
           : item.kind.type === "cells"
             ? "Клетки не поместились: капля полна или точка вне воды."
             : "Точка вне капли: ничего не внесено.",
@@ -740,7 +748,12 @@ function DropletMain() {
     const world = worldRef.current;
     if (!world) return;
     const parts = applyCocktail(world, cocktail);
-    setRackNote(parts.length > 0 ? `${cocktail.label}: ${parts.join(", ")}` : `${cocktail.label}: капля ничего не приняла.`);
+    const names = parts.map((label) => {
+      const item = REAGENTS.find((r) => r.label === label);
+      return item ? reagentName(item, science) : label;
+    });
+    const title = cocktailText(cocktail, science).label;
+    setRackNote(names.length > 0 ? `${title}: ${names.join(", ")}` : `${title}: капля ничего не приняла.`);
     sync();
   }
 
@@ -774,6 +787,43 @@ function DropletMain() {
     const next = getCamera();
     const nextHud = { zoom: next.zoom, follow: next.follow, umPerPixel: next.umPerPixel };
     setCam((prev) => (cameraHudEqual(prev, nextHud) ? prev : nextHud));
+  }
+
+  function dropTool() {
+    if (worldRef.current) worldRef.current.mateId = null;
+    setTool("watch");
+    toolRef.current = "watch";
+    setRack(null);
+    setCursorPreview2D(null);
+    sync();
+  }
+
+  function openEntry(entry: SectionEntry) {
+    setHudMenu(null);
+    if (entry.tool) {
+      if (entry.tool === tool) {
+        dropTool();
+        return;
+      }
+      if (entry.tool !== "cross" && worldRef.current) worldRef.current.mateId = null;
+      setRack(null);
+      setTool(entry.tool);
+      setActiveDrawer(null);
+      sync();
+      return;
+    }
+    if (entry.envTab) setEnvTab(entry.envTab);
+    setActiveDrawer(entry.drawer);
+  }
+
+  function resetZoom() {
+    if (view3dRef.current) {
+      view3dRef.current.home();
+      setV3(view3dRef.current.state());
+      return;
+    }
+    resetCamera();
+    syncCam();
   }
 
   function applyFollow(on: boolean) {
@@ -843,27 +893,28 @@ function DropletMain() {
     const load = pipetteLoad();
     const mateOrg = world.mateId != null ? world.find(world.mateId) : null;
     const mateName = mateOrg ? world.lineages.get(mateOrg.lineage)?.name : undefined;
-    setCursorPreview2D(
-      buildCursorPreview2D({
-        tool: toolRef.current,
-        x: hover.x,
-        y: hover.y,
-        footprintRadiusWorld: world.geometry.footprintRadiusWorld,
-        membraneRadius0: world.membraneRadius(0),
-        pipetteId: pipetteIdRef.current,
-        pipetteDoseIndex: pipetteDoseRef.current,
-        pipetteMode: load.mode,
-        reagent: load.reagent,
-        presetLabel: activePreset?.label ?? "Штамм",
-        presetGene: activePreset?.gene ?? PRESETS.algae,
-        mate: mateOrg && !mateOrg.dead ? { x: mateOrg.x, y: mateOrg.y, name: mateName } : null,
-      }),
-    );
+    const cursor = buildCursorPreview2D({
+      tool: toolRef.current,
+      x: hover.x,
+      y: hover.y,
+      footprintRadiusWorld: world.geometry.footprintRadiusWorld,
+      membraneRadius0: world.membraneRadius(0),
+      // the pipette is always loaded from the rack; these two are the fallback of the pure function
+      pipetteId: "phosphate",
+      pipetteDoseIndex: 1,
+      pipetteMode: load.mode,
+      reagent: load.reagent,
+      presetLabel: activePreset?.label ?? "Штамм",
+      presetGene: activePreset?.gene ?? PRESETS.algae,
+      mate: mateOrg && !mateOrg.dead ? { x: mateOrg.x, y: mateOrg.y, name: mateName } : null,
+    });
+    if (cursor?.kind === "pipette" && !science) cursor.sublabel = deliveryName(load.mode).toLowerCase();
+    setCursorPreview2D(cursor);
   };
 
   useEffect(() => {
     refreshCursorPreviewRef.current();
-  }, [tool, pipetteId, pipetteDose, pipetteMode, rack, preset, snap?.mateId, show3d]);
+  }, [tool, pipetteMode, rack, preset, snap?.mateId, show3d, science]);
 
   escapeRef.current = () => {
     if (pendingImportRef.current) {
@@ -874,6 +925,10 @@ function DropletMain() {
     if (tourOpenRef.current) {
       saveTourRecord(window.localStorage, "skipped");
       setTourOpen(false);
+      return;
+    }
+    if (hudMenuRef.current && !shortcutsOpenRef.current) {
+      setHudMenu(null);
       return;
     }
     const world = worldRef.current;
@@ -892,11 +947,7 @@ function DropletMain() {
     } else if (action === "exit-microscope") {
       setMicroscopeActive(false);
     } else if (action === "reset-tool") {
-      if (world) world.mateId = null;
-      setTool("watch");
-      toolRef.current = "watch";
-      setCursorPreview2D(null);
-      sync();
+      dropTool();
     } else if (action === "clear-selection" && world) {
       world.selectedId = null;
       world.mateId = null;
@@ -936,25 +987,6 @@ function DropletMain() {
     else if (current === "pipette" && rackRef.current) {
       dispenseReagent(rackRef.current, p);
       return;
-    } else if (current === "pipette") {
-      // 3D taps land on the free surface or the substrate: the tip reaches the upper part of the drop there
-      const dose = PIPETTE_DOSES[pipetteDoseRef.current] ?? PIPETTE_DOSES[1] ?? 0.08;
-      const amount = dose * world.geometry.volumeUl;
-      if (pipetteModeRef.current === "uniform") {
-        if (world.contains(p.x, p.y, 0)) {
-          world.addSubstanceUniform(pipetteIdRef.current, amount);
-        }
-      } else if (pipetteModeRef.current === "surface") {
-        if (world.contains(p.x, p.y, 0)) world.addSubstanceSurface(pipetteIdRef.current, amount);
-      } else {
-        world.addSubstance(
-          pipetteIdRef.current,
-          amount,
-          p.x,
-          p.y,
-          view === "3d" ? world.geometry.heightUm * 0.8 : undefined,
-        );
-      }
     } else if (current === "seed") world.sow(presetRef.current, p.x, p.y);
     else if (current === "favor") world.favorAt(p.x, p.y);
     else if (current === "cross") world.crossAt(p.x, p.y);
@@ -1297,8 +1329,19 @@ function DropletMain() {
   const zoomValue = show3d ? (v3?.magnification ?? 1) : cam.zoom;
   const umPerPixel = show3d ? (v3?.umPerPixel ?? 0) : cam.umPerPixel;
   const canFollow = Boolean(snap?.selected || snap?.highlightLineage);
+  const toolLabel = (() => {
+    const item = rack ? reagentById(rack.id) : undefined;
+    const info = TOOLS.find((t) => t.id === tool);
+    if (tool === "pipette" && rack && item) {
+      const mode = deliveriesOf(item).includes(pipetteMode) ? pipetteMode : "spread";
+      return `${reagentName(item, science)} · ${reagentDose(item, mode, clampDose(item, mode, rack.dose), science)}: коснитесь капли`;
+    }
+    if (tool === "cross" && snap?.mateId) return "Скрестить: теперь коснитесь второй клетки";
+    return info ? `${info.label}: ${info.hint}` : "";
+  })();
 
   return (
+    <ScienceContext.Provider value={science}>
     <main
       data-optics={microscopeOn ? opticalMode : "sky"}
       className="fixed inset-0 select-none overflow-hidden bg-ink text-mist"
@@ -1324,8 +1367,8 @@ function DropletMain() {
         <TopHud
           containerRef={topRef}
           snap={snap}
-          topOpen={topOpen}
-          onToggleOpen={() => setTopOpen((v) => !v)}
+          menu={hudMenu}
+          onMenu={setHudMenu}
           onTogglePause={() => {
             worldRef.current?.togglePause();
             sync();
@@ -1334,25 +1377,30 @@ function DropletMain() {
             worldRef.current?.setSpeed(speed);
             sync();
           }}
-          onSetPerfMode={(mode) => {
-            worldRef.current?.setPerformanceMode(mode);
-            sync();
-          }}
           view={view}
           glOk={glOk}
           onChooseView={chooseView}
-          microscopeOn={microscopeOn}
-          onToggleMicroscope={() => setMicroscopeActive(!microscopeOn)}
+          layersOn={microscopeOn || snap?.fieldView != null}
           shortcutsOpen={shortcutsOpen}
-          onToggleShortcuts={() => setShortcutsOpen((prev) => !prev)}
-          eventItems={eventFeed}
-          eventsOpen={activeDrawer === "events"}
-          onToggleEvents={() => setActiveDrawer((prev) => (prev === "events" ? null : "events"))}
-          activeProfileLabel={
-            activeProfileId ? environmentProfileOf(activeProfileId).shortLabel : null
-          }
-          volumeHeld={volumeHeld}
-          view3dSlot={
+          onToggleShortcuts={() => {
+            setHudMenu(null);
+            setShortcutsOpen((prev) => !prev);
+          }}
+          layersSlot={
+            <LayersPanel
+              view={snap?.fieldView ?? null}
+              onView={(next) => {
+                worldRef.current?.setFieldView(next);
+                sync();
+              }}
+              microscopeOn={microscopeOn}
+              onToggleMicroscope={() => {
+                setMicroscopeActive(!microscopeOn);
+                setHudMenu(null);
+              }}
+              onResetZoom={resetZoom}
+              glOk={glOk}
+              view3dSlot={
             show3d && v3 && view3dRef.current ? (
               <Suspense fallback={null}>
                 <View3DBar
@@ -1392,13 +1440,8 @@ function DropletMain() {
                 />
               </Suspense>
             ) : null
-          }
-          trendSlot={
-            snap && snap.history.length > 1 ? (
-              <div className="hidden max-w-xs sm:block">
-                <Trend history={snap.history} />
-              </div>
-            ) : null
+              }
+            />
           }
         />
 
@@ -1434,31 +1477,7 @@ function DropletMain() {
           />
         </div>
 
-        <div className="pointer-events-none flex flex-wrap items-end justify-between gap-2 px-3 pb-1">
-          <div className={`flex min-w-0 items-end gap-1 ${lensOpen ? "w-full sm:w-auto" : ""}`}>
-            <LensBar
-              view={snap?.fieldView ?? null}
-              open={lensOpen}
-              onOpen={setLensOpen}
-              onView={(next) => {
-                worldRef.current?.setFieldView(next);
-                sync();
-              }}
-            />
-            <button
-              type="button"
-              aria-pressed={living.soundOn}
-              aria-label={living.soundOn ? "Выключить звук капли" : "Включить звук капли"}
-              title={living.soundOn ? "Выключить звук капли" : "Включить звук капли"}
-              onClick={living.toggleSound}
-              className={`pointer-events-auto flex size-9 shrink-0 items-center justify-center rounded-xl border border-line/70 ${
-                living.soundOn ? "bg-biolume text-biolume-ink" : "bg-ink-2/90 text-mist"
-              }`}
-            >
-              {living.soundOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-            </button>
-          </div>
-          <div className="ml-auto shrink-0">
+        <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails ? "sm:pr-[24rem]" : ""}`}>
           <CameraHud
             show3d={show3d}
             preset3d={v3?.preset ?? "top"}
@@ -1493,15 +1512,7 @@ function DropletMain() {
               zoomCenter(canvas, 1 / 1.18, insetsRef.current);
               syncCam();
             }}
-            onResetZoom={() => {
-              if (view3dRef.current) {
-                view3dRef.current.home();
-                setV3(view3dRef.current.state());
-                return;
-              }
-              resetCamera();
-              syncCam();
-            }}
+            onResetZoom={resetZoom}
             onToggleFollow={() => {
               if (view3dRef.current) {
                 view3dRef.current.setFollow(!view3dRef.current.state().follow);
@@ -1512,16 +1523,23 @@ function DropletMain() {
               syncCam();
             }}
           />
-          </div>
         </div>
 
         <div
           ref={botRef}
-          className={`pointer-events-auto flex flex-col gap-2 ${show3d ? "p-2" : "p-3"} ${
-            activeDrawer != null ? "max-h-[72%]" : "max-h-1/2"
-          }`}
+          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[62%] sm:max-h-[72%]" : "max-h-[70%]"}`}
         >
-          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+          {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
+          <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:max-h-[calc(100dvh-10.5rem)] lg:w-[26rem]">
+            <SectionTabs
+              tool={tool}
+              activeDrawer={activeDrawer}
+              envTab={envTab}
+              eventCount={eventFeed.length}
+              scenarioActive={scenarioRun != null}
+              onEntry={openEntry}
+            />
+          <div className="pointer-events-auto flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain empty:hidden">
             {counts && counts.total === 0 ? (
               <p className="rounded-2xl border border-line bg-ink-2/85 px-3 py-2 text-sm text-mist backdrop-blur-md">
                 Капля пуста. Посейте жизнь или начните заново.
@@ -1535,7 +1553,7 @@ function DropletMain() {
                   Свет и минералы кормят зелёных, они роняют нектар. Планктон цветёт у луча — его
                   пьёт сито. Пастухи ходят стаями, медузы заманивают и жалят, паразиты садятся на
                   крупных. Споры уносят потомство, соседи скрещиваются, а чужой ген иногда переходит
-                  через ДНК, мостик, фаг или пузырёк — кнопка «Гены».
+                  через ДНК, мостик, вирус или пузырёк: «Клетки», затем «Обмен генами».
                 </p>
                 <button
                   type="button"
@@ -1554,9 +1572,9 @@ function DropletMain() {
               <div className="rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Новые корма — планктон, нектар и споры. Новые формы — сито, медуза, стая, сосун,
-                  симбионт, засада и паразит. Рядом живущие скрещиваются, споры ложатся в осадок, в
-                  мороз и засуху клетка уходит в цисту.
+                  Новая еда: планктон, нектар и споры. Новые жители: медузы, паразиты, стаи и те, кто
+                  процеживает воду или пьёт нектар. Соседи скрещиваются, споры ложатся на дно, в мороз
+                  и засуху клетка засыпает.
                 </p>
                 <button
                   type="button"
@@ -1576,7 +1594,7 @@ function DropletMain() {
                 role="status"
                 className="flex items-center justify-between gap-2 rounded-2xl border border-coral/45 bg-ink-2/90 px-3 py-2 text-xs text-coral backdrop-blur-md"
               >
-                <span>{importNotice}</span>
+                <span>{plainText(importNotice, science)}</span>
                 <button
                   type="button"
                   onClick={() => setImportNotice(null)}
@@ -1596,65 +1614,6 @@ function DropletMain() {
                 onRestart={() => handleStartScenario(scenarioRun.scenarioId, scenarioRun.seed)}
                 onStop={handleStopScenario}
               />
-            ) : null}
-
-            {cellDetails ? (
-              <Sheet3D
-                resetKey={cellDetails.id}
-                title={`${cellDetails.name} · ${cellDetails.roleLabel}`}
-              >
-                <CellInspector
-                  details={cellDetails}
-                  microscopeOn={microscopeOn}
-                  follow={follow}
-                  matePending={snap?.mateId === cellDetails.id}
-                  highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
-                  onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
-                  onOpenLab={() => setLabCell(cellDetails)}
-                  onToggleFollow={() => applyFollow(!follow)}
-                  onFeed={() => {
-                    worldRef.current?.feedSelected();
-                    sync();
-                  }}
-                  onSplit={() => {
-                    worldRef.current?.splitSelected();
-                    sync();
-                  }}
-                  onMutate={() => {
-                    worldRef.current?.mutateSelected();
-                    sync();
-                  }}
-                  onCross={() => {
-                    const world = worldRef.current;
-                    if (!world || cellDetails.dormant) return;
-                    world.mateId = cellDetails.id;
-                    setTool("cross");
-                    sync();
-                  }}
-                  onShed={() => {
-                    worldRef.current?.shedSelected();
-                    setActiveDrawer("genes");
-                    sync();
-                  }}
-                  onRemove={() => {
-                    worldRef.current?.removeSelected();
-                    sync();
-                  }}
-                  onClose={() => {
-                    if (worldRef.current) worldRef.current.selectedId = null;
-                    sync();
-                  }}
-                  onKin={() => {
-                    const world = worldRef.current;
-                    if (!world) return;
-                    const on = world.highlightLineage !== cellDetails.lineageId;
-                    world.highlightLineage = on ? cellDetails.lineageId : null;
-                    applyFollow(on);
-                    setActiveDrawer("species");
-                    sync();
-                  }}
-                />
-              </Sheet3D>
             ) : null}
 
             {activeDrawer === "events" ? (
@@ -1703,7 +1662,11 @@ function DropletMain() {
               <ReagentRack
                 choice={rack}
                 mode={pipetteMode}
-                readout={`pH ${snap.medium.pH.toFixed(1)} · O₂ ${snap.medium.oxygen.toFixed(2)} · ${snap.counts.total} кл.`}
+                readout={
+                  science
+                    ? `Сейчас в капле: pH ${snap.medium.pH.toFixed(1)} · O₂ ${snap.medium.oxygen.toFixed(2)} · ${snap.counts.total} кл.`
+                    : `Сейчас: ${acidityName(snap.medium.pH, false)}, кислород ${snap.medium.oxygen.toFixed(2)}`
+                }
                 note={rackNote}
                 onChoose={chooseReagent}
                 onMode={(next) => {
@@ -1806,113 +1769,19 @@ function DropletMain() {
             ) : null}
 
             {activeDrawer === "species" && snap ? (
-              <div className="max-h-80 overflow-y-auto rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs uppercase tracking-wide text-muted">Живые виды</p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDrawer(null)}
-                    aria-label="Закрыть виды"
-                    className="flex size-8 items-center justify-center rounded-full bg-line/70 text-muted hover:text-mist"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </div>
-                {snap.lineages.length === 0 ? (
-                  <p className="mt-2 text-sm text-muted">Пока никого.</p>
-                ) : (
-                  <ul className="mt-2 flex flex-col gap-1">
-                    {snap.lineages.map((line) => (
-                      <li key={line.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const world = worldRef.current;
-                            if (!world) return;
-                            const next = world.highlightLineage === line.id ? null : line.id;
-                            world.highlightLineage = next;
-                            world.selectedId = null;
-                            applyFollow(next != null);
-                            sync();
-                          }}
-                          className={`flex h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm ${
-                            snap.highlightLineage === line.id ? "bg-line" : ""
-                          }`}
-                        >
-                          <span
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{ background: `hsl(${line.hue} 70% 58%)` }}
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {line.name}
-                            <span className="text-muted">
-                              {" "}
-                              · {ROLE_LABEL[line.role]}
-                              {line.parentName ? ` · от ${line.parentName}` : ""}
-                            </span>
-                          </span>
-                          <span className="tabular-nums text-muted">{line.count}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <div className="mt-3 border-t border-line pt-2">
-                  <p className="text-xs uppercase tracking-wide text-muted">Родословная</p>
-                  {snap.pedigree.length === 0 ? (
-                    <p className="mt-2 text-sm text-muted">
-                      Выберите вид или клетку — увидите, от кого пошёл род.
-                    </p>
-                  ) : (
-                    <ul className="mt-2 flex flex-col">
-                      {snap.pedigree.map((node) => (
-                        <li key={`${node.kind}-${node.id}`}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const world = worldRef.current;
-                              if (!world || node.alive <= 0) return;
-                              const next = world.highlightLineage === node.id ? null : node.id;
-                              world.highlightLineage = next;
-                              world.selectedId = null;
-                              applyFollow(next != null);
-                              sync();
-                            }}
-                            className={`flex h-10 w-full items-center gap-2 rounded-lg pr-2 text-left text-sm ${
-                              node.kind === "focus" ? "bg-line" : ""
-                            } ${node.alive <= 0 ? "text-muted" : ""}`}
-                            style={{ paddingLeft: 8 + node.depth * 14 }}
-                          >
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{
-                                background: `hsl(${node.hue} 70% 58%)`,
-                                opacity: node.alive > 0 ? 1 : 0.45,
-                              }}
-                            />
-                            <span className="min-w-0 flex-1 truncate">
-                              {node.name}
-                              <span className="text-muted">
-                                {" "}
-                                · {ROLE_LABEL[node.role]}
-                                {node.kind === "sibling"
-                                  ? " · ветвь"
-                                  : node.kind === "child"
-                                    ? " · потомок"
-                                    : ""}
-                              </span>
-                            </span>
-                            <span className="tabular-nums text-muted">
-                              {node.alive > 0 ? node.alive : "исчез"}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
+              <SpeciesDrawer
+                snap={snap}
+                onClose={() => setActiveDrawer(null)}
+                onPick={(id) => {
+                  const world = worldRef.current;
+                  if (!world) return;
+                  const next = world.highlightLineage === id ? null : id;
+                  world.highlightLineage = next;
+                  world.selectedId = null;
+                  applyFollow(next != null);
+                  sync();
+                }}
+              />
             ) : null}
 
             {activeDrawer === "env" && snap && dropletGeom ? (
@@ -1920,7 +1789,6 @@ function DropletMain() {
                 snap={snap}
                 droplet={dropletGeom}
                 activeTab={envTab}
-                onTab={setEnvTab}
                 onClose={() => setActiveDrawer(null)}
                 labView={dashboard(runnerRef.current, worldRef.current)}
                 labNote={labNote}
@@ -1931,8 +1799,6 @@ function DropletMain() {
                 onModeChange={handleModeChange}
                 onApplyProfile={handleApplyProfile}
                 onPondSubmode={handlePondSubmode}
-                onChangeSubstrate={handleChangeSubstrate}
-                onToggleVolumeHold={handleToggleVolumeHold}
                 onLabPreset={(id) => {
                   const answer = runnerRef.current.selectPreset(id);
                   setLabNote(answer.ok ? "" : (answer.reason ?? ""));
@@ -2135,7 +2001,6 @@ function DropletMain() {
                   world.holdSky("chem");
                   sync();
                 }}
-                onChangeVolumeUl={updateVolumeUl}
                 onToggleOrbit={() => {
                   if (worldRef.current) {
                     worldRef.current.orbit = !worldRef.current.orbit;
@@ -2155,40 +2020,79 @@ function DropletMain() {
               />
             ) : null}
           </div>
-
+          </div>
+          {cellDetails ? (
+            <div className={`pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
+              <CellCard
+                key={cellDetails.id}
+                details={cellDetails}
+                microscopeOn={microscopeOn}
+                follow={follow}
+                matePending={snap?.mateId === cellDetails.id}
+                highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
+                onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
+                onOpenLab={() => setLabCell(cellDetails)}
+                onToggleFollow={() => applyFollow(!follow)}
+                onFeed={() => {
+                  worldRef.current?.feedSelected();
+                  sync();
+                }}
+                onSplit={() => {
+                  worldRef.current?.splitSelected();
+                  sync();
+                }}
+                onMutate={() => {
+                  worldRef.current?.mutateSelected();
+                  sync();
+                }}
+                onCross={() => {
+                  const world = worldRef.current;
+                  if (!world || cellDetails.dormant) return;
+                  world.mateId = cellDetails.id;
+                  setTool("cross");
+                  sync();
+                }}
+                onShed={() => {
+                  worldRef.current?.shedSelected();
+                  setActiveDrawer("genes");
+                  sync();
+                }}
+                onRemove={() => {
+                  worldRef.current?.removeSelected();
+                  sync();
+                }}
+                onClose={() => {
+                  if (worldRef.current) worldRef.current.selectedId = null;
+                  sync();
+                }}
+                onKin={() => {
+                  const world = worldRef.current;
+                  if (!world) return;
+                  const on = world.highlightLineage !== cellDetails.lineageId;
+                  world.highlightLineage = on ? cellDetails.lineageId : null;
+                  applyFollow(on);
+                  setActiveDrawer("species");
+                  sync();
+                }}
+              />
+            </div>
+          ) : null}
           <ToolDock
             tool={tool}
-            onSelectTool={(nextTool) => {
-              if (nextTool !== "cross") {
-                const world = worldRef.current;
-                if (world) world.mateId = null;
-              }
-              // the dock button takes the simple pipette; the rack loads its own
-              if (nextTool === "pipette" && activeDrawer !== "reagents") setRack(null);
-              setTool(nextTool);
-              sync();
-            }}
+            toolLabel={toolLabel}
+            onDropTool={dropTool}
             activeDrawer={activeDrawer}
-            onToggleDrawer={(id) => setActiveDrawer((prev) => (prev === id ? null : id))}
-            pipetteId={pipetteId}
-            onPipetteId={setPipetteId}
-            pipetteDose={pipetteDose}
-            onPipetteDose={setPipetteDose}
-            pipetteMode={pipetteMode}
-            onPipetteMode={setPipetteMode}
+            envTab={envTab}
+            onEntry={openEntry}
+            onCloseDrawer={() => setActiveDrawer(null)}
             preset={preset}
             onPreset={setPreset}
-            follow={follow}
-            show3d={show3d}
-            snap={snap}
-            eventCount={eventFeed.length}
-            scenarioActive={scenarioRun != null}
-            rackLabel={(() => {
-              const item = rack ? reagentById(rack.id) : undefined;
-              if (!rack || !item) return null;
-              const mode = deliveriesOf(item).includes(pipetteMode) ? pipetteMode : "spread";
-              return `${item.label}, ${formatDose(item, clampDose(item, mode, rack.dose))}`;
-            })()}
+            lineageHeld={snap?.highlightLineage != null && !snap.selected}
+            onReleaseLineage={() => {
+              if (worldRef.current) worldRef.current.highlightLineage = null;
+              applyFollow(false);
+              sync();
+            }}
           />
         </div>
       </div>
@@ -2208,6 +2112,22 @@ function DropletMain() {
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+        settings={
+          <SettingsPanel
+            science={science}
+            onScience={(on) => {
+              setScience(on);
+              saveScience(window.localStorage, on);
+            }}
+            soundOn={living.soundOn}
+            onToggleSound={living.toggleSound}
+            snap={snap}
+            onSetPerfMode={(mode) => {
+              worldRef.current?.setPerformanceMode(mode);
+              sync();
+            }}
+          />
+        }
         onStartTour={() => {
           setShortcutsOpen(false);
           setTourOpen(true);
@@ -2236,116 +2156,6 @@ function DropletMain() {
         />
       ) : null}
     </main>
+    </ScienceContext.Provider>
   );
-}
-
-function GeneStudy({ hgt, onClose }: { hgt: Snapshot["hgt"]; onClose: () => void }) {
-  const rows = [
-    {
-      title: "Трансформация",
-      n: hgt.transform,
-      text: "Голая ДНК из погибших. Её берёт клетка в стрессе — голод, яд, жар. Похожий геном встраивается, чужой режется.",
-    },
-    {
-      title: "Конъюгация",
-      n: hgt.conjugate,
-      text: "Прямой мостик между живыми. Полезный ген уходит и к дальним родственникам — ему не нужна полная похожесть.",
-    },
-    {
-      title: "Трансдукция",
-      n: hgt.transduce,
-      text: "При разрыве клетки фаг случайно уносит обломок и заражает только похожих.",
-    },
-    {
-      title: "Везикулы",
-      n: hgt.vesicle,
-      text: "Живая клетка отпочковывает пузырёк с геном. Путь редкий и менее разборчивый.",
-    },
-    {
-      title: "С хозяина",
-      n: hgt.parasite,
-      text: "Паразит на теле хозяина иногда списывает его ген — перенос при тесном соседстве.",
-    },
-  ];
-  return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-display text-lg leading-tight">Горизонтальный перенос</p>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Закрыть перенос генов"
-          className="flex size-8 items-center justify-center rounded-full bg-line/70 text-muted hover:text-mist"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
-        Ген идёт не только от родителя к потомку. В воде видны спирали ДНК, шестигранные фаги,
-        пузырьки и ниточки мостиков.
-      </p>
-      <ul className="mt-2 flex flex-col gap-2">
-        {rows.map((row) => (
-          <li key={row.title} className="text-sm">
-            <div className="flex items-baseline justify-between gap-3">
-              <span>{row.title}</span>
-              <span className="tabular-nums text-muted">{row.n}</span>
-            </div>
-            <p className="text-xs leading-relaxed text-muted">{row.text}</p>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
-        Сейчас в капле: ДНК {hgt.dna}, фаги {hgt.phage}, везикулы {hgt.vesicles}. Яд поднимает
-        компетентность, жар рвёт голую ДНК, ползунок «Мутации» учащает все пути. Выберите клетку и
-        нажмите «Отдать ДНК», чтобы пустить её гены в воду.
-      </p>
-    </div>
-  );
-}
-
-function Trend({ history }: { history: Snapshot["history"] }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const cssW = canvas.clientWidth || 240;
-    const cssH = canvas.clientHeight || 48;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
-    const style = getComputedStyle(document.documentElement);
-    const colors = [
-      style.getPropertyValue("--color-role-photo").trim() || "#c6e35a",
-      style.getPropertyValue("--color-role-graze").trim() || "#e2a63a",
-      style.getPropertyValue("--color-role-hunt").trim() || "#ff5d73",
-      style.getPropertyValue("--color-role-scavenge").trim() || "#b48cff",
-      style.getPropertyValue("--color-role-filter").trim() || "#3ec8d8",
-      style.getPropertyValue("--color-role-sip").trim() || "#ff8ec7",
-      style.getPropertyValue("--color-role-latch").trim() || "#ff9a62",
-      style.getPropertyValue("--color-role-venom").trim() || "#6dffa8",
-    ];
-    const keys = ["photo", "graze", "hunt", "scavenge", "filter", "sip", "latch", "venom"] as const;
-    let max = 1;
-    for (const sample of history) {
-      for (const key of keys) max = Math.max(max, sample[key]);
-    }
-    keys.forEach((key, series) => {
-      ctx.beginPath();
-      ctx.strokeStyle = colors[series] ?? "#d7f4ff";
-      ctx.lineWidth = 1.5;
-      history.forEach((sample, i) => {
-        const x = history.length === 1 ? 0 : (i / (history.length - 1)) * cssW;
-        const y = cssH - 2 - (sample[key] / max) * (cssH - 6);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-    });
-  }, [history]);
-  return <canvas ref={ref} className="h-12 w-full" aria-hidden="true" />;
 }

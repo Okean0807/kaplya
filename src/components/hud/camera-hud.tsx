@@ -1,6 +1,8 @@
 import { LocateFixed, Minus, Plus } from "lucide-react";
 import { formatZoomLabel, type CameraPreset3D } from "@/ui/camera-math";
+import { lengthName } from "@/ui/plain-language";
 import { niceScaleBar } from "@/ui/scale-bar";
+import { useScience } from "@/components/science-context";
 import type { ViewPreset } from "@/view3d/camera";
 
 const PRESETS: { id: CameraPreset3D; label: string }[] = [
@@ -34,31 +36,30 @@ export function CameraHud({
   onResetZoom: () => void;
   onToggleFollow: () => void;
 }) {
+  const science = useScience();
   const bar = niceScaleBar(umPerPixel);
+  const label = bar ? lengthName(bar.um, science) : "";
 
   return (
     <div className="pointer-events-none flex flex-col items-end gap-1.5">
       {bar ? (
         <div
           data-tour="scale"
-          className="pointer-events-auto flex items-center gap-2 rounded-xl border border-line/80 bg-ink/85 px-2.5 py-1.5 text-[11px] font-medium tabular-nums text-mist backdrop-blur-sm"
-          aria-label={`Масштабная линейка ${bar.label}`}
+          className="flex flex-col items-end gap-0.5 px-1 text-[11px] font-medium tabular-nums text-mist [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]"
+          aria-label={`Масштабная линейка ${label}`}
         >
-          <span
-            className="inline-block h-1.5 border-x border-b border-mist/90"
-            style={{ width: Math.round(bar.px) }}
-            aria-hidden="true"
-          />
-          <span>{bar.label}</span>
+          <span>{label}</span>
+          <span className="block h-1.5 border-x border-b border-mist/90" style={{ width: Math.round(bar.px) }} aria-hidden="true" />
         </div>
       ) : null}
 
-      <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1">
+      {/* phones zoom with two fingers; «Вся капля» is in «Слои» */}
+      <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1 max-sm:hidden">
         {show3d ? (
           <div
             role="group"
             aria-label="Ракурс 3D"
-            className="flex h-9 overflow-hidden rounded-xl border border-line/70 bg-ink-2/85 text-xs backdrop-blur-sm"
+            className="flex h-10 overflow-hidden rounded-xl border border-line/70 bg-ink-2/85 text-xs backdrop-blur-sm"
           >
             {PRESETS.map((item) => (
               <button

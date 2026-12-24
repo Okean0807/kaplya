@@ -37,6 +37,20 @@
     cursor: pointer;
   }
 
+  /* fingers need 40 px; on narrow screens every button of the app gets it, whatever its drawn size is */
+  @media (max-width: 1023px), (pointer: coarse) {
+    main button,
+    main select,
+    main input[type="number"],
+    main input[type="text"] {
+      min-height: 2.5rem;
+      min-width: 2.5rem;
+    }
+    main input[type="range"] {
+      min-height: 1.75rem;
+    }
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
