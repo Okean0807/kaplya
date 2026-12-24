@@ -13,6 +13,7 @@ const PRESETS: { id: CameraPreset3D; label: string }[] = [
 
 export function CameraHud({
   show3d,
+  section,
   preset3d,
   zoomValue,
   umPerPixel,
@@ -25,6 +26,8 @@ export function CameraHud({
   onToggleFollow,
 }: {
   show3d: boolean;
+  /** A cell is open in the X-ray: the views of the whole drop are not offered. */
+  section: boolean;
   preset3d: ViewPreset;
   zoomValue: number;
   umPerPixel: number;
@@ -55,7 +58,7 @@ export function CameraHud({
 
       {/* phones zoom with two fingers; «Вся капля» is in «Слои» */}
       <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1 max-sm:hidden">
-        {show3d ? (
+        {show3d && !section ? (
           <div
             role="group"
             aria-label="Ракурс 3D"

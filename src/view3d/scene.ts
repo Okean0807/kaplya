@@ -16,6 +16,7 @@ import {
   collectParticles,
   createOrgFrame,
   createParticleFrame,
+  DEAD_BUCKET,
   FLAG_LINEAGE,
   FLAG_SELECTED,
   ORG_CAPACITY,
@@ -36,6 +37,10 @@ import type { VolumeFx } from "./fx/volume.ts";
 import type { PostFx } from "./fx/post.ts";
 import { OrganismLayer } from "./organisms.ts";
 import { ParticleLayer } from "./particles.ts";
+import { readCellDetails } from "../ui/inspect.ts";
+import { xrayDistance } from "../ui/xray.ts";
+import type { XrayLayer, XrayPose } from "./xray/layer.ts";
+import { planOf } from "./xray/plan.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
@@ -86,6 +91,7 @@ export type View3DState = {
   nearCells: number;
   flagella: number;
   tracers: number;
+  xray: boolean;
 };
 
 export type View3D = {
@@ -103,6 +109,8 @@ export type View3D = {
   setEffect(id: EffectId, on: boolean): void;
   setMicroscope(m: MicroscopeMode): void;
   setFieldMode(m: "slice" | "volume"): void;
+  /** Section of the selected cell: the camera comes to it and follows; the model keeps running. */
+  setXray(on: boolean): void;
   photo(): void;
   startClip(seconds: number): boolean;
   stopClip(): void;
@@ -176,6 +184,13 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let lens: LensFx | null = null;
   let volumeFx: VolumeFx | null = null;
   let post: PostFx | null = null;
+  let xray: XrayLayer | null = null;
+  let xrayOn = false;
+  let disposed = false;
+  let xrayCell: number | null = null;
+  let xrayPlanAt = -1;
+  let xrayDead = false;
+  const xrayPose: XrayPose = { x: 0, y: 0, z: 0, yaw: 0, radius: 0 };
   const loading = new Set<string>();
   let shellOriginal: THREE.Material | null = null;
 
@@ -416,7 +431,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     pointers.delete(e.pointerId);
     if (pointers.size === 0) dragging = false;
     tap = null;
-    if (was && count === 1 && !panSpace && performance.now() - was.t < 600) {
+    if (was && count === 1 && !panSpace && !xrayOn && performance.now() - was.t < 600) {
       const p = pickCell(e.clientX, e.clientY) ?? worldFromRay(e.clientX, e.clientY);
       opts.onPoint(p ?? FAR, false);
     }
@@ -431,7 +446,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const hit = pickCellHit(e.clientX, e.clientY);
     if (!hit) return;
     opts.onDoubleClickCell?.(hit.world);
-    rig.focusPoint(hit.scene, MICROSCOPE_DISTANCE_3D);
+    if (!xrayOn) rig.focusPoint(hit.scene, MICROSCOPE_DISTANCE_3D);
   };
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   canvas.addEventListener("pointerdown", onDown);
@@ -480,6 +495,40 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     raf = requestAnimationFrame(frame);
   };
 
+  /** Take the pose of the selected cell and hide its plain body; the last pose stays when the cell is gone. */
+  const trackSection = (t: number) => {
+    let slot = -1;
+    for (let i = 0; i < orgFrame.count; i++) {
+      if (orgFrame.flags[i]! & FLAG_SELECTED) {
+        slot = i;
+        break;
+      }
+    }
+    xrayDead = slot < 0 || orgFrame.bucket[slot] === DEAD_BUCKET;
+    if (xrayDead || !xray) {
+      if (slot >= 0 && xray && xrayCell === orgFrame.id[slot]) orgFrame.radius[slot] = 0;
+      return;
+    }
+    xrayPose.x = orgFrame.x[slot]!;
+    xrayPose.y = orgFrame.y[slot]!;
+    xrayPose.z = orgFrame.z[slot]!;
+    xrayPose.yaw = orgFrame.yaw[slot]!;
+    xrayPose.radius = orgFrame.radius[slot]!;
+    orgFrame.radius[slot] = 0;
+    const id = orgFrame.id[slot]!;
+    if (id !== xrayCell) {
+      xrayCell = id;
+      xrayPlanAt = -1;
+      xray.reset();
+      rig.focusSection(xrayPose, xrayPose.radius * xrayDistance((rig.camera.fov * Math.PI) / 180, width, height, opts.getInsets()));
+    }
+    if (xrayPlanAt < 0 || t - xrayPlanAt > 1) {
+      xrayPlanAt = t;
+      const details = readCellDetails(world, id);
+      if (details) xray.setPlan(planOf(details, level));
+    }
+  };
+
   const render = (t: number) => {
     applyInsets();
     droplet.update(world.droplet);
@@ -488,6 +537,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     collectOrganisms(world, poses, t, orgFrame, settings.cellScale);
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);
+    if (xrayOn) trackSection(t);
     organisms.update(orgFrame, t, rig.camera.position);
     particles.update(partFrame, t);
     if (on("tracers")) {
@@ -579,6 +629,10 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       post.render(0.016);
     } else {
       renderer.render(scene, rig.camera);
+    }
+    if (xrayOn && xray && xrayCell != null) {
+      renderer.clippingPlanes = [];
+      xray.render(renderer, rig.camera, xrayPose, t, lastDt, xrayDead);
     }
     capture.afterRender(t, canvas.style.filter || "none");
   };
@@ -672,6 +726,21 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       volumeAt = -1;
       sliceKey = "";
     },
+    setXray(on) {
+      xrayOn = on;
+      xrayCell = null;
+      if (!on) {
+        rig.leaveSection();
+        if (rig.follow && xrayPose.radius > 0) rig.focusPoint(xrayPose, 3.2);
+        return;
+      }
+      if (!xray && !loading.has("xray")) {
+        loading.add("xray");
+        void import("./xray/layer.ts").then((m) => {
+          if (!disposed) xray = new m.XrayLayer(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        });
+      }
+    },
     photo() {
       capture.photo();
     },
@@ -710,9 +779,11 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         nearCells: organisms.nearCount,
         flagella: organisms.flagellaCount,
         tracers: tracerState.count,
+        xray: xrayOn,
       };
     },
     dispose() {
+      disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
@@ -732,6 +803,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       lens?.dispose();
       volumeFx?.dispose();
       post?.dispose();
+      xray?.dispose();
       bgTex?.dispose();
       scene.background = null;
       canvas.style.filter = "";

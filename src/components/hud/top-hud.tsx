@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { ChevronDown, HelpCircle, Layers, Pause, Play } from "lucide-react";
+import { ChevronDown, HelpCircle, Layers, Pause, Play, ScanEye } from "lucide-react";
 import { SPEEDS, type SimSpeed, type Snapshot } from "@/sim/world";
 import { ru } from "@/components/hud/types";
 
@@ -17,6 +17,8 @@ export function TopHud({
   glOk,
   onChooseView,
   layersOn,
+  xrayOn,
+  onToggleXray,
   shortcutsOpen,
   onToggleShortcuts,
   layersSlot,
@@ -32,6 +34,8 @@ export function TopHud({
   onChooseView: (next: "2d" | "3d") => void;
   /** A colour layer or the microscope is on. */
   layersOn: boolean;
+  xrayOn: boolean;
+  onToggleXray: () => void;
   shortcutsOpen: boolean;
   onToggleShortcuts: () => void;
   layersSlot: ReactNode;
@@ -52,7 +56,8 @@ export function TopHud({
         >
           {snap ? (
             <span className="truncate tabular-nums">
-              День {snap.day} · {total} {ru(total, "клетка", "клетки", "клеток")}
+              День {snap.day} · {total} <span className="max-[400px]:hidden">{ru(total, "клетка", "клетки", "клеток")}</span>
+              <span className="min-[401px]:hidden">кл.</span>
               {snap.speed !== 1 ? <span className="text-biolume max-sm:hidden"> · ×{snap.speed}</span> : null}
             </span>
           ) : (
@@ -83,6 +88,11 @@ export function TopHud({
               );
             })}
           </div>
+          {glOk ? (
+            <HudIconButton label="Рентген клетки (X)" pressed={xrayOn} onClick={onToggleXray}>
+              <ScanEye className="size-4" />
+            </HudIconButton>
+          ) : null}
           <span data-tour="microscope" className="inline-flex">
             <HudIconButton label="Слои и микроскоп" expanded={menu === "layers"} pressed={layersOn || menu === "layers"} onClick={() => toggle("layers")}>
               <Layers className="size-4" />

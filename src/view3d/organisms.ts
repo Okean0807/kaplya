@@ -240,6 +240,7 @@ export class OrganismLayer {
     let flags = 0;
     const nearSq = NEAR_DISTANCE * NEAR_DISTANCE;
     for (let i = 0; i < frame.count; i++) {
+      if (frame.radius[i] === 0) continue; // shown as a section instead
       const b = frame.bucket[i]!;
       const f = frame.flags[i]!;
       const dormant = (f & FLAG_DORMANT) !== 0;
