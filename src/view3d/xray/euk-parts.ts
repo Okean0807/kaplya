@@ -11,18 +11,27 @@ export type Round = { x: number; z: number; r: number };
 export const segments = (plan: CellPlan) => ({ seg: plan.detail < 0.5 ? 64 : 120, small: plan.detail < 0.5 ? 28 : 48 });
 export const spotOf = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
 
-/** Slime, as much as the model gives; a wall if the cell has one; the two leaflets of the membrane; the plasm. */
-export function envelope(shop: Workshop, body: Body, seg: number, wall: boolean) {
+/** What the armour gene looks like: a wall of an alga, or the thin dense film of a cell that must bend. */
+export type Cover = "wall" | "film" | null;
+
+/** Slime, as much as the model gives; the cover; the two leaflets of the membrane; the plasm. */
+export function envelope(shop: Workshop, body: Body, seg: number, cover: Cover) {
   const middle = [new THREE.Vector3(-0.2, 0, 0), new THREE.Vector3(0.2, 0, 0)];
   shop.part = "slime";
   shop.mesh(shellGeometry(body, -0.13, seg), { color: COLOR.slime, opacity: 0.34, rim: 0.5, channel: "slime" });
   shop.mesh(rimGeometry(body, -0.13, 0, -0.01, seg), { color: COLOR.slime, opacity: 0.45, rim: 0, channel: "slime" });
   shop.zone(outline(body, -0.075), 0.055, { closed: true, outer: true });
-  if (wall) {
+  if (cover === "wall") {
     shop.part = "wall";
     shop.zone(outline(body, -0.018), 0.018, { closed: true, outer: true });
     shop.mesh(shellGeometry(body, -0.035, seg), { color: COLOR.wall, rough: 0.8 });
     shop.mesh(rimGeometry(body, -0.035, 0, 0, seg), { color: COLOR.wall, glow: 0.15 });
+  }
+  if (cover === "film") {
+    shop.part = "pellicle";
+    shop.zone(outline(body, -0.007), 0.012, { closed: true, outer: true });
+    shop.mesh(shellGeometry(body, -0.012, seg), { color: COLOR.film, rough: 0.5, rim: 0.5 });
+    shop.mesh(rimGeometry(body, -0.012, 0, 0.005, seg), { color: COLOR.film, glow: 0.25 });
   }
   shop.part = "membrane";
   shop.zone(outline(body, 0.017), 0.022, { closed: true });

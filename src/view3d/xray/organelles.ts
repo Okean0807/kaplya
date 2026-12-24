@@ -9,6 +9,7 @@ export const COLOR = {
   membraneLight: 0xc6f4f2,
   membraneDark: 0x1d5f76,
   wall: 0x9db36a,
+  film: 0xd9c48a,
   plasm: 0x2b8fa3,
   slime: 0xb9d7c0,
   nucleus: 0x7d6fd6,

@@ -20,7 +20,7 @@ export function buildDiatom(shop: Workshop, plan: CellPlan): Anatomy {
   const s = plan.seed;
   // pointed ends, as a boat has
   const body: Body = { x: 0.94, y: 0.36, z: 0.4, rod: 0, uneven: 0, seed: 0, arms: [{ a: 0, wide: 0.2, grow: 0.08 }, { a: Math.PI, wide: 0.2, grow: 0.08 }] };
-  envelope(shop, body, seg, false);
+  envelope(shop, body, seg, null);
 
   shop.part = "frustule";
   shop.zone(outline(body, -0.05, 72), 0.045, { closed: true, outer: true });

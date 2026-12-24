@@ -13,7 +13,7 @@ export function buildEukaryote(shop: Workshop, plan: CellPlan): Anatomy {
   const { seg, small } = segments(plan);
   const s = plan.seed;
   const body: Body = { x: 1, y: 0.66, z: 0.82, rod: 0, uneven: 0.035, seed: s % 17 };
-  envelope(shop, body, seg, plan.wall);
+  envelope(shop, body, seg, plan.wall ? "wall" : null);
   if (plan.tail) {
     const pts = Array.from({ length: 16 }, (_, i) => new THREE.Vector3(-0.96 - i * 0.075, -0.05, 0));
     shop.part = "flagellum";

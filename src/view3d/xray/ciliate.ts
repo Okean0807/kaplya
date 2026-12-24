@@ -16,7 +16,7 @@ export function buildCiliate(shop: Workshop, plan: CellPlan): Anatomy {
   const seg = plan.detail < 0.5 ? 90 : 160;
   const s = plan.seed;
   const body: Body = { x: 1, y: 0.42, z: 0.5, rod: 0, uneven: 0.015, seed: s % 17, arms: [{ a: MOUTH, wide: 0.3, grow: -0.32 }, { a: Math.PI, wide: 0.5, grow: 0.05 }] };
-  envelope(shop, body, seg, plan.wall);
+  envelope(shop, body, seg, plan.wall ? "film" : null);
   const v = new THREE.Vector3();
   const rim = (a: number, inset: number) => bodyPoint(body, Math.cos(a), 0, Math.sin(a), inset);
 

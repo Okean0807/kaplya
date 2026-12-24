@@ -32,7 +32,7 @@ export function buildAmoeba(shop: Workshop, plan: CellPlan): Anatomy {
   // at rest the feet are drawn in
   const arms = plan.cyst ? [] : (housed ? HOUSED : FREE).map((m, i) => ({ ...m, a: m.a + (hash01(s + i) - 0.5) * 0.16, grow: m.grow * (0.85 + hash01(s * 3 + i) * 0.3) }));
   const body: Body = { x: 0.72, y: 0.46, z: 0.66, rod: 0, uneven: 0.03, seed: s % 17, arms };
-  envelope(shop, body, seg, plan.wall && !housed);
+  envelope(shop, body, seg, plan.wall && !housed ? "film" : null);
 
   if (housed) {
     // the house: thick, glued of grains, open in front
