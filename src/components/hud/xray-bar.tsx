@@ -1,31 +1,52 @@
 import { X } from "lucide-react";
 import { useScience } from "@/components/science-context";
 import type { Domain } from "@/sim/chemistry/phase12";
+import type { OpenThing } from "@/components/use-xray-thing";
 import { domainName } from "@/ui/plain-language";
+import { groupOf, THING_GROUPS, type ThingGroup } from "@/ui/xray-target";
+import { KIND_NOTE, type CellKind } from "@/ui/xray-kind";
+import { GROUP_NAME, THING_LIFE, THING_NAME } from "@/ui/xray-things";
 
 export type XrayGone = { name: string; reason: string | null };
 
-/** Name of the opened cell, or what happened to it. */
+/** Name of the opened object, or what happened to it, and the choice of another kind of object. */
 export function XrayBar({
   cell,
   gone,
+  kind,
+  thing,
+  counts,
+  onPick,
   onNext,
+  onStand,
   onClose,
 }: {
   cell: { name: string; domain: Domain } | null;
   gone: XrayGone | null;
+  kind: CellKind;
+  thing: OpenThing | null;
+  counts: Record<ThingGroup, number>;
+  onPick: (g: ThingGroup | "cell") => void;
   onNext: () => void;
+  /** Only without WebGL2: opens the flat drawing of a cell. */
+  onStand?: () => void;
   onClose: () => void;
 }) {
   const science = useScience();
+  const i = science ? 1 : 0;
+  const active = thing ? groupOf(thing.thing.kind) : "cell";
+  const ended = thing ? thing.gone !== null : gone !== null;
+  const next = thing ? (thing.gone?.cellId != null ? "Открыть клетку" : counts[groupOf(thing.thing.kind)] > 0 ? "Следующий" : "К клетке") : "Соседняя клетка";
   return (
-    <div
-      role="region"
-      aria-label="Рентген клетки"
-      className="kaplya-hud-surface pointer-events-auto mx-auto flex w-fit max-w-full items-center gap-2 rounded-2xl p-1.5 pl-3 shadow-lg"
-    >
-      <div className="min-w-0" role="status">
-        {gone ? (
+    <div role="region" aria-label="Рентген" className="kaplya-hud-surface pointer-events-auto mx-auto flex w-fit max-w-full flex-col gap-1.5 rounded-2xl p-1.5 shadow-lg">
+      <div className="flex items-center gap-2 pl-1.5">
+      <div className="min-w-0 flex-1" role="status">
+        {thing ? (
+          <>
+            <p className="text-xs font-medium text-mist">{THING_NAME[thing.thing.kind][i]}</p>
+            <p className={`text-[11px] leading-tight ${thing.gone ? "text-coral" : "text-muted"}`}>{thing.gone?.text ?? `${THING_LIFE[thing.thing.kind][i]}`}</p>
+          </>
+        ) : gone ? (
           <p className="text-xs text-mist">
             <span className="font-medium">{gone.name}: клетка погибла.</span>
             {gone.reason ? <span className="text-coral"> Причина: {gone.reason}.</span> : null}
@@ -35,15 +56,20 @@ export function XrayBar({
             <p className="truncate text-xs font-medium text-mist">
               {cell.name} <span className="font-normal text-muted">· {domainName(cell.domain, science)}</span>
             </p>
-            <p className="text-[11px] leading-tight text-muted">Форма условная, состояние из модели</p>
+            <p className="text-[11px] leading-tight text-muted">{onStand ? "3D недоступен: части показаны списком" : KIND_NOTE[kind][i]}</p>
           </>
         ) : (
           <p className="text-xs text-muted">Живых клеток нет</p>
         )}
       </div>
-      {gone ? (
+      {ended ? (
         <button type="button" onClick={onNext} className="h-10 shrink-0 rounded-xl bg-biolume px-3 text-xs font-medium text-biolume-ink">
-          Соседняя клетка
+          {next}
+        </button>
+      ) : null}
+      {onStand && !ended && !thing ? (
+        <button type="button" onClick={onStand} className="h-10 shrink-0 rounded-xl border border-line/70 px-3 text-xs text-mist hover:bg-line">
+          Рисунок
         </button>
       ) : null}
       <button
@@ -55,6 +81,23 @@ export function XrayBar({
       >
         <X className="size-4" />
       </button>
+      </div>
+      <div className="flex flex-wrap gap-1" role="group" aria-label="Что открыть">
+        {(["cell", ...THING_GROUPS] as const).map((g) => (
+          <button
+            key={g}
+            type="button"
+            aria-pressed={active === g}
+            disabled={g !== "cell" && counts[g] === 0}
+            title={g === "cell" ? "Открыть клетку" : counts[g] === 0 ? "Сейчас в капле таких нет" : "Открыть ближайший объект"}
+            onClick={() => onPick(g)}
+            className={`h-10 flex-1 whitespace-nowrap rounded-xl px-2 text-xs lg:h-8 ${active === g ? "bg-line font-medium text-mist ring-1 ring-biolume/70" : "text-muted hover:text-mist"} disabled:opacity-40`}
+          >
+            {GROUP_NAME[g]}
+            {g === "cell" ? null : <span className="ml-1 tabular-nums text-muted">{counts[g]}</span>}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

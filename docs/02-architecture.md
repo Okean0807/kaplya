@@ -50,7 +50,7 @@ src/
   view3d/                  ← 3D-вид (этап V1): three.js, ленивый чанк; только читает World,
                              цикл шагов как в 2D (advancePond); readonly.test.ts доказывает неизменность модели
   view3d/xray/             ← «Рентген»: разрез выбранной клетки поверх капли; shape/paint/organelles и
-                             eukaryote/prokaryote строят форму, visual.ts — таблица «поле модели → рисунок»,
+                             cells.ts выбирает сборщик по виду (ui/xray-kind.ts), visual.ts — таблица «поле модели → рисунок»,
                              live.ts двигает части, layer.ts рисует; ui/xray-state.ts читает World
   cell-lab/                ← «Учебный стенд»: молекулярная иллюстрация одной клетки, свой ГПСЧ и часы;
                              sim (ДНК → мРНК → белок), flow (частицы мРНК), layout/draw (Canvas 2D),

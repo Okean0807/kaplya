@@ -1,14 +1,24 @@
 import * as THREE from "three";
-import { buildEukaryote } from "./eukaryote.ts";
+import { buildCell } from "./cells.ts";
+import type { BodyState } from "../../ui/xray-rest.ts";
+import { wrapCyst } from "./cyst.ts";
 import { LiveParts } from "./live.ts";
+import { partsIn, pickZone } from "./parts.ts";
+import type { PartId } from "../../ui/xray-parts.ts";
 import { Workshop } from "./paint.ts";
 import { planKey, type CellPlan } from "./plan.ts";
-import { buildProkaryote } from "./prokaryote.ts";
+import { buildThing } from "./thing.ts";
+import type { ThingParts, ThingPlan, ThingVisual } from "./thing-plan.ts";
 import type { Visual } from "./visual.ts";
 
 const BEHIND_SCALE = 0.4;
 const BEHIND_EVERY = 4;
 const SHADOW_EVERY = 6;
+/** Strokes of the water pump in a second: the more water presses in, the more often. */
+export const pumpRate = (osmotic: number) => 0.12 + osmotic * 0.6;
+const STING_SECONDS = 5;
+/** Moment of the sting that says most in one still picture. */
+const STILL_STING = 0.7;
 
 export type XrayPose = { x: number; y: number; z: number; yaw: number; radius: number };
 
@@ -28,13 +38,28 @@ export class XrayLayer {
   private shop: Workshop | null = null;
   private live: LiveParts | null = null;
   private visual: Visual | null = null;
+  private body: BodyState | null = null;
+  private opening: ((open: number) => void) | null = null;
+  private opened = 0;
+  private pump: ((phase: number) => void) | null = null;
+  private strokes = 0;
+  private mates: ((count: number) => void) | null = null;
+  private thing: ThingParts | null = null;
+  private look: ThingVisual | null = null;
+  /** The drawn sting of a virus: null, or its progress 0..1. */
+  private sting: number | null = null;
+  private clock = 0;
   private built = "";
   private yaw: number | null = null;
   private shown = 0;
   /** Small picture of the drop behind the cell, renewed every few frames: under the veil the eye does not see the difference. */
   private readonly behind = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   private count = 0;
+  /** Part on show; the others are dimmed. */
+  part: PartId | null = null;
   private readonly still: boolean;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly inverse = new THREE.Matrix4();
 
   constructor(reducedMotion: boolean) {
     this.still = reducedMotion;
@@ -79,7 +104,31 @@ export class XrayLayer {
   }
 
   setPlan(plan: CellPlan) {
-    const key = planKey(plan);
+    this.open(planKey(plan), (shop) => {
+      this.thing = null;
+      const at = buildCell(shop, plan);
+      this.live = new LiveParts(shop, at, plan.seed);
+      this.pump = at.pump ?? null;
+      this.mates = at.mates ?? null;
+      this.opened = 0;
+      this.opening = plan.cyst ? wrapCyst(shop, plan) : null;
+    });
+  }
+
+  setThing(plan: ThingPlan, look: ThingVisual) {
+    this.look = look;
+    this.open(JSON.stringify(plan), (shop) => {
+      this.live = null;
+      this.thing = buildThing(shop, plan);
+    });
+  }
+
+  /** Play the sting; it is an illustration, the model has no such stage. */
+  inject() {
+    this.sting ??= this.still ? STILL_STING : 0;
+  }
+
+  private open(key: string, build: (shop: Workshop) => void) {
     if (key === this.built) return;
     if (this.shop) {
       this.scene.remove(this.shop.group);
@@ -87,8 +136,7 @@ export class XrayLayer {
     }
     this.built = key;
     this.shop = new Workshop();
-    const at = plan.domain === "prokaryote" ? buildProkaryote(this.shop, plan) : buildEukaryote(this.shop, plan);
-    this.live = new LiveParts(this.shop, at, plan.seed);
+    build(this.shop);
     this.scene.add(this.shop.group);
   }
 
@@ -110,15 +158,33 @@ export class XrayLayer {
     return true;
   }
 
+  parts(): PartId[] {
+    return this.shop ? partsIn(this.shop.zones) : [];
+  }
+
+  /** Part under a point of the screen; `touch` is the half-width of a finger, share of the screen height. */
+  pick(ndc: THREE.Vector2, touch: number): PartId | null {
+    if (!this.shop) return null;
+    const c = this.raycaster;
+    c.setFromCamera(ndc, this.camera);
+    this.shop.group.updateMatrixWorld();
+    const slack = touch * 2 * c.ray.origin.length() * Math.tan((this.camera.fov * Math.PI) / 360);
+    c.ray.applyMatrix4(this.inverse.copy(this.shop.group.matrixWorld).invert());
+    return pickZone(this.shop.zones, c.ray.origin, c.ray.direction.normalize(), slack);
+  }
+
   /** State of the cell to show from now on. */
-  setVisual(v: Visual) {
+  setVisual(v: Visual, body: BodyState) {
     this.visual = v;
+    this.body = body;
   }
 
   /** Forget the smoothed turn, so that the next cell does not spin into place. */
   reset() {
     this.yaw = null;
     this.shown = 0;
+    this.sting = null;
+    this.clock = 0;
     this.veil.material.uniforms.uFull!.value = 0;
   }
 
@@ -133,8 +199,29 @@ export class XrayLayer {
     shop.group.rotation.y = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
+    if (this.body && !dead) this.mates?.(this.body.mates);
+    if (this.pump && this.body && this.visual && !dead) {
+      if (!this.still && !paused) this.strokes += dt * this.visual.pace * pumpRate(this.body.osmotic);
+      this.pump(this.still ? 0.4 : this.strokes);
+    }
+    if (this.opening && this.body && !dead) {
+      const want = this.body.waking;
+      this.opened = this.still ? want : this.opened + (want - this.opened) * (1 - Math.exp(-dt * 5));
+      this.opening(this.opened);
+    }
+    if (this.thing) {
+      if (!this.still && !paused && !dead) this.clock += dt;
+      if (this.look) this.thing.follow?.(this.look);
+      this.thing.turn?.(this.clock);
+      if (this.sting != null) {
+        if (!this.still) this.sting = Math.min(1, this.sting + dt / STING_SECONDS);
+        this.thing.inject?.(this.sting);
+      }
+    }
     const fade = shop.uniforms.uFade;
     fade.value = dead ? Math.min(1, fade.value + dt * 0.9) : 0;
+    shop.focus(this.part, this.still ? 1 : 1 - Math.exp(-dt * 9));
+    if (!this.still) shop.uniforms.uPulse.value += dt;
     this.veil.material.uniforms.uAlpha!.value = ease;
 
     this.camera.copy(view, false);

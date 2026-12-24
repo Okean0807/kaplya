@@ -32,15 +32,18 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 ## «Рентген» клетки (не-научный, `src/sim/` не меняется)
 
-Кнопка в шапке, клавиша `X` или двойной клик по клетке открывают 3D-разрез поверх живой капли (`src/view3d/xray/`):
+Кнопка в шапке, клавиша `X` или двойной клик открывают 3D-модель поверх живой капли (`src/view3d/xray/`). Двойной клик работает по клетке, вирусу, споре, пузырьку и нити ДНК:
 
 - **Состояние из модели:** разрывы и ремонт ДНК, пять пулов мРНК, трансляция, энергия, дыхание, свет, АФК, повреждение, каталаза, слизь, фаг. Таблица связей: `src/view3d/xray/visual.ts`.
 - **Форма условная:** ядра, аппарата Гольджи, крист и отдельных рибосом в модели нет, подпись на экране это говорит.
+- **Вид по образу жизни (`src/ui/xray-kind.ts`):** амёба, раковинная амёба, инфузория, диатомея, круглая водоросль, жгутиконосец, клетка с ядом; палочка, шарик, спирилла, цианобактерия, паразит с крючками, падальщик. Клетка на стекле лежит в общей слизи, спящая закрыта оболочкой.
+- **Карточки частей (`src/ui/xray-cards.ts`):** нажатие на часть подсвечивает её и отвечает, что это, что с ней сейчас и что будет при поломке. Метки «Из капли», «Так в капле» и «Из учебника» разделяют модель и учебный текст.
+- **Без WebGL2** те же карточки открываются списком, а для клетки ещё и плоский рисунок.
 - **Быстрые действия:** УФ, H₂O₂, Cu²⁺, антибиотик, фаги (только прокариоты), корм. Во время опыта, протокола и сценария закрыты с объяснением.
 
 ## Учебный стенд (`Cell Lab`, не-научный, `src/sim/` не меняется)
 
-Опыт на копии одной клетки (`src/cell-lab/`, `src/components/cell-lab/`). Открывается из карточки клетки, а без WebGL2 ещё и кнопкой «Рентгена» или клавишей `X`:
+Опыт на копии одной клетки (`src/cell-lab/`, `src/components/cell-lab/`). Открывается из карточки клетки, а без WebGL2 ещё и кнопкой «Рисунок» в «Рентгене»:
 
 - Разрез на Canvas 2D: ядро, поры и ЭПР у эукариот; нуклеоид с рибосомами 70S у прокариот.
 - Воздействия: УФ, H₂O₂, Cu²⁺, блок транскрипции, блок трансляции, фаг; переключатели всех генов; графики и журнал.
@@ -55,7 +58,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
 - `npm run test:sim` — 362 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 398 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets}.test.ts`, `src/cell-lab/*.test.ts`)
+- `npm run test:platform` — 488 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets}.test.ts`, `src/cell-lab/*.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)

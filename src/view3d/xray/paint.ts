@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import type { PartId } from "../../ui/xray-parts.ts";
+import type { Zone } from "./parts.ts";
 import type { Channel } from "./visual.ts";
 
 /** Uniforms shared by every material of one section. */
-export type XrayUniforms = { uTime: { value: number }; uFade: { value: number }; levels: Record<Channel, { value: number }> };
+export type XrayUniforms = { uTime: { value: number }; uFade: { value: number }; uDim: { value: number }; uPulse: { value: number }; levels: Record<Channel | "life", { value: number }> };
 
 export type Paint = {
   color: number;
@@ -14,13 +16,17 @@ export type Paint = {
   /** Swinging of a tail along x, amplitude in cell units. */
   wave?: number;
   flat?: boolean;
+  /** Beating of hairs that are drawn as copies: how far the free end goes, in lengths of the hair. */
+  beat?: number;
   /** The part dims and brightens with this level of the model; slime becomes transparent. */
-  channel?: Channel;
+  channel?: Channel | "life";
+  /** Part of the list that this belongs to; by default the current one of the workshop. */
+  part?: PartId;
 };
 
 const LEVEL = {
   none: "",
-  slime: "diffuseColor.a *= uLevel;",
+  slime: "diffuseColor.a *= max(uLevel, uPick * uDim);",
   organelle: `float grey = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           totalEmissiveRadiance = mix(totalEmissiveRadiance * 0.3, totalEmissiveRadiance + diffuseColor.rgb * 0.22, uLevel);
           diffuseColor.rgb = mix(vec3(grey) * 0.45, diffuseColor.rgb, 0.12 + 0.88 * uLevel);`,
@@ -29,16 +35,47 @@ const LEVEL = {
 /** Collects geometry and materials of a section, so that all of it is released together. */
 export class Workshop {
   readonly group = new THREE.Group();
+  /** Everything made from now on belongs to this part. */
+  part: PartId | undefined;
+  readonly zones: Zone[] = [];
   readonly uniforms: XrayUniforms = {
     uTime: { value: 0 },
     uFade: { value: 0 },
-    levels: { power: { value: 1 }, leaf: { value: 1 }, ribosome: { value: 1 }, peroxisome: { value: 1 }, slime: { value: 1 } },
+    uDim: { value: 0 },
+    uPulse: { value: 0 },
+    levels: { power: { value: 1 }, leaf: { value: 1 }, ribosome: { value: 1 }, peroxisome: { value: 1 }, slime: { value: 1 }, life: { value: 1 } },
   };
+  private readonly picks = new Map<PartId, { value: number }>();
   private readonly paints = new Map<string, THREE.Material>();
   private readonly geoms = new Set<THREE.BufferGeometry>();
   private readonly instanced: THREE.InstancedMesh[] = [];
 
-  material(p: Paint): THREE.Material {
+  /** Tap area of the current part, in the coordinates of the section. */
+  zone(points: readonly THREE.Vector3[], r: number, kind: Pick<Zone, "closed" | "outer" | "exact" | "flat" | "rank"> = {}) {
+    if (this.part) this.zones.push({ part: this.part, points, r, ...kind });
+  }
+
+  painted(): PartId[] {
+    return [...this.picks.keys()];
+  }
+
+  /** Lights one part and dims the others; `k` is the share of the way done in this frame. */
+  focus(part: PartId | null, k: number) {
+    const u = this.uniforms;
+    u.uDim.value += ((part ? 1 : 0) - u.uDim.value) * k;
+    if (!part) return;
+    for (const [id, pick] of this.picks) pick.value += ((id === part ? 1 : 0) - pick.value) * k;
+  }
+
+  private pickOf(part: PartId | undefined) {
+    if (!part) return { value: 1 };
+    let u = this.picks.get(part);
+    if (!u) this.picks.set(part, (u = { value: 0 }));
+    return u;
+  }
+
+  material(paint: Paint): THREE.Material {
+    const p = { part: this.part, ...paint };
     const key = JSON.stringify(p);
     const known = this.paints.get(key);
     if (known) return known;
@@ -58,10 +95,15 @@ export class Workshop {
     });
     const rim = p.rim ?? 0.35;
     const wave = p.wave ?? 0;
+    const beat = p.beat ?? 0;
     const channel = p.channel;
+    const pick = this.pickOf(p.part);
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = this.uniforms.uTime;
       sh.uniforms.uFade = this.uniforms.uFade;
+      sh.uniforms.uDim = this.uniforms.uDim;
+      sh.uniforms.uPulse = this.uniforms.uPulse;
+      sh.uniforms.uPick = pick;
       sh.uniforms.uLevel = channel ? this.uniforms.levels[channel] : { value: 1 };
       if (wave > 0) {
         sh.vertexShader = sh.vertexShader
@@ -69,13 +111,26 @@ export class Workshop {
           .replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
-            float tail = max(0.0, -position.x - 0.9);
+            float tail = max(0.0, abs(position.x) - 0.9);
             transformed.z += sin(position.x * 5.0 + uTime * 5.0) * min(1.0, tail * 1.6) * ${wave.toFixed(3)};
             transformed.y += cos(position.x * 4.2 + uTime * 4.1) * min(1.0, tail * 1.6) * ${(wave * 0.4).toFixed(3)};`,
           );
       }
+      if (beat > 0) {
+        // neighbours beat a little later: a wave runs over the cell
+        sh.vertexShader = sh.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform float uTime;")
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+            float bend = position.y * position.y * ${beat.toFixed(3)};
+            float turn = uTime * 7.0 + instanceMatrix[3].x * 9.0 + instanceMatrix[3].z * 5.0;
+            transformed.x += sin(turn) * bend;
+            transformed.z += cos(turn) * bend * 0.4;`,
+          );
+      }
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform float uLevel;")
+        .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform float uLevel;\nuniform float uDim;\nuniform float uPick;\nuniform float uPulse;")
         .replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
@@ -86,10 +141,12 @@ export class Workshop {
         .replace(
           "#include <dithering_fragment>",
           `#include <dithering_fragment>
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))) * 0.55, uFade);`,
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))) * 0.55, uFade);
+          gl_FragColor.rgb *= 1.0 - 0.66 * uDim * (1.0 - uPick);
+          gl_FragColor.rgb += uDim * uPick * ${p.part ? "1.0" : "0.0"} * (gl_FragColor.rgb * 0.18 + vec3(0.03, 0.05, 0.045) + edge * 0.25) * (1.0 + 0.5 * sin(uPulse * 3.5));`,
         );
     };
-    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}|${channel === "slime" ? "slime" : channel ? "organelle" : "none"}`;
+    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}|${beat}|${channel === "slime" ? "slime" : channel ? "organelle" : "none"}|${p.part ? 1 : 0}`;
     this.paints.set(key, m);
     return m;
   }

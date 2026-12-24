@@ -5,7 +5,7 @@ import type { Organism } from "../../sim/world/shared.ts";
 import { World } from "../../sim/world.ts";
 import { readCellDetails } from "../../ui/inspect.ts";
 import { readXrayState, xrayReadings } from "../../ui/xray-state.ts";
-import { buildEukaryote } from "./eukaryote.ts";
+import { buildFlagellate } from "./flagellate.ts";
 import { LiveParts } from "./live.ts";
 import { Workshop } from "./paint.ts";
 import { planOf } from "./plan.ts";
@@ -124,7 +124,7 @@ describe("the X-ray follows the model", () => {
       const v = look(w, cell);
       const shop = new Workshop();
       const plan = planOf(readCellDetails(w, cell.id)!, "medium");
-      const live = new LiveParts(shop, (domain === "prokaryote" ? buildProkaryote : buildEukaryote)(shop, plan), plan.seed);
+      const live = new LiveParts(shop, (domain === "prokaryote" ? buildProkaryote : buildFlagellate)(shop, plan), plan.seed);
       live.update(v, 0, 0.016, true);
       const shield = domain === "prokaryote" ? v.shield : 0;
       const m = v.mrna;

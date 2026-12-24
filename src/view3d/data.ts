@@ -166,15 +166,14 @@ export function createParticleFrame(): ParticleFrame {
   return { pos, count, toxin: new Float32Array(64 * 4), toxinCount: 0 };
 }
 
-function place(cap: Cap, kind: ParticleKind, x: number, y: number, out: Float32Array, at: number) {
+/** Scene position of a particle; its height is only a drawing. */
+export function placeParticle(cap: Cap, kind: ParticleKind, x: number, y: number, out: Vec3): Vec3 {
   const [lo, hi, seed] = BAND[kind];
   const rUm = Math.min(Math.hypot(x - CX, y - CY) * UM_PER_WORLD, cap.a);
   const column = Math.max(0, capHeightAt(cap, rUm));
   const f = lo + (hi - lo) * valueNoise2(x * 0.012, y * 0.012, seed);
-  worldToScene(x, y, column * f, sceneScratch);
-  out[at] = sceneScratch.x;
-  out[at + 1] = sceneScratch.y;
-  out[at + 2] = sceneScratch.z;
+  worldToScene(x, y, column * f, out);
+  return out;
 }
 
 function fillKind(cap: Cap, kind: ParticleKind, list: ReadonlyArray<{ x: number; y: number }>, scale: number, frame: ParticleFrame) {
@@ -186,7 +185,10 @@ function fillKind(cap: Cap, kind: ParticleKind, list: ReadonlyArray<{ x: number;
   let n = 0;
   for (let s = 0; s < want; s++) {
     const p = list[Math.min(total - 1, Math.floor(s * stride))]!;
-    place(cap, kind, p.x, p.y, out, n * 3);
+    placeParticle(cap, kind, p.x, p.y, sceneScratch);
+    out[n * 3] = sceneScratch.x;
+    out[n * 3 + 1] = sceneScratch.y;
+    out[n * 3 + 2] = sceneScratch.z;
     n++;
   }
   frame.count[kind] = n;

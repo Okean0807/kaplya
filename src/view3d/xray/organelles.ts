@@ -9,6 +9,7 @@ export const COLOR = {
   membraneLight: 0xc6f4f2,
   membraneDark: 0x1d5f76,
   wall: 0x9db36a,
+  film: 0xd9c48a,
   plasm: 0x2b8fa3,
   slime: 0xb9d7c0,
   nucleus: 0x7d6fd6,
@@ -46,6 +47,13 @@ function seat(shop: Workshop, s: Spot): THREE.Group {
   return g;
 }
 
+/** Ends of a long body that lies in a seat. */
+const span = (s: Spot, half: number) => {
+  const t = s.turn ?? 0;
+  const h = half * (s.size ?? 1);
+  return [1, -1].map((k) => new THREE.Vector3(s.x + k * h * Math.cos(t), s.y ?? 0, s.z - k * h * Math.sin(t)));
+};
+
 /** Outer shell, bright cut edge and filling of a small body cut in half. */
 function cutBody(shop: Workshop, parent: THREE.Object3D, b: Body, c: { shell: number; edge: number; fill: number; channel: Channel }, seg: number) {
   shop.mesh(shellGeometry(b, 0, seg), { color: c.shell, rim: 0.45, channel: c.channel }, parent);
@@ -55,6 +63,8 @@ function cutBody(shop: Workshop, parent: THREE.Object3D, b: Body, c: { shell: nu
 }
 
 export function mitochondrion(shop: Workshop, s: Spot, seed: number, seg: number): THREE.Group {
+  shop.part = "mitochondria";
+  shop.zone(span(s, 0.1), 0.1 * (s.size ?? 1));
   const g = seat(shop, s);
   const b: Body = { x: 0.2, y: 0.095, z: 0.095, rod: 0.09, uneven: 0.05, seed };
   cutBody(shop, g, b, { shell: COLOR.power, edge: COLOR.powerLight, fill: COLOR.powerIn, channel: "power" }, seg);
@@ -72,6 +82,8 @@ export function mitochondrion(shop: Workshop, s: Spot, seed: number, seg: number
 }
 
 export function chloroplast(shop: Workshop, s: Spot, seed: number, seg: number): THREE.Group {
+  shop.part = "chloroplast";
+  shop.zone(span(s, 0.1), 0.135 * (s.size ?? 1));
   const g = seat(shop, s);
   const b: Body = { x: 0.23, y: 0.11, z: 0.135, rod: 0.04, uneven: 0.03, seed };
   cutBody(shop, g, b, { shell: COLOR.leaf, edge: COLOR.leafLight, fill: COLOR.leafIn, channel: "leaf" }, seg);
@@ -95,6 +107,8 @@ export function chloroplast(shop: Workshop, s: Spot, seed: number, seg: number):
 }
 
 export function peroxisome(shop: Workshop, s: Spot): void {
+  shop.part = "peroxisome";
+  shop.zone(span(s, 0), 0.055);
   const g = seat(shop, s);
   shop.mesh(new THREE.SphereGeometry(0.052, 20, 14), { color: COLOR.peroxisome, opacity: 0.5, rim: 0.7, channel: "peroxisome" }, g);
   const core = shop.mesh(new THREE.OctahedronGeometry(0.024, 0), { color: 0xe6fff0, flat: true, glow: 0.2, channel: "peroxisome" }, g);
@@ -102,6 +116,8 @@ export function peroxisome(shop: Workshop, s: Spot): void {
 }
 
 export function golgi(shop: Workshop, s: Spot, seed: number, detail: number): THREE.Group {
+  shop.part = "golgi";
+  shop.zone(span(s, 0.1), 0.13 * (s.size ?? 1));
   const g = seat(shop, s);
   for (let k = 0; k < 5; k++) {
     const span = 0.62 - Math.abs(k - 1.6) * 0.09;
@@ -128,6 +144,8 @@ export function golgi(shop: Workshop, s: Spot, seed: number, detail: number): TH
 }
 
 export function vacuole(shop: Workshop, s: Spot, seed: number): void {
+  shop.part = "foodVacuole";
+  shop.zone(span(s, 0), 0.105 * (s.size ?? 1));
   const g = seat(shop, s);
   shop.mesh(new THREE.SphereGeometry(0.105, 28, 20), { color: COLOR.vacuole, opacity: 0.32, rim: 0.9, rough: 0.15 }, g);
   const bits = Array.from({ length: 6 }, (_, i) => place((hash01(seed + i) - 0.5) * 0.1, (hash01(seed + i * 5) - 0.5) * 0.08, (hash01(seed + i * 9) - 0.5) * 0.1, 0.6 + hash01(i) * 0.7));
