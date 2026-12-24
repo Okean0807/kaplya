@@ -5,6 +5,7 @@ import { useScience } from "@/components/science-context";
 import type { World } from "@/sim/world";
 import type { CellDetails } from "@/ui/inspect";
 import { XRAY_ACTIONS } from "@/ui/xray-actions";
+import { cellCard, readCellFacts } from "@/ui/xray-cards";
 import type { PartId } from "@/ui/xray-parts";
 import { readXrayState, xrayReadings, type Reading } from "@/ui/xray-state";
 
@@ -39,6 +40,7 @@ export function XrayPanel({
   const state = readXrayState(world, details);
   if (!state) return null;
   const { cell, mrna } = xrayReadings(state, science);
+  const facts = readCellFacts(world, details);
   const busy = isBusy();
   const locked = returnRefusal(world, details.id, { type: "feed" }, busy);
   const neighbours = neighboursOf(world, details.id);
@@ -115,7 +117,7 @@ export function XrayPanel({
       </div>
 
       <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
-        <XrayParts parts={parts} part={part} onPart={onPart} />
+        <XrayParts parts={parts} part={part} card={part && facts ? cellCard(part, facts, science) : null} onPart={onPart} />
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 lg:hidden">
