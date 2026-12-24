@@ -8,13 +8,13 @@ import { Workshop } from "./paint.ts";
 import { partsIn, pickZone, type Zone } from "./parts.ts";
 import type { CellPlan } from "./plan.ts";
 
-const FULL: CellPlan = { domain: "eukaryote", kind: "cell", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, cyst: false, detail: 1 };
+const FULL: CellPlan = { domain: "eukaryote", kind: "flagellate", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, cyst: false, detail: 1 };
 const PLANS: [string, CellPlan][] = [
   ["green complex cell", FULL],
   ["bare complex cell", { ...FULL, green: false, wall: false, tail: false, detail: 0.4 }],
   ["green bacterium", { ...FULL, domain: "prokaryote" }],
   ["bare bacterium", { ...FULL, domain: "prokaryote", green: false, wall: false, tail: false, plasmids: 0, detail: 0.4 }],
-  ...(["amoeba", "shelled", "ciliate", "diatom"] as const).flatMap((kind): [string, CellPlan][] => [
+  ...(["amoeba", "shelled", "ciliate", "diatom", "alga", "stinger"] as const).flatMap((kind): [string, CellPlan][] => [
     [kind, { ...FULL, kind, tail: false }],
     [`${kind}, few details`, { ...FULL, kind, green: false, wall: false, tail: false, detail: 0.4 }],
     [`cyst of ${kind}`, { ...FULL, kind, tail: false, cyst: true }],
@@ -49,9 +49,9 @@ describe("parts of a section", () => {
 
   it("the smaller part wins, and beside the cell there is nothing", () => {
     const shop = shopOf(FULL);
-    assert.equal(tap(shop.zones, new THREE.Vector3(-0.17, 0.02, -0.1)), "nucleolus");
-    assert.equal(tap(shop.zones, new THREE.Vector3(-0.22, 0, 0.16)), "nucleus");
-    assert.equal(tap(shop.zones, new THREE.Vector3(0.63, 0, -0.3)), "mitochondria");
+    assert.equal(tap(shop.zones, new THREE.Vector3(0.242, 0.02, -0.093)), "nucleolus");
+    assert.equal(tap(shop.zones, new THREE.Vector3(0.2, 0.03, 0.163)), "nucleus");
+    assert.equal(tap(shop.zones, new THREE.Vector3(0.6, 0, -0.2)), "mitochondria");
     assert.equal(tap(shop.zones, new THREE.Vector3(0, 0, 2.4)), null);
     shop.dispose();
   });
@@ -60,7 +60,7 @@ describe("parts of a section", () => {
     const shop = shopOf(FULL);
     const got = new Set<PartId | null>();
     for (let x = -1.6; x <= 1.2; x += 0.05) for (let z = -1; z <= 1; z += 0.05) got.add(tap(shop.zones, new THREE.Vector3(x, 0, z), new THREE.Vector3(0.2, -3, 0.4)));
-    for (const p of got) assert.ok(p === null || ["slime", "wall", "membrane", "flagellum"].includes(p), String(p));
+    for (const p of got) assert.ok(p === null || ["slime", "wall", "pellicle", "membrane", "flagellum"].includes(p), String(p));
     shop.dispose();
   });
 

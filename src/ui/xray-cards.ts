@@ -22,6 +22,7 @@ export type PartCard = { what: string; now: string; live: boolean; broken: strin
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 const strength = (d: CellDetails, locus: string) => d.loci.find((l) => l.locus === locus)?.allele ?? 0;
+const traitOf = (d: CellDetails, key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
 const word = (v: number, low: string, mid: string, high: string) => (v < 0.34 ? low : v < 0.67 ? mid : high);
 
 const dnaNow = ({ s }: CellFacts): Pair => [
@@ -97,6 +98,15 @@ const CARDS: Record<CellPart, Card> = {
     broken: ["Клетка не может ползти и ловить добычу и голодает.", "Без актиновых выростов нет ни движения, ни захвата добычи."],
     from: "book",
   },
+  stingers: {
+    what: ["Пузырьки со свёрнутой нитью и ядом. От касания нить выстреливает.", "Стрекательные органеллы: выбрасывают нить с токсином при контакте."],
+    now: ({ d }) => {
+      const a = traitOf(d, "venom");
+      return [`Яд ${word(a, "слабый", "средний", "сильный")}.`, `Признак яда ${a.toFixed(2)}.`];
+    },
+    broken: ["Без яда хищнику ничего не стоит напасть на клетку.", "Без признака яда нападающий не теряет энергию при атаке."],
+    from: "model",
+  },
   cilia: {
     what: ["Тысячи коротких волосков. Они гребут по очереди и гонят воду ко рту.", "Реснички бьют волной: плавание и подача пищи к цитостому."],
     now: moveNow,
@@ -106,7 +116,7 @@ const CARDS: Record<CellPart, Card> = {
   mouth: {
     what: ["Ямка на боку. Сюда реснички сгоняют мелкую еду.", "Постоянное место захвата пищи, ведёт к пищеварительным вакуолям."],
     now: ({ d }) => {
-      const a = d.traits.find((t) => t.key === "filter")?.value ?? 0;
+      const a = traitOf(d, "filter");
       return [`Клетка цедит воду ${word(a, "слабо", "средне", "хорошо")}.`, `Признак фильтрации ${a.toFixed(2)}.`];
     },
     broken: ["Еда плавает рядом, но попасть внутрь не может.", "Питание взвесью невозможно."],

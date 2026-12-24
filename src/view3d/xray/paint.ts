@@ -111,7 +111,7 @@ export class Workshop {
           .replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
-            float tail = max(0.0, -position.x - 0.9);
+            float tail = max(0.0, abs(position.x) - 0.9);
             transformed.z += sin(position.x * 5.0 + uTime * 5.0) * min(1.0, tail * 1.6) * ${wave.toFixed(3)};
             transformed.y += cos(position.x * 4.2 + uTime * 4.1) * min(1.0, tail * 1.6) * ${(wave * 0.4).toFixed(3)};`,
           );

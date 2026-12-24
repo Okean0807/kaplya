@@ -62,7 +62,7 @@ describe("cell section", () => {
     });
   }
 
-  for (const kind of ["amoeba", "shelled", "ciliate", "diatom"] as const) {
+  for (const kind of ["amoeba", "shelled", "ciliate", "diatom", "alga", "flagellate", "stinger"] as const) {
     it(`${kind}: no heavier than the first cells`, () => {
       const loci = ["photo", "armor"].map((n) => locus(n, 0.9));
       const high = build(planOf(cell("eukaryote", loci), "high", kind));
@@ -79,7 +79,7 @@ describe("cell section", () => {
       return kindOf({ domain: PRESET_DOMAIN[name]!, role: roleOf(g), traits: TRAIT_KEYS.map((key) => ({ key, label: "", value: g[key] })) as CellDetails["traits"] });
     };
     const got = Object.fromEntries(Object.keys(PRESETS).map((n) => [n, of(n)]));
-    assert.deepEqual(got, { algae: "diatom", spore: "cell", grazer: "cell", school: "cell", filter: "ciliate", sip: "cell", symbiont: "cell", scavenger: "cell", hunter: "amoeba", ambush: "shelled", jelly: got.jelly, parasite: "cell", omnivore: got.omnivore });
+    assert.deepEqual(got, { algae: "diatom", spore: "alga", grazer: "flagellate", school: "flagellate", filter: "ciliate", sip: "cell", symbiont: "cell", scavenger: "cell", hunter: "amoeba", ambush: "shelled", jelly: "stinger", parasite: "cell", omnivore: "flagellate" });
   });
 
   it("a membrane keeps its thickness on the side of a false foot", () => {
