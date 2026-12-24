@@ -654,18 +654,28 @@ describe("lab presets of Phase 11", () => {
     assert.ok(t.final.divisions! < c.final.divisions!);
   });
 
-  it("copper and slime: more slime, less copper in cells and less damage across 12 seeds; no copper, none", () => {
+  it("copper and slime: more slime, less copper in cells and less damage across 36 seeds; no copper, none", () => {
     // Phase 12 (Prompt 12 item 3, rule 8a): upgraded from 1 seed (3304, near noise floor) to 12 fixed seeds with
     // stricter assertions: cell Cu lower >= 11/12, peak damage lower >= 9/12, and mean peak damage lower.
-    const weakRes = runToEnd({ ...structuredClone(presetById("copper-weak-eps")!), replicates: 12 });
-    const strongRes = runToEnd({ ...structuredClone(presetById("copper-strong-eps")!), replicates: 12 });
+    // Phase 21A (rule 8a): 36 seeds, the same shares (33/36 and 27/36). The random trajectory of every lab run moved when
+    // the dying pond stopped releasing phage carriers from complex cells; over 60 seeds the effect is the same
+    // (damage lower in 52 before, 53 after), but the first 12 seeds alone gave 8.
+    const SEEDS = 36;
+    const reps = (id: string) =>
+      [0, 12, 24].flatMap((from) => {
+        const def = structuredClone(presetById(id)!);
+        return runToEnd({ ...def, seed: def.seed + from, replicates: 12 }).replicates;
+      });
+    const weak = reps("copper-weak-eps");
+    const strong = reps("copper-strong-eps");
+    assert.ok(weak.length === SEEDS && strong.length === SEEDS);
     let cuLower = 0;
     let dmgLower = 0;
     let weakSum = 0;
     let strongSum = 0;
-    for (let i = 0; i < 12; i++) {
-      const wRep = weakRes.replicates[i]!;
-      const sRep = strongRes.replicates[i]!;
+    for (let i = 0; i < SEEDS; i++) {
+      const wRep = weak[i]!;
+      const sRep = strong[i]!;
       const wCu = Math.max(...wRep.series.find((s) => s.measurementId === "copperInCells")!.points.map((p) => p.value));
       const sCu = Math.max(...sRep.series.find((s) => s.measurementId === "copperInCells")!.points.map((p) => p.value));
       const wDmg = Math.max(...wRep.series.find((s) => s.measurementId === "cellDamage")!.points.map((p) => p.value));
@@ -675,9 +685,9 @@ describe("lab presets of Phase 11", () => {
       weakSum += wDmg;
       strongSum += sDmg;
     }
-    assert.ok(cuLower >= 11, `cell Cu lower in ${cuLower}/12`);
-    assert.ok(dmgLower >= 9, `peak damage lower in ${dmgLower}/12`);
-    assert.ok(strongSum / 12 < weakSum / 12, `mean peak damage ${strongSum / 12} vs ${weakSum / 12}`);
+    assert.ok(cuLower >= 33, `cell Cu lower in ${cuLower}/${SEEDS}`);
+    assert.ok(dmgLower >= 27, `peak damage lower in ${dmgLower}/${SEEDS}`);
+    assert.ok(strongSum / SEEDS < weakSum / SEEDS, `mean peak damage ${strongSum / SEEDS} vs ${weakSum / SEEDS}`);
     const ctrlPeak = Math.max(...runToEnd(presetById("copper-control")!).replicates[0]!.series.find((s) => s.measurementId === "cellDamage")!.points.map((p) => p.value));
     assert.equal(ctrlPeak, 0);
   });

@@ -30,6 +30,7 @@ export type LabReading = {
   eps: number;
   signal: number;
   phages: number;
+  viruses: number;
   infected: number;
   lysisRate: number;
   shannon: number;
@@ -146,6 +147,7 @@ export function readWorld(world: World): LabReading {
     eps: snap.microbial.eps,
     signal: snap.microbial.signal,
     phages: snap.microbial.phages,
+    viruses: snap.microbial.viruses ?? 0,
     infected: snap.microbial.infected,
     lysisRate: snap.microbial.lysisRate,
     shannon: snap.ecology.shannon,
@@ -250,6 +252,7 @@ export const MEASUREMENTS: MeasurementSpec[] = [
   { id: "attached", name: "Прикреплённые", unit: "pg", group: "biofilm", read: (s) => s.attached },
   { id: "signal", name: "Сигнал", unit: "1", group: "biofilm", read: (s) => s.signal },
   { id: "phages", name: "Фаги", unit: "частицы", group: "phage", read: (s) => s.phages },
+  { id: "viruses", name: "Вирусы сложных клеток", unit: "частицы", group: "phage", read: (s) => s.viruses },
   { id: "infected", name: "Заражённые", unit: "клетки", group: "phage", read: (s) => s.infected },
   { id: "lysis", name: "Лизис", unit: "1/с", group: "phage", read: (s) => s.lysisRate },
   { id: "carbonGap", name: "Остаток углерода", unit: "масса", group: "balance", read: (s) => s.carbonGap },

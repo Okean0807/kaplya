@@ -332,7 +332,11 @@ describe("Phase 13: presets, 45 preserved hashes, ecological pairs, and exact re
       meanDivs.push(sum / REPS);
     }
     const rel = relativeTo(meanDivs);
-    assert.ok(isMonotoneDecreasing(meanDivs, 0), `mean divisions not monotone: ${meanDivs.join(",")}`);
+    // Phase 21A (rule 8a, decided by the owner): divisions are compared from the dose 0.025 on, each against the control and
+    // against the next dose. The pair 0 / 0.01 is left to the growth rate below, strictly and on every seed: its difference in
+    // divisions is lost in noise before and after Phase 21A (0.06 ± 0.10 and 0.05 ± 0.14 over 96 seeds).
+    const seen = [meanDivs[0]!, ...meanDivs.slice(2)];
+    assert.ok(isMonotoneDecreasing(seen, 0), `mean divisions not monotone: ${meanDivs.join(",")}`);
     assert.deepEqual(ABX_DOSES.slice(0, 3), [0, 0.01, 0.025]);
     for (let k = 0; k < REPS; k++) {
       const [none, weak, mid] = growth.map((g) => g[k]!);

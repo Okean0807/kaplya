@@ -34,6 +34,8 @@ import { encodeTraits, geneticDistance, mutate as mutateGenes, recombine, type M
 import { extinctionState } from "./genetics/population.ts";
 import { NEUTRAL, realize, type ExpressionContext } from "./genetics/realize.ts";
 import { adhesionChance, detachChance, matrixShelter } from "./microbial/biofilm.ts";
+import { hostsVirus } from "./microbial/euk-virus.ts";
+import type { VirusKind } from "./microbial/types.ts";
 import { MicrobialProcesses } from "./microbial/processes.ts";
 import { cheatsSignal, producesSignal } from "./microbial/signals.ts";
 import {
@@ -632,6 +634,17 @@ export class World {
     return n;
   }
 
+  /** Phase 21A: viruses of complex cells, only near cells that can host them. Returns the number released; 0 without a host. */
+  releaseViruses(kind: VirusKind, count: number, x: number, y: number, reach = Infinity): number {
+    const n = Math.min(60, Math.max(0, Math.floor(count)));
+    const anchors = this.orgs.filter((o) => !o.dead && Math.hypot(o.x - x, o.y - y) <= reach && hostsVirus(kind, { domain: o.domain, engulf: Math.max(o.graze, o.hunt, o.filter) }));
+    if (n === 0 || anchors.length === 0) return 0;
+    bindSimRng(this.rng);
+    this.microbes.seedViruses(kind, n, { next: () => simRandom(), gauss: () => simGauss() }, anchors);
+    this.logLab("pipette", `virus:${kind}`);
+    return n;
+  }
+
   /** Phase 20 (A031): UV pulse at (x, y), dose 0..3. Returns the number of cells hit; 0 when refused. */
   uvPulse(x: number, y: number, radius: number, dose: number): number {
     return uvPulse(this, x, y, radius, dose);
@@ -1002,6 +1015,10 @@ export class World {
         const anchors = this.orgs.filter((o) => !o.dead).map((o) => ({ x: o.x, y: o.y, lineage: o.lineage, armor: o.armor }));
         this.microbes.seed(n, { next: () => simRandom(), gauss: () => simGauss() }, anchors);
       }
+    }
+    if (c.book !== false) {
+      if (c.envelopedCount) this.releaseViruses("enveloped", c.envelopedCount, CX, CY);
+      if (c.giantCount) this.releaseViruses("giant", c.giantCount, CX, CY);
     }
     this.rememberSolutes();
     if (c.book !== false) {

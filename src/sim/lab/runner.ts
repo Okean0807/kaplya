@@ -21,7 +21,7 @@ import {
   type TimeSeries,
 } from "./model.ts";
 import { runPhysics } from "./physics-run.ts";
-import { headlineExperiment, presetById, presetList } from "./presets.ts";
+import { allPresets, headlineExperiment, presetById, presetList } from "./presets.ts";
 import { confidenceInterval, effectSize, summarize } from "./stats.ts";
 
 export type RunStatus = "idle" | "running" | "paused" | "done" | "error";
@@ -71,6 +71,7 @@ export function initialStateOf(def: ExperimentDefinition): InitialState {
         { preset: "sip", count: pick("population.sip") },
         { preset: "ambush", count: pick("population.ambush") },
         { preset: "parasite", count: pick("population.parasite") },
+        { preset: "grazer", count: pick("population.grazer") },
       ].filter((row) => row.count > 0)
     : [{ preset: "genesis", count: 0 }];
   return {
@@ -127,6 +128,8 @@ export function controlsFrom(def: ExperimentDefinition): LabControls {
   if (has("initial.CO2")) c.co2 = p["initial.CO2"];
   if (p["setup.isolate"] === 1) c.isolate = true;
   if (has("phage.count")) c.phageCount = p["phage.count"];
+  if (has("virus.enveloped")) c.envelopedCount = p["virus.enveloped"];
+  if (has("virus.giant")) c.giantCount = p["virus.giant"];
   if (p["setup.replace"] === 1) {
     const populations = initialStateOf(def).populations.filter((row) => row.preset !== "genesis");
     c.populations = populations;
@@ -707,7 +710,7 @@ export function benchWorld(steps: number): BenchRow {
   return { label: "капля", n: world.snapshot().counts.total, ms: performance.now() - t0 };
 }
 
-export { headlineExperiment, presetList };
+export { allPresets, headlineExperiment, presetList };
 
 export type LabDashboard = {
   status: RunStatus;
@@ -801,7 +804,7 @@ export function dashboard(runner: ExperimentRunner, world: World | null): LabDas
       ? `Биомасса сейчас ${snap.medium.biomassPg.toFixed(0)} пг. Число рождений и смертей не равно массе: масса клетки в журнал не пишется.`
       : "",
     report: result ? reproducibilityLines(result) : [],
-    presets: presetList().map((item) => ({ id: item.id, name: item.name })),
+    presets: allPresets().map((item) => ({ id: item.id, name: item.name })),
     tookPond: runner.tookPond,
   };
 }
