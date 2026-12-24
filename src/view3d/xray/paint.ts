@@ -51,6 +51,7 @@ export class Workshop {
       opacity,
       depthWrite: opacity >= 1,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       emissive: p.color,
       emissiveIntensity: p.glow ?? 0.06,
       flatShading: p.flat ?? false,

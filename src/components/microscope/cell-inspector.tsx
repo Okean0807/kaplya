@@ -420,7 +420,7 @@ export function CellInspector({
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         <Action on={microscopeOn} onClick={onEnterMicroscope}>Микроскоп</Action>
-        <Action onClick={onOpenLab}>Живой разрез</Action>
+        <Action onClick={onOpenLab}>Учебный стенд</Action>
         <Action onClick={onSplit}>Разделить</Action>
         <Action onClick={onMutate}>{science ? "Мутировать" : "Изменить гены"}</Action>
         <Action on={matePending} disabled={details.dormant} onClick={onCross}>

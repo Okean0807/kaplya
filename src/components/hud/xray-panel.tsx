@@ -52,7 +52,10 @@ export function XrayPanel({ world, details, isBusy, onChanged }: { world: World;
               key={label}
               type="button"
               aria-pressed={strength === i}
-              onClick={() => setStrength(i as Strength)}
+              onClick={() => {
+                setStrength(i as Strength);
+                setResult(null);
+              }}
               className={`h-10 flex-1 rounded-xl text-xs lg:h-8 ${strength === i ? "bg-line font-medium text-mist ring-1 ring-biolume/70" : "text-muted hover:text-mist"}`}
             >
               {label}
@@ -79,7 +82,9 @@ export function XrayPanel({ world, details, isBusy, onChanged }: { world: World;
         <p role="status" className={`mt-2 text-[11px] leading-snug ${result && !result.ok ? "text-coral" : "text-muted"}`}>
           {locked ??
             result?.text ??
-            (details.domain === "eukaryote"
+            (strength === 2
+              ? "Сильный УФ-луч может убить клетку и соседей."
+              : details.domain === "eukaryote"
               ? "Антибиотик почти не действует на сложную клетку. Вирусы здесь только для бактерий."
               : neighbours > 0
                 ? `Действие заденет и соседей: ${neighbours}.`

@@ -16,7 +16,7 @@ export function GenePanel({ lab, genes, act, drop }: { lab: CellLab; genes: LabG
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-muted">
-        <span className="font-medium text-mist">Переключатель работает только в лаборатории.</span> {LOCAL_ONLY.gene}
+        <span className="font-medium text-mist">Переключатель работает только на стенде.</span> {LOCAL_ONLY.gene}
       </p>
       <div className="rounded-lg border border-solid border-line bg-ink-2/70 p-2">
         <div className="flex flex-wrap items-center gap-2">

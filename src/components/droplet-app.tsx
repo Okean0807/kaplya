@@ -897,9 +897,15 @@ function DropletMain() {
   /** Section of the selected cell, or of the nearest one when nothing is selected. The drop is not paused. */
   function openXray() {
     const world = worldRef.current;
-    if (!world || !glOk) return;
+    if (!world) return;
     const chosen = watchCell(world, world.selectedId);
     if (!chosen) world.selectedId = nearestCell(world, xrayLoss?.x ?? CX, xrayLoss?.y ?? CY);
+    if (!glOk) {
+      // no WebGL2: the flat training stand takes the place of the 3D section
+      sync();
+      setLabCell(readCellDetails(world, world.selectedId));
+      return;
+    }
     if (microscopeRef.current) setMicroscopeActive(false);
     xrayWatchRef.current = chosen ?? watchCell(world, world.selectedId);
     xrayRef.current = true;

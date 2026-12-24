@@ -632,7 +632,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     rig.update(lastDt);
     renderer.clippingPlanes = cut ? [cutPlane] : [];
     const focusOn = on("dof") && selected;
-    if (post && (on("bloom") || focusOn)) {
+    if (xrayOn && xray && xrayCell != null && xray.drawBehind(renderer, scene, rig.camera)) {
+      // the drop is only a dark background now
+    } else if (post && (on("bloom") || focusOn)) {
       post.setBloom(on("bloom"));
       post.setFocus(focusOn ? Math.max(0.3, rig.camera.position.distanceTo(new THREE.Vector3(fx / fn, fy / fn, fz / fn))) : null);
       post.render(0.016);

@@ -6,6 +6,10 @@ import { planKey, type CellPlan } from "./plan.ts";
 import { buildProkaryote } from "./prokaryote.ts";
 import type { Visual } from "./visual.ts";
 
+const BEHIND_SCALE = 0.4;
+const BEHIND_EVERY = 4;
+const SHADOW_EVERY = 6;
+
 export type XrayPose = { x: number; y: number; z: number; yaw: number; radius: number };
 
 /**
@@ -27,6 +31,9 @@ export class XrayLayer {
   private built = "";
   private yaw: number | null = null;
   private shown = 0;
+  /** Small picture of the drop behind the cell, renewed every few frames: under the veil the eye does not see the difference. */
+  private readonly behind = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+  private count = 0;
   private readonly still: boolean;
 
   constructor(reducedMotion: boolean) {
@@ -37,13 +44,23 @@ export class XrayLayer {
         transparent: true,
         depthTest: false,
         depthWrite: false,
-        uniforms: { uAlpha: { value: 0 } },
+        uniforms: { uAlpha: { value: 0 }, uFull: { value: 0 }, uBehind: { value: null } },
         vertexShader: "varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-        fragmentShader:
-          "varying vec2 vP; uniform float uAlpha; void main() { float r = min(1.0, length(vP) * 0.8); gl_FragColor = vec4(mix(vec3(0.035, 0.11, 0.15), vec3(0.01, 0.035, 0.055), r), uAlpha * mix(0.86, 0.72, r)); }",
+        fragmentShader: `varying vec2 vP; uniform float uAlpha; uniform float uFull; uniform sampler2D uBehind;
+          void main() {
+            float r = min(1.0, length(vP) * 0.8);
+            vec3 veil = mix(vec3(0.035, 0.11, 0.15), vec3(0.01, 0.035, 0.055), r);
+            float a = uAlpha * mix(0.86, 0.72, r);
+            gl_FragColor = vec4(texture2D(uBehind, vP * 0.5 + 0.5).rgb, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            gl_FragColor = uFull > 0.5 ? vec4(mix(gl_FragColor.rgb, veil, a), 1.0) : vec4(veil, a);
+          }`,
       }),
     );
     this.veil.frustumCulled = false;
+    this.veil.material.uniforms.uBehind!.value = this.behind.texture;
+    this.key.shadow.autoUpdate = false;
     const cam = this.key.shadow.camera;
     cam.left = cam.bottom = -1.7;
     cam.right = cam.top = 1.7;
@@ -75,6 +92,24 @@ export class XrayLayer {
     this.scene.add(this.shop.group);
   }
 
+  /**
+   * Draws the drop for the background; false while the cell is still opening and the drop must be drawn as usual.
+   * The full picture under the veil would cost more than the cell itself.
+   */
+  drawBehind(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): boolean {
+    if (this.shown < 1 || !this.shop) return false;
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2()).multiplyScalar(BEHIND_SCALE).round();
+    const fresh = size.x !== this.behind.width || size.y !== this.behind.height || this.veil.material.uniforms.uFull!.value === 0;
+    if (fresh) this.behind.setSize(Math.max(1, size.x), Math.max(1, size.y));
+    if (fresh || this.count % BEHIND_EVERY === 0) {
+      renderer.setRenderTarget(this.behind);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+    }
+    this.veil.material.uniforms.uFull!.value = 1;
+    return true;
+  }
+
   /** State of the cell to show from now on. */
   setVisual(v: Visual) {
     this.visual = v;
@@ -84,6 +119,7 @@ export class XrayLayer {
   reset() {
     this.yaw = null;
     this.shown = 0;
+    this.veil.material.uniforms.uFull!.value = 0;
   }
 
   render(renderer: THREE.WebGLRenderer, view: THREE.PerspectiveCamera, pose: XrayPose, dt: number, dead: boolean, paused: boolean) {
@@ -110,6 +146,7 @@ export class XrayLayer {
     // the light comes from the viewer's upper left at any turn of the camera
     this.lights.rotation.y = Math.atan2(this.camera.position.x, this.camera.position.z);
     this.key.castShadow = renderer.shadowMap.enabled;
+    if (this.count++ % SHADOW_EVERY === 0) this.key.shadow.needsUpdate = true;
 
     const auto = renderer.autoClear;
     renderer.autoClear = false;
@@ -122,6 +159,7 @@ export class XrayLayer {
 
   dispose() {
     this.shop?.dispose();
+    this.behind.dispose();
     this.veil.geometry.dispose();
     this.veil.material.dispose();
     this.key.dispose();

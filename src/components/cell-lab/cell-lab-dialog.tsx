@@ -4,6 +4,7 @@ import { applyReturn, neighboursOf, returnRefusal, type ReturnResult } from "@/c
 import { dropletFacts, genesOf, organelleCard } from "@/cell-lab/organelles";
 import type { World } from "@/sim/world";
 import { readCellDetails, type CellDetails } from "@/ui/inspect";
+import { readXrayState } from "@/ui/xray-state";
 import { ActionPanel, type DropLink } from "./action-panel";
 import { CellCanvas } from "./cell-canvas";
 import { GenePanel } from "./gene-panel";
@@ -77,7 +78,7 @@ export default function CellLabDialog({ world, initial, isBusy, onDropChanged, o
           </SourceBox>
           <SourceBox source="drop" title="Что знает модель">
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
-              {dropletFacts(selected, live ?? details).map((f) => (
+              {dropletFacts(selected, live ?? details, live ? readXrayState(world, live) : null).map((f) => (
                 <div key={f.label} className="contents">
                   <dt className="text-muted">{f.label}</dt>
                   <dd className="text-right tabular-nums text-mist">{f.value}</dd>
@@ -106,11 +107,11 @@ export default function CellLabDialog({ world, initial, isBusy, onDropChanged, o
         <header className="flex shrink-0 items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 id="cell-lab-title" className="truncate font-display text-lg leading-tight">
-              Разрез: {details.name}
+              Учебный стенд: {details.name}
             </h2>
-            <p className="text-xs text-muted">Молекулярные процессы здесь иллюстрация. Модель капли их не считает. Капля на паузе.</p>
+            <p className="text-xs text-muted">Опыт на копии клетки. Процессы здесь иллюстрация, их числа не из капли. Капля на паузе.</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Закрыть лабораторию" className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-ink-2 hover:bg-line/70">
+          <button type="button" onClick={onClose} aria-label="Закрыть стенд" className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-ink-2 hover:bg-line/70">
             <X className="size-4" />
           </button>
         </header>
@@ -127,7 +128,7 @@ export default function CellLabDialog({ world, initial, isBusy, onDropChanged, o
             Начать заново из капли
           </LabButton>
           <p role="status" className={`text-xs ${result && !result.ok ? "text-coral" : "text-mist"}`}>
-            {!lab.alive ? "Клетка погибла в лаборатории, в капле она не тронута. " : ""}
+            {!lab.alive ? "Клетка погибла на стенде, в капле она не тронута. " : ""}
             {result?.text ?? ""}
           </p>
         </div>

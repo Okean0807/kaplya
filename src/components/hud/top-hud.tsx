@@ -88,11 +88,9 @@ export function TopHud({
               );
             })}
           </div>
-          {glOk ? (
-            <HudIconButton label="Рентген клетки (X)" pressed={xrayOn} onClick={onToggleXray}>
-              <ScanEye className="size-4" />
-            </HudIconButton>
-          ) : null}
+          <HudIconButton label={glOk ? "Рентген клетки (X)" : "Учебный стенд клетки (X)"} pressed={xrayOn} onClick={onToggleXray}>
+            <ScanEye className="size-4" />
+          </HudIconButton>
           <span data-tour="microscope" className="inline-flex">
             <HudIconButton label="Слои и микроскоп" expanded={menu === "layers"} pressed={layersOn || menu === "layers"} onClick={() => toggle("layers")}>
               <Layers className="size-4" />
