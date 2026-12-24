@@ -1,6 +1,7 @@
 import { simRandom } from "../physics/rng.ts";
 import { geneticDistance, locusIndex, type Locus } from "../genetics/genome.ts";
 import { conjugateMobile, transferAllele, type TransferKind } from "../genetics/transfer.ts";
+import { hostsBacteriophage } from "../microbial/phage.ts";
 import type { World } from "../world.ts";
 import { CX, CY, MAX_PARCELS, cloneGenome, edibility, genomeDistance, pickFragment, surplusGene, traitLabel } from "./shared.ts";
 import type { GeneParcel, Genome, HgtKind, Organism, ParcelKind } from "./shared.ts";
@@ -42,7 +43,7 @@ export function maybeConjugate(w: World, a: Organism, b: Organism, dt: number) {
 export function shedGenes(w: World, o: Organism, lysis: boolean) {
   if (simRandom() < 0.62) spawnParcel(w, o, "dna", 7 + simRandom() * 5, 0.45);
   const phage = lysis ? 0.3 : 0.05;
-  if (simRandom() < phage) spawnParcel(w, o, "phage", 5.5 + simRandom() * 3, 1.15);
+  if (simRandom() < phage && hostsBacteriophage(o.domain)) spawnParcel(w, o, "phage", 5.5 + simRandom() * 3, 1.15);
 }
 
 export function spawnParcel(w: World, o: Organism, kind: ParcelKind, life: number, speed: number) {
@@ -131,7 +132,7 @@ export function tryUptake(w: World, o: Organism, parcel: GeneParcel, dt: number)
     return integrate(w, o, parcel.gene, parcel.allele ?? parcel.value, parcel.donorLineage, parcel.hue, "transform", parcel.locus);
   }
   if (parcel.kind === "phage") {
-    if (dist > 0.72) return false;
+    if (dist > 0.72 || !hostsBacteriophage(o.domain)) return false;
     const rate = (1 - dist / 0.72) * 2.4 * w.mutation;
     if (simRandom() > rate * dt) return false;
     o.energy = Math.max(1, o.energy - 0.7);

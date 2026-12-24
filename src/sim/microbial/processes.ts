@@ -2,6 +2,7 @@ import type { PackedGenome } from "../genetics/genome.ts";
 import type { ScalarField } from "../physics/diffusion.ts";
 import { clusterPatches, erodeMatrix, matrixResistance, type PatchCell } from "./biofilm.ts";
 import { metabolismScale, stepPhysio } from "./dormancy.ts";
+import type { Domain } from "../chemistry/phase12.ts";
 import { phageDefence, receptorSpread, stepPhages, type PhageHost } from "./phage.ts";
 import { cheatsSignal, heardLevel, producesSignal, quorumStep, signalCarbon, signalChannel } from "./signals.ts";
 import type { BiofilmPatch, FreePhage, MicrobialView, PhageGenome, PhysioState, RngLike } from "./types.ts";
@@ -41,6 +42,7 @@ export type MicroBody = {
   heatHurt: number;
   phHurt: number;
   genes?: PackedGenome;
+  domain?: Domain;
 };
 
 export type MicroStep = {
@@ -206,6 +208,7 @@ export class MicrobialProcesses {
         energy: o.energy,
         infection: o.infection,
         lysogenic: o.lysogenic,
+        domain: o.domain,
       });
     }
     const sub = Math.min(4, Math.max(1, Math.ceil(input.dt / 0.05)));

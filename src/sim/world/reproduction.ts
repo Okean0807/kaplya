@@ -3,6 +3,7 @@ import { simRandom } from "../physics/rng.ts";
 import { poolCarbon } from "../chemistry/environment.ts";
 import { type DeathCause } from "../chemistry/metabolism.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../chemistry/phase17.ts";
+import { hostsBacteriophage } from "../microbial/phage.ts";
 import { canMate, encodeTraits, geneticDistance, reproductiveCompatibility, type PackedGenome } from "../genetics/genome.ts";
 import {
   reserveCanBuild,
@@ -210,7 +211,8 @@ export function placeChild(w: World, parent: Organism, g: Genome, generation: nu
   o.energy = energy;
   o.minerals = parent.minerals * 0.7;
   o.favored = parent.favored && simRandom() < 0.35;
-  if (parent.lysogenic && parent.infection) {
+  // Phase 21: an old save may hold a complex cell with a sleeping bacteriophage; it is not passed on
+  if (parent.lysogenic && parent.infection && hostsBacteriophage(parent.domain)) {
     o.infection = {
       genome: { ...parent.infection.genome },
       elapsed: 0,

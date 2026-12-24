@@ -1,3 +1,4 @@
+import type { Domain } from "../chemistry/phase12.ts";
 import type { FreePhage, Infection, PhageGenome, RngLike } from "./types.ts";
 
 export type PhageHost = {
@@ -14,9 +15,16 @@ export type PhageHost = {
   energy: number;
   infection: Infection | null;
   lysogenic: boolean;
+  /** Phase 21. Absent: a bacterium. */
+  domain?: Domain;
 };
 
 const GRID = 36;
+
+/** Phase 21: a bacteriophage needs a bacterial host, for its own genome and for the host genes it carries by mistake. */
+export function hostsBacteriophage(domain: Domain | undefined): boolean {
+  return domain === undefined || domain === "prokaryote";
+}
 
 export function clonePhage(g: PhageGenome): PhageGenome {
   return { ...g };
@@ -44,7 +52,7 @@ export function effectiveBurst(g: PhageGenome): number {
  * dt stays in the probability so a single frame cannot guarantee infection.
  */
 export function infectionProbability(g: PhageGenome, host: PhageHost, dt: number): number {
-  if (host.dead || host.infection) return 0;
+  if (host.dead || host.infection || !hostsBacteriophage(host.domain)) return 0;
   const match = Math.exp(-6.2 * Math.abs(g.receptor - host.armor));
   const kin = g.prefers < 0 || g.prefers === host.lineage ? 1 : 0.15 + 0.85 * g.breadth;
   const defence = Math.min(0.92, Math.max(0, host.defence));
@@ -115,7 +123,7 @@ export function stepPhages(tick: PhageTick): PhageResult {
         if (!list) continue;
         for (const hi of list) {
           const h = hosts[hi]!;
-          if (h.dead || h.infection) continue;
+          if (h.dead || h.infection || !hostsBacteriophage(h.domain)) continue;
           const dist = Math.hypot(h.x - p.x, h.y - p.y);
           if (dist > h.radius + reach * 0.35) continue;
           if (rng.next() > infectionProbability(p.genome, h, dt)) continue;
