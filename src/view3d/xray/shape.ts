@@ -14,6 +14,8 @@ export type Body = {
   /** Unevenness of the outline, share of the radius. */
   uneven: number;
   seed: number;
+  /** Wave of the whole body along x: a spirillum. */
+  bend?: number;
   /** Bulges of the outline at an angle of the section: false feet, or a groove when `grow` is negative. */
   arms?: readonly { a: number; wide: number; grow: number; /** Steep sides and a broad tip. */ blunt?: boolean }[];
 };
@@ -49,6 +51,15 @@ function armedPoint(b: Body, dx: number, dy: number, dz: number, inset: number, 
 
 /** Point of the surface in direction `d` (unit), moved inwards by `inset`. */
 export function bodyPoint(b: Body, dx: number, dy: number, dz: number, inset: number, out = new THREE.Vector3()): THREE.Vector3 {
+  straightPoint(b, dx, dy, dz, inset, out);
+  out.z += bendAt(b, out.x);
+  return out;
+}
+
+/** Sideways shift of the body at `x`; things inside are shifted by it as well. */
+export const bendAt = (b: Pick<Body, "bend">, x: number) => (b.bend ? b.bend * Math.sin(x * 5) : 0);
+
+function straightPoint(b: Body, dx: number, dy: number, dz: number, inset: number, out: THREE.Vector3): THREE.Vector3 {
   if (b.arms) return armedPoint(b, dx, dy, dz, inset, out);
   const k = 1 + b.uneven * bump(dx, dy, dz, b.seed);
   if (b.rod > 0) {
@@ -105,6 +116,7 @@ export function rimGeometry(b: Body, outer: number, inner: number, y: number, se
 
 /** Filled section at height `y`. */
 export function discGeometry(b: Body, inset: number, y: number, seg: number): THREE.BufferGeometry {
+  if (b.bend) return bentDisc(b, inset, y, seg);
   const pos: number[] = [0, y, 0];
   const idx: number[] = [];
   const v = new THREE.Vector3();
@@ -113,6 +125,23 @@ export function discGeometry(b: Body, inset: number, y: number, seg: number): TH
     bodyPoint(b, Math.cos(a), 0, Math.sin(a), inset, v);
     pos.push(v.x, y, v.z);
     if (i < seg) idx.push(0, i + 2, i + 1);
+  }
+  return flat(pos, idx);
+}
+
+/** A bent section is filled across, from side to side: a fan from the middle would leave the outline. */
+function bentDisc(b: Body, inset: number, y: number, seg: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const v = new THREE.Vector3();
+  const n = Math.round(seg / 2);
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI;
+    for (const side of [1, -1]) {
+      bodyPoint(b, Math.cos(a), 0, Math.sin(a) * side, inset, v);
+      pos.push(v.x, y, v.z);
+    }
+    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
   return flat(pos, idx);
 }

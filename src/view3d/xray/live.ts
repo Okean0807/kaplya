@@ -17,6 +17,8 @@ export type Anatomy = {
   rim: (a: number, out: THREE.Vector3) => THREE.Vector3;
   /** Water pump of the cell; `phase` counts its strokes. */
   pump?: (phase: number) => void;
+  /** Shows this many neighbours in the common slime. */
+  mates?: (count: number) => void;
 };
 
 /** The moving parts are drawn larger than the organelles suggest: they must be seen on a phone. */

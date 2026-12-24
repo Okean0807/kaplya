@@ -586,7 +586,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         xrayKind ??= kindOf(details);
         xray.setPlan(planOf(details, level, xrayKind));
       }
-      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!));
+      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!, details!.position.neighbors42));
     }
   };
 
@@ -886,7 +886,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         flagella: organisms.flagellaCount,
         tracers: tracerState.count,
         xray: xrayOn,
-        xrayKind: xrayKind ?? "cell",
+        xrayKind: xrayKind ?? "rod",
         xrayParts: xrayOn && xray && xrayCell != null ? xray.parts() : [],
       };
     },

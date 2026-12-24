@@ -16,7 +16,7 @@ const resting = () => {
 describe("rest of a cell", () => {
   it("the armour opens with the clock of the model, from closed to open", () => {
     const { o } = resting();
-    assert.deepEqual(readBody(o), { cyst: true, waking: 0, wakeSeconds: 0, osmotic: Math.min(1, o.osmoticHurt) });
+    assert.deepEqual(readBody(o), { cyst: true, waking: 0, wakeSeconds: 0, osmotic: Math.min(1, o.osmoticHurt), mates: 0 });
     const calm = () => stepPhysio(Object.assign(o, { energy: 60, heatHurt: 0, chillHurt: 0, thirst: 0, radHurt: 0, osmoticHurt: 0 }), false, 0.1, () => 0);
     let last = -1;
     let steps = 0;

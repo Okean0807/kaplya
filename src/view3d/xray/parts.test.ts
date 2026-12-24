@@ -8,19 +8,24 @@ import { Workshop } from "./paint.ts";
 import { partsIn, pickZone, type Zone } from "./parts.ts";
 import type { CellPlan } from "./plan.ts";
 
-const FULL: CellPlan = { domain: "eukaryote", kind: "flagellate", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, cyst: false, detail: 1 };
+const FULL: CellPlan = { domain: "eukaryote", kind: "flagellate", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, cyst: false, biofilm: false, detail: 1 };
 const PLANS: [string, CellPlan][] = [
   ["green complex cell", FULL],
   ["bare complex cell", { ...FULL, green: false, wall: false, tail: false, detail: 0.4 }],
-  ["green bacterium", { ...FULL, domain: "prokaryote" }],
-  ["bare bacterium", { ...FULL, domain: "prokaryote", green: false, wall: false, tail: false, plasmids: 0, detail: 0.4 }],
+  ["green bacterium", { ...FULL, domain: "prokaryote", kind: "rod" }],
+  ...(["coccus", "spirillum", "cyano", "parasite", "scavenger"] as const).flatMap((kind): [string, CellPlan][] => [
+    [kind, { ...FULL, domain: "prokaryote", kind }],
+    [`${kind}, few details`, { ...FULL, domain: "prokaryote", kind, green: false, wall: false, tail: false, plasmids: 0, detail: 0.4 }],
+    [`${kind} in a biofilm`, { ...FULL, domain: "prokaryote", kind, biofilm: true, plasmids: 1 }],
+  ]),
+  ["bare bacterium", { ...FULL, domain: "prokaryote", kind: "rod", green: false, wall: false, tail: false, plasmids: 0, detail: 0.4 }],
   ...(["amoeba", "shelled", "ciliate", "diatom", "alga", "stinger"] as const).flatMap((kind): [string, CellPlan][] => [
     [kind, { ...FULL, kind, tail: false }],
     [`${kind}, few details`, { ...FULL, kind, green: false, wall: false, tail: false, detail: 0.4 }],
     [`cyst of ${kind}`, { ...FULL, kind, tail: false, cyst: true }],
   ]),
   ["cyst of a complex cell", { ...FULL, tail: false, cyst: true }],
-  ["resting bacterium", { ...FULL, domain: "prokaryote", tail: false, cyst: true, plasmids: 1 }],
+  ["resting bacterium", { ...FULL, domain: "prokaryote", kind: "rod", tail: false, cyst: true, plasmids: 1 }],
 ];
 function shopOf(plan: CellPlan) {
   const shop = new Workshop();

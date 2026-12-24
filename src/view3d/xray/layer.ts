@@ -43,6 +43,7 @@ export class XrayLayer {
   private opened = 0;
   private pump: ((phase: number) => void) | null = null;
   private strokes = 0;
+  private mates: ((count: number) => void) | null = null;
   private thing: ThingParts | null = null;
   private look: ThingVisual | null = null;
   /** The drawn sting of a virus: null, or its progress 0..1. */
@@ -108,6 +109,7 @@ export class XrayLayer {
       const at = buildCell(shop, plan);
       this.live = new LiveParts(shop, at, plan.seed);
       this.pump = at.pump ?? null;
+      this.mates = at.mates ?? null;
       this.opened = 0;
       this.opening = plan.cyst ? wrapCyst(shop, plan) : null;
     });
@@ -197,6 +199,7 @@ export class XrayLayer {
     shop.group.rotation.y = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
+    if (this.body && !dead) this.mates?.(this.body.mates);
     if (this.pump && this.body && this.visual && !dead) {
       if (!this.still && !paused) this.strokes += dt * this.visual.pace * pumpRate(this.body.osmotic);
       this.pump(this.still ? 0.4 : this.strokes);
