@@ -1,7 +1,6 @@
 /** Geometry of the cell section. Units: the cell is about 2 wide, (0, 0) is its centre, y points down. */
-import type { Domain } from "../sim/chemistry/phase12.ts";
 import type { CellDetails } from "../ui/inspect.ts";
-import type { OrganelleId } from "./genes.ts";
+import { planOf, type CellPlan, type OrganelleId } from "./genes.ts";
 import type { Transcript } from "./flow.ts";
 
 export type Point = { x: number; y: number };
@@ -11,7 +10,7 @@ export const VIEW_W = 2.6;
 export const VIEW_H = 1.9;
 export const NUCLEUS = { x: -0.3, y: -0.04, rx: 0.36, ry: 0.32 };
 export const PORES = 8;
-export const BODY: Record<Domain, { rx: number; ry: number }> = {
+export const BODY: Record<CellPlan, { rx: number; ry: number }> = {
   prokaryote: { rx: 0.98, ry: 0.56 },
   eukaryote: { rx: 1, ry: 0.78 },
 };
@@ -21,14 +20,14 @@ const shape = (id: OrganelleId, x: number, y: number, rx: number, ry: number, ro
 /** Which parts this cell has. Optional parts follow the loci that the droplet model stores. */
 export function shapesFor(details: CellDetails): Shape[] {
   const strong = (locus: string, min: number) => details.loci.some((l) => l.locus === locus && l.present && l.allele * Math.min(1, l.expression) >= min);
-  const { rx, ry } = BODY[details.domain];
+  const { rx, ry } = BODY[planOf(details.domain)];
   const out: Shape[] = [];
   if (strong("eps", 0.35)) out.push(shape("eps", 0, 0, rx + 0.17, ry + 0.17, 0, 0.09));
   if (strong("speed", 0.25)) out.push(shape("flagellum", rx + 0.15, 0, 0.16, 0.1));
   if (strong("armor", 0.1)) out.push(shape("wall", 0, 0, rx + 0.05, ry + 0.05, 0, 0.045));
   out.push(shape("membrane", 0, 0, rx, ry, 0, 0.045));
   const green = strong("photo", 0.4);
-  if (details.domain === "prokaryote") {
+  if (planOf(details.domain) === "prokaryote") {
     // no mitochondria in bacteria: the respiratory chain sits in the cell membrane
     out.push(shape("power", 0, -ry + 0.03, 0.3, 0.06), shape("power", 0, ry - 0.03, 0.3, 0.06));
     if (green) out.push(shape("plastid", 0.68, -0.12, 0.13, 0.17));
@@ -83,7 +82,7 @@ export function chromosomePoint(c: number, u: number): Point {
   };
 }
 
-export function genePoint(domain: Domain, gene: number, count: number): Point {
+export function genePoint(domain: CellPlan, gene: number, count: number): Point {
   if (domain === "prokaryote") return nucleoidPoint((gene + 0.5) / count);
   const per = Math.ceil(count / CHROMOSOMES);
   return chromosomePoint(Math.floor(gene / per), ((gene % per) + 0.5) / per);
@@ -98,7 +97,7 @@ const frac = (v: number) => v - Math.floor(v);
 const mix = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
 /** Ribosome that reads the particle: at the nucleoid in bacteria, on the ER or free in the cytoplasm in eukaryotes. */
-export function ribosomePoint(domain: Domain, p: Transcript, count: number): Point {
+export function ribosomePoint(domain: CellPlan, p: Transcript, count: number): Point {
   const spread = frac(p.dice * 7.3);
   if (p.gene < 0) return { x: -0.45 + 0.9 * p.dice, y: (domain === "prokaryote" ? 0.36 : 0.44) * (spread < 0.5 ? -1 : 1) };
   if (domain === "prokaryote") {
@@ -114,7 +113,7 @@ export function ribosomePoint(domain: Domain, p: Transcript, count: number): Poi
   return { x: 0.42 + 0.2 * frac(p.dice * 31), y: 0.02 + 0.16 * spread };
 }
 
-export function transcriptPoint(domain: Domain, p: Transcript, count: number, still = false): Point {
+export function transcriptPoint(domain: CellPlan, p: Transcript, count: number, still = false): Point {
   const end = ribosomePoint(domain, p, count);
   if (p.stage === "bound") return end;
   const t = still ? 0.5 : p.t;

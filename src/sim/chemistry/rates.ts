@@ -54,9 +54,9 @@ export function osmoticStress(dissolvedSolids: number, armor: number): number {
   return Math.min(1, Math.max(0, raw * (1 - Math.min(1, armor) * 0.6)));
 }
 
-export function temperatureStress(temperatureC: number): number {
+export function temperatureStress(temperatureC: number, hotC = 28): number {
   if (temperatureC < 8) return Math.min(1, (8 - temperatureC) / 16);
-  if (temperatureC > 28) return Math.min(1, (temperatureC - 28) / 12);
+  if (temperatureC > hotC) return Math.min(1, (temperatureC - hotC) / 12);
   return 0;
 }
 
@@ -70,9 +70,9 @@ export function phFromCo2(co2: number, alkalinity = 1): number {
   return -Math.log10(Math.max(1e-12, h));
 }
 
-export function phFactor(pH: number): number {
-  if (pH >= 6.2 && pH <= 8.6) return 1;
-  const d = pH < 6.2 ? 6.2 - pH : pH - 8.6;
+export function phFactor(pH: number, low = 6.2, high = 8.6): number {
+  if (pH >= low && pH <= high) return 1;
+  const d = pH < low ? low - pH : pH - high;
   return Math.min(1, Math.max(0.12, 1 - d * 0.45));
 }
 

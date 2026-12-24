@@ -35,7 +35,7 @@ export function CellCanvas({
           <canvas
             ref={canvasRef}
             role="img"
-            aria-label={domain === "prokaryote" ? "Разрез бактериальной клетки, иллюстрация" : "Разрез клетки с ядром, иллюстрация"}
+            aria-label={domain !== "eukaryote" ? "Разрез бактериальной клетки, иллюстрация" : "Разрез клетки с ядром, иллюстрация"}
             className="absolute inset-0 size-full cursor-pointer touch-manipulation"
             onClick={(e) => {
               const box = e.currentTarget.getBoundingClientRect();

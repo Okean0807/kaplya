@@ -85,6 +85,8 @@ export const PARAMETERS: ParameterDefinition[] = [
   { id: "population.parasite", label: "Паразиты", unit: "клетки", min: 0, max: 400, defaultValue: 0, category: "biology" },
   { id: "phage.count", label: "Фаги", unit: "частицы", min: 0, max: 480, defaultValue: 12, category: "biology" },
   { id: "population.grazer", label: "Пастухи", unit: "клетки", min: 0, max: 400, defaultValue: 0, category: "biology" },
+  { id: "population.archaea", label: "Археи", unit: "клетки", min: 0, max: 400, defaultValue: 0, category: "biology" },
+  { id: "population.yeast", label: "Дрожжи", unit: "клетки", min: 0, max: 400, defaultValue: 0, category: "biology" },
   { id: "virus.enveloped", label: "Вирусы в оболочке", unit: "частицы", min: 0, max: 60, defaultValue: 0, category: "biology" },
   { id: "virus.giant", label: "Гигантские вирусы", unit: "частицы", min: 0, max: 60, defaultValue: 0, category: "biology" },
   { id: "mutation.rate", label: "Темп мутаций", unit: "×", min: 0, max: 3, defaultValue: 1, category: "evolution" },

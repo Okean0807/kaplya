@@ -86,7 +86,7 @@ export const PLAIN_FIELD: Record<FieldView, string> = {
   deposit: "Осадок у края",
 };
 
-const PLAIN_DOMAIN: Record<Domain, string> = { prokaryote: "Бактерия", eukaryote: "Сложная клетка" };
+const PLAIN_DOMAIN: Record<Domain, string> = { prokaryote: "Бактерия", eukaryote: "Сложная клетка", archaea: "Архея" };
 
 /** «Спит» and «В спячке» are two different states of the model, so they keep two different names. */
 const PLAIN_PHYSIO: Record<PhysioState, string> = {

@@ -23,8 +23,8 @@ export function isVirusKind(v: unknown): v is VirusKind {
 }
 
 /** Bacteria have their own phages. A giant virus also needs a cell that swallows its food. */
-export function hostsVirus(kind: VirusKind, host: Pick<PhageHost, "domain" | "engulf">): boolean {
-  if (host.domain !== "eukaryote") return false;
+export function hostsVirus(kind: VirusKind, host: Pick<PhageHost, "domain" | "engulf" | "walled">): boolean {
+  if (host.domain !== "eukaryote" || host.walled) return false;
   return kind === "enveloped" || (host.engulf ?? 0) >= ENGULF_MIN;
 }
 

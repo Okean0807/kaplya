@@ -19,6 +19,10 @@ export type OrganelleId =
 
 export type LabLocus = CellLocusInfo["locus"];
 
+/** The section has two plans: without a nucleus (bacteria and archaea) and with one. */
+export type CellPlan = Exclude<Domain, "archaea">;
+export const planOf = (domain: Domain): CellPlan => (domain === "eukaryote" ? "eukaryote" : "prokaryote");
+
 type Product = { protein: string; prokaryote: OrganelleId; eukaryote: OrganelleId };
 
 /** Illustration: what a functional locus of the model could build. The model itself stores no proteins. */
@@ -50,5 +54,5 @@ export const GENE_PRODUCT: Record<LabLocus, Product> = {
 };
 
 export function organelleOf(locus: LabLocus, domain: Domain): OrganelleId {
-  return GENE_PRODUCT[locus][domain];
+  return GENE_PRODUCT[locus][planOf(domain)];
 }

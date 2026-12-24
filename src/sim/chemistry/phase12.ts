@@ -29,8 +29,9 @@ export const PERSISTER_AGE_RATE = 0.32;
  * Eukaryotic cells keep a small residual sensitivity: their cytosolic 80S ribosomes are insensitive, but organelle
  * (70S-like) ribosomes and non-specific toxicity still cost something, ~10% of the prokaryote effect.
  */
-export type Domain = "prokaryote" | "eukaryote";
+/** Phase 21B (A034): archaea share the ribosome type of the eukaryotes in this respect, so the same constant is used. */
+export type Domain = "prokaryote" | "eukaryote" | "archaea";
 export const ABX_SENS_EUKARYOTE = 0.1;
 export function domainSensitivity(domain: Domain): number {
-  return domain === "eukaryote" ? ABX_SENS_EUKARYOTE : 1;
+  return domain === "prokaryote" ? 1 : ABX_SENS_EUKARYOTE;
 }

@@ -35,6 +35,7 @@ import type { World } from "../sim/world.ts";
 export const DOMAIN_LABEL: Record<Domain, string> = {
   prokaryote: "Прокариот",
   eukaryote: "Эукариот",
+  archaea: "Архея",
 };
 
 export const PHYSIO_LABEL: Record<PhysioState, string> = {
@@ -282,7 +283,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
 
   const line = world.lineages.get(o.lineage);
   const role = roleOf(o);
-  const domain: Domain = o.domain === "eukaryote" ? "eukaryote" : "prokaryote";
+  const domain: Domain = o.domain ?? "prokaryote";
   const physio: PhysioState = o.physio ?? "active";
   const phys = o.phys ?? defaultPhys();
 

@@ -190,7 +190,7 @@ export function tickSpores(w: World, dt: number) {
     const cold = w.weather === "snow" || w.weather === "frost" || w.temp < 0.78;
     const fertile = w.mineralRich > 0.08 || w.organic > 0.06;
     if (!ripe || cold || !fertile || w.living() >= w.birthCap - 4) continue;
-    const o = w.makeOrg(s.genome, s.lineage, s.generation, s.genes, s.domain);
+    const o = w.makeOrg(s.genome, s.lineage, s.generation, s.genes, s.domain, s.form);
     o.x = s.x;
     o.y = s.y;
     o.structuralC = s.carbon || 0;

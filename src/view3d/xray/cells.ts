@@ -16,7 +16,7 @@ export function buildCell(shop: Workshop, plan: CellPlan): Anatomy {
 }
 
 function buildKind(shop: Workshop, plan: CellPlan): Anatomy {
-  if (plan.domain === "prokaryote") return buildProkaryote(shop, plan);
+  if (plan.domain !== "eukaryote") return buildProkaryote(shop, plan);
   if (plan.kind === "amoeba" || plan.kind === "shelled") return buildAmoeba(shop, plan);
   if (plan.kind === "ciliate") return buildCiliate(shop, plan);
   if (plan.kind === "diatom") return buildDiatom(shop, plan);

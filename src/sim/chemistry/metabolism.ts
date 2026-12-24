@@ -1,3 +1,4 @@
+import type { Tolerance } from "./phase21.ts";
 import {
   combineLimits,
   lightAtDepth,
@@ -95,6 +96,8 @@ export type AssimilationInput = {
   venoms: number;
   toxinCost: number;
   limitation: LimitationMode;
+  /** Phase 21B. Absent: the common ranges. */
+  tolerance?: Tolerance;
 };
 
 export type Assimilation = {
@@ -138,9 +141,10 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
   const o2L = relativeMonod(m.oxygen, 0.1, O2_REF);
   const docL = relativeMonod(m.doc, 0.08, 0.24);
   const nutrients = combineLimits([nL, pL], input.limitation);
-  const phF = phFactor(m.pH);
-  const osmo = osmoticStress(m.solids, input.armor);
-  const tStress = temperatureStress(input.temperatureC);
+  const tol = input.tolerance;
+  const phF = tol ? phFactor(m.pH, tol.pHLow, tol.pHHigh) : phFactor(m.pH);
+  const osmo = tol ? osmoticStress(m.solids, input.armor) * (1 - tol.salt) : osmoticStress(m.solids, input.armor);
+  const tStress = temperatureStress(input.temperatureC, tol?.hotC);
   const osmoGain = 1 - osmo * 0.55;
   const nutrientStress = Math.min(1, Math.max(0, 1 - Math.min(nL, pL)));
   const oxygenStress = Math.min(1, Math.max(0, 1 - Math.min(1.4, o2L)));
@@ -164,7 +168,7 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
   // Phase 13 (A019): DOC saturates once by Monod (K = 0.08, reference 0.24); HETERO_VMAX_SCALE = 1.8 restores rich-medium growth while keeping K_half = 0.08 and ABX energy balance intact
   const heteroBase =
     (input.scavenge * 2.4 + input.filter * 1.15) * 0.24 * HETERO_VMAX_SCALE * q * Math.min(1.6, o2L) * docL * phF * osmoGain;
-  const hetero = input.dormant ? heteroBase * 0.04 : heteroBase;
+  let hetero = input.dormant ? heteroBase * 0.04 : heteroBase;
   // Phase 11 (A011): glucose rides the same heterotrophic path as DOC with a lower half-saturation and a higher maximum
   let heteroGlucose = 0;
   if (m.glucose !== undefined && m.glucose > 0) {
@@ -180,6 +184,12 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
       osmoGain *
       GLUCOSE_VMAX_RATIO;
     heteroGlucose = input.dormant ? glucoseBase * 0.04 : glucoseBase;
+  }
+
+  if (tol) {
+    photo *= tol.income;
+    hetero *= tol.income;
+    heteroGlucose *= tol.income;
   }
 
   const metab =

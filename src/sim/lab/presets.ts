@@ -2,7 +2,7 @@ import { geometryFromRadiusScale } from "../physics/droplet.ts";
 import type { ExperimentDefinition } from "./model.ts";
 import { simSecondsFromNarrativeHours } from "./model.ts";
 import { phase18Presets } from "./presets-phase18.ts";
-import { phase21aPresets } from "./presets-phase21.ts";
+import { phase21aPresets, phase21bPresets } from "./presets-phase21.ts";
 
 const CORE = ["volume", "oxygen", "co2", "pH", "temperature", "biomass", "population", "evaporation", "carbonGap", "waterGap"];
 
@@ -245,7 +245,7 @@ export function headlineExperiment(): ExperimentDefinition {
 
 /** Every experiment that the laboratory offers: the 74 of `presetList` (pinned by the tests of Phase 11-18) and those of Phase 21. */
 export function allPresets(): ExperimentDefinition[] {
-  return [...presetList(), ...phase21aPresets(worldBase, CORE)];
+  return [...presetList(), ...phase21aPresets(worldBase, CORE), ...phase21bPresets(worldBase, CORE)];
 }
 
 export function presetById(id: string): ExperimentDefinition | undefined {

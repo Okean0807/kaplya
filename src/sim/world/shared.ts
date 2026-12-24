@@ -3,6 +3,7 @@ import { poolCarbon } from "../chemistry/environment.ts";
 import { type LifePhase } from "../chemistry/metabolism.ts";
 import { type PackedGenome } from "../genetics/genome.ts";
 import type { Domain } from "../chemistry/phase12.ts";
+import type { CellForm } from "../chemistry/phase21.ts";
 import type { MolProfile } from "../chemistry/phase20.ts";
 import type { Infection, MicrobialView, PhysioState } from "../microbial/types.ts";
 import {
@@ -170,8 +171,10 @@ export type Organism = Genome & {
   drugHold?: boolean;
   /** Phase 20 (A030), set only after the first stress: oxidative damage, UV or an antibiotic. */
   mol?: MolProfile;
-  /** Phase 12 (A017): prokaryote or eukaryote. Set by the founding preset, inherited vertically only. Not a locus. */
+  /** Phase 12 (A017), 21B (A034). Set by the founding preset, inherited vertically only. Not a locus. */
   domain: Domain;
+  /** Phase 21B (A035). Present only in yeast; inherited like the domain. */
+  form?: CellForm;
 };
 
 export type Mote = {
@@ -196,6 +199,7 @@ export type Spore = Mote & {
   p: number;
   genes?: PackedGenome;
   domain: Domain;
+  form?: CellForm;
 };
 
 export type Toxin = {
