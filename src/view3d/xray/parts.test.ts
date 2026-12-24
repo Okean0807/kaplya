@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import * as THREE from "three";
+import { PART_IDS, PART_NAME, partName, type PartId } from "../../ui/xray-parts.ts";
+import { buildEukaryote } from "./eukaryote.ts";
+import { Workshop } from "./paint.ts";
+import { partsIn, pickZone, type Zone } from "./parts.ts";
+import type { CellPlan } from "./plan.ts";
+import { buildProkaryote } from "./prokaryote.ts";
+
+const FULL: CellPlan = { domain: "eukaryote", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, detail: 1 };
+const PLANS: [string, CellPlan][] = [
+  ["green complex cell", FULL],
+  ["bare complex cell", { ...FULL, green: false, wall: false, tail: false, detail: 0.4 }],
+  ["green bacterium", { ...FULL, domain: "prokaryote" }],
+  ["bare bacterium", { ...FULL, domain: "prokaryote", green: false, wall: false, tail: false, plasmids: 0, detail: 0.4 }],
+];
+function shopOf(plan: CellPlan) {
+  const shop = new Workshop();
+  (plan.domain === "prokaryote" ? buildProkaryote : buildEukaryote)(shop, plan);
+  return shop;
+}
+const EYE = new THREE.Vector3(0.3, 2.9, 2);
+const tap = (zones: readonly Zone[], at: THREE.Vector3, eye = EYE, slack = 0.012) => pickZone(zones, eye, at.clone().sub(eye).normalize(), slack);
+
+describe("parts of a section", () => {
+  for (const [name, plan] of PLANS) {
+    it(`${name}: every drawn part is in the list and can be tapped`, () => {
+      const shop = shopOf(plan);
+      const list = partsIn(shop.zones);
+      assert.deepEqual([...new Set(shop.painted())].sort(), [...list].sort());
+      const seen = new Set<PartId | null>();
+      for (let x = -1; x <= 1; x += 0.025) for (let z = -1; z <= 1; z += 0.025) seen.add(tap(shop.zones, new THREE.Vector3(x, 0, z)));
+      for (const part of list) {
+        const own = shop.zones.filter((z) => z.part === part).flatMap((z) => z.points);
+        assert.ok(seen.has(part) || own.some((p) => tap(shop.zones, p) === part), `${part} is hidden by its neighbours`);
+      }
+      shop.dispose();
+    });
+  }
+
+  it("the smaller part wins, and beside the cell there is nothing", () => {
+    const shop = shopOf(FULL);
+    assert.equal(tap(shop.zones, new THREE.Vector3(-0.17, 0.02, -0.1)), "nucleolus");
+    assert.equal(tap(shop.zones, new THREE.Vector3(-0.22, 0, 0.16)), "nucleus");
+    assert.equal(tap(shop.zones, new THREE.Vector3(0.63, 0, -0.3)), "mitochondria");
+    assert.equal(tap(shop.zones, new THREE.Vector3(0, 0, 2.4)), null);
+    shop.dispose();
+  });
+
+  it("from below only the outside is reachable", () => {
+    const shop = shopOf(FULL);
+    const got = new Set<PartId | null>();
+    for (let x = -1.6; x <= 1.2; x += 0.05) for (let z = -1; z <= 1; z += 0.05) got.add(tap(shop.zones, new THREE.Vector3(x, 0, z), new THREE.Vector3(0.2, -3, 0.4)));
+    for (const p of got) assert.ok(p === null || ["slime", "wall", "membrane", "flagellum"].includes(p), String(p));
+    shop.dispose();
+  });
+
+  it("the light goes to one part and comes back", () => {
+    const shop = shopOf(FULL);
+    shop.focus("nucleus", 1);
+    assert.equal(shop.uniforms.uDim.value, 1);
+    shop.focus(null, 1);
+    assert.equal(shop.uniforms.uDim.value, 0);
+    shop.dispose();
+  });
+
+  it("names: both views, no term in the plain one, no repeats inside one cell", () => {
+    for (const id of PART_IDS) assert.doesNotMatch(PART_NAME[id][0], /ЭПС|ЭПР|мембран|вакуол|рибосом|хондри|пласт|тилакоид|цито|нуклео|хромат|[A-Za-z]/i, id);
+    for (const [, plan] of PLANS) {
+      const shop = shopOf(plan);
+      for (const science of [false, true]) {
+        const names = partsIn(shop.zones).map((p) => partName(p, science));
+        assert.equal(new Set(names).size, names.length);
+      }
+      shop.dispose();
+    }
+  });
+});

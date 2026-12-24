@@ -44,6 +44,7 @@ import { planOf } from "./xray/plan.ts";
 import { visualOf } from "./xray/visual.ts";
 import { readXrayState } from "../ui/xray-state.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
+import type { PartId } from "../ui/xray-parts.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld } from "./units.ts";
@@ -57,6 +58,8 @@ export type View3DOptions = {
   getDosePreview?: () => DosePreview3D | null;
   /** Optional double-click on a cell (selects and focuses in microscope close-up). */
   onDoubleClickCell?: (p: { x: number; y: number }) => void;
+  /** A tap in the X-ray: the part under it, or null beside all parts. */
+  onPickPart?: (part: PartId | null) => void;
   /** Free pixels taken by the host's top and bottom panels. */
   getInsets: () => { top: number; bottom: number };
   quality: QualityChoice;
@@ -94,6 +97,8 @@ export type View3DState = {
   flagella: number;
   tracers: number;
   xray: boolean;
+  /** Parts of the opened section that can be picked. */
+  xrayParts: PartId[];
 };
 
 export type View3D = {
@@ -113,6 +118,8 @@ export type View3D = {
   setFieldMode(m: "slice" | "volume"): void;
   /** Section of the selected cell: the camera comes to it and follows; the model keeps running. */
   setXray(on: boolean): void;
+  /** Light one part of the section, or none. */
+  setXrayPart(part: PartId | null): void;
   photo(): void;
   startClip(seconds: number): boolean;
   stopClip(): void;
@@ -193,6 +200,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let xrayPlanAt = -1;
   let xrayStateAt = -1;
   let xrayDead = false;
+  let xrayPart: PartId | null = null;
   const xrayPose: XrayPose = { x: 0, y: 0, z: 0, yaw: 0, radius: 0 };
   const loading = new Set<string>();
   let shellOriginal: THREE.Material | null = null;
@@ -397,6 +405,11 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     return pickCellHit(clientX, clientY)?.world ?? null;
   };
 
+  const pickPart = (clientX: number, clientY: number, touchPx: number): PartId | null => {
+    rayAt(clientX, clientY);
+    return xray && xrayCell != null ? xray.pick(ndc, touchPx / height) : null;
+  };
+
   const FAR = { x: -1e5, y: -1e5 };
 
   const onDown = (e: PointerEvent) => {
@@ -434,7 +447,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     pointers.delete(e.pointerId);
     if (pointers.size === 0) dragging = false;
     tap = null;
-    if (was && count === 1 && !panSpace && !xrayOn && performance.now() - was.t < 600) {
+    if (was && count === 1 && !panSpace && xrayOn && performance.now() - was.t < 600) {
+      opts.onPickPart?.(pickPart(e.clientX, e.clientY, e.pointerType === "touch" ? 14 : 6));
+    } else if (was && count === 1 && !panSpace && !xrayOn && performance.now() - was.t < 600) {
       const p = pickCell(e.clientX, e.clientY) ?? worldFromRay(e.clientX, e.clientY);
       opts.onPoint(p ?? FAR, false);
     }
@@ -446,6 +461,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   };
   const onDoubleClick = (e: MouseEvent) => {
     if (opts.getTool() !== "watch") return;
+    // two quick taps on the section choose a part, not a cell hidden behind it
+    if (xrayOn && pickPart(e.clientX, e.clientY, 6)) return;
     const hit = pickCellHit(e.clientX, e.clientY);
     if (!hit) return;
     opts.onDoubleClickCell?.(hit.world);
@@ -521,6 +538,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const id = orgFrame.id[slot]!;
     if (id !== xrayCell) {
       xrayCell = id;
+      xrayPart = null;
       xrayPlanAt = -1;
       xrayStateAt = -1;
       xray.reset();
@@ -643,6 +661,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     }
     if (xrayOn && xray && xrayCell != null) {
       renderer.clippingPlanes = [];
+      xray.part = xrayPart;
       xray.render(renderer, rig.camera, xrayPose, lastDt, xrayDead, world.paused);
     }
     capture.afterRender(t, canvas.style.filter || "none");
@@ -752,6 +771,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         });
       }
     },
+    setXrayPart(part) {
+      xrayPart = part;
+    },
     photo() {
       capture.photo();
     },
@@ -791,6 +813,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         flagella: organisms.flagellaCount,
         tracers: tracerState.count,
         xray: xrayOn,
+        xrayParts: xrayOn && xray && xrayCell != null ? xray.parts() : [],
       };
     },
     dispose() {

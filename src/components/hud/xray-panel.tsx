@@ -1,19 +1,41 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { applyReturn, neighboursOf, returnRefusal, STRENGTH_LABEL, type DropReturn, type ReturnResult, type Strength } from "@/cell-lab/bridge";
+import { XrayParts } from "@/components/hud/xray-parts";
 import { useScience } from "@/components/science-context";
 import type { World } from "@/sim/world";
 import type { CellDetails } from "@/ui/inspect";
 import { XRAY_ACTIONS } from "@/ui/xray-actions";
+import type { PartId } from "@/ui/xray-parts";
 import { readXrayState, xrayReadings, type Reading } from "@/ui/xray-state";
 
-type Tab = "read" | "act";
+type Tab = "read" | "act" | "parts";
 
-/** Readings and quick actions of the opened cell. A side panel on a wide screen, two folding cards on a narrow one. */
-export function XrayPanel({ world, details, isBusy, onChanged }: { world: World; details: CellDetails; isBusy: () => boolean; onChanged: () => void }) {
+/** Readings and quick actions of the opened cell. A side panel on a wide screen, three folding cards on a narrow one. */
+export function XrayPanel({
+  world,
+  details,
+  parts,
+  part,
+  isBusy,
+  onPart,
+  onChanged,
+}: {
+  world: World;
+  details: CellDetails;
+  parts: readonly PartId[];
+  part: PartId | null;
+  isBusy: () => boolean;
+  onPart: (p: PartId | null) => void;
+  onChanged: () => void;
+}) {
   const science = useScience();
   const [tab, setTab] = useState<Tab | null>(null);
   const [strength, setStrength] = useState<Strength>(1);
   const [result, setResult] = useState<ReturnResult | null>(null);
+  // a tap on the drawing opens the card of the part
+  useEffect(() => {
+    if (part) setTab("parts");
+  }, [part]);
   const state = readXrayState(world, details);
   if (!state) return null;
   const { cell, mrna } = xrayReadings(state, science);
@@ -92,11 +114,16 @@ export function XrayPanel({ world, details, isBusy, onChanged }: { world: World;
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5 lg:hidden">
+      <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
+        <XrayParts parts={parts} part={part} onPart={onPart} />
+      </div>
+
+      <div className="grid grid-cols-3 gap-1.5 lg:hidden">
         {(
           [
             ["read", "Показатели"],
             ["act", "Действия"],
+            ["parts", "Части"],
           ] as const
         ).map(([id, label]) => (
           <button

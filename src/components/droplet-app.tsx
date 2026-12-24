@@ -80,6 +80,7 @@ import {
 import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
 import { GeneStudy } from "@/components/drawers/gene-study";
 import { XrayBar, type XrayGone } from "@/components/hud/xray-bar";
+import type { PartId } from "@/ui/xray-parts";
 import { XrayPanel } from "@/components/hud/xray-panel";
 import { CX, CY } from "@/sim/world/shared";
 import { deathReason, nearestCell, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
@@ -227,6 +228,7 @@ function DropletMain() {
   const [microscopeOn, setMicroscopeOn] = useState(false);
   const [xrayOn, setXrayOn] = useState(false);
   const [xrayLoss, setXrayLoss] = useState<XrayLoss | null>(null);
+  const [xrayPart, setXrayPart] = useState<PartId | null>(null);
   const xrayRef = useRef(false);
   const xrayWatchRef = useRef<XrayWatch | null>(null);
   /** The X-ray switched 3D on by itself, so closing it brings 2D back. */
@@ -688,6 +690,7 @@ function DropletMain() {
               radiusUm: spread * UM_PER_WORLD * (load.reagent?.cells ? 1.5 : 1),
             };
           },
+          onPickPart: setXrayPart,
           getInsets: () => insetsRef.current,
           quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
         });
@@ -997,6 +1000,11 @@ function DropletMain() {
     if (cursor?.kind === "pipette" && !science) cursor.sublabel = deliveryName(load.mode).toLowerCase();
     setCursorPreview2D(cursor);
   };
+
+  useEffect(() => {
+    view3dRef.current?.setXrayPart(xrayPart);
+  }, [xrayPart]);
+  useEffect(() => setXrayPart(null), [xrayOn, cellDetails?.id]);
 
   useEffect(() => {
     refreshCursorPreviewRef.current();
@@ -2132,10 +2140,10 @@ function DropletMain() {
           </div>
           {xrayOn && cellDetails && worldRef.current && activeDrawer == null ? (
             <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
-              <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} isBusy={dropBusy} onChanged={sync} />
+              <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} parts={v3?.xrayParts ?? []} part={xrayPart} isBusy={dropBusy} onPart={setXrayPart} onChanged={sync} />
             </div>
           ) : null}
-          {cellDetails ? (
+          {cellDetails && !(xrayOn && xrayPart) ? (
             <div className={`${xrayOn ? "max-lg:hidden " : ""}pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
               <CellCard
                 key={cellDetails.id}

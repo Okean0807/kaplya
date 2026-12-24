@@ -146,3 +146,8 @@ export function foldedPath(folds: number, steps: number, at: (fold: number, u: n
   const curve = new THREE.CatmullRomCurve3(out.map((p) => new THREE.Vector3(p.x, 0, p.z)), false, "centripetal");
   return curve.getPoints(out.length * 2).map((p) => ({ x: p.x, z: p.z }));
 }
+
+/** Outline of the section as points, for tap areas. */
+export function outline(b: Body, inset: number, count = 48): THREE.Vector3[] {
+  return Array.from({ length: count }, (_, i) => bodyPoint(b, Math.cos((i / count) * Math.PI * 2), 0, Math.sin((i / count) * Math.PI * 2), inset));
+}

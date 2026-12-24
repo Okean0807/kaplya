@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { buildEukaryote } from "./eukaryote.ts";
 import { LiveParts } from "./live.ts";
+import { partsIn, pickZone } from "./parts.ts";
+import type { PartId } from "../../ui/xray-parts.ts";
 import { Workshop } from "./paint.ts";
 import { planKey, type CellPlan } from "./plan.ts";
 import { buildProkaryote } from "./prokaryote.ts";
@@ -34,7 +36,11 @@ export class XrayLayer {
   /** Small picture of the drop behind the cell, renewed every few frames: under the veil the eye does not see the difference. */
   private readonly behind = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   private count = 0;
+  /** Part on show; the others are dimmed. */
+  part: PartId | null = null;
   private readonly still: boolean;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly inverse = new THREE.Matrix4();
 
   constructor(reducedMotion: boolean) {
     this.still = reducedMotion;
@@ -110,6 +116,21 @@ export class XrayLayer {
     return true;
   }
 
+  parts(): PartId[] {
+    return this.shop ? partsIn(this.shop.zones) : [];
+  }
+
+  /** Part under a point of the screen; `touch` is the half-width of a finger, share of the screen height. */
+  pick(ndc: THREE.Vector2, touch: number): PartId | null {
+    if (!this.shop) return null;
+    const c = this.raycaster;
+    c.setFromCamera(ndc, this.camera);
+    this.shop.group.updateMatrixWorld();
+    const slack = touch * 2 * c.ray.origin.length() * Math.tan((this.camera.fov * Math.PI) / 360);
+    c.ray.applyMatrix4(this.inverse.copy(this.shop.group.matrixWorld).invert());
+    return pickZone(this.shop.zones, c.ray.origin, c.ray.direction.normalize(), slack);
+  }
+
   /** State of the cell to show from now on. */
   setVisual(v: Visual) {
     this.visual = v;
@@ -135,6 +156,8 @@ export class XrayLayer {
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
     const fade = shop.uniforms.uFade;
     fade.value = dead ? Math.min(1, fade.value + dt * 0.9) : 0;
+    shop.focus(this.part, this.still ? 1 : 1 - Math.exp(-dt * 9));
+    if (!this.still) shop.uniforms.uPulse.value += dt;
     this.veil.material.uniforms.uAlpha!.value = ease;
 
     this.camera.copy(view, false);
