@@ -6,7 +6,7 @@ import type { World } from "@/sim/world";
 import type { CellDetails } from "@/ui/inspect";
 import { XRAY_ACTIONS } from "@/ui/xray-actions";
 import { cellCard, readCellFacts } from "@/ui/xray-cards";
-import type { PartId } from "@/ui/xray-parts";
+import { isCellPart, type PartId } from "@/ui/xray-parts";
 import { readXrayState, xrayReadings, type Reading } from "@/ui/xray-state";
 
 type Tab = "read" | "act" | "parts";
@@ -117,7 +117,7 @@ export function XrayPanel({
       </div>
 
       <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
-        <XrayParts parts={parts} part={part} card={part && facts ? cellCard(part, facts, science) : null} onPart={onPart} />
+        <XrayParts parts={parts} part={part} card={part && facts && isCellPart(part) ? cellCard(part, facts, science) : null} onPart={onPart} />
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 lg:hidden">

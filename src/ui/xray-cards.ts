@@ -1,6 +1,6 @@
 import type { World } from "../sim/world.ts";
 import type { CellDetails } from "./inspect.ts";
-import type { PartId } from "./xray-parts.ts";
+import type { CellPart } from "./xray-parts.ts";
 import { readXrayState, type XrayState } from "./xray-state.ts";
 
 type Pair = readonly [plain: string, science: string];
@@ -36,7 +36,7 @@ const powerBroken: Pair = ["Без кислорода клетка перехо�
 const lightNow = ({ s }: CellFacts): Pair => [`Света хватает на ${pct(s.light ?? 0)}.`, `Лимит по свету: ${pct(s.light ?? 0)}.`];
 const lightBroken: Pair = ["В темноте клетка не делает себе еду и тратит запасы.", "Без света нет фотосинтеза: клетка расходует резервы."];
 
-const CARDS: Record<PartId, Card> = {
+const CARDS: Record<CellPart, Card> = {
   slime: {
     what: ["Липкий слой вокруг клетки. Помогает держаться вместе и на дне.", "Внеклеточные полисахариды (ЭПС), основа биоплёнки."],
     now: ({ s, d }) => [`Клетка делает ${word(s.mrna.eps, "мало", "не очень много", "много")} слизи. ${d.attached ? "Она прикреплена." : "Она плавает свободно."}`, `Пул мРНК ЭПС ${pct(s.mrna.eps)}, ЭПС в среде ${d.medium.eps.toFixed(3)}.`],
@@ -151,7 +151,7 @@ export function readCellFacts(world: World, d: CellDetails): CellFacts | null {
 export const NOT_COUNTED = "Модель отдельно не считает эту часть.";
 
 /** Card of a part: what it is, what it does in this very cell, what happens without it. */
-export function cellCard(part: PartId, f: CellFacts, science: boolean): PartCard {
+export function cellCard(part: CellPart, f: CellFacts, science: boolean): PartCard {
   const c = CARDS[part];
   const i = science ? 1 : 0;
   return { what: c.what[i], now: c.now?.(f)[i] ?? NOT_COUNTED, live: c.now != null, broken: c.broken[i], fromModel: c.from === "model" };

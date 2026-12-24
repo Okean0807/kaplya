@@ -1,7 +1,7 @@
 type Pair = readonly [plain: string, science: string];
 
-/** Parts of a section that can be picked, in the order of the list on the screen. */
-export const PART_NAME = {
+/** Parts of a cell that can be picked, in the order of the list on the screen. */
+const CELL_PART = {
   slime: ["Слизь снаружи", "Капсула (ЭПС)"],
   wall: ["Прочная стенка", "Клеточная стенка"],
   membrane: ["Оболочка клетки", "Плазматическая мембрана"],
@@ -26,7 +26,34 @@ export const PART_NAME = {
   plasm: ["Жидкость клетки", "Цитоплазма"],
 } as const satisfies Record<string, Pair>;
 
-export type PartId = keyof typeof PART_NAME;
+/** Parts of a virus, a spore, a piece of DNA and a vesicle. */
+const THING_PART = {
+  capsid: ["Коробка для ДНК", "Капсид"],
+  phageDna: ["ДНК вируса", "Геном фага"],
+  donorDna: ["Чужая ДНК внутри", "ДНК прежнего хозяина"],
+  sheath: ["Стержень-шприц", "Сократимый хвостовой чехол"],
+  baseplate: ["Подошва с шипами", "Базальная пластинка"],
+  fibres: ["Ножки-щупальца", "Хвостовые нити"],
+  sporeCoat: ["Наружная броня", "Экзоспорий и белковая оболочка"],
+  cortex: ["Толстый защитный слой", "Кора (кортекс)"],
+  sporeCore: ["Сухая сердцевина", "Сердцевина споры"],
+  sporeNucleus: ["Спящее ядро", "Ядро в покое"],
+  sporeDna: ["Спящая ДНК", "Уплотнённая ДНК"],
+  sporeStore: ["Запас еды", "Запасные вещества"],
+  helix: ["Нить ДНК", "Двойная спираль"],
+  gene: ["Целый ген", "Фрагмент с геном"],
+  bubble: ["Плёнка пузырька", "Липидный бислой везикулы"],
+  cargo: ["Груз: кусочек ДНК", "ДНК-груз"],
+} as const satisfies Record<string, Pair>;
+
+export type CellPart = keyof typeof CELL_PART;
+export type ThingPart = keyof typeof THING_PART;
+export type PartId = CellPart | ThingPart;
+
+export const PART_NAME: Record<PartId, Pair> = { ...CELL_PART, ...THING_PART };
+export const CELL_PARTS = Object.keys(CELL_PART) as CellPart[];
+export const THING_PARTS = Object.keys(THING_PART) as ThingPart[];
+export const isCellPart = (id: PartId): id is CellPart => id in CELL_PART;
 export const PART_IDS = Object.keys(PART_NAME) as PartId[];
 
 export const partName = (id: PartId, science: boolean): string => PART_NAME[id][science ? 1 : 0];

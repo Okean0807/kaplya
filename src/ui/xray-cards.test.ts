@@ -4,7 +4,7 @@ import { fnv1a } from "../sim/lab/hash.ts";
 import { World } from "../sim/world.ts";
 import { readCellDetails } from "./inspect.ts";
 import { cellCard, NOT_COUNTED, readCellFacts } from "./xray-cards.ts";
-import { PART_IDS, type PartId } from "./xray-parts.ts";
+import { CELL_PARTS, type CellPart } from "./xray-parts.ts";
 
 const JARGON = /мРНК|рРНК|АФК|АТФ|ЭПС|ЭПР|CRISPR|фаг|трансляц|репарац|аллел|каталаз|мембран|вакуол|рибосом|цито|липид|фермент|[A-Za-z₂²⁺]/i;
 const BANNED = /максимально реалистичн|научно точн|биологически реалистичн|полностью валидир/i;
@@ -21,7 +21,7 @@ describe("cards of the parts", () => {
     const w = start();
     for (const o of w.orgs.filter((x) => !x.dead).slice(0, 12)) {
       const f = facts(w, o.id);
-      for (const id of PART_IDS) {
+      for (const id of CELL_PARTS) {
         const plain = cellCard(id, f, false);
         const text = `${plain.what} ${plain.now} ${plain.broken}`;
         assert.doesNotMatch(text, JARGON, id);
@@ -37,7 +37,7 @@ describe("cards of the parts", () => {
   it("parts that the model does not count say so and never claim a model answer", () => {
     const w = start();
     const f = facts(w, w.orgs.find((o) => !o.dead)!.id);
-    const silent = PART_IDS.filter((id) => !cellCard(id, f, false).live);
+    const silent = CELL_PARTS.filter((id) => !cellCard(id, f, false).live);
     assert.deepEqual(silent, ["pili", "nucleus", "nucleolus", "reticulum", "golgi", "skeleton"]);
     for (const id of silent) {
       const c = cellCard(id, f, false);
@@ -49,8 +49,8 @@ describe("cards of the parts", () => {
   it("the live line follows the cell", () => {
     const w = start();
     const o = w.orgs.find((x) => !x.dead && x.domain === "prokaryote")!;
-    const now = (id: PartId) => cellCard(id, facts(w, o.id), true).now;
-    const ids: [PartId, () => void][] = [
+    const now = (id: CellPart) => cellCard(id, facts(w, o.id), true).now;
+    const ids: [CellPart, () => void][] = [
       ["nucleoid", () => (o.mol = { dna: 17, growth: 0, stress: 0, repair: 0, eps: 0, translation: 1 })],
       ["ribosomes", () => (o.mol!.translation = 0.11)],
       ["slime", () => (o.mol!.eps = 0.77)],
@@ -72,7 +72,7 @@ describe("cards of the parts", () => {
     const w = start();
     const digest = () => [fnv1a(JSON.stringify(w.capture())), w.rng.state];
     const before = digest();
-    for (const o of w.orgs) if (!o.dead) for (const id of PART_IDS) cellCard(id, facts(w, o.id), true);
+    for (const o of w.orgs) if (!o.dead) for (const id of CELL_PARTS) cellCard(id, facts(w, o.id), true);
     assert.deepEqual(digest(), before);
   });
 });
