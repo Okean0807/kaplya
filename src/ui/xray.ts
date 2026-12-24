@@ -60,6 +60,6 @@ export function deathReason(world: World, w: XrayWatch): DeathCause | null {
 /** Camera distance (in cell half-lengths) at which the section fills the free part of the screen. */
 export function xrayDistance(fovRad: number, width: number, height: number, insets: { top: number; bottom: number }): number {
   const half = Math.tan(fovRad / 2);
-  const free = Math.max(0.3, (height - insets.top - insets.bottom) / Math.max(1, height));
+  const free = Math.max(0.2, (height - insets.top - insets.bottom) / Math.max(1, height));
   return Math.max(1.22 / (half * (width / Math.max(1, height))), 1.02 / (half * free));
 }

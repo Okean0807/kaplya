@@ -4,7 +4,7 @@ import type { Zone } from "./parts.ts";
 import type { Channel } from "./visual.ts";
 
 /** Uniforms shared by every material of one section. */
-export type XrayUniforms = { uTime: { value: number }; uFade: { value: number }; uDim: { value: number }; uPulse: { value: number }; levels: Record<Channel, { value: number }> };
+export type XrayUniforms = { uTime: { value: number }; uFade: { value: number }; uDim: { value: number }; uPulse: { value: number }; levels: Record<Channel | "life", { value: number }> };
 
 export type Paint = {
   color: number;
@@ -17,7 +17,7 @@ export type Paint = {
   wave?: number;
   flat?: boolean;
   /** The part dims and brightens with this level of the model; slime becomes transparent. */
-  channel?: Channel;
+  channel?: Channel | "life";
   /** Part of the list that this belongs to; by default the current one of the workshop. */
   part?: PartId;
 };
@@ -41,7 +41,7 @@ export class Workshop {
     uFade: { value: 0 },
     uDim: { value: 0 },
     uPulse: { value: 0 },
-    levels: { power: { value: 1 }, leaf: { value: 1 }, ribosome: { value: 1 }, peroxisome: { value: 1 }, slime: { value: 1 } },
+    levels: { power: { value: 1 }, leaf: { value: 1 }, ribosome: { value: 1 }, peroxisome: { value: 1 }, slime: { value: 1 }, life: { value: 1 } },
   };
   private readonly picks = new Map<PartId, { value: number }>();
   private readonly paints = new Map<string, THREE.Material>();

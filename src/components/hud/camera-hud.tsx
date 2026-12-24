@@ -14,6 +14,7 @@ const PRESETS: { id: CameraPreset3D; label: string }[] = [
 export function CameraHud({
   show3d,
   section,
+  outOfScale,
   preset3d,
   zoomValue,
   umPerPixel,
@@ -28,6 +29,8 @@ export function CameraHud({
   show3d: boolean;
   /** A cell is open in the X-ray: the views of the whole drop are not offered. */
   section: boolean;
+  /** A virus or another small thing is open: its drawing has no common scale with the cells. */
+  outOfScale: boolean;
   preset3d: ViewPreset;
   zoomValue: number;
   umPerPixel: number;
@@ -45,7 +48,8 @@ export function CameraHud({
 
   return (
     <div className="pointer-events-none flex flex-col items-end gap-1.5">
-      {bar ? (
+      {outOfScale ? <p className="px-1 text-right text-[11px] text-mist [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]">Увеличено намного сильнее, чем клетка</p> : null}
+      {bar && !outOfScale ? (
         <div
           data-tour="scale"
           className="flex flex-col items-end gap-0.5 px-1 text-[11px] font-medium tabular-nums text-mist [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]"

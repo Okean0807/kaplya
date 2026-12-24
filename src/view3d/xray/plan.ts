@@ -15,7 +15,7 @@ export type CellPlan = {
   detail: number;
 };
 
-const DETAIL: Record<QualityLevel, number> = { low: 0.4, medium: 0.75, high: 1 };
+export const DETAIL: Record<QualityLevel, number> = { low: 0.4, medium: 0.75, high: 1 };
 
 export function planOf(d: Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "mobileCount">, level: QualityLevel): CellPlan {
   const strong = (locus: string, min: number) => d.loci.some((l) => l.locus === locus && l.present && l.allele * Math.min(1, l.expression) >= min);

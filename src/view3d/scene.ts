@@ -44,6 +44,10 @@ import { planOf } from "./xray/plan.ts";
 import { visualOf } from "./xray/visual.ts";
 import { readXrayState } from "../ui/xray-state.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
+import { isPresent, type Thing } from "../ui/xray-target.ts";
+import { readThingFacts } from "../ui/xray-things.ts";
+import { pickThing, placeThing, THING_RADIUS } from "./things.ts";
+import { thingPlanOf, thingVisualOf } from "./xray/thing-plan.ts";
 import type { PartId } from "../ui/xray-parts.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
@@ -58,6 +62,8 @@ export type View3DOptions = {
   getDosePreview?: () => DosePreview3D | null;
   /** Optional double-click on a cell (selects and focuses in microscope close-up). */
   onDoubleClickCell?: (p: { x: number; y: number }) => void;
+  /** Double click on a virus, a spore or a piece of DNA. */
+  onDoubleClickThing?: (t: Thing) => void;
   /** A tap in the X-ray: the part under it, or null beside all parts. */
   onPickPart?: (part: PartId | null) => void;
   /** Free pixels taken by the host's top and bottom panels. */
@@ -117,7 +123,9 @@ export type View3D = {
   setMicroscope(m: MicroscopeMode): void;
   setFieldMode(m: "slice" | "volume"): void;
   /** Section of the selected cell: the camera comes to it and follows; the model keeps running. */
-  setXray(on: boolean): void;
+  setXray(on: boolean, thing?: Thing | null): void;
+  /** The opened thing is gone: play the sting of the virus, or let the picture fade. */
+  endXrayThing(how: "sting" | "fade"): void;
   /** Light one part of the section, or none. */
   setXrayPart(part: PartId | null): void;
   photo(): void;
@@ -143,6 +151,9 @@ function glowTexture(): THREE.Texture {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+/** Stands for «a thing is open» where the number of the opened cell is kept. */
+const THING_SLOT = -1;
 
 export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions): View3D {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
@@ -200,8 +211,13 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let xrayPlanAt = -1;
   let xrayStateAt = -1;
   let xrayDead = false;
+  let xrayThing: Thing | null = null;
   let xrayPart: PartId | null = null;
   const xrayPose: XrayPose = { x: 0, y: 0, z: 0, yaw: 0, radius: 0 };
+  const thingAt = { x: 0, y: 0, z: 0 };
+  let thingSeed = 0;
+  /** Shift of the look from the middle of the thing, for the sting. */
+  let xrayAimZ = 0;
   const loading = new Set<string>();
   let shellOriginal: THREE.Material | null = null;
 
@@ -324,6 +340,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     applySubstrateVisuals(true);
   };
 
+  const sectionDistance = () => xrayPose.radius * xrayDistance((rig.camera.fov * Math.PI) / 180, width, height, opts.getInsets());
   let insetKey = "";
   const resize = () => {
     const r = host.getBoundingClientRect();
@@ -347,6 +364,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     insetKey = key;
     const shift = (ins.top - ins.bottom) / 2;
     rig.camera.setViewOffset(width, height, 0, -shift, width, height);
+    // a card opened or closed over the section: fit it into the free part again
+    if (xrayOn && xrayCell != null) rig.focusPoint(xrayPose, sectionDistance());
   };
 
   // --- pointer handling for tools and selection ---------------------------------------------
@@ -464,6 +483,13 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     // two quick taps on the section choose a part, not a cell hidden behind it
     if (xrayOn && pickPart(e.clientX, e.clientY, 6)) return;
     const hit = pickCellHit(e.clientX, e.clientY);
+    // a cell is chosen first; a thing beside it needs an exact click
+    const ray = rayAt(e.clientX, e.clientY);
+    const near = pickThing(world, ray.origin, ray.direction, pixelWorldSize(1, (rig.camera.fov * Math.PI) / 180, height), hit ? 5 : 14);
+    if (near && opts.onDoubleClickThing) {
+      opts.onDoubleClickThing(near.thing);
+      return;
+    }
     if (!hit) return;
     opts.onDoubleClickCell?.(hit.world);
     if (!xrayOn) rig.focusPoint(hit.scene, MICROSCOPE_DISTANCE_3D);
@@ -542,7 +568,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       xrayPlanAt = -1;
       xrayStateAt = -1;
       xray.reset();
-      rig.focusSection(xrayPose, xrayPose.radius * xrayDistance((rig.camera.fov * Math.PI) / 180, width, height, opts.getInsets()));
+      rig.focusSection(xrayPose, sectionDistance());
     }
     if (xrayStateAt < 0 || t - xrayStateAt > 0.2) {
       xrayStateAt = t;
@@ -556,6 +582,31 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     }
   };
 
+  /** The same for a thing: its dot moves in steps, so the drawing glides after it. */
+  const trackThing = (t: number, thing: Thing) => {
+    if (!xray) return;
+    if (xrayCell !== THING_SLOT) {
+      xrayCell = THING_SLOT;
+      xrayPart = null;
+      xrayStateAt = -1;
+      xrayDead = false;
+      xray.reset();
+      placeThing(world, thing, xrayPose);
+      xrayPose.yaw = 0;
+      xrayPose.radius = THING_RADIUS;
+      rig.focusSection(xrayPose, sectionDistance());
+    } else if (!isPresent(world, thing)) return;
+    placeThing(world, thing, thingAt);
+    const k = 1 - Math.exp(-lastDt * 7);
+    xrayPose.x += (thingAt.x - xrayPose.x) * k;
+    xrayPose.y += (thingAt.y - xrayPose.y) * k;
+    xrayPose.z += (thingAt.z - xrayPose.z) * k;
+    if (xrayStateAt < 0 || t - xrayStateAt > 0.2) {
+      xrayStateAt = t;
+      xray.setThing(thingPlanOf(thing, thingSeed, level), thingVisualOf(readThingFacts(world, thing)));
+    }
+  };
+
   const render = (t: number) => {
     applyInsets();
     droplet.update(world.droplet);
@@ -564,7 +615,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     collectOrganisms(world, poses, t, orgFrame, settings.cellScale);
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);
-    if (xrayOn) trackSection(t);
+    if (xrayOn && xrayThing) trackThing(t, xrayThing);
+    else if (xrayOn) trackSection(t);
     organisms.update(orgFrame, t, rig.camera.position);
     particles.update(partFrame, t);
     if (on("tracers")) {
@@ -646,7 +698,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         fn++;
       }
     }
-    rig.setFollowTarget(fn > 0 ? { x: fx / fn, y: fy / fn, z: fz / fn } : null);
+    if (xrayOn && xrayThing) rig.setFollowTarget({ x: xrayPose.x, y: xrayPose.y, z: xrayPose.z + xrayAimZ });
+    else rig.setFollowTarget(fn > 0 ? { x: fx / fn, y: fy / fn, z: fz / fn } : null);
     rig.update(lastDt);
     renderer.clippingPlanes = cut ? [cutPlane] : [];
     const focusOn = on("dof") && selected;
@@ -756,8 +809,20 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       volumeAt = -1;
       sliceKey = "";
     },
-    setXray(on) {
+    endXrayThing(how) {
+      if (how === "fade") xrayDead = true;
+      else {
+        xray?.inject();
+        // room for the piece of the cell under the virus
+        xrayAimZ = xrayPose.radius * 0.35;
+        rig.focusPoint({ x: xrayPose.x, y: xrayPose.y, z: xrayPose.z + xrayAimZ }, sectionDistance() * 1.3);
+      }
+    },
+    setXray(on, thing = null) {
       xrayOn = on;
+      xrayThing = on ? thing : null;
+      xrayAimZ = 0;
+      thingSeed++;
       xrayCell = null;
       if (!on) {
         rig.leaveSection();

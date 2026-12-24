@@ -5,12 +5,17 @@ import { partsIn, pickZone } from "./parts.ts";
 import type { PartId } from "../../ui/xray-parts.ts";
 import { Workshop } from "./paint.ts";
 import { planKey, type CellPlan } from "./plan.ts";
+import { buildThing } from "./thing.ts";
+import type { ThingParts, ThingPlan, ThingVisual } from "./thing-plan.ts";
 import { buildProkaryote } from "./prokaryote.ts";
 import type { Visual } from "./visual.ts";
 
 const BEHIND_SCALE = 0.4;
 const BEHIND_EVERY = 4;
 const SHADOW_EVERY = 6;
+const STING_SECONDS = 5;
+/** Moment of the sting that says most in one still picture. */
+const STILL_STING = 0.7;
 
 export type XrayPose = { x: number; y: number; z: number; yaw: number; radius: number };
 
@@ -30,6 +35,11 @@ export class XrayLayer {
   private shop: Workshop | null = null;
   private live: LiveParts | null = null;
   private visual: Visual | null = null;
+  private thing: ThingParts | null = null;
+  private look: ThingVisual | null = null;
+  /** The drawn sting of a virus: null, or its progress 0..1. */
+  private sting: number | null = null;
+  private clock = 0;
   private built = "";
   private yaw: number | null = null;
   private shown = 0;
@@ -85,7 +95,26 @@ export class XrayLayer {
   }
 
   setPlan(plan: CellPlan) {
-    const key = planKey(plan);
+    this.open(planKey(plan), (shop) => {
+      this.thing = null;
+      this.live = new LiveParts(shop, plan.domain === "prokaryote" ? buildProkaryote(shop, plan) : buildEukaryote(shop, plan), plan.seed);
+    });
+  }
+
+  setThing(plan: ThingPlan, look: ThingVisual) {
+    this.look = look;
+    this.open(JSON.stringify(plan), (shop) => {
+      this.live = null;
+      this.thing = buildThing(shop, plan);
+    });
+  }
+
+  /** Play the sting; it is an illustration, the model has no such stage. */
+  inject() {
+    this.sting ??= this.still ? STILL_STING : 0;
+  }
+
+  private open(key: string, build: (shop: Workshop) => void) {
     if (key === this.built) return;
     if (this.shop) {
       this.scene.remove(this.shop.group);
@@ -93,8 +122,7 @@ export class XrayLayer {
     }
     this.built = key;
     this.shop = new Workshop();
-    const at = plan.domain === "prokaryote" ? buildProkaryote(this.shop, plan) : buildEukaryote(this.shop, plan);
-    this.live = new LiveParts(this.shop, at, plan.seed);
+    build(this.shop);
     this.scene.add(this.shop.group);
   }
 
@@ -140,6 +168,8 @@ export class XrayLayer {
   reset() {
     this.yaw = null;
     this.shown = 0;
+    this.sting = null;
+    this.clock = 0;
     this.veil.material.uniforms.uFull!.value = 0;
   }
 
@@ -154,6 +184,15 @@ export class XrayLayer {
     shop.group.rotation.y = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
+    if (this.thing) {
+      if (!this.still && !paused && !dead) this.clock += dt;
+      if (this.look) this.thing.follow?.(this.look);
+      this.thing.turn?.(this.clock);
+      if (this.sting != null) {
+        if (!this.still) this.sting = Math.min(1, this.sting + dt / STING_SECONDS);
+        this.thing.inject?.(this.sting);
+      }
+    }
     const fade = shop.uniforms.uFade;
     fade.value = dead ? Math.min(1, fade.value + dt * 0.9) : 0;
     shop.focus(this.part, this.still ? 1 : 1 - Math.exp(-dt * 9));
