@@ -332,13 +332,19 @@ describe("Phase 13: presets, 45 preserved hashes, ecological pairs, and exact re
       meanDivs.push(sum / REPS);
     }
     const rel = relativeTo(meanDivs);
-    assert.ok(isMonotoneDecreasing(meanDivs, 0), `mean divisions not monotone: ${meanDivs.join(",")}`);
+    // Phase 21A (rule 8a, decided by the owner). Divisions must fall strictly over 0 > 0.025 > 0.05. The pair 0 / 0.01 is left to
+    // the growth rate below, on every seed: its difference in divisions is noise (0.06 ± 0.10 before, 0.05 ± 0.14 after).
+    // Doses 0.05-0.2 are a plateau of 0-8 divisions per run, and 96 seeds do not order it (0.1 against 0.2: -0.09 ± 0.11),
+    // so instead of an order each of the three must stay below 35 % of the control (before: only 0.2).
+    const [none0, , low, plateau] = meanDivs;
+    assert.ok(none0! > low! && low! > plateau!, `mean divisions do not fall: ${meanDivs.join(",")}`);
+    assert.deepEqual(ABX_DOSES.slice(3), [0.05, 0.1, 0.2]);
+    for (let k = 3; k < rel.length; k++) assert.ok(rel[k]! < 0.35, `dose ${ABX_DOSES[k]} rel=${rel[k]}`);
     assert.deepEqual(ABX_DOSES.slice(0, 3), [0, 0.01, 0.025]);
     for (let k = 0; k < REPS; k++) {
       const [none, weak, mid] = growth.map((g) => g[k]!);
       assert.ok(none! > weak! && weak! > mid!, `replicate ${k}: growth ${none}, ${weak}, ${mid}`);
     }
-    assert.ok(rel[rel.length - 1]! < 0.35, `high dose rel=${rel[rel.length - 1]}`);
     const fit = fitHill(ABX_DOSES, rel);
     assert.ok(fit.ic50 > ABX_IC50 / 2.5 && fit.ic50 < ABX_IC50 * 2.5, `uniform IC50=${fit.ic50.toFixed(3)}`);
   });

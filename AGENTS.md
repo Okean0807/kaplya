@@ -10,7 +10,7 @@ Tasks are of two kinds. A **scientific task** is a new model phase that the task
 Everything else (infrastructure, refactoring, performance, UI, documentation) is a **non-scientific task**.
 
 1. **Non-scientific tasks.** Non-test code in `src/sim/` must not change in meaning: no changes to formulas,
-   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"35b4b337"`,
+   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"4aad15a1"`,
    `src/sim/perf/baselines.ts`) and `VERDICT_BASELINE` (`"0694e5b4"`, `src/sim/validate/baselines.ts`) must not move.
    Do not edit those two files. `npm run check:baselines` enforces the literals.
 2. **Scientific tasks.** The model changes only within the named phase. A shift of the fingerprint or the verdict

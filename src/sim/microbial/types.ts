@@ -4,6 +4,9 @@ export type PhysioState = "active" | "stressed" | "dormant" | "reviving" | "pers
 
 export type SignalChannel = 0 | 1 | 2;
 
+/** Phase 21A. Viruses of complex cells. */
+export type VirusKind = "enveloped" | "giant";
+
 export type PhageGenome = {
   /** Surface match. Compared with the host's armor allele, not its color. */
   receptor: number;
@@ -19,6 +22,8 @@ export type PhageGenome = {
   /** One locus carried for rare transduction. Not the whole host genome. */
   locus: number;
   snippet: number;
+  /** Absent: a bacteriophage. */
+  kind?: VirusKind;
 };
 
 export type FreePhage = {
@@ -76,6 +81,8 @@ export type MicrobialView = {
   quorum: number;
   patches: number;
   phageDiversity: number;
+  /** Free viruses of complex cells. Absent while there are none. */
+  viruses?: number;
 };
 
 export type RngLike = { next(): number; gauss(): number };

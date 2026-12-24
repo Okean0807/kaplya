@@ -1,3 +1,4 @@
+import { hostsBacteriophage } from "../microbial/phage.ts";
 import { simGauss, simRandom } from "../physics/rng.ts";
 import type { World } from "../world.ts";
 import { CELL, CX, CY, GENE_KEYS } from "./shared.ts";
@@ -64,9 +65,9 @@ export function tickMicrobes(w: World, dt: number) {
       const key = GENE_KEYS[locus];
       if (!key) return;
       const body = w.orgs.find((n) => n.id === host.id);
-      if (!body) return;
+      if (!body || !hostsBacteriophage(body.domain)) return;
       w.collect(host.x, host.y, 40, w.near);
-      const neighbor = w.near.find((n) => n.id !== host.id && !n.dead);
+      const neighbor = w.near.find((n) => n.id !== host.id && !n.dead && hostsBacteriophage(n.domain));
       if (!neighbor) return;
       w.integrate(neighbor, key, alleleValue, body.lineage, body.hue, "transduce", key);
     },

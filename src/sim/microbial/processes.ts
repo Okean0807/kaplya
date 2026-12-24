@@ -2,9 +2,11 @@ import type { PackedGenome } from "../genetics/genome.ts";
 import type { ScalarField } from "../physics/diffusion.ts";
 import { clusterPatches, erodeMatrix, matrixResistance, type PatchCell } from "./biofilm.ts";
 import { metabolismScale, stepPhysio } from "./dormancy.ts";
+import type { Domain } from "../chemistry/phase12.ts";
+import { isVirusKind, stepViruses, virusGenome } from "./euk-virus.ts";
 import { phageDefence, receptorSpread, stepPhages, type PhageHost } from "./phage.ts";
 import { cheatsSignal, heardLevel, producesSignal, quorumStep, signalCarbon, signalChannel } from "./signals.ts";
-import type { BiofilmPatch, FreePhage, MicrobialView, PhageGenome, PhysioState, RngLike } from "./types.ts";
+import type { BiofilmPatch, FreePhage, MicrobialView, PhageGenome, PhysioState, RngLike, VirusKind } from "./types.ts";
 
 export type MicroBody = {
   id: number;
@@ -23,6 +25,9 @@ export type MicroBody = {
   life: number;
   sense: number;
   photo: number;
+  graze?: number;
+  hunt?: number;
+  filter?: number;
   energy: number;
   reduced: number;
   biomass: number;
@@ -41,6 +46,7 @@ export type MicroBody = {
   heatHurt: number;
   phHurt: number;
   genes?: PackedGenome;
+  domain?: Domain;
 };
 
 export type MicroStep = {
@@ -113,6 +119,17 @@ export class MicrobialProcesses {
     }
   }
 
+  /** Phase 21A: viruses of complex cells, each next to one of the given hosts. */
+  seedViruses(kind: VirusKind, n: number, rng: RngLike, anchors: { x: number; y: number; lineage: number; armor: number }[]) {
+    if (anchors.length === 0) return;
+    for (let i = 0; i < n; i++) {
+      const host = anchors[Math.floor(rng.next() * anchors.length)]!;
+      const ang = rng.next() * Math.PI * 2;
+      const [cos, sin] = [Math.cos(ang), Math.sin(ang)];
+      this.phages.push({ id: this.nextId++, x: host.x + cos * 18, y: host.y + sin * 18, vx: cos * 8, vy: sin * 8, age: 0, genome: virusGenome(kind, host, rng) });
+    }
+  }
+
   capture(): FreePhage[] {
     return this.phages.map((p) => ({ ...p, genome: { ...p.genome } }));
   }
@@ -122,6 +139,7 @@ export class MicrobialProcesses {
     if (!raw) return;
     for (const p of raw) {
       if (!p?.genome || typeof p.x !== "number" || typeof p.y !== "number") continue;
+      if (p.genome.kind !== undefined && !isVirusKind(p.genome.kind)) continue;
       const id = typeof p.id === "number" ? p.id : this.nextId++;
       this.phages.push({
         id,
@@ -206,11 +224,15 @@ export class MicrobialProcesses {
         energy: o.energy,
         infection: o.infection,
         lysogenic: o.lysogenic,
+        domain: o.domain,
+        engulf: Math.max(o.graze ?? 0, o.hunt ?? 0, o.filter ?? 0),
       });
     }
     const sub = Math.min(4, Math.max(1, Math.ceil(input.dt / 0.05)));
     const h = input.dt / sub;
-    let phages = this.phages;
+    const viral = this.phages.some((p) => p.genome.kind) || hosts.some((x) => x.infection?.genome.kind);
+    let phages = viral ? this.phages.filter((p) => !p.genome.kind) : this.phages;
+    let viruses = viral ? this.phages.filter((p) => p.genome.kind) : [];
     let nextId = this.nextId;
     for (let s = 0; s < sub; s++) {
       const result = stepPhages({ phages, hosts, dt: h, rng: input.rng, nextId, flow: input.flow });
@@ -235,7 +257,22 @@ export class MicrobialProcesses {
       }
       if (result.inductions > 0) input.say("phageInduction", "Спящий фаг проснулся");
       if (result.infected.length > 2) input.say("phageInfection", "Фаг сел на клетку");
+      if (!viral) continue;
+      const v = stepViruses({ viruses, hosts, dt: h, rng: input.rng, nextId, flow: input.flow });
+      viruses = v.viruses;
+      nextId = v.nextId;
+      for (const id of v.lysis) {
+        const o = byId.get(id);
+        if (!o || o.dead) continue;
+        o.infection = null;
+        input.kill(o);
+        this.lysisWindow++;
+        input.say("virusLysis", "Гигантский вирус разорвал сложную клетку");
+      }
+      if (v.budded > 0) input.say("virusBudding", "Вирус в оболочке отпочковался от живой клетки");
     }
+    // ids only grow, so sorting by id keeps the newest particles of both lists under the common limit
+    if (viral) phages = [...phages, ...viruses].sort((a, b) => a.id - b.id);
     if (phages.length > MAX_PHAGE) phages = phages.slice(phages.length - MAX_PHAGE);
     this.phages = phages;
     this.nextId = nextId;
@@ -244,6 +281,7 @@ export class MicrobialProcesses {
       if (!o || o.dead) continue;
       o.infection = host.infection;
       o.lysogenic = host.lysogenic;
+      if (viral && host.infection?.genome.kind) o.energy = host.energy;
     }
   }
 
@@ -280,6 +318,7 @@ export class MicrobialProcesses {
   }
 
   view(orgs: MicroBody[], eps: number, signal: number): MicrobialView {
+    const viruses = this.phages.filter((p) => p.genome.kind).length;
     let biofilm = 0;
     let attached = 0;
     let free = 0;
@@ -309,7 +348,7 @@ export class MicrobialProcesses {
       freeBiomass: free,
       eps,
       signal,
-      phages: this.phages.length,
+      phages: this.phages.length - viruses,
       infected,
       lysogenic,
       lysisRate: this.lysisWindow / Math.max(0.25, this.lysisTime),
@@ -319,7 +358,8 @@ export class MicrobialProcesses {
       cheaters: cheat,
       quorum,
       patches: this.patches.length,
-      phageDiversity: receptorSpread(this.phages),
+      phageDiversity: receptorSpread(viruses > 0 ? this.phages.filter((p) => !p.genome.kind) : this.phages),
+      ...(viruses > 0 ? { viruses } : {}),
     };
   }
 

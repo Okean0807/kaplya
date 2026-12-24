@@ -102,17 +102,20 @@ const interventions: Record<number, (w: World) => void> = {
 
 type Pinned = Omit<Hashes, "restored">;
 
+// Phase 21A golden master (A032): bacteriophages and the host genes they carry are limited to bacteria, so phages, random draws and
+// trajectories differ from the first seconds. The format of a drop without the new viruses is the same, and
+// `restored === continuous` still holds. The Phase 16 hashes were pinned at SCIENCE_FINGERPRINT = "35b4b337".
 // Phase 16 golden master (anisotropic vertical diffusion XY explicit + Z TDMA with H_eff, nz-invariant gas exchange
 // and pipette kernel, GRID_NZ = 6; A021). Previous Phase 15 hashes were pinned at SCIENCE_FINGERPRINT = "91cf7c6d"
 // (GRID_NZ = 4, A020 parasite/sip C/N/P transfer);
 // `legacyCapture` / `legacyContinuous` still hash capture() without the trailing stage-R `exact` block.
 // `restored === continuous` holds for all five scenarios.
 const GOLDEN: Record<string, Pinned> = {
-  "sandbox-1": { capture: "51aec702", snapshot: "7d94ec58", continuous: "7f512cd7", legacyCapture: "374dbda6", legacyContinuous: "5823af8c" },
-  "sandbox-7": { capture: "6e9e5f8f", snapshot: "32c590ad", continuous: "dbb129b6", legacyCapture: "cfca7f27", legacyContinuous: "28c15c71" },
-  "sandbox-42": { capture: "b2229aae", snapshot: "a9d106c3", continuous: "48f1f6e7", legacyCapture: "6c923666", legacyContinuous: "84d4a599" },
-  "laboratory-7": { capture: "5593b153", snapshot: "3065b0de", continuous: "7b2be675", legacyCapture: "a1699f13", legacyContinuous: "06b87847" },
-  "sandbox-7-interventions": { capture: "a90db448", snapshot: "387205f0", continuous: "9dea0d54", legacyCapture: "ebcd80e3", legacyContinuous: "eb2e2f24" },
+  "sandbox-1": { capture: "2b670bc1", snapshot: "01828ae2", continuous: "0ff4738e", legacyCapture: "41e13321", legacyContinuous: "b43761cf" },
+  "sandbox-7": { capture: "3731bb57", snapshot: "18bd3eb0", continuous: "df4f686a", legacyCapture: "682fb5e9", legacyContinuous: "d64463c0" },
+  "sandbox-42": { capture: "5d011705", snapshot: "4681e7dd", continuous: "593d050f", legacyCapture: "77fed8c8", legacyContinuous: "a0ec2a8b" },
+  "laboratory-7": { capture: "c07cf820", snapshot: "911c866a", continuous: "ae91ee18", legacyCapture: "bc85085b", legacyContinuous: "8d46d982" },
+  "sandbox-7-interventions": { capture: "71cdd164", snapshot: "26a2ba5e", continuous: "03277a0b", legacyCapture: "5c895c55", legacyContinuous: "6a337430" },
 };
 
 const CASES: Record<string, () => Hashes> = {

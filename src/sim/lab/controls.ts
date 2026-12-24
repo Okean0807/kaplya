@@ -24,6 +24,9 @@ export type LabControls = {
   airflow?: number;
   incline?: number;
   phageCount?: number;
+  /** Phase 21A: viruses of complex cells. */
+  envelopedCount?: number;
+  giantCount?: number;
   populations?: LabPopulation[];
   isolate?: boolean;
   birthCap?: number;
