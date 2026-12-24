@@ -11,7 +11,7 @@ import { bodyPoint, type Body } from "./shape.ts";
 
 type Locus = CellDetails["loci"][number];
 const locus = (name: string, allele: number, present = true) => ({ locus: name, allele, expression: 1, present }) as unknown as Locus;
-const cell = (domain: Domain, loci: Locus[], mobileCount = 0) => ({ id: 5, domain, hue: 120, loci, mobileCount });
+const cell = (domain: Domain, loci: Locus[], mobileCount = 0) => ({ id: 5, domain, hue: 120, loci, mobileCount, dormant: false });
 
 function build(plan: CellPlan) {
   const shop = new Workshop();

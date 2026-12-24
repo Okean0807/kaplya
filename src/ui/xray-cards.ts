@@ -1,12 +1,13 @@
 import type { World } from "../sim/world.ts";
 import type { CellDetails } from "./inspect.ts";
 import type { CellPart } from "./xray-parts.ts";
+import { readBody, type BodyState } from "./xray-rest.ts";
 import { readXrayState, type XrayState } from "./xray-state.ts";
 
 type Pair = readonly [plain: string, science: string];
 
 /** Live numbers of one cell for its cards. */
-export type CellFacts = { s: XrayState; d: CellDetails; sated: boolean };
+export type CellFacts = { s: XrayState; d: CellDetails; body: BodyState; sated: boolean };
 
 type Card = {
   what: Pair;
@@ -37,6 +38,15 @@ const lightNow = ({ s }: CellFacts): Pair => [`Света хватает на ${
 const lightBroken: Pair = ["В темноте клетка не делает себе еду и тратит запасы.", "Без света нет фотосинтеза: клетка расходует резервы."];
 
 const CARDS: Record<CellPart, Card> = {
+  cystWall: {
+    what: ["Толстая броня. Клетка сжалась внутри и пережидает плохое время.", "Многослойная оболочка цисты: покой с почти остановленным обменом."],
+    now: ({ s, body }) =>
+      body.wakeSeconds > 0
+        ? [`Клетка просыпается, ещё около ${Math.ceil(body.wakeSeconds)} с.`, `Выход из покоя: осталось ${body.wakeSeconds.toFixed(1)} с.`]
+        : [body.cyst ? "Клетка спит и почти не тратит запасы." : "Клетка не спит.", `Обмен ${pct(s.activity)} от обычного.`],
+    broken: ["Если проснуться без запаса энергии, клетка снова уснёт или погибнет.", "Выход из покоя тратит энергию; при её нехватке клетка возвращается в покой."],
+    from: "model",
+  },
   slime: {
     what: ["Липкий слой вокруг клетки. Помогает держаться вместе и на дне.", "Внеклеточные полисахариды (ЭПС), основа биоплёнки."],
     now: ({ s, d }) => [`Клетка делает ${word(s.mrna.eps, "мало", "не очень много", "много")} слизи. ${d.attached ? "Она прикреплена." : "Она плавает свободно."}`, `Пул мРНК ЭПС ${pct(s.mrna.eps)}, ЭПС в среде ${d.medium.eps.toFixed(3)}.`],
@@ -145,7 +155,8 @@ const CARDS: Record<CellPart, Card> = {
 
 export function readCellFacts(world: World, d: CellDetails): CellFacts | null {
   const s = readXrayState(world, d);
-  return s ? { s, d, sated: (world.find(d.id)?.sated ?? 0) > 0 } : null;
+  const o = world.find(d.id);
+  return s && o ? { s, d, body: readBody(o), sated: o.sated > 0 } : null;
 }
 
 export const NOT_COUNTED = "Модель отдельно не считает эту часть.";

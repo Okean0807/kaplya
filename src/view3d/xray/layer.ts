@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { buildEukaryote } from "./eukaryote.ts";
+import type { BodyState } from "../../ui/xray-rest.ts";
+import { wrapCyst } from "./cyst.ts";
 import { LiveParts } from "./live.ts";
 import { partsIn, pickZone } from "./parts.ts";
 import type { PartId } from "../../ui/xray-parts.ts";
@@ -35,6 +37,9 @@ export class XrayLayer {
   private shop: Workshop | null = null;
   private live: LiveParts | null = null;
   private visual: Visual | null = null;
+  private body: BodyState | null = null;
+  private opening: ((open: number) => void) | null = null;
+  private opened = 0;
   private thing: ThingParts | null = null;
   private look: ThingVisual | null = null;
   /** The drawn sting of a virus: null, or its progress 0..1. */
@@ -98,6 +103,8 @@ export class XrayLayer {
     this.open(planKey(plan), (shop) => {
       this.thing = null;
       this.live = new LiveParts(shop, plan.domain === "prokaryote" ? buildProkaryote(shop, plan) : buildEukaryote(shop, plan), plan.seed);
+      this.opened = 0;
+      this.opening = plan.cyst ? wrapCyst(shop, plan) : null;
     });
   }
 
@@ -160,8 +167,9 @@ export class XrayLayer {
   }
 
   /** State of the cell to show from now on. */
-  setVisual(v: Visual) {
+  setVisual(v: Visual, body: BodyState) {
     this.visual = v;
+    this.body = body;
   }
 
   /** Forget the smoothed turn, so that the next cell does not spin into place. */
@@ -184,6 +192,11 @@ export class XrayLayer {
     shop.group.rotation.y = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
+    if (this.opening && this.body && !dead) {
+      const want = this.body.waking;
+      this.opened = this.still ? want : this.opened + (want - this.opened) * (1 - Math.exp(-dt * 5));
+      this.opening(this.opened);
+    }
     if (this.thing) {
       if (!this.still && !paused && !dead) this.clock += dt;
       if (this.look) this.thing.follow?.(this.look);

@@ -11,13 +11,15 @@ export type CellPlan = {
   wall: boolean;
   tail: boolean;
   plasmids: number;
+  /** At rest, in its armour. */
+  cyst: boolean;
   /** Share of the small parts that is drawn. */
   detail: number;
 };
 
 export const DETAIL: Record<QualityLevel, number> = { low: 0.4, medium: 0.75, high: 1 };
 
-export function planOf(d: Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "mobileCount">, level: QualityLevel): CellPlan {
+export function planOf(d: Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "mobileCount" | "dormant">, level: QualityLevel): CellPlan {
   const strong = (locus: string, min: number) => d.loci.some((l) => l.locus === locus && l.present && l.allele * Math.min(1, l.expression) >= min);
   return {
     domain: d.domain,
@@ -25,8 +27,9 @@ export function planOf(d: Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "
     seed: d.id,
     green: strong("photo", 0.4),
     wall: strong("armor", 0.1),
-    tail: strong("speed", 0.25),
+    tail: !d.dormant && strong("speed", 0.25),
     plasmids: d.domain === "prokaryote" ? Math.min(3, d.mobileCount) : 0,
+    cyst: d.dormant,
     detail: DETAIL[level],
   };
 }

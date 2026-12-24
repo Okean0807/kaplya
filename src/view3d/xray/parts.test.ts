@@ -3,21 +3,25 @@ import { describe, it } from "node:test";
 import * as THREE from "three";
 import { PART_IDS, PART_NAME, partName, type PartId } from "../../ui/xray-parts.ts";
 import { buildEukaryote } from "./eukaryote.ts";
+import { wrapCyst } from "./cyst.ts";
 import { Workshop } from "./paint.ts";
 import { partsIn, pickZone, type Zone } from "./parts.ts";
 import type { CellPlan } from "./plan.ts";
 import { buildProkaryote } from "./prokaryote.ts";
 
-const FULL: CellPlan = { domain: "eukaryote", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, detail: 1 };
+const FULL: CellPlan = { domain: "eukaryote", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, cyst: false, detail: 1 };
 const PLANS: [string, CellPlan][] = [
   ["green complex cell", FULL],
   ["bare complex cell", { ...FULL, green: false, wall: false, tail: false, detail: 0.4 }],
   ["green bacterium", { ...FULL, domain: "prokaryote" }],
   ["bare bacterium", { ...FULL, domain: "prokaryote", green: false, wall: false, tail: false, plasmids: 0, detail: 0.4 }],
+  ["cyst of a complex cell", { ...FULL, tail: false, cyst: true }],
+  ["resting bacterium", { ...FULL, domain: "prokaryote", tail: false, cyst: true, plasmids: 1 }],
 ];
 function shopOf(plan: CellPlan) {
   const shop = new Workshop();
   (plan.domain === "prokaryote" ? buildProkaryote : buildEukaryote)(shop, plan);
+  if (plan.cyst) wrapCyst(shop, plan)(0);
   return shop;
 }
 const EYE = new THREE.Vector3(0.3, 2.9, 2);

@@ -39,9 +39,14 @@ export function bodyPoint(b: Body, dx: number, dy: number, dz: number, inset: nu
   return out.set(dx * b.x * k - dx * inset, dy * (b.y * k - inset), dz * (b.z * k - inset));
 }
 
+/** Part of the way around the section, as angles from the front end. */
+export type Arc = readonly [from: number, to: number];
+const ROUND: Arc = [0, Math.PI * 2];
+
 /** Lower half of the surface, moved inwards by `inset`. `top` lifts the edge above the section plane (radians). */
-export function shellGeometry(b: Body, inset: number, seg: number, top = 0): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(1, seg, Math.max(10, Math.round(seg / 2)), 0, Math.PI * 2, Math.PI / 2 - top, Math.PI / 2 + top);
+export function shellGeometry(b: Body, inset: number, seg: number, top = 0, arc = ROUND): THREE.BufferGeometry {
+  const n = Math.max(6, Math.round((seg * (arc[1] - arc[0])) / (Math.PI * 2)));
+  const g = new THREE.SphereGeometry(1, n, Math.max(10, Math.round(seg / 2)), Math.PI - arc[1], arc[1] - arc[0], Math.PI / 2 - top, Math.PI / 2 + top);
   const p = g.attributes.position!;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -54,12 +59,12 @@ export function shellGeometry(b: Body, inset: number, seg: number, top = 0): THR
 }
 
 /** Flat ring of the section between two insets: the cut edge of a wall or membrane. */
-export function rimGeometry(b: Body, outer: number, inner: number, y: number, seg: number): THREE.BufferGeometry {
+export function rimGeometry(b: Body, outer: number, inner: number, y: number, seg: number, arc = ROUND): THREE.BufferGeometry {
   const pos: number[] = [];
   const idx: number[] = [];
   const v = new THREE.Vector3();
   for (let i = 0; i <= seg; i++) {
-    const a = (i / seg) * Math.PI * 2;
+    const a = arc[0] + (i / seg) * (arc[1] - arc[0]);
     for (const inset of [outer, inner]) {
       bodyPoint(b, Math.cos(a), 0, Math.sin(a), inset, v);
       pos.push(v.x, y, v.z);

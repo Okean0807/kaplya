@@ -45,6 +45,7 @@ import { visualOf } from "./xray/visual.ts";
 import { readXrayState } from "../ui/xray-state.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
 import { isPresent, type Thing } from "../ui/xray-target.ts";
+import { readBody } from "../ui/xray-rest.ts";
 import { readThingFacts } from "../ui/xray-things.ts";
 import { pickThing, placeThing, THING_RADIUS } from "./things.ts";
 import { thingPlanOf, thingVisualOf } from "./xray/thing-plan.ts";
@@ -578,7 +579,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         xrayPlanAt = t;
         xray.setPlan(planOf(details, level));
       }
-      if (state) xray.setVisual(visualOf(state));
+      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!));
     }
   };
 

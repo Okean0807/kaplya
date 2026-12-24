@@ -2,6 +2,7 @@ type Pair = readonly [plain: string, science: string];
 
 /** Parts of a cell that can be picked, in the order of the list on the screen. */
 const CELL_PART = {
+  cystWall: ["Броня спящей клетки", "Оболочка цисты"],
   slime: ["Слизь снаружи", "Капсула (ЭПС)"],
   wall: ["Прочная стенка", "Клеточная стенка"],
   membrane: ["Оболочка клетки", "Плазматическая мембрана"],
