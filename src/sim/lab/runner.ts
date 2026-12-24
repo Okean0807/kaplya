@@ -1,4 +1,5 @@
 import { CX, CY, PRESETS, World } from "../world.ts";
+import { speciesByName } from "../world/species21.ts";
 import { substanceOf } from "../chemistry/substances.ts";
 import type { DisturbanceKind } from "../ecology/disturbance.ts";
 import type { LabControls } from "./controls.ts";
@@ -72,6 +73,8 @@ export function initialStateOf(def: ExperimentDefinition): InitialState {
         { preset: "ambush", count: pick("population.ambush") },
         { preset: "parasite", count: pick("population.parasite") },
         { preset: "grazer", count: pick("population.grazer") },
+        { preset: "archaeon", count: pick("population.archaea") },
+        { preset: "yeast", count: pick("population.yeast") },
       ].filter((row) => row.count > 0)
     : [{ preset: "genesis", count: 0 }];
   return {
@@ -183,7 +186,7 @@ function applyIntervention(world: World, iv: ExperimentIntervention) {
   else if (iv.type === "ADD_NUTRIENT") world.disturb("nutrientPulse");
   else if (iv.type === "ADD_ORGANISMS") {
     const name = typeof p.preset === "string" ? p.preset : "algae";
-    world.introduce(PRESETS[name] ?? PRESETS.algae);
+    world.introduce(speciesByName(name) ?? PRESETS.algae);
   } else if (iv.type === "REMOVE_ORGANISMS") world.bottleneck(num("keep", 8));
   else if (iv.type === "CHANGE_TEMPERATURE") world.applyLabControls({ temperatureC: num("celsius", 20), book: false });
   else if (iv.type === "CHANGE_HUMIDITY") world.applyLabControls({ humidity: num("humidity", 0.5), book: false });

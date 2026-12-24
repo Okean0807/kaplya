@@ -66,6 +66,7 @@ export function returnRefusal(world: World, cellId: number, action: DropReturn, 
   if (world.selectedId !== cellId) return "В капле выбрана другая клетка.";
   if (action.type === "phage") {
     if (o.domain === "eukaryote") return LOCAL_ONLY.virus;
+    if (o.domain === "archaea") return "Бактериофаг заражает только бактерии, а это архея.";
     if (o.infection) return "Клетка уже заражена.";
   }
   return null;

@@ -3,6 +3,7 @@ import type { ScalarField } from "../physics/diffusion.ts";
 import { clusterPatches, erodeMatrix, matrixResistance, type PatchCell } from "./biofilm.ts";
 import { metabolismScale, stepPhysio } from "./dormancy.ts";
 import type { Domain } from "../chemistry/phase12.ts";
+import type { CellForm } from "../chemistry/phase21.ts";
 import { isVirusKind, stepViruses, virusGenome } from "./euk-virus.ts";
 import { phageDefence, receptorSpread, stepPhages, type PhageHost } from "./phage.ts";
 import { cheatsSignal, heardLevel, producesSignal, quorumStep, signalCarbon, signalChannel } from "./signals.ts";
@@ -47,12 +48,15 @@ export type MicroBody = {
   phHurt: number;
   genes?: PackedGenome;
   domain?: Domain;
+  form?: CellForm;
 };
 
 export type MicroStep = {
   dt: number;
   orgs: MicroBody[];
   harsh: boolean;
+  /** Phase 21B: harsh for a cell that tolerates salt. Absent: the same as `harsh`. */
+  harshNoSalt?: boolean;
   volumeUl: number;
   signals: [ScalarField, ScalarField, ScalarField];
   sampleSignal: (o: MicroBody) => [number, number, number];
@@ -159,7 +163,7 @@ export class MicrobialProcesses {
     let woke = 0;
     for (const o of input.orgs) {
       if (o.dead) continue;
-      const result = stepPhysio(o, input.harsh, input.dt, () => input.rng.next());
+      const result = stepPhysio(o, o.domain === "archaea" ? (input.harshNoSalt ?? input.harsh) : input.harsh, input.dt, () => input.rng.next());
       if (result === "slept") slept++;
       if (result === "woke") woke++;
       const scale = metabolismScale(o.physio);
@@ -226,6 +230,7 @@ export class MicrobialProcesses {
         lysogenic: o.lysogenic,
         domain: o.domain,
         engulf: Math.max(o.graze ?? 0, o.hunt ?? 0, o.filter ?? 0),
+        walled: o.form === "yeast",
       });
     }
     const sub = Math.min(4, Math.max(1, Math.ceil(input.dt / 0.05)));

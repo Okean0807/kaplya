@@ -35,7 +35,7 @@ export function planOf(d: PlanSource, level: QualityLevel, kind = kindOf(d)): Ce
     green: strong("photo", 0.4),
     wall: strong("armor", 0.1),
     tail: !d.dormant && strong("speed", 0.25),
-    plasmids: d.domain === "prokaryote" ? Math.min(3, d.mobileCount) : 0,
+    plasmids: d.domain !== "eukaryote" ? Math.min(3, d.mobileCount) : 0,
     cyst: d.dormant,
     biofilm: d.attached && !d.dormant,
     detail: DETAIL[level],

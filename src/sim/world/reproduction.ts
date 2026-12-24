@@ -2,6 +2,7 @@ import { maintenanceFactor } from "../physics/biomass.ts";
 import { simRandom } from "../physics/rng.ts";
 import { poolCarbon } from "../chemistry/environment.ts";
 import { type DeathCause } from "../chemistry/metabolism.ts";
+import { sameKind } from "../chemistry/phase21.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../chemistry/phase17.ts";
 import { hostsBacteriophage } from "../microbial/phage.ts";
 import { canMate, encodeTraits, geneticDistance, reproductiveCompatibility, type PackedGenome } from "../genetics/genome.ts";
@@ -104,7 +105,7 @@ export function pickMate(w: World, o: Organism): Organism | null  {
   let best: Organism | null = null;
   let bestD = 99;
   for (const n of w.near) {
-    if (n.dead || n.id === o.id || n.dormant || n.energy < 36 || n.age < 6) continue;
+    if (n.dead || n.id === o.id || n.dormant || n.energy < 36 || n.age < 6 || !sameKind(n, o)) continue;
     if (w.mated.has(n.id) || n.latch > 0.7) continue;
     w.ensureGenes(n);
     if (!canMate(n.genes)) continue;
@@ -200,7 +201,7 @@ export function releaseBody(w: World, o: Organism) {
 }
 
 export function placeChild(w: World, parent: Organism, g: Genome, generation: number, energy: number, genes?: PackedGenome) {
-  const o = w.makeOrg(g, parent.lineage, generation, genes, parent.domain);
+  const o = w.makeOrg(g, parent.lineage, generation, genes, parent.domain, parent.form);
   o.parentId = parent.id;
   const ang = simRandom() * Math.PI * 2;
   o.x = parent.x + Math.cos(ang) * (parent.radius + 4);
@@ -287,6 +288,7 @@ export function launchSpore(w: World, parent: Organism, g: Genome, genes?: Packe
     p: share("reducedP"),
     genes,
     domain: parent.domain,
+    ...(parent.form ? { form: parent.form } : {}),
   });
   w.burst(parent.x, parent.y, g.hue);
 }

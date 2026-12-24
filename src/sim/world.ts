@@ -11,7 +11,9 @@ import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
 export * from "./world/shared.ts";
 import type { Domain } from "./chemistry/phase12.ts";
-import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, GENE_KEYS, HARD_CAP, MAX_MOTES, PRESETS, SAVE_KEY, SAVE_KEY_V1, TECHNICAL_CAP, VOL_MIN, bodyStores, clamp, emptyHgt, emptyHist, freshPhysio, presetDomain, radiusOf, roleOf } from "./world/shared.ts";
+import { sameKind, type CellForm } from "./chemistry/phase21.ts";
+import { foundingKind, speciesByName } from "./world/species21.ts";
+import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, GENE_KEYS, HARD_CAP, MAX_MOTES, PRESETS, SAVE_KEY, SAVE_KEY_V1, TECHNICAL_CAP, VOL_MIN, bodyStores, clamp, emptyHgt, emptyHist, freshPhysio, radiusOf, roleOf } from "./world/shared.ts";
 import type { EcologyView, ExchangeMode, FieldView, GeneParcel, GeneticsView, Genome, HgtKind, HgtView, HistSample, Lineage, MediumView, Mote, Organism, ParcelKind, PedigreeNode, PhysicsView, Pilus, SeasonId, SimEvent, SimMode, SimSpeed, Snapshot, Spark, Spore, Toxin, WeatherId, WorldEvent } from "./world/shared.ts";
 import type { LabControls, LabPopulation } from "./lab/controls.ts";
 import { biomassPg } from "./physics/biomass.ts";
@@ -637,7 +639,7 @@ export class World {
   /** Phase 21A: viruses of complex cells, only near cells that can host them. Returns the number released; 0 without a host. */
   releaseViruses(kind: VirusKind, count: number, x: number, y: number, reach = Infinity): number {
     const n = Math.min(60, Math.max(0, Math.floor(count)));
-    const anchors = this.orgs.filter((o) => !o.dead && Math.hypot(o.x - x, o.y - y) <= reach && hostsVirus(kind, { domain: o.domain, engulf: Math.max(o.graze, o.hunt, o.filter) }));
+    const anchors = this.orgs.filter((o) => !o.dead && Math.hypot(o.x - x, o.y - y) <= reach && hostsVirus(kind, { domain: o.domain, engulf: Math.max(o.graze, o.hunt, o.filter), walled: o.form === "yeast" }));
     if (n === 0 || anchors.length === 0) return 0;
     bindSimRng(this.rng);
     this.microbes.seedViruses(kind, n, { next: () => simRandom(), gauss: () => simGauss() }, anchors);
@@ -651,10 +653,12 @@ export class World {
   }
 
   /** @internal world module */
-  inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome; domain: Domain } {
+  inoculate(preset: Genome, amp: number): { traits: Genome; genes: PackedGenome; domain: Domain; form?: CellForm } {
     const born = mutateGenes(encodeTraits(preset), amp, this.geneRng(), 0);
+    const kind = foundingKind(preset);
+    if (kind.form === "yeast") born.genome.mode = "budding";
     const ph = realize(born.genome, NEUTRAL);
-    return { traits: this.traitsFromPhenotype(preset, ph), genes: born.genome, domain: presetDomain(preset) };
+    return { traits: this.traitsFromPhenotype(preset, ph), genes: born.genome, ...kind };
   }
 
   /** `zUm`: height above the substrate; without it the cell starts where makeOrg puts it. */
@@ -663,7 +667,7 @@ export class World {
     bindSimRng(this.rng);
     const born = this.inoculate(preset, 0.05);
     const id = this.foundLineage(born.traits, 1, true, null, born.genes);
-    const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain);
+    const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain, born.form);
     o.x = x;
     o.y = y;
     if (zUm !== undefined && Number.isFinite(zUm)) o.z = zUm;
@@ -703,6 +707,10 @@ export class World {
   private forceCross(a: Organism, b: Organism) {
     if (a.dormant || b.dormant) {
       this.pushEvent("Циста не скрещивается");
+      return;
+    }
+    if (!sameKind(a, b)) {
+      this.pushEvent("Эти клетки слишком разные: скрестить их нельзя");
       return;
     }
     if (this.living() >= this.birthCap) {
@@ -810,7 +818,7 @@ export class World {
     if (this.living() >= this.birthCap) return -1;
     const born = this.inoculate(preset, 0.04);
     const id = this.foundLineage(born.traits, 1, true, null, born.genes);
-    const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain);
+    const o = this.makeOrg(born.traits, id, 1, born.genes, born.domain, born.form);
     o.x = x;
     o.y = y;
     o.energy = 36;
@@ -1038,7 +1046,7 @@ export class World {
     for (const row of rows) requested += Math.max(0, Math.floor(row.count));
     if (requested > this.birthCap) this.setBirthCap(requested);
     for (const row of rows) {
-      const preset = PRESETS[row.preset];
+      const preset = speciesByName(row.preset);
       if (!preset) continue;
       const n = Math.max(0, Math.floor(row.count));
       const id = this.foundLineage(preset, 1, false, null);
@@ -1783,7 +1791,7 @@ export class World {
 
   private seed(base: Genome, lineage: number, generation: number, amp: number) {
     const born = this.inoculate(base, amp);
-    const o = this.makeOrg(born.traits, lineage, generation, born.genes, born.domain);
+    const o = this.makeOrg(born.traits, lineage, generation, born.genes, born.domain, born.form);
     const p = this.randomPoint(o.radius + 8);
     o.x = p.x;
     o.y = p.y;
@@ -1794,7 +1802,7 @@ export class World {
   }
 
   /** @internal world module */
-  makeOrg(g: Genome, lineage: number, generation: number, genes: PackedGenome | undefined, domain: Domain): Organism {
+  makeOrg(g: Genome, lineage: number, generation: number, genes: PackedGenome | undefined, domain: Domain, form?: CellForm): Organism {
     return {
       ...g,
       id: this.nextOrg++,
@@ -1835,6 +1843,7 @@ export class World {
       lastZone: "",
       ...freshPhysio(),
       domain,
+      ...(form ? { form } : {}),
     };
   }
 

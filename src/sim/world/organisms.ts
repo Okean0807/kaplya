@@ -7,6 +7,7 @@ import { UM_PER_WORLD } from "../physics/units.ts";
 import { mobilityFactor } from "../physics/viscosity.ts";
 import { poolCarbon } from "../chemistry/environment.ts";
 import { assimilate } from "../chemistry/metabolism.ts";
+import { toleranceOf } from "../chemistry/phase21.ts";
 import { PERSISTER_AGE_RATE, domainSensitivity } from "../chemistry/phase12.ts";
 import { metabolismScale } from "../microbial/dormancy.ts";
 import {
@@ -430,6 +431,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   o.biomass = biomassPg(o.radius);
   o.density = densityOf(o.photo, o.spore);
   const mass = maintenanceFactor(o.radius, radiusOf(0.4));
+  const tolerance = toleranceOf(o.domain, o.form);
   const meta = assimilate(
     {
       photo: o.photo,
@@ -471,6 +473,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
       venoms: w.venoms,
       toxinCost: toxinLoad(w, o),
       limitation: "multiplicative",
+      ...(tolerance ? { tolerance } : {}),
     },
     mass,
     o.energy,

@@ -25,18 +25,15 @@ export function containPhage(w: World, p: { x: number; y: number; vx: number; vy
 }
 
 export function tickMicrobes(w: World, dt: number) {
-  const harsh =
-    w.weather === "snow" ||
-    w.weather === "frost" ||
-    w.temp < 0.72 ||
-    w.salt > 0.62 ||
-    (w.weather === "drought" && w.salt > 0.4);
+  const harshNoSalt = w.weather === "snow" || w.weather === "frost" || w.temp < 0.72;
+  const harsh = harshNoSalt || w.salt > 0.62 || (w.weather === "drought" && w.salt > 0.4);
   const foot = w.geometry.footprintRadiusWorld;
   const height = w.geometry.heightUm;
   w.microbes.tick({
     dt,
     orgs: w.orgs,
     harsh,
+    harshNoSalt,
     volumeUl: w.geometry.volumeUl,
     signals: [w.chemicals.signalA, w.chemicals.signalB, w.chemicals.signalC],
     sampleSignal: (o) => {

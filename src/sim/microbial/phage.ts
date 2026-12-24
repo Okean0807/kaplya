@@ -19,6 +19,8 @@ export type PhageHost = {
   domain?: Domain;
   /** Phase 21A: how much the cell lives by swallowing food, 0..1. */
   engulf?: number;
+  /** Phase 21B: a chitin wall keeps the viruses of complex cells out. */
+  walled?: boolean;
 };
 
 const GRID = 36;

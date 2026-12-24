@@ -1,0 +1,31 @@
+import type { Domain } from "../chemistry/phase12.ts";
+import type { CellForm } from "../chemistry/phase21.ts";
+import { finishGenome, PRESETS, presetDomain, type Genome } from "./shared.ts";
+
+/**
+ * Phase 21B: species that never enter a drop by themselves, only by seeding. They are kept out of PRESETS on purpose: that list
+ * also decides the domain of cells in old saves (`inferDomain`), the starting pond and the benchmark scene.
+ */
+export const NEW_SPECIES: Record<"archaeon" | "yeast", { genome: Genome; domain: Domain; form?: CellForm }> = {
+  archaeon: {
+    genome: finishGenome({ photo: 0.02, scavenge: 0.7, speed: 0.3, sense: 0.5, size: 0.22, armor: 0.6, life: 0.7, mutate: 0.3, hue: 300 }),
+    domain: "archaea",
+  },
+  yeast: {
+    genome: finishGenome({ photo: 0.02, scavenge: 0.72, sip: 0.3, speed: 0.04, sense: 0.4, size: 0.4, armor: 0.55, life: 0.6, mutate: 0.36, hue: 48 }),
+    domain: "eukaryote",
+    form: "yeast",
+  },
+};
+
+const BY_OBJECT = new Map(Object.values(NEW_SPECIES).map((s) => [s.genome, s]));
+
+export function speciesByName(name: string): Genome | undefined {
+  return PRESETS[name] ?? (name === "archaeon" || name === "yeast" ? NEW_SPECIES[name].genome : undefined);
+}
+
+/** Domain and form of a founding genome object. */
+export function foundingKind(g: Genome): { domain: Domain; form?: CellForm } {
+  const s = BY_OBJECT.get(g);
+  return s ? { domain: s.domain, ...(s.form ? { form: s.form } : {}) } : { domain: presetDomain(g) };
+}

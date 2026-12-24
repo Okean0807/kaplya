@@ -1,6 +1,7 @@
 import * as particles from "./particles.ts";
 import { biomassPg } from "../physics/biomass.ts";
 import { densityOf } from "../physics/sediment.ts";
+import type { Domain } from "../chemistry/phase12.ts";
 import { ChemicalEnvironment, poolCarbon } from "../chemistry/environment.ts";
 import { encodeTraits } from "../genetics/genome.ts";
 import { MicrobialProcesses } from "../microbial/processes.ts";
@@ -10,6 +11,8 @@ import { normalizeMol } from "./molecular.ts";
 import type { World } from "../world.ts";
 import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, inferDomain, nearestSpeed, radiusOf, seasonOf } from "./shared.ts";
 import type { ExchangeMode, FieldView, HgtKind, Lineage, Mote, Organism, SeasonId, SimMode, Spore, WeatherId, WorldEvent } from "./shared.ts";
+
+const isDomain = (d: unknown): d is Domain => d === "eukaryote" || d === "prokaryote" || d === "archaea";
 
 export function capture(w: World) {
   return {
@@ -314,7 +317,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
       p: typeof s.p === "number" ? s.p : 0,
       genes: s.genes,
       domain:
-        s.domain === "eukaryote" || s.domain === "prokaryote"
+        isDomain(s.domain)
           ? s.domain
           : (s.origin as Partial<Organism> | undefined)?.domain ?? inferDomain(w.lineages.get(s.lineage)?.proto ?? exactGenome(s.genome ?? {})),
     }));
@@ -489,7 +492,8 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     aggregate: typeof raw.aggregate === "number" ? raw.aggregate : 0,
     phys: normalizePhys(raw.phys),
     // Phase 12 (A017): an old save has no domain; it is derived once from the founder's traits of the lineage
-    domain: raw.domain === "eukaryote" || raw.domain === "prokaryote" ? raw.domain : inferDomain(w.lineages.get(raw.lineage ?? 1)?.proto ?? g),
+    domain: isDomain(raw.domain) ? raw.domain : inferDomain(w.lineages.get(raw.lineage ?? 1)?.proto ?? g),
+    ...(raw.form === "yeast" ? { form: raw.form } : {}),
     // Phase 11: only present in worlds that had copper / a drug
     ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
     ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),

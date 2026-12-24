@@ -3,9 +3,9 @@
  * The droplet model has none of these quantities. This module only starts from a copy of what the model knows about a
  * cell, runs on its own clock and random numbers, and never sees the World.
  */
-import type { Domain } from "../sim/chemistry/phase12.ts";
 import type { CellDetails } from "../ui/inspect.ts";
 import { GENE_PRODUCT, type LabLocus } from "./genes.ts";
+import { planOf, type CellPlan } from "./genes.ts";
 import { createLabRng, nextRandom, type LabRng } from "./rng.ts";
 
 export const LAB_DT = 1 / 30;
@@ -21,7 +21,7 @@ const EXPORT_RATE = 0.8;
 const TL_RATE = 0.1;
 const PROTEIN_DECAY = 0.1;
 const REPAIR_RATE = 0.25;
-const MRNA_DECAY: Record<Domain, number> = { prokaryote: 0.35, eukaryote: 0.18 };
+const MRNA_DECAY: Record<CellPlan, number> = { prokaryote: 0.35, eukaryote: 0.18 };
 
 export type GeneControl = "off" | "low" | "normal" | "high";
 export const CONTROL_FACTOR: Record<GeneControl, number> = { off: 0, low: 0.35, normal: 1, high: 2 };
@@ -53,7 +53,7 @@ export type LabLogItem = { time: number; text: string };
 
 export type CellLab = {
   cellId: number;
-  domain: Domain;
+  domain: CellPlan;
   tick: number;
   time: number;
   rng: LabRng;
@@ -99,7 +99,7 @@ function hashSeed(id: number, lineage: number): number {
 
 /** Copy of the cell at this moment. Nothing in the result refers to `details`. */
 export function createCellLab(details: CellDetails): CellLab {
-  const domain = details.domain;
+  const domain = planOf(details.domain);
   const supply = 0.25 + 0.75 * clamp01(details.energy / 60);
   const genes: LabGene[] = details.loci.map((l) => ({
     locus: l.locus,
@@ -189,7 +189,7 @@ export function translationActivity(lab: CellLab): number {
   return atpFactor(lab.atp) * (1 - lab.tlBlock) * (1 - hijack(lab));
 }
 
-export function mrnaDecayRate(domain: Domain): number {
+export function mrnaDecayRate(domain: CellPlan): number {
   return MRNA_DECAY[domain];
 }
 
