@@ -36,8 +36,9 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 - **Состояние из модели:** разрывы и ремонт ДНК, пять пулов мРНК, трансляция, энергия, дыхание, свет, АФК, повреждение, каталаза, слизь, фаг. Таблица связей: `src/view3d/xray/visual.ts`.
 - **Форма условная:** ядра, аппарата Гольджи, крист и отдельных рибосом в модели нет, подпись на экране это говорит.
-- **Вид по образу жизни (`src/ui/xray-kind.ts`):** амёба, раковинная амёба, инфузория, диатомея, круглая водоросль, жгутиконосец, клетка с ядом; палочка, шарик, спирилла, цианобактерия, паразит с крючками, падальщик. Клетка на стекле лежит в общей слизи, спящая закрыта оболочкой.
+- **Вид по образу жизни (`src/ui/xray-kind.ts`):** амёба, раковинная амёба, инфузория, диатомея, круглая водоросль, жгутиконосец, клетка с ядом; палочка, шарик, спирилла, цианобактерия, паразит с крючками, падальщик; архея и дрожжи. У вирусов сложных клеток свои модели: в оболочке и гигантский. Клетка на стекле лежит в общей слизи, спящая закрыта оболочкой.
 - **Карточки частей (`src/ui/xray-cards.ts`):** нажатие на часть подсвечивает её и отвечает, что это, что с ней сейчас и что будет при поломке. Метки «Из капли», «Так в капле» и «Из учебника» разделяют модель и учебный текст.
+- **«Атлас капли» («Клетки» → «Виды»):** пять групп — живые, спящие, полуживые, неживые, вещества. Образец «Из учебника» открывается в 3D, вид или вирус сеется в каплю одной кнопкой (`src/ui/atlas.ts`). Прион описан карточкой: в капле его нет.
 - **Без WebGL2** те же карточки открываются списком, а для клетки ещё и плоский рисунок.
 - **Быстрые действия:** УФ, H₂O₂, Cu²⁺, антибиотик, фаги (только прокариоты), корм. Во время опыта, протокола и сценария закрыты с объяснением.
 
@@ -57,8 +58,8 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run build` — production Vite + Nitro build (+ optional `DATABASE_URL` migrate)
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
-- `npm run test:sim` — 362 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 488 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets}.test.ts`, `src/cell-lab/*.test.ts`)
+- `npm run test:sim` — 392 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `phase21a`, `phase21b`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
+- `npm run test:platform` — 511 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets,atlas}.test.ts`, `src/cell-lab/*.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)
@@ -69,7 +70,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 ## Docs
 
-Project documentation: [`docs/00-INDEX.md`](docs/00-INDEX.md) (status report, architecture, scientific model `A001–A031`/`L001–L008`, phase history 1–15, dev rules, extension guide, roadmap, changelog, and phase reports including `docs/reports/phase-12-report.md`, `docs/reports/phase-13-report.md`, and `docs/reports/phase-14-report.md`).
+Project documentation: [`docs/00-INDEX.md`](docs/00-INDEX.md) (status report, architecture, scientific model `A001–A035`/`L001–L008`, phase history 1–15, dev rules, extension guide, roadmap, changelog, and phase reports including `docs/reports/phase-12-report.md`, `docs/reports/phase-13-report.md`, and `docs/reports/phase-14-report.md`).
 
 ## Deploy
 

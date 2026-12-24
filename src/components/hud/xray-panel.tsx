@@ -4,7 +4,7 @@ import { XrayParts } from "@/components/hud/xray-parts";
 import { useScience } from "@/components/science-context";
 import type { World } from "@/sim/world";
 import type { CellDetails } from "@/ui/inspect";
-import { XRAY_ACTIONS } from "@/ui/xray-actions";
+import { actionsFor } from "@/ui/xray-actions";
 import { cellCard, readCellFacts } from "@/ui/xray-cards";
 import { isCellPart, type PartId } from "@/ui/xray-parts";
 import { readXrayState, xrayReadings, type Reading } from "@/ui/xray-state";
@@ -90,7 +90,7 @@ export function XrayPanel({
           ))}
         </div>
         <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-2">
-          {XRAY_ACTIONS.map((a) => {
+          {actionsFor(details.domain).map((a) => {
             const refusal = returnRefusal(world, details.id, a.make(strength), busy);
             return (
               <button
@@ -111,8 +111,12 @@ export function XrayPanel({
             result?.text ??
             (strength === 2
               ? "Сильный УФ-луч может убить клетку и соседей."
+              : details.domain === "archaea"
+              ? "Антибиотик почти не действует на архею. Вирусов архей в капле нет."
               : details.domain === "eukaryote"
-              ? "Антибиотик почти не действует на сложную клетку. Вирусы здесь только для бактерий."
+              ? details.form === "yeast"
+                ? "Антибиотик почти не действует. Вирусы не проходят через стенку дрожжей."
+                : "Антибиотик почти не действует на сложную клетку. Вирусы бактерий её не заражают, у неё свои."
               : neighbours > 0
                 ? `Действие заденет и соседей: ${neighbours}.`
                 : "Соседей рядом нет.")}

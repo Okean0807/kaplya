@@ -24,6 +24,15 @@ const PLANS: [string, CellPlan][] = [
     [`${kind}, few details`, { ...FULL, kind, green: false, wall: false, tail: false, detail: 0.4 }],
     [`cyst of ${kind}`, { ...FULL, kind, tail: false, cyst: true }],
   ]),
+  ...(["archaeon", "yeast"] as const).flatMap((kind): [string, CellPlan][] => {
+    const own = { ...FULL, domain: kind === "yeast" ? "eukaryote" : "archaea", kind, tail: kind === "archaeon", ...(kind === "yeast" ? { scars: 6 } : {}) } as const;
+    return [
+      [kind, own],
+      [`${kind}, few details`, { ...own, tail: false, plasmids: 0, scars: 1, detail: 0.4 }],
+      [`${kind} in a biofilm`, { ...own, biofilm: true }],
+      [`cyst of ${kind}`, { ...own, tail: false, cyst: true }],
+    ];
+  }),
   ["cyst of a complex cell", { ...FULL, tail: false, cyst: true }],
   ["resting bacterium", { ...FULL, domain: "prokaryote", kind: "rod", tail: false, cyst: true, plasmids: 1 }],
 ];

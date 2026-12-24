@@ -22,6 +22,7 @@ export type DropReturn =
   | { type: PointReagent; strength: Strength }
   | { type: "uv"; strength: Strength }
   | { type: "phage"; strength: Strength }
+  | { type: "virus"; strength: Strength }
   | { type: "mutate" }
   | { type: "feed" }
   | { type: "shed" };
@@ -30,7 +31,7 @@ export type DropReturn =
 export const LOCAL_ONLY = {
   txBlock: "Модель считает уровни мРНК, но вещества, которое останавливает чтение ДНК, в капле нет.",
   gene: "Модель не умеет менять один выбранный ген. В капле возможна только случайная мутация.",
-  virus: "Кнопка выпускает вирусы бактерий, а это сложная клетка. Её вирус показан только на стенде.",
+  virus: "Кнопка выпускает вирусы бактерий, а это сложная клетка. Её вирусы есть в рентгене и в «Атласе капли».",
 } as const;
 
 /** Concentration of a point dose at the cell, drop units: the same three doses as on the reagent rack. */
@@ -64,6 +65,11 @@ export function returnRefusal(world: World, cellId: number, action: DropReturn, 
   const o = world.find(cellId);
   if (!o || o.dead) return "Этой клетки в капле уже нет.";
   if (world.selectedId !== cellId) return "В капле выбрана другая клетка.";
+  if (action.type === "virus") {
+    if (o.form === "yeast") return "У дрожжей прочная стенка: вирусы внутрь не попадают.";
+    if (o.domain !== "eukaryote") return "Этот вирус заражает только сложные клетки.";
+    if (o.infection) return "Клетка уже заражена.";
+  }
   if (action.type === "phage") {
     if (o.domain === "eukaryote") return LOCAL_ONLY.virus;
     if (o.domain === "archaea") return "Бактериофаг заражает только бактерии, а это архея.";
@@ -93,6 +99,10 @@ export function applyReturn(world: World, cellId: number, action: DropReturn, bu
   if (action.type === "phage") {
     const n = world.releasePhages(PHAGE_COUNT[action.strength], o.x, o.y, 1);
     return n > 0 ? { ok: true, text: `Рядом с клеткой в капле выпущено фагов: ${n}.` } : { ok: false, text: "Капля не приняла фагов." };
+  }
+  if (action.type === "virus") {
+    const n = world.releaseViruses("enveloped", PHAGE_COUNT[action.strength], o.x, o.y, 1);
+    return n > 0 ? { ok: true, text: `Рядом с клеткой в капле выпущено вирусов: ${n}.` } : { ok: false, text: "Капля не приняла вирусы." };
   }
   if (action.type === "uv") {
     const dose = UV_DOSE[action.strength];

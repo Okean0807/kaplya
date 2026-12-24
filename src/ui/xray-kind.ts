@@ -1,10 +1,12 @@
 import type { CellDetails } from "./inspect.ts";
 
-export type CellKind = "rod" | "coccus" | "spirillum" | "cyano" | "parasite" | "scavenger" | "amoeba" | "shelled" | "ciliate" | "diatom" | "alga" | "flagellate" | "stinger";
+export type CellKind = "rod" | "coccus" | "spirillum" | "cyano" | "parasite" | "scavenger" | "amoeba" | "shelled" | "ciliate" | "diatom" | "alga" | "flagellate" | "stinger" | "archaeon" | "yeast";
 
 /** Which textbook cell stands for a cell of the model. It is the closest one by the way of life; the model has no species. */
-export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits">): CellKind {
+export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & { form?: CellDetails["form"] }): CellKind {
   const v = (key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
+  if (d.domain === "archaea") return "archaeon";
+  if (d.form === "yeast") return "yeast";
   if (d.domain !== "eukaryote") {
     if (d.role === "latch") return "parasite";
     if (v("photo") >= 0.4) return "cyano";
@@ -35,4 +37,6 @@ export const KIND_NOTE: Record<CellKind, readonly [plain: string, science: strin
   flagellate: ["Нарисована как жгутиконосец: он плавает и глотает еду", "Образец: гетеротрофный жгутиконосец. Вида в модели нет"],
   stinger: ["Нарисована как клетка с ядовитыми капсулами", "Образец: протист с экструсомами (роль «яд»). Вида в модели нет"],
   diatom: ["Нарисована как диатомея. Кремния в модели нет", "Образец: диатомея (фототроф без спор). Кремния в модели нет"],
+  archaeon: ["Архея: снаружи похожа на бактерию, а устроена иначе", "Образец: архея с S-слоем. Соль, кислота и жар в модели действуют на неё слабее (A034)"],
+  yeast: ["Дрожжи: гриб из одной клетки, растёт почками", "Образец: почкующиеся дрожжи (форма yeast, A035). Спирт модель не считает"],
 };

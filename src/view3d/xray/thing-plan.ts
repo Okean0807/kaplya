@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import type { Thing, ThingKind } from "../../ui/xray-target.ts";
+import { lookOf, type Thing, type ThingLook } from "../../ui/xray-target.ts";
 import type { ThingFacts } from "../../ui/xray-things.ts";
 import type { QualityLevel } from "../quality.ts";
 import { DETAIL } from "./plan.ts";
 
-export type ThingPlan = { thing: ThingKind; seed: number; hue: number; complex: boolean; detail: number };
+export type ThingPlan = { thing: ThingLook; seed: number; hue: number; complex: boolean; detail: number };
 
 /** Numbers of the model that the drawing follows. */
 export type ThingVisual = {
@@ -20,7 +20,7 @@ export type ThingParts = { follow?: (v: ThingVisual) => void; turn?: (seconds: n
 
 export function thingPlanOf(t: Thing, seed: number, level: QualityLevel): ThingPlan {
   const hue = t.kind === "phage" ? 330 : t.kind === "spore" ? t.item.genome.hue : t.item.hue;
-  return { thing: t.kind, seed, hue: Math.round(hue), complex: t.kind === "spore" && t.item.domain === "eukaryote", detail: DETAIL[level] };
+  return { thing: lookOf(t), seed, hue: Math.round(hue), complex: t.kind === "spore" && t.item.domain === "eukaryote", detail: DETAIL[level] };
 }
 
 export function thingVisualOf(f: ThingFacts): ThingVisual {

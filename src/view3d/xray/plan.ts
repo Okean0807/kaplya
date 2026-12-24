@@ -13,6 +13,8 @@ export type CellPlan = {
   wall: boolean;
   tail: boolean;
   plasmids: number;
+  /** Yeast only: collars left by the daughters, with the one of its own birth. */
+  scars?: number;
   /** At rest, in its armour. */
   cyst: boolean;
   /** Sits on the glass, in the common slime. */
@@ -23,7 +25,7 @@ export type CellPlan = {
 
 export const DETAIL: Record<QualityLevel, number> = { low: 0.4, medium: 0.75, high: 1 };
 
-export type PlanSource = Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "mobileCount" | "dormant" | "attached" | "role" | "traits">;
+export type PlanSource = Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "mobileCount" | "dormant" | "attached" | "role" | "traits"> & Partial<Pick<CellDetails, "form" | "children">>;
 
 export function planOf(d: PlanSource, level: QualityLevel, kind = kindOf(d)): CellPlan {
   const strong = (locus: string, min: number) => d.loci.some((l) => l.locus === locus && l.present && l.allele * Math.min(1, l.expression) >= min);
@@ -36,6 +38,7 @@ export function planOf(d: PlanSource, level: QualityLevel, kind = kindOf(d)): Ce
     wall: strong("armor", 0.1),
     tail: !d.dormant && strong("speed", 0.25),
     plasmids: d.domain !== "eukaryote" ? Math.min(3, d.mobileCount) : 0,
+    ...(kind === "yeast" ? { scars: Math.min(6, 1 + (d.children ?? 0)) } : {}),
     cyst: d.dormant,
     biofilm: d.attached && !d.dormant,
     detail: DETAIL[level],

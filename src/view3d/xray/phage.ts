@@ -11,7 +11,7 @@ const V = THREE.Vector3;
 type Loop = { shell: THREE.BufferGeometry; cut: THREE.Vector3[] };
 
 /** Lower part of an icosahedron below the plane y = 0, and the outline of the cut. */
-function halfIcosahedron(r: number, long: number): Loop {
+export function halfIcosahedron(r: number, long: number): Loop {
   const g = new THREE.IcosahedronGeometry(r, 0).toNonIndexed();
   // a corner of the solid points along the tail
   const turn = new THREE.Quaternion().setFromUnitVectors(new V().fromBufferAttribute(g.attributes.position!, 0).normalize(), new V(0, 0, 1));
@@ -41,7 +41,7 @@ function halfIcosahedron(r: number, long: number): Loop {
 }
 
 /** Flat band between the outline scaled by `a` and by `b`. */
-function band(cut: readonly THREE.Vector3[], a: number, b: number, y: number): THREE.BufferGeometry {
+export function band(cut: readonly THREE.Vector3[], a: number, b: number, y: number): THREE.BufferGeometry {
   const pts: THREE.Vector3[] = [];
   cut.forEach((c, i) => {
     const d = cut[(i + 1) % cut.length]!;

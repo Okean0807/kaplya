@@ -122,7 +122,7 @@ export function CellInspector({
         <div className="mt-3 flex flex-col gap-3">
           <div className="flex flex-wrap gap-1 text-[11px]">
             {science ? <Badge>#{details.id}</Badge> : null}
-            <Badge>{domainName(details.domain, science)}</Badge>
+            <Badge>{domainName(details.domain, science, details.form)}</Badge>
             {science ? <Badge>{physioName(details.physio, true)}</Badge> : null}
             <Badge>поколение {details.generation}</Badge>
             <Badge>потомков {details.children}</Badge>
