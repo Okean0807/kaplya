@@ -4,7 +4,7 @@ import type { PartCard } from "@/ui/xray-cards";
 import { partName, type PartId } from "@/ui/xray-parts";
 
 /** The same choice as a tap on the drawing: works from the keyboard and for parts too small for a finger. */
-export function XrayParts({ parts, part, card, onPart }: { parts: readonly PartId[]; part: PartId | null; card: PartCard | null; onPart: (p: PartId | null) => void }) {
+export function XrayParts({ flat, parts, part, card, onPart }: { flat: boolean; parts: readonly PartId[]; part: PartId | null; card: PartCard | null; onPart: (p: PartId | null) => void }) {
   const science = useScience();
   return (
     <div className="flex flex-col gap-2.5">
@@ -26,7 +26,7 @@ export function XrayParts({ parts, part, card, onPart }: { parts: readonly PartI
           <Block title="Если сломать" source={card.fromModel ? "Так в капле" : "Из учебника"} text={card.broken} />
         </article>
       ) : (
-        <p className="text-[11px] leading-tight text-muted">Нажмите на часть рисунка или выберите её здесь.</p>
+        <p className="text-[11px] leading-tight text-muted">{flat ? "Выберите часть, чтобы узнать о ней." : "Нажмите на часть рисунка или выберите её здесь."}</p>
       )}
       <ul className="flex flex-wrap gap-1" aria-label="Части на рисунке">
         {parts.map((id) => (

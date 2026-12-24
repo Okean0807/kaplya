@@ -37,7 +37,7 @@ export function useXrayThing(worldRef: RefObject<World | null>) {
     },
     group: () => (shown.current ? groupOf(shown.current.thing.kind) : null),
     /** Called a few times a second. Tells how the picture must end, once. */
-    tick(science: boolean): "sting" | "fade" | "reloaded" | null {
+    tick(science: boolean, drawn: boolean): "sting" | "fade" | "reloaded" | null {
       const world = worldRef.current;
       if (!world) return null;
       const now = countThings(world);
@@ -55,7 +55,7 @@ export function useXrayThing(worldRef: RefObject<World | null>) {
       if (fate.type === "reloaded") return "reloaded";
       const cellId = "cellId" in fate ? fate.cellId : null;
       const cell = world.find(cellId);
-      show({ ...s, gone: { text: fateText(w.thing.kind, fate, cell ? (world.lineages.get(cell.lineage)?.name ?? null) : null, science), cellId } });
+      show({ ...s, gone: { text: fateText(w.thing.kind, fate, cell ? (world.lineages.get(cell.lineage)?.name ?? null) : null, science, drawn), cellId } });
       return fate.type === "infected" ? "sting" : "fade";
     },
   };

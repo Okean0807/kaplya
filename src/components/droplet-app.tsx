@@ -82,6 +82,7 @@ import { GeneStudy } from "@/components/drawers/gene-study";
 import { XrayBar, type XrayGone } from "@/components/hud/xray-bar";
 import type { PartId } from "@/ui/xray-parts";
 import { XrayThingPanel } from "@/components/hud/xray-thing-panel";
+import { useXrayList } from "@/components/use-xray-list";
 import { useXrayThing } from "@/components/use-xray-thing";
 import { nearestThing, THING_GROUPS, type Thing } from "@/ui/xray-target";
 import { XrayPanel } from "@/components/hud/xray-panel";
@@ -180,6 +181,7 @@ function DropletMain() {
   const topRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<HTMLDivElement>(null);
   const insetsRef = useRef<Insets>({ top: 108, bottom: 168 });
+  const viewInsets = () => (xrayRef.current ? { ...insetsRef.current, top: insetsRef.current.top + XRAY_BAR_PX } : insetsRef.current);
   const toolRef = useRef<Tool>("watch");
   const presetRef = useRef<Genome>(PRESETS.algae);
   const dragRef = useRef<Tool | null>(null);
@@ -402,7 +404,7 @@ function DropletMain() {
     }
 
     const runner = runnerRef.current;
-    stop2dRef.current = bindCanvas(canvas, world, () => insetsRef.current);
+    stop2dRef.current = bindCanvas(canvas, world, viewInsets);
     const readCam = (force = false) => {
       if (!camGate.shouldRun(performance.now(), force)) return;
       const next = getCamera();
@@ -701,7 +703,7 @@ function DropletMain() {
           },
           onPickPart: setXrayPart,
           onDoubleClickThing: (thing) => openThingRef.current(thing),
-          getInsets: () => (xrayRef.current ? { ...insetsRef.current, top: insetsRef.current.top + XRAY_BAR_PX } : insetsRef.current),
+          getInsets: viewInsets,
           quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
         });
         mounted.setMicroscope(microscopeRef.current ? opticalModeRef.current : "sky");
@@ -723,7 +725,7 @@ function DropletMain() {
         setShow3d(false);
         setV3(null);
         if (!disposedRef.current) {
-          stop2dRef.current = bindCanvas(canvas, world, () => insetsRef.current);
+          stop2dRef.current = bindCanvas(canvas, world, viewInsets);
         }
       }
     };
@@ -911,8 +913,9 @@ function DropletMain() {
   function openXray(thing: Thing | null = null) {
     const world = worldRef.current;
     if (!world) return;
-    if (thing && glOk && xrayThing.start(thing)) {
+    if (thing && xrayThing.start(thing)) {
       openedThingRef.current = thing;
+      if (!glOk) focusOnWorld(thing.item.x, thing.item.y, Math.max(getCamera().targetZoom, 5), false);
       showXray();
       return;
     }
@@ -920,13 +923,9 @@ function DropletMain() {
     openedThingRef.current = null;
     const chosen = watchCell(world, world.selectedId);
     if (!chosen) world.selectedId = nearestCell(world, xrayLoss?.x ?? CX, xrayLoss?.y ?? CY);
-    if (!glOk) {
-      // no WebGL2: the flat training stand takes the place of the 3D section
-      sync();
-      setLabCell(readCellDetails(world, world.selectedId));
-      return;
-    }
     xrayWatchRef.current = chosen ?? watchCell(world, world.selectedId);
+    const cell = world.find(world.selectedId);
+    if (!glOk && cell) focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, 5), true);
     showXray();
   }
 
@@ -940,7 +939,7 @@ function DropletMain() {
     if (view3dRef.current) {
       view3dRef.current.setXray(true, openedThingRef.current);
       setV3(view3dRef.current.state());
-    } else {
+    } else if (glOk) {
       xrayFrom2dRef.current = true;
       setView("3d");
     }
@@ -981,7 +980,7 @@ function DropletMain() {
   xrayTickRef.current = () => {
     const world = worldRef.current;
     if (!world || !xrayRef.current) return;
-    const end = xrayThing.tick(science);
+    const end = xrayThing.tick(science, glOk);
     if (end === "reloaded") {
       closeXray();
       return;
@@ -1050,6 +1049,8 @@ function DropletMain() {
   useEffect(() => {
     view3dRef.current?.setXrayPart(xrayPart);
   }, [xrayPart]);
+  const listed = useXrayList(xrayOn && !glOk, cellDetails, xrayThing.open?.thing ?? null);
+  const xrayParts = glOk ? (v3?.xrayParts ?? []) : listed;
   useEffect(() => setXrayPart(null), [xrayOn, cellDetails?.id, xrayThing.open?.thing]);
 
   useEffect(() => {
@@ -1275,20 +1276,14 @@ function DropletMain() {
     const px = clientToWorld(canvas, e.clientX + 1, e.clientY).x - p.x;
     const near = nearestCell(world, p.x, p.y);
     const overCell = near != null && Math.hypot(world.find(near)!.x - p.x, world.find(near)!.y - p.y) < world.find(near)!.radius + 6 * px;
-    const thing = glOk ? THING_GROUPS.map((g) => nearestThing(world, g, p.x, p.y, (overCell ? 4 : 12) * px)).find((t) => t !== null) : null;
+    const thing = THING_GROUPS.map((g) => nearestThing(world, g, p.x, p.y, (overCell ? 4 : 12) * px)).find((t) => t !== null);
     if (thing) {
       openXray(thing);
       return;
     }
     world.selectAt(p.x, p.y);
     const cell = world.selectedId != null ? world.find(world.selectedId) : undefined;
-    if (cell && !cell.dead) {
-      if (glOk) openXray();
-      else {
-        focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, 5), true);
-        syncCam();
-      }
-    }
+    if (cell && !cell.dead) openXray();
     sync();
   }
 
@@ -1613,6 +1608,7 @@ function DropletMain() {
                 counts={xrayThing.counts}
                 onPick={(g) => (g === "cell" ? openXray() : openXray(xrayThing.find(g)))}
                 onNext={nextInXray}
+                onStand={!glOk && cellDetails ? () => setLabCell(cellDetails) : undefined}
                 onClose={closeXray}
               />
             </div>
@@ -2196,12 +2192,12 @@ function DropletMain() {
           </div>
           {xrayOn && xrayThing.open && activeDrawer == null ? (
             <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
-              <XrayThingPanel facts={xrayThing.open.facts} gone={xrayThing.open.gone !== null} parts={v3?.xrayParts ?? []} part={xrayPart} onPart={setXrayPart} />
+              <XrayThingPanel facts={xrayThing.open.facts} gone={xrayThing.open.gone !== null} flat={!glOk} parts={xrayParts} part={xrayPart} onPart={setXrayPart} />
             </div>
           ) : null}
           {xrayOn && !xrayThing.open && cellDetails && worldRef.current && activeDrawer == null ? (
             <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
-              <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} parts={v3?.xrayParts ?? []} part={xrayPart} isBusy={dropBusy} onPart={setXrayPart} onChanged={sync} />
+              <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} flat={!glOk} parts={xrayParts} part={xrayPart} isBusy={dropBusy} onPart={setXrayPart} onChanged={sync} />
             </div>
           ) : null}
           {cellDetails && !(xrayOn && (xrayPart || xrayThing.open)) ? (

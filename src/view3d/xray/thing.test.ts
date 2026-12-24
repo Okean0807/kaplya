@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as THREE from "three";
 import { World } from "../../sim/world.ts";
+import { readCellDetails } from "../../ui/inspect.ts";
+import { kindOf } from "../../ui/xray-kind.ts";
 import { isCellPart, type PartId } from "../../ui/xray-parts.ts";
 import { listThings, nearestThing, THING_GROUPS } from "../../ui/xray-target.ts";
 import { collectParticles, createParticleFrame } from "../data.ts";
 import { pickThing, placeThing } from "../things.ts";
+import { buildCell } from "./cells.ts";
 import { Workshop } from "./paint.ts";
 import { partsIn, pickZone } from "./parts.ts";
-import { thingVisualOf, type ThingPlan } from "./thing-plan.ts";
+import { cellParts, thingParts } from "./part-list.ts";
+import { planOf } from "./plan.ts";
+import { thingPlanOf, thingVisualOf, type ThingPlan } from "./thing-plan.ts";
 import { buildThing } from "./thing.ts";
 
 const base = { seed: 4, hue: 90, complex: false, detail: 1 };
@@ -124,5 +129,31 @@ describe("drawings of things", () => {
     assert.deepEqual(thingVisualOf({ kind: "dna", left: 0.4, seconds: 3, gene: ["", ""], donor: "" }), { left: 0.4, ripe: 1, store: 1 });
     const s = { kind: "spore", name: "", complex: true, ripe: 0.6, left: 0.9, seconds: 500, carbon: 0, banked: false, blocks: [] } as const;
     assert.deepEqual(thingVisualOf({ ...s, blocks: [] }), { left: 0.9, ripe: 0.6, store: 0 });
+  });
+});
+
+describe("parts without WebGL2", () => {
+  it("a thing lists the same parts as its picture", () => {
+    const w = new World(5);
+    for (let i = 0; i < 40 * 20; i++) w.step(0.05);
+    for (const group of THING_GROUPS) {
+      const thing = listThings(w, group)[0];
+      if (!thing) continue;
+      const shop = new Workshop();
+      buildThing(shop, thingPlanOf(thing, 3, "high"));
+      assert.deepEqual(thingParts(thing), partsIn(shop.zones), group);
+      shop.dispose();
+    }
+  });
+
+  it("a cell lists the same parts as its picture", () => {
+    const w = new World(5);
+    for (const o of w.orgs.filter((c) => !c.dead)) {
+      const d = readCellDetails(w, o.id)!;
+      const shop = new Workshop();
+      buildCell(shop, planOf(d, "high", kindOf(d)));
+      assert.deepEqual(cellParts(d), partsIn(shop.zones), d.name);
+      shop.dispose();
+    }
   });
 });

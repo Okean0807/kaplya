@@ -18,6 +18,7 @@ export function XrayBar({
   counts,
   onPick,
   onNext,
+  onStand,
   onClose,
 }: {
   cell: { name: string; domain: Domain } | null;
@@ -27,6 +28,8 @@ export function XrayBar({
   counts: Record<ThingGroup, number>;
   onPick: (g: ThingGroup | "cell") => void;
   onNext: () => void;
+  /** Only without WebGL2: opens the flat drawing of a cell. */
+  onStand?: () => void;
   onClose: () => void;
 }) {
   const science = useScience();
@@ -53,7 +56,7 @@ export function XrayBar({
             <p className="truncate text-xs font-medium text-mist">
               {cell.name} <span className="font-normal text-muted">· {domainName(cell.domain, science)}</span>
             </p>
-            <p className="text-[11px] leading-tight text-muted">{KIND_NOTE[kind][i]}</p>
+            <p className="text-[11px] leading-tight text-muted">{onStand ? "3D недоступен: части показаны списком" : KIND_NOTE[kind][i]}</p>
           </>
         ) : (
           <p className="text-xs text-muted">Живых клеток нет</p>
@@ -62,6 +65,11 @@ export function XrayBar({
       {ended ? (
         <button type="button" onClick={onNext} className="h-10 shrink-0 rounded-xl bg-biolume px-3 text-xs font-medium text-biolume-ink">
           {next}
+        </button>
+      ) : null}
+      {onStand && !ended && !thing ? (
+        <button type="button" onClick={onStand} className="h-10 shrink-0 rounded-xl border border-line/70 px-3 text-xs text-mist hover:bg-line">
+          Рисунок
         </button>
       ) : null}
       <button

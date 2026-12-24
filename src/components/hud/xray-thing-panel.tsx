@@ -7,9 +7,9 @@ import { thingCard, thingReadings, type ThingFacts } from "@/ui/xray-things";
 type Tab = "read" | "parts";
 
 /** Numbers and parts of an opened virus, spore, DNA or vesicle. It has no quick actions: they aim at a cell. */
-export function XrayThingPanel({ facts, gone, parts, part, onPart }: { facts: ThingFacts; gone: boolean; parts: readonly PartId[]; part: PartId | null; onPart: (p: PartId | null) => void }) {
+export function XrayThingPanel({ facts, gone, flat, parts, part, onPart }: { facts: ThingFacts; gone: boolean; flat: boolean; parts: readonly PartId[]; part: PartId | null; onPart: (p: PartId | null) => void }) {
   const science = useScience();
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [tab, setTab] = useState<Tab | null>(flat ? "parts" : null);
   useEffect(() => {
     if (part) setTab("parts");
   }, [part]);
@@ -36,7 +36,7 @@ export function XrayThingPanel({ facts, gone, parts, part, onPart }: { facts: Th
         </dl>
       </div>
       <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
-        <XrayParts parts={parts} part={part} card={part && !isCellPart(part) ? thingCard(part, facts, science) : null} onPart={onPart} />
+        <XrayParts flat={flat} parts={parts} part={part} card={part && !isCellPart(part) ? thingCard(part, facts, science) : null} onPart={onPart} />
       </div>
       <div className="grid grid-cols-2 gap-1.5 lg:hidden">
         {(

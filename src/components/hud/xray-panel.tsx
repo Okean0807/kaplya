@@ -15,6 +15,7 @@ type Tab = "read" | "act" | "parts";
 export function XrayPanel({
   world,
   details,
+  flat,
   parts,
   part,
   isBusy,
@@ -23,6 +24,8 @@ export function XrayPanel({
 }: {
   world: World;
   details: CellDetails;
+  /** No 3D picture: the list of parts takes its place. */
+  flat: boolean;
   parts: readonly PartId[];
   part: PartId | null;
   isBusy: () => boolean;
@@ -30,7 +33,7 @@ export function XrayPanel({
   onChanged: () => void;
 }) {
   const science = useScience();
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [tab, setTab] = useState<Tab | null>(flat ? "parts" : null);
   const [strength, setStrength] = useState<Strength>(1);
   const [result, setResult] = useState<ReturnResult | null>(null);
   // a tap on the drawing opens the card of the part
@@ -66,7 +69,7 @@ export function XrayPanel({
             <Row key={r.id} r={r} />
           ))}
         </ul>
-        <p className="mt-2 text-[11px] leading-tight text-muted">Цвета точек те же, что на рисунке.</p>
+        {flat ? null : <p className="mt-2 text-[11px] leading-tight text-muted">Цвета точек те же, что на рисунке.</p>}
       </div>
 
       <div className={`kaplya-hud-surface max-h-[36dvh] shrink-0 overflow-y-auto rounded-2xl p-3 ${pane("act")}`}>
@@ -117,7 +120,7 @@ export function XrayPanel({
       </div>
 
       <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
-        <XrayParts parts={parts} part={part} card={part && facts && isCellPart(part) ? cellCard(part, facts, science) : null} onPart={onPart} />
+        <XrayParts flat={flat} parts={parts} part={part} card={part && facts && isCellPart(part) ? cellCard(part, facts, science) : null} onPart={onPart} />
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 lg:hidden">

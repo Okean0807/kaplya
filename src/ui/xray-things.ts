@@ -226,10 +226,10 @@ export function thingCard(part: ThingPart, f: ThingFacts, science: boolean): Par
 }
 
 /** What to say when the opened thing is gone. */
-export function fateText(kind: ThingKind, fate: Exclude<ThingFate, { type: "reloaded" }>, cell: string | null, science: boolean): string {
+export function fateText(kind: ThingKind, fate: Exclude<ThingFate, { type: "reloaded" }>, cell: string | null, science: boolean, drawn = true): string {
   switch (fate.type) {
     case "infected":
-      return `${science ? "Фаг заразил" : "Вирус заразил"} клетку ${cell ?? ""}. Укол на экране — рисунок.`;
+      return `${science ? "Фаг заразил" : "Вирус заразил"} клетку ${cell ?? ""}.${drawn ? " Укол на экране — рисунок." : ""}`;
     case "hatched":
       return `Спора проросла: теперь это клетка ${cell ?? ""}.`;
     case "eaten":
