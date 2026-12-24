@@ -1608,6 +1608,7 @@ function DropletMain() {
               <XrayBar
                 cell={cellDetails}
                 gone={xrayLoss satisfies XrayGone | null}
+                kind={v3?.xrayKind ?? "cell"}
                 thing={xrayThing.open}
                 counts={xrayThing.counts}
                 onPick={(g) => (g === "cell" ? openXray() : openXray(xrayThing.find(g)))}

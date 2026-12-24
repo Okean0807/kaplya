@@ -41,6 +41,7 @@ import { readCellDetails } from "../ui/inspect.ts";
 import { xrayDistance } from "../ui/xray.ts";
 import type { XrayLayer, XrayPose } from "./xray/layer.ts";
 import { planOf } from "./xray/plan.ts";
+import { kindOf, type CellKind } from "../ui/xray-kind.ts";
 import { visualOf } from "./xray/visual.ts";
 import { readXrayState } from "../ui/xray-state.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
@@ -106,6 +107,8 @@ export type View3DState = {
   xray: boolean;
   /** Parts of the opened section that can be picked. */
   xrayParts: PartId[];
+  /** Look of the opened cell. */
+  xrayKind: CellKind;
 };
 
 export type View3D = {
@@ -213,6 +216,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let xrayStateAt = -1;
   let xrayDead = false;
   let xrayThing: Thing | null = null;
+  /** Chosen when the cell is opened; it stays even if the genes change under the eyes of the reader. */
+  let xrayKind: CellKind | null = null;
   let xrayPart: PartId | null = null;
   const xrayPose: XrayPose = { x: 0, y: 0, z: 0, yaw: 0, radius: 0 };
   const thingAt = { x: 0, y: 0, z: 0 };
@@ -567,6 +572,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       xrayCell = id;
       xrayPart = null;
       xrayPlanAt = -1;
+      xrayKind = null;
       xrayStateAt = -1;
       xray.reset();
       rig.focusSection(xrayPose, sectionDistance());
@@ -577,7 +583,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       const state = details ? readXrayState(world, details) : null;
       if (details && (xrayPlanAt < 0 || t - xrayPlanAt > 1)) {
         xrayPlanAt = t;
-        xray.setPlan(planOf(details, level));
+        xrayKind ??= kindOf(details);
+        xray.setPlan(planOf(details, level, xrayKind));
       }
       if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!));
     }
@@ -879,6 +886,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         flagella: organisms.flagellaCount,
         tracers: tracerState.count,
         xray: xrayOn,
+        xrayKind: xrayKind ?? "cell",
         xrayParts: xrayOn && xray && xrayCell != null ? xray.parts() : [],
       };
     },

@@ -1,10 +1,12 @@
 import type { Domain } from "../../sim/chemistry/phase12.ts";
 import type { CellDetails } from "../../ui/inspect.ts";
+import { kindOf, type CellKind } from "../../ui/xray-kind.ts";
 import type { QualityLevel } from "../quality.ts";
 
 /** Which parts the drawing has. The kind of cell and the optional parts come from the cell; the rest is a textbook. */
 export type CellPlan = {
   domain: Domain;
+  kind: CellKind;
   hue: number;
   seed: number;
   green: boolean;
@@ -19,10 +21,13 @@ export type CellPlan = {
 
 export const DETAIL: Record<QualityLevel, number> = { low: 0.4, medium: 0.75, high: 1 };
 
-export function planOf(d: Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "mobileCount" | "dormant">, level: QualityLevel): CellPlan {
+export type PlanSource = Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "mobileCount" | "dormant" | "role" | "traits">;
+
+export function planOf(d: PlanSource, level: QualityLevel, kind = kindOf(d)): CellPlan {
   const strong = (locus: string, min: number) => d.loci.some((l) => l.locus === locus && l.present && l.allele * Math.min(1, l.expression) >= min);
   return {
     domain: d.domain,
+    kind,
     hue: Math.round(d.hue),
     seed: d.id,
     green: strong("photo", 0.4),

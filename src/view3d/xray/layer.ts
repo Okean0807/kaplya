@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildEukaryote } from "./eukaryote.ts";
+import { buildCell } from "./cells.ts";
 import type { BodyState } from "../../ui/xray-rest.ts";
 import { wrapCyst } from "./cyst.ts";
 import { LiveParts } from "./live.ts";
@@ -9,12 +9,13 @@ import { Workshop } from "./paint.ts";
 import { planKey, type CellPlan } from "./plan.ts";
 import { buildThing } from "./thing.ts";
 import type { ThingParts, ThingPlan, ThingVisual } from "./thing-plan.ts";
-import { buildProkaryote } from "./prokaryote.ts";
 import type { Visual } from "./visual.ts";
 
 const BEHIND_SCALE = 0.4;
 const BEHIND_EVERY = 4;
 const SHADOW_EVERY = 6;
+/** Strokes of the water pump in a second: the more water presses in, the more often. */
+export const pumpRate = (osmotic: number) => 0.12 + osmotic * 0.6;
 const STING_SECONDS = 5;
 /** Moment of the sting that says most in one still picture. */
 const STILL_STING = 0.7;
@@ -40,6 +41,8 @@ export class XrayLayer {
   private body: BodyState | null = null;
   private opening: ((open: number) => void) | null = null;
   private opened = 0;
+  private pump: ((phase: number) => void) | null = null;
+  private strokes = 0;
   private thing: ThingParts | null = null;
   private look: ThingVisual | null = null;
   /** The drawn sting of a virus: null, or its progress 0..1. */
@@ -102,7 +105,9 @@ export class XrayLayer {
   setPlan(plan: CellPlan) {
     this.open(planKey(plan), (shop) => {
       this.thing = null;
-      this.live = new LiveParts(shop, plan.domain === "prokaryote" ? buildProkaryote(shop, plan) : buildEukaryote(shop, plan), plan.seed);
+      const at = buildCell(shop, plan);
+      this.live = new LiveParts(shop, at, plan.seed);
+      this.pump = at.pump ?? null;
       this.opened = 0;
       this.opening = plan.cyst ? wrapCyst(shop, plan) : null;
     });
@@ -192,6 +197,10 @@ export class XrayLayer {
     shop.group.rotation.y = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
+    if (this.pump && this.body && this.visual && !dead) {
+      if (!this.still && !paused) this.strokes += dt * this.visual.pace * pumpRate(this.body.osmotic);
+      this.pump(this.still ? 0.4 : this.strokes);
+    }
     if (this.opening && this.body && !dead) {
       const want = this.body.waking;
       this.opened = this.still ? want : this.opened + (want - this.opened) * (1 - Math.exp(-dt * 5));

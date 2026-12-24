@@ -15,6 +15,8 @@ export type Anatomy = {
   power: THREE.Vector3[];
   /** Point of the membrane at angle `a`. */
   rim: (a: number, out: THREE.Vector3) => THREE.Vector3;
+  /** Water pump of the cell; `phase` counts its strokes. */
+  pump?: (phase: number) => void;
 };
 
 /** The moving parts are drawn larger than the organelles suggest: they must be seen on a phone. */

@@ -38,7 +38,7 @@ describe("cards of the parts", () => {
     const w = start();
     const f = facts(w, w.orgs.find((o) => !o.dead)!.id);
     const silent = CELL_PARTS.filter((id) => !cellCard(id, f, false).live);
-    assert.deepEqual(silent, ["pili", "nucleus", "nucleolus", "reticulum", "golgi", "skeleton"]);
+    assert.deepEqual(silent, ["frustule", "pili", "nucleus", "macronucleus", "micronucleus", "nucleolus", "reticulum", "golgi", "skeleton"]);
     for (const id of silent) {
       const c = cellCard(id, f, false);
       assert.equal(c.now, NOT_COUNTED);

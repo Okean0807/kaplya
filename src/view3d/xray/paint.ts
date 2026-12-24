@@ -16,6 +16,8 @@ export type Paint = {
   /** Swinging of a tail along x, amplitude in cell units. */
   wave?: number;
   flat?: boolean;
+  /** Beating of hairs that are drawn as copies: how far the free end goes, in lengths of the hair. */
+  beat?: number;
   /** The part dims and brightens with this level of the model; slime becomes transparent. */
   channel?: Channel | "life";
   /** Part of the list that this belongs to; by default the current one of the workshop. */
@@ -93,6 +95,7 @@ export class Workshop {
     });
     const rim = p.rim ?? 0.35;
     const wave = p.wave ?? 0;
+    const beat = p.beat ?? 0;
     const channel = p.channel;
     const pick = this.pickOf(p.part);
     m.onBeforeCompile = (sh) => {
@@ -113,6 +116,19 @@ export class Workshop {
             transformed.y += cos(position.x * 4.2 + uTime * 4.1) * min(1.0, tail * 1.6) * ${(wave * 0.4).toFixed(3)};`,
           );
       }
+      if (beat > 0) {
+        // neighbours beat a little later: a wave runs over the cell
+        sh.vertexShader = sh.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform float uTime;")
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+            float bend = position.y * position.y * ${beat.toFixed(3)};
+            float turn = uTime * 7.0 + instanceMatrix[3].x * 9.0 + instanceMatrix[3].z * 5.0;
+            transformed.x += sin(turn) * bend;
+            transformed.z += cos(turn) * bend * 0.4;`,
+          );
+      }
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform float uLevel;\nuniform float uDim;\nuniform float uPick;\nuniform float uPulse;")
         .replace(
@@ -130,7 +146,7 @@ export class Workshop {
           gl_FragColor.rgb += uDim * uPick * ${p.part ? "1.0" : "0.0"} * (gl_FragColor.rgb * 0.18 + vec3(0.03, 0.05, 0.045) + edge * 0.25) * (1.0 + 0.5 * sin(uPulse * 3.5));`,
         );
     };
-    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}|${channel === "slime" ? "slime" : channel ? "organelle" : "none"}|${p.part ? 1 : 0}`;
+    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}|${beat}|${channel === "slime" ? "slime" : channel ? "organelle" : "none"}|${p.part ? 1 : 0}`;
     this.paints.set(key, m);
     return m;
   }

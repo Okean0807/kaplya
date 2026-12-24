@@ -4,6 +4,7 @@ import type { Domain } from "@/sim/chemistry/phase12";
 import type { OpenThing } from "@/components/use-xray-thing";
 import { domainName } from "@/ui/plain-language";
 import { groupOf, THING_GROUPS, type ThingGroup } from "@/ui/xray-target";
+import { KIND_NOTE, type CellKind } from "@/ui/xray-kind";
 import { GROUP_NAME, THING_LIFE, THING_NAME } from "@/ui/xray-things";
 
 export type XrayGone = { name: string; reason: string | null };
@@ -12,6 +13,7 @@ export type XrayGone = { name: string; reason: string | null };
 export function XrayBar({
   cell,
   gone,
+  kind,
   thing,
   counts,
   onPick,
@@ -20,6 +22,7 @@ export function XrayBar({
 }: {
   cell: { name: string; domain: Domain } | null;
   gone: XrayGone | null;
+  kind: CellKind;
   thing: OpenThing | null;
   counts: Record<ThingGroup, number>;
   onPick: (g: ThingGroup | "cell") => void;
@@ -50,7 +53,7 @@ export function XrayBar({
             <p className="truncate text-xs font-medium text-mist">
               {cell.name} <span className="font-normal text-muted">· {domainName(cell.domain, science)}</span>
             </p>
-            <p className="text-[11px] leading-tight text-muted">Форма условная, состояние из модели</p>
+            <p className="text-[11px] leading-tight text-muted">{KIND_NOTE[kind][i]}</p>
           </>
         ) : (
           <p className="text-xs text-muted">Живых клеток нет</p>
