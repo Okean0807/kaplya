@@ -1,0 +1,119 @@
+import * as THREE from "three";
+
+/** Uniforms shared by every material of one section. */
+export type XrayUniforms = { uTime: { value: number }; uFade: { value: number } };
+
+export type Paint = {
+  color: number;
+  opacity?: number;
+  rough?: number;
+  /** Light edge seen at grazing angles; soft tissue looks wet with it. */
+  rim?: number;
+  glow?: number;
+  /** Swinging of a tail along x, amplitude in cell units. */
+  wave?: number;
+  flat?: boolean;
+};
+
+/** Collects geometry and materials of a section, so that all of it is released together. */
+export class Workshop {
+  readonly group = new THREE.Group();
+  readonly uniforms: XrayUniforms = { uTime: { value: 0 }, uFade: { value: 0 } };
+  private readonly paints = new Map<string, THREE.Material>();
+  private readonly geoms = new Set<THREE.BufferGeometry>();
+  private readonly instanced: THREE.InstancedMesh[] = [];
+
+  material(p: Paint): THREE.Material {
+    const key = JSON.stringify(p);
+    const known = this.paints.get(key);
+    if (known) return known;
+    const opacity = p.opacity ?? 1;
+    const m = new THREE.MeshStandardMaterial({
+      color: p.color,
+      roughness: p.rough ?? 0.45,
+      metalness: 0,
+      transparent: opacity < 1,
+      opacity,
+      depthWrite: opacity >= 1,
+      side: THREE.DoubleSide,
+      emissive: p.color,
+      emissiveIntensity: p.glow ?? 0.06,
+      flatShading: p.flat ?? false,
+    });
+    const rim = p.rim ?? 0.35;
+    const wave = p.wave ?? 0;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = this.uniforms.uTime;
+      sh.uniforms.uFade = this.uniforms.uFade;
+      if (wave > 0) {
+        sh.vertexShader = sh.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform float uTime;")
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+            float tail = max(0.0, -position.x - 0.9);
+            transformed.z += sin(position.x * 5.0 + uTime * 5.0) * min(1.0, tail * 1.6) * ${wave.toFixed(3)};
+            transformed.y += cos(position.x * 4.2 + uTime * 4.1) * min(1.0, tail * 1.6) * ${(wave * 0.4).toFixed(3)};`,
+          );
+      }
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uFade;")
+        .replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>
+          float edge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6);
+          totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(1.0), 0.35) * edge * ${rim.toFixed(3)};`,
+        )
+        .replace(
+          "#include <dithering_fragment>",
+          `#include <dithering_fragment>
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))) * 0.55, uFade);`,
+        );
+    };
+    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}`;
+    this.paints.set(key, m);
+    return m;
+  }
+
+  mesh(g: THREE.BufferGeometry, p: Paint, parent: THREE.Object3D = this.group): THREE.Mesh {
+    this.geoms.add(g);
+    const m = new THREE.Mesh(g, this.material(p));
+    const solid = (p.opacity ?? 1) >= 1;
+    m.castShadow = solid;
+    m.receiveShadow = solid;
+    parent.add(m);
+    return m;
+  }
+
+  /** Many small equal parts in one draw call. */
+  many(g: THREE.BufferGeometry, p: Paint, places: readonly THREE.Matrix4[], parent: THREE.Object3D = this.group): THREE.InstancedMesh | null {
+    if (places.length === 0) {
+      g.dispose();
+      return null;
+    }
+    this.geoms.add(g);
+    const m = new THREE.InstancedMesh(g, this.material(p), places.length);
+    places.forEach((x, i) => m.setMatrixAt(i, x));
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+    this.instanced.push(m);
+    parent.add(m);
+    return m;
+  }
+
+  tube(points: readonly THREE.Vector3[], radius: number, p: Paint, parent?: THREE.Object3D, closed = false, detail = 4): THREE.Mesh {
+    const curve = new THREE.CatmullRomCurve3([...points], closed, "centripetal");
+    return this.mesh(new THREE.TubeGeometry(curve, points.length * detail, radius, 7, closed), p, parent);
+  }
+
+  dispose() {
+    for (const m of this.instanced) m.dispose();
+    for (const g of this.geoms) g.dispose();
+    for (const m of this.paints.values()) m.dispose();
+    this.group.clear();
+  }
+}
+
+export function place(x: number, y: number, z: number, s = 1): THREE.Matrix4 {
+  return new THREE.Matrix4().makeScale(s, s, s).setPosition(x, y, z);
+}
