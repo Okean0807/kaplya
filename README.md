@@ -65,7 +65,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 ## Science fingerprint rule
 
-`SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, `"35b4b337"`) and `VERDICT_BASELINE` (`src/sim/validate/baselines.ts`, `"0694e5b4"`) lock the model's behaviour. Non-science changes must not move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md` and `docs/05-dev-rules.md`.
+`SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, `"4aad15a1"`) and `VERDICT_BASELINE` (`src/sim/validate/baselines.ts`, `"0694e5b4"`) lock the model's behaviour. Non-science changes must not move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md` and `docs/05-dev-rules.md`.
 
 ## Docs
 
