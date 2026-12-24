@@ -8,7 +8,6 @@ export type CellPlan = {
   hue: number;
   seed: number;
   green: boolean;
-  slime: boolean;
   wall: boolean;
   tail: boolean;
   plasmids: number;
@@ -25,7 +24,6 @@ export function planOf(d: Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "
     hue: Math.round(d.hue),
     seed: d.id,
     green: strong("photo", 0.4),
-    slime: strong("eps", 0.35),
     wall: strong("armor", 0.1),
     tail: strong("speed", 0.25),
     plasmids: d.domain === "prokaryote" ? Math.min(3, d.mobileCount) : 0,

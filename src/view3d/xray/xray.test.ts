@@ -37,15 +37,15 @@ function build(plan: CellPlan) {
 
 describe("cell section", () => {
   it("parts follow the genes of the cell", () => {
-    const p = planOf(cell("eukaryote", [locus("photo", 0.8), locus("speed", 0.6), locus("eps", 0.9, false)]), "high");
-    assert.deepEqual([p.green, p.tail, p.slime, p.wall], [true, true, false, false]);
+    const p = planOf(cell("eukaryote", [locus("photo", 0.8), locus("speed", 0.6), locus("armor", 0.9, false)]), "high");
+    assert.deepEqual([p.green, p.tail, p.wall], [true, true, false]);
     assert.equal(planOf(cell("prokaryote", [], 9), "high").plasmids, 3);
     assert.equal(planOf(cell("eukaryote", [], 9), "high").plasmids, 0);
   });
 
   for (const domain of ["eukaryote", "prokaryote"] as const) {
     it(`${domain}: finite, repeatable and light enough to draw`, () => {
-      const loci = ["photo", "speed", "eps", "armor"].map((n) => locus(n, 0.9));
+      const loci = ["photo", "speed", "armor"].map((n) => locus(n, 0.9));
       const high = build(planOf(cell(domain, loci, 3), "high"));
       const again = build(planOf(cell(domain, loci, 3), "high"));
       const low = build(planOf(cell(domain, loci, 3), "low"));

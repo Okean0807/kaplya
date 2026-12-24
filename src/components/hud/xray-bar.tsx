@@ -35,7 +35,7 @@ export function XrayBar({
             <p className="truncate text-xs font-medium text-mist">
               {cell.name} <span className="font-normal text-muted">· {domainName(cell.domain, science)}</span>
             </p>
-            <p className="text-[11px] leading-tight text-muted">Рисунок условный: по типу и генам клетки</p>
+            <p className="text-[11px] leading-tight text-muted">Форма условная, состояние из модели</p>
           </>
         ) : (
           <p className="text-xs text-muted">Живых клеток нет</p>

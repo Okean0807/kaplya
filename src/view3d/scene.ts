@@ -41,6 +41,8 @@ import { readCellDetails } from "../ui/inspect.ts";
 import { xrayDistance } from "../ui/xray.ts";
 import type { XrayLayer, XrayPose } from "./xray/layer.ts";
 import { planOf } from "./xray/plan.ts";
+import { visualOf } from "./xray/visual.ts";
+import { readXrayState } from "../ui/xray-state.ts";
 import { pickOrganism, pixelWorldSize } from "./picking.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
@@ -189,6 +191,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let disposed = false;
   let xrayCell: number | null = null;
   let xrayPlanAt = -1;
+  let xrayStateAt = -1;
   let xrayDead = false;
   const xrayPose: XrayPose = { x: 0, y: 0, z: 0, yaw: 0, radius: 0 };
   const loading = new Set<string>();
@@ -519,13 +522,19 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (id !== xrayCell) {
       xrayCell = id;
       xrayPlanAt = -1;
+      xrayStateAt = -1;
       xray.reset();
       rig.focusSection(xrayPose, xrayPose.radius * xrayDistance((rig.camera.fov * Math.PI) / 180, width, height, opts.getInsets()));
     }
-    if (xrayPlanAt < 0 || t - xrayPlanAt > 1) {
-      xrayPlanAt = t;
+    if (xrayStateAt < 0 || t - xrayStateAt > 0.2) {
+      xrayStateAt = t;
       const details = readCellDetails(world, id);
-      if (details) xray.setPlan(planOf(details, level));
+      const state = details ? readXrayState(world, details) : null;
+      if (details && (xrayPlanAt < 0 || t - xrayPlanAt > 1)) {
+        xrayPlanAt = t;
+        xray.setPlan(planOf(details, level));
+      }
+      if (state) xray.setVisual(visualOf(state));
     }
   };
 
@@ -632,7 +641,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     }
     if (xrayOn && xray && xrayCell != null) {
       renderer.clippingPlanes = [];
-      xray.render(renderer, rig.camera, xrayPose, t, lastDt, xrayDead);
+      xray.render(renderer, rig.camera, xrayPose, lastDt, xrayDead, world.paused);
     }
     capture.afterRender(t, canvas.style.filter || "none");
   };

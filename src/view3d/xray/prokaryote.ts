@@ -1,22 +1,21 @@
 import * as THREE from "three";
 import { hash01 } from "../noise.ts";
 import { COLOR, tangle } from "./organelles.ts";
+import type { Anatomy } from "./live.ts";
 import { place, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import { bodyPoint, discGeometry, rimGeometry, sheetGeometry, shellGeometry, type Body, type P2 } from "./shape.ts";
 
 /** A bacterium: no nucleus and no membrane-bound organelles; the respiratory chain sits in the cell membrane. */
-export function buildProkaryote(shop: Workshop, plan: CellPlan): void {
+export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
   const seg = plan.detail < 0.5 ? 72 : 140;
   const s = plan.seed;
   const body: Body = { x: 1, y: 0.44, z: 0.46, rod: 0.52, uneven: 0.012, seed: s % 13 };
   const v = new THREE.Vector3();
 
-  if (plan.slime) {
-    const slime = { ...body, x: body.x + 0.14, y: body.y + 0.14, z: body.z + 0.14, uneven: 0.04 };
-    shop.mesh(shellGeometry(slime, 0, seg), { color: COLOR.slime, opacity: 0.16, rim: 0.5 });
-    shop.mesh(rimGeometry(slime, 0, 0.13, -0.01, seg), { color: COLOR.slime, opacity: 0.22, rim: 0 });
-  }
+  const slime = { ...body, x: body.x + 0.14, y: body.y + 0.14, z: body.z + 0.14, uneven: 0.04 };
+  shop.mesh(shellGeometry(slime, 0, seg), { color: COLOR.slime, opacity: 0.34, rim: 0.5, channel: "slime" });
+  shop.mesh(rimGeometry(slime, 0, 0.13, -0.01, seg), { color: COLOR.slime, opacity: 0.45, rim: 0, channel: "slime" });
   // outer layer, wall, membrane
   const wall = plan.wall ? 0.045 : 0.028;
   shop.mesh(shellGeometry(body, 0, seg), { color: COLOR.wall, rim: 0.5, rough: 0.6 });
@@ -37,7 +36,7 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): void {
     bodyPoint(body, Math.cos(a), 0, Math.sin(a), inner + 0.019, v);
     knobs.push(place(v.x, 0.002, v.z, 0.8 + hash01(i * 3) * 0.5));
   }
-  shop.many(new THREE.SphereGeometry(0.015, 10, 8), { color: COLOR.power, glow: 0.18 }, knobs);
+  shop.many(new THREE.SphereGeometry(0.015, 10, 8), { color: COLOR.power, glow: 0.18, channel: "power" }, knobs);
 
   // nucleoid: one closed coiled ring of DNA
   const loop = tangle(s, 90, 0.5, 0.055, 0.19);
@@ -65,8 +64,8 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): void {
         path.push({ x: v.x, z: v.z });
       }
       const sheet = sheetGeometry(path, 0.012, -0.16, 0.0, true);
-      shop.mesh(sheet.sides, { color: COLOR.leaf, rim: 0.2 });
-      shop.mesh(sheet.edge, { color: COLOR.leafLight, glow: 0.2 });
+      shop.mesh(sheet.sides, { color: COLOR.leaf, rim: 0.2, channel: "leaf" });
+      shop.mesh(sheet.edge, { color: COLOR.leafLight, glow: 0.2, channel: "leaf" });
     }
   }
 
@@ -80,7 +79,7 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): void {
     if (inDna && hash01(i * 13) > 0.12) continue;
     free.push(place(v.x, -0.08 + hash01(i * 11) * 0.075, v.z, 0.8 + hash01(i) * 0.4));
   }
-  shop.many(new THREE.SphereGeometry(0.0115, 8, 6), { color: COLOR.ribosome, glow: 0.12 }, free);
+  shop.many(new THREE.SphereGeometry(0.0115, 8, 6), { color: COLOR.ribosome, glow: 0.12, channel: "ribosome" }, free);
   const stores = [
     [-0.62, 0.17],
     [0.42, -0.24],
@@ -113,4 +112,12 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): void {
       shop.tube(pts, 0.0085, { color: 0xe6d9a8, wave: 0.05, rim: 0.4 }, undefined, false, 4);
     }
   }
+  const spot = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
+  return {
+    dna: loop.map((p) => p.clone().setY(Math.max(p.y, 0))),
+    gates: [],
+    ribosomes: free.map(spot),
+    power: knobs.map(spot),
+    rim: (a, out) => bodyPoint(body, Math.cos(a), 0, Math.sin(a), inner + 0.01, out),
+  };
 }

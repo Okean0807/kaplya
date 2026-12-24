@@ -1,24 +1,23 @@
 import * as THREE from "three";
 import { hash01 } from "../noise.ts";
 import { chloroplast, COLOR, golgi, mitochondrion, peroxisome, tangle, vacuole, type Spot } from "./organelles.ts";
+import type { Anatomy } from "./live.ts";
 import { place, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import { bodyPoint, discGeometry, foldedPath, rimGeometry, sheetGeometry, shellGeometry, type Body } from "./shape.ts";
 
 const NUC = { x: -0.22, z: -0.06, r: 0.3 };
 
-export function buildEukaryote(shop: Workshop, plan: CellPlan): void {
+export function buildEukaryote(shop: Workshop, plan: CellPlan): Anatomy {
   const seg = plan.detail < 0.5 ? 64 : 120;
   const small = plan.detail < 0.5 ? 28 : 48;
   const s = plan.seed;
   const body: Body = { x: 1, y: 0.66, z: 0.82, rod: 0, uneven: 0.035, seed: s % 17 };
 
-  // envelope: a wall if the cell has one, then the two leaflets of the membrane
-  if (plan.slime) {
-    const slime = { ...body, x: body.x + 0.13, y: body.y + 0.13, z: body.z + 0.13 };
-    shop.mesh(shellGeometry(slime, 0, seg), { color: COLOR.slime, opacity: 0.16, rim: 0.5 });
-    shop.mesh(rimGeometry(slime, 0, 0.13, -0.01, seg), { color: COLOR.slime, opacity: 0.2, rim: 0 });
-  }
+  // slime, as much as the model gives; a wall if the cell has one; the two leaflets of the membrane
+  const slime = { ...body, x: body.x + 0.13, y: body.y + 0.13, z: body.z + 0.13 };
+  shop.mesh(shellGeometry(slime, 0, seg), { color: COLOR.slime, opacity: 0.34, rim: 0.5, channel: "slime" });
+  shop.mesh(rimGeometry(slime, 0, 0.13, -0.01, seg), { color: COLOR.slime, opacity: 0.45, rim: 0, channel: "slime" });
   if (plan.wall) {
     const wall = { ...body, x: body.x + 0.035, y: body.y + 0.035, z: body.z + 0.035 };
     shop.mesh(shellGeometry(wall, 0, seg), { color: COLOR.wall, rough: 0.8 });
@@ -56,11 +55,13 @@ export function buildEukaryote(shop: Workshop, plan: CellPlan): void {
     pores.push(new THREE.Matrix4().compose(bodyPoint(nb, v.x, v.y, v.z, -0.002), q, new THREE.Vector3(1, 1, 1)));
   }
   shop.many(new THREE.TorusGeometry(0.017, 0.007, 8, 14), { color: COLOR.nucleusLight, glow: 0.15 }, pores, nucleus);
+  const dna: THREE.Vector3[] = [];
   for (let c = 0; c < 5; c++) {
     const pts = tangle(s + c * 11, 17, 0.12, 0.03, 0.115);
     const a = (c / 5) * Math.PI * 2;
     pts.forEach((p) => p.add(v.set(Math.cos(a) * 0.12, -0.025, Math.sin(a) * 0.11)));
     shop.tube(pts, 0.0085, { color: [COLOR.chromatin, 0x8fb4ff, 0xd79cff, 0x9f8cf5, 0xa9c9ff][c]!, glow: 0.18 }, nucleus, false, 9);
+    dna.push(...pts.map((p) => p.clone().add(nucleus.position)));
   }
   shop.mesh(new THREE.SphereGeometry(0.075, 24, 18), { color: COLOR.nucleolus, rim: 0.4, rough: 0.7 }, nucleus).position.set(0.05, -0.02, -0.04);
 
@@ -85,7 +86,7 @@ export function buildEukaryote(shop: Workshop, plan: CellPlan): void {
     const side = i % (step * 2) === 0 ? 0.015 : -0.015;
     onSheet.push(place(p.x - ((n.z - p.z) / len) * side, 0.012 - hash01(i) * 0.05, p.z + ((n.x - p.x) / len) * side));
   }
-  shop.many(new THREE.SphereGeometry(0.0085, 8, 6), { color: COLOR.ribosome, glow: 0.15 }, onSheet);
+  shop.many(new THREE.SphereGeometry(0.0085, 8, 6), { color: COLOR.ribosome, glow: 0.15, channel: "ribosome" }, onSheet);
 
   golgi(shop, { x: 0.42, z: 0.42, turn: 0.75, size: 1.05 }, s, plan.detail);
 
@@ -121,7 +122,7 @@ export function buildEukaryote(shop: Workshop, plan: CellPlan): void {
     if (d < NUC.r + 0.04) continue;
     free.push(place(v.x, -0.05 + hash01(i * 11) * 0.05, v.z, 0.8 + hash01(i) * 0.4));
   }
-  shop.many(new THREE.SphereGeometry(0.0075, 8, 6), { color: COLOR.ribosome, glow: 0.12 }, free);
+  shop.many(new THREE.SphereGeometry(0.0075, 8, 6), { color: COLOR.ribosome, glow: 0.12, channel: "ribosome" }, free);
   const centre = new THREE.Vector3(0.2, -0.04, 0.26);
   for (let i = 0; i < Math.round(16 * plan.detail); i++) {
     const a = (i / 16) * Math.PI * 2 + 0.2;
@@ -129,4 +130,12 @@ export function buildEukaryote(shop: Workshop, plan: CellPlan): void {
     const mid = centre.clone().lerp(end, 0.5).add(new THREE.Vector3((hash01(i + s) - 0.5) * 0.12, -0.05, (hash01(i * 3 + s) - 0.5) * 0.12));
     shop.tube([centre, mid, end], 0.0035, { color: COLOR.fibre, opacity: 0.55, rim: 0.2 }, undefined, false, 8);
   }
+  const spot = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
+  return {
+    dna,
+    gates: pores.slice(0, 13).map((m) => spot(m).add(nucleus.position)),
+    ribosomes: [...onSheet, ...free].map(spot),
+    power: kept.map((p) => new THREE.Vector3(p.x, 0.02, p.z)),
+    rim: (a, out) => bodyPoint(body, Math.cos(a), 0, Math.sin(a), 0.017, out),
+  };
 }

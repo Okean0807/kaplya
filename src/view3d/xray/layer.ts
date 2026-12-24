@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { buildEukaryote } from "./eukaryote.ts";
+import { LiveParts } from "./live.ts";
 import { Workshop } from "./paint.ts";
 import { planKey, type CellPlan } from "./plan.ts";
 import { buildProkaryote } from "./prokaryote.ts";
+import type { Visual } from "./visual.ts";
 
 export type XrayPose = { x: number; y: number; z: number; yaw: number; radius: number };
 
@@ -20,6 +22,8 @@ export class XrayLayer {
   private readonly key = new THREE.DirectionalLight(0xfff4e2, 2.6);
   private readonly veil: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private shop: Workshop | null = null;
+  private live: LiveParts | null = null;
+  private visual: Visual | null = null;
   private built = "";
   private yaw: number | null = null;
   private shown = 0;
@@ -66,9 +70,14 @@ export class XrayLayer {
     }
     this.built = key;
     this.shop = new Workshop();
-    if (plan.domain === "prokaryote") buildProkaryote(this.shop, plan);
-    else buildEukaryote(this.shop, plan);
+    const at = plan.domain === "prokaryote" ? buildProkaryote(this.shop, plan) : buildEukaryote(this.shop, plan);
+    this.live = new LiveParts(this.shop, at, plan.seed);
     this.scene.add(this.shop.group);
+  }
+
+  /** State of the cell to show from now on. */
+  setVisual(v: Visual) {
+    this.visual = v;
   }
 
   /** Forget the smoothed turn, so that the next cell does not spin into place. */
@@ -77,7 +86,7 @@ export class XrayLayer {
     this.shown = 0;
   }
 
-  render(renderer: THREE.WebGLRenderer, view: THREE.PerspectiveCamera, pose: XrayPose, t: number, dt: number, dead: boolean) {
+  render(renderer: THREE.WebGLRenderer, view: THREE.PerspectiveCamera, pose: XrayPose, dt: number, dead: boolean, paused: boolean) {
     const shop = this.shop;
     if (!shop) return;
     this.shown = this.still ? 1 : Math.min(1, this.shown + dt * 2.2);
@@ -87,7 +96,7 @@ export class XrayLayer {
     this.yaw += turn * Math.min(1, dt * 1.6);
     shop.group.rotation.y = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
-    if (!this.still && !dead) shop.uniforms.uTime.value = t;
+    if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
     const fade = shop.uniforms.uFade;
     fade.value = dead ? Math.min(1, fade.value + dt * 0.9) : 0;
     this.veil.material.uniforms.uAlpha!.value = ease;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { hash01 } from "../noise.ts";
-import { place, type Paint, type Workshop } from "./paint.ts";
+import { place, type Workshop } from "./paint.ts";
+import type { Channel } from "./visual.ts";
 import { discGeometry, foldedPath, rimGeometry, sheetGeometry, shellGeometry, type Body } from "./shape.ts";
 
 export const COLOR = {
@@ -46,17 +47,17 @@ function seat(shop: Workshop, s: Spot): THREE.Group {
 }
 
 /** Outer shell, bright cut edge and filling of a small body cut in half. */
-function cutBody(shop: Workshop, parent: THREE.Object3D, b: Body, c: { shell: number; edge: number; fill: number }, seg: number) {
-  shop.mesh(shellGeometry(b, 0, seg), { color: c.shell, rim: 0.45 }, parent);
-  shop.mesh(rimGeometry(b, 0, 0.016, 0.003, seg), { color: c.edge, glow: 0.2 }, parent);
-  shop.mesh(rimGeometry(b, 0.016, 0.026, 0.001, seg), { color: c.shell, glow: 0.02 }, parent);
-  shop.mesh(discGeometry(b, 0.024, -0.03, seg), { color: c.fill, glow: 0.12, rough: 0.8 }, parent);
+function cutBody(shop: Workshop, parent: THREE.Object3D, b: Body, c: { shell: number; edge: number; fill: number; channel: Channel }, seg: number) {
+  shop.mesh(shellGeometry(b, 0, seg), { color: c.shell, rim: 0.45, channel: c.channel }, parent);
+  shop.mesh(rimGeometry(b, 0, 0.016, 0.003, seg), { color: c.edge, glow: 0.2, channel: c.channel }, parent);
+  shop.mesh(rimGeometry(b, 0.016, 0.026, 0.001, seg), { color: c.shell, glow: 0.02, channel: c.channel }, parent);
+  shop.mesh(discGeometry(b, 0.024, -0.03, seg), { color: c.fill, glow: 0.12, rough: 0.8, channel: c.channel }, parent);
 }
 
 export function mitochondrion(shop: Workshop, s: Spot, seed: number, seg: number): THREE.Group {
   const g = seat(shop, s);
   const b: Body = { x: 0.2, y: 0.095, z: 0.095, rod: 0.09, uneven: 0.05, seed };
-  cutBody(shop, g, b, { shell: COLOR.power, edge: COLOR.powerLight, fill: COLOR.powerIn }, seg);
+  cutBody(shop, g, b, { shell: COLOR.power, edge: COLOR.powerLight, fill: COLOR.powerIn, channel: "power" }, seg);
   // cristae: one inner membrane that folds inwards from both sides
   const n = 9;
   const path = foldedPath(n, 4, (f, u) => {
@@ -65,15 +66,15 @@ export function mitochondrion(shop: Workshop, s: Spot, seed: number, seg: number
     return { x: x + 0.006 * Math.sin(u * 5 + seed + f), z: (u * 2 - 1) * half };
   });
   const sheet = sheetGeometry(path, 0.011, -0.05, 0.001);
-  shop.mesh(sheet.sides, { color: COLOR.power, rim: 0.2 }, g);
-  shop.mesh(sheet.edge, { color: COLOR.powerLight, glow: 0.25 }, g);
+  shop.mesh(sheet.sides, { color: COLOR.power, rim: 0.2, channel: "power" }, g);
+  shop.mesh(sheet.edge, { color: COLOR.powerLight, glow: 0.25, channel: "power" }, g);
   return g;
 }
 
 export function chloroplast(shop: Workshop, s: Spot, seed: number, seg: number): THREE.Group {
   const g = seat(shop, s);
   const b: Body = { x: 0.23, y: 0.11, z: 0.135, rod: 0.04, uneven: 0.03, seed };
-  cutBody(shop, g, b, { shell: COLOR.leaf, edge: COLOR.leafLight, fill: COLOR.leafIn }, seg);
+  cutBody(shop, g, b, { shell: COLOR.leaf, edge: COLOR.leafLight, fill: COLOR.leafIn, channel: "leaf" }, seg);
   const discs: THREE.Matrix4[] = [];
   const stacks: Spot[] = [];
   for (let i = 0; i < 9; i++) {
@@ -84,19 +85,19 @@ export function chloroplast(shop: Workshop, s: Spot, seed: number, seg: number):
     stacks.push({ x, z });
     for (let k = 0; k < 5; k++) discs.push(place(x, -0.032 + k * 0.0105, z));
   }
-  shop.many(new THREE.CylinderGeometry(0.026, 0.026, 0.0072, 16), { color: COLOR.grana, glow: 0.14 }, discs, g);
+  shop.many(new THREE.CylinderGeometry(0.026, 0.026, 0.0072, 16), { color: COLOR.grana, glow: 0.14, channel: "leaf" }, discs, g);
   for (let i = 0; i + 3 < stacks.length; i++) {
     const a = stacks[i]!;
     const c = stacks[i + 3]!;
-    shop.tube([new THREE.Vector3(a.x, -0.012, a.z), new THREE.Vector3((a.x + c.x) / 2, -0.012, (a.z + c.z) / 2 + 0.008), new THREE.Vector3(c.x, -0.012, c.z)], 0.004, { color: COLOR.grana }, g);
+    shop.tube([new THREE.Vector3(a.x, -0.012, a.z), new THREE.Vector3((a.x + c.x) / 2, -0.012, (a.z + c.z) / 2 + 0.008), new THREE.Vector3(c.x, -0.012, c.z)], 0.004, { color: COLOR.grana, channel: "leaf" }, g);
   }
   return g;
 }
 
 export function peroxisome(shop: Workshop, s: Spot): void {
   const g = seat(shop, s);
-  shop.mesh(new THREE.SphereGeometry(0.052, 20, 14), { color: COLOR.peroxisome, opacity: 0.5, rim: 0.7 }, g);
-  const core = shop.mesh(new THREE.OctahedronGeometry(0.024, 0), { color: 0xe6fff0, flat: true, glow: 0.2 }, g);
+  shop.mesh(new THREE.SphereGeometry(0.052, 20, 14), { color: COLOR.peroxisome, opacity: 0.5, rim: 0.7, channel: "peroxisome" }, g);
+  const core = shop.mesh(new THREE.OctahedronGeometry(0.024, 0), { color: 0xe6fff0, flat: true, glow: 0.2, channel: "peroxisome" }, g);
   core.rotation.set(0.5, 0.4, 0.2);
 }
 
@@ -146,5 +147,3 @@ export function tangle(seed: number, count: number, rx: number, ry: number, rz: 
   }
   return out;
 }
-
-export const paintOf = (color: number, more: Omit<Paint, "color"> = {}): Paint => ({ color, ...more });

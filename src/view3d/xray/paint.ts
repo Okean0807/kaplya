@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import type { Channel } from "./visual.ts";
 
 /** Uniforms shared by every material of one section. */
-export type XrayUniforms = { uTime: { value: number }; uFade: { value: number } };
+export type XrayUniforms = { uTime: { value: number }; uFade: { value: number }; levels: Record<Channel, { value: number }> };
 
 export type Paint = {
   color: number;
@@ -13,12 +14,26 @@ export type Paint = {
   /** Swinging of a tail along x, amplitude in cell units. */
   wave?: number;
   flat?: boolean;
+  /** The part dims and brightens with this level of the model; slime becomes transparent. */
+  channel?: Channel;
+};
+
+const LEVEL = {
+  none: "",
+  slime: "diffuseColor.a *= uLevel;",
+  organelle: `float grey = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          totalEmissiveRadiance = mix(totalEmissiveRadiance * 0.3, totalEmissiveRadiance + diffuseColor.rgb * 0.22, uLevel);
+          diffuseColor.rgb = mix(vec3(grey) * 0.45, diffuseColor.rgb, 0.12 + 0.88 * uLevel);`,
 };
 
 /** Collects geometry and materials of a section, so that all of it is released together. */
 export class Workshop {
   readonly group = new THREE.Group();
-  readonly uniforms: XrayUniforms = { uTime: { value: 0 }, uFade: { value: 0 } };
+  readonly uniforms: XrayUniforms = {
+    uTime: { value: 0 },
+    uFade: { value: 0 },
+    levels: { power: { value: 1 }, leaf: { value: 1 }, ribosome: { value: 1 }, peroxisome: { value: 1 }, slime: { value: 1 } },
+  };
   private readonly paints = new Map<string, THREE.Material>();
   private readonly geoms = new Set<THREE.BufferGeometry>();
   private readonly instanced: THREE.InstancedMesh[] = [];
@@ -42,9 +57,11 @@ export class Workshop {
     });
     const rim = p.rim ?? 0.35;
     const wave = p.wave ?? 0;
+    const channel = p.channel;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = this.uniforms.uTime;
       sh.uniforms.uFade = this.uniforms.uFade;
+      sh.uniforms.uLevel = channel ? this.uniforms.levels[channel] : { value: 1 };
       if (wave > 0) {
         sh.vertexShader = sh.vertexShader
           .replace("#include <common>", "#include <common>\nuniform float uTime;")
@@ -57,12 +74,13 @@ export class Workshop {
           );
       }
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uFade;")
+        .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform float uLevel;")
         .replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
           float edge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6);
-          totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(1.0), 0.35) * edge * ${rim.toFixed(3)};`,
+          totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(1.0), 0.35) * edge * ${rim.toFixed(3)};
+          ${LEVEL[channel === "slime" ? "slime" : channel ? "organelle" : "none"]}`,
         )
         .replace(
           "#include <dithering_fragment>",
@@ -70,7 +88,7 @@ export class Workshop {
           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))) * 0.55, uFade);`,
         );
     };
-    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}`;
+    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}|${channel === "slime" ? "slime" : channel ? "organelle" : "none"}`;
     this.paints.set(key, m);
     return m;
   }
