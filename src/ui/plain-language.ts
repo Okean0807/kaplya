@@ -9,6 +9,8 @@ import { doseChips, formatDose, type Reagent, type ReagentTab } from "./reagents
 import { formatUm } from "./scale-bar.ts";
 import type { PipetteDeliveryMode } from "./tool-preview.ts";
 import type { StorageLike } from "./tour.ts";
+import { EFFECT_LABEL, type EffectId } from "../view3d/effects.ts";
+import { MODES, type MicroscopeMode } from "../view3d/microscope.ts";
 
 /**
  * Everyday words for the model's terms. `science = true` returns the scientific name that the UI used before.
@@ -254,3 +256,16 @@ export const PLAIN_GATE: Record<DivisionGateId, string> = {
 
 /** The model keeps the energy of a cell at 90 or lower. */
 export const energyShare = (energy: number) => Math.min(1, Math.max(0, energy / 90));
+
+const PLAIN_EFFECT: Record<EffectId, string> = {
+  lens: "Линза",
+  caustics: "Блики",
+  volume: "Объём",
+  bloom: "Свечение",
+  dof: "Резкость",
+  flagella: "Жгутики",
+  tracers: "Течения",
+};
+const PLAIN_OPTICS: Record<MicroscopeMode, string> = { sky: "Обычный", bright: "Светлый фон", dark: "Тёмный фон", phase: "Контрастный" };
+export const effectName = (id: EffectId, science: boolean) => (science ? EFFECT_LABEL : PLAIN_EFFECT)[id];
+export const opticsName = (id: MicroscopeMode, science: boolean) => (science ? MODES[id].label : PLAIN_OPTICS[id]);

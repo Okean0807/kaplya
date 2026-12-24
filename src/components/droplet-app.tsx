@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { PRESETS, ROLE_LABEL, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
+import { PRESETS, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
 import type { SubstrateId } from "@/sim/physics/surface";
 import { type AuditCard } from "@/components/lab-panel";
@@ -78,6 +78,8 @@ import {
   type Cocktail,
 } from "@/ui/reagents";
 import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
+import { GeneStudy } from "@/components/drawers/gene-study";
+import { SpeciesDrawer } from "@/components/drawers/species-drawer";
 import { RecordsPanel } from "@/components/drawers/records-panel";
 import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
 import { LayersPanel } from "@/components/hud/layers-panel";
@@ -99,6 +101,7 @@ import {
   reagentName,
   saveScience,
 } from "@/ui/plain-language";
+import { plainText } from "@/ui/plain-text";
 import type { SectionEntry } from "@/ui/sections";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { TourOverlay } from "@/components/hud/tour-overlay";
@@ -1569,9 +1572,9 @@ function DropletMain() {
               <div className="rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
                 <p className="mt-2 text-sm leading-relaxed text-muted">
-                  Новые корма — планктон, нектар и споры. Новые формы — сито, медуза, стая, сосун,
-                  симбионт, засада и паразит. Рядом живущие скрещиваются, споры ложатся в осадок, в
-                  мороз и засуху клетка уходит в цисту.
+                  Новая еда: планктон, нектар и споры. Новые жители: медузы, паразиты, стаи и те, кто
+                  процеживает воду или пьёт нектар. Соседи скрещиваются, споры ложатся на дно, в мороз
+                  и засуху клетка засыпает.
                 </p>
                 <button
                   type="button"
@@ -1591,7 +1594,7 @@ function DropletMain() {
                 role="status"
                 className="flex items-center justify-between gap-2 rounded-2xl border border-coral/45 bg-ink-2/90 px-3 py-2 text-xs text-coral backdrop-blur-md"
               >
-                <span>{importNotice}</span>
+                <span>{plainText(importNotice, science)}</span>
                 <button
                   type="button"
                   onClick={() => setImportNotice(null)}
@@ -1766,113 +1769,19 @@ function DropletMain() {
             ) : null}
 
             {activeDrawer === "species" && snap ? (
-              <div className="max-h-80 overflow-y-auto rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs uppercase tracking-wide text-muted">Живые виды</p>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDrawer(null)}
-                    aria-label="Закрыть виды"
-                    className="flex size-8 items-center justify-center rounded-full bg-line/70 text-muted hover:text-mist"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </div>
-                {snap.lineages.length === 0 ? (
-                  <p className="mt-2 text-sm text-muted">Пока никого.</p>
-                ) : (
-                  <ul className="mt-2 flex flex-col gap-1">
-                    {snap.lineages.map((line) => (
-                      <li key={line.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const world = worldRef.current;
-                            if (!world) return;
-                            const next = world.highlightLineage === line.id ? null : line.id;
-                            world.highlightLineage = next;
-                            world.selectedId = null;
-                            applyFollow(next != null);
-                            sync();
-                          }}
-                          className={`flex h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm ${
-                            snap.highlightLineage === line.id ? "bg-line" : ""
-                          }`}
-                        >
-                          <span
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{ background: `hsl(${line.hue} 70% 58%)` }}
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {line.name}
-                            <span className="text-muted">
-                              {" "}
-                              · {ROLE_LABEL[line.role]}
-                              {line.parentName ? ` · от ${line.parentName}` : ""}
-                            </span>
-                          </span>
-                          <span className="tabular-nums text-muted">{line.count}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <div className="mt-3 border-t border-line pt-2">
-                  <p className="text-xs uppercase tracking-wide text-muted">Родословная</p>
-                  {snap.pedigree.length === 0 ? (
-                    <p className="mt-2 text-sm text-muted">
-                      Выберите вид или клетку — увидите, от кого пошёл род.
-                    </p>
-                  ) : (
-                    <ul className="mt-2 flex flex-col">
-                      {snap.pedigree.map((node) => (
-                        <li key={`${node.kind}-${node.id}`}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const world = worldRef.current;
-                              if (!world || node.alive <= 0) return;
-                              const next = world.highlightLineage === node.id ? null : node.id;
-                              world.highlightLineage = next;
-                              world.selectedId = null;
-                              applyFollow(next != null);
-                              sync();
-                            }}
-                            className={`flex h-10 w-full items-center gap-2 rounded-lg pr-2 text-left text-sm ${
-                              node.kind === "focus" ? "bg-line" : ""
-                            } ${node.alive <= 0 ? "text-muted" : ""}`}
-                            style={{ paddingLeft: 8 + node.depth * 14 }}
-                          >
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{
-                                background: `hsl(${node.hue} 70% 58%)`,
-                                opacity: node.alive > 0 ? 1 : 0.45,
-                              }}
-                            />
-                            <span className="min-w-0 flex-1 truncate">
-                              {node.name}
-                              <span className="text-muted">
-                                {" "}
-                                · {ROLE_LABEL[node.role]}
-                                {node.kind === "sibling"
-                                  ? " · ветвь"
-                                  : node.kind === "child"
-                                    ? " · потомок"
-                                    : ""}
-                              </span>
-                            </span>
-                            <span className="tabular-nums text-muted">
-                              {node.alive > 0 ? node.alive : "исчез"}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
+              <SpeciesDrawer
+                snap={snap}
+                onClose={() => setActiveDrawer(null)}
+                onPick={(id) => {
+                  const world = worldRef.current;
+                  if (!world) return;
+                  const next = world.highlightLineage === id ? null : id;
+                  world.highlightLineage = next;
+                  world.selectedId = null;
+                  applyFollow(next != null);
+                  sync();
+                }}
+              />
             ) : null}
 
             {activeDrawer === "env" && snap && dropletGeom ? (
@@ -2248,70 +2157,5 @@ function DropletMain() {
       ) : null}
     </main>
     </ScienceContext.Provider>
-  );
-}
-
-function GeneStudy({ hgt, onClose }: { hgt: Snapshot["hgt"]; onClose: () => void }) {
-  const rows = [
-    {
-      title: "Трансформация",
-      n: hgt.transform,
-      text: "Голая ДНК из погибших. Её берёт клетка в стрессе — голод, яд, жар. Похожий геном встраивается, чужой режется.",
-    },
-    {
-      title: "Конъюгация",
-      n: hgt.conjugate,
-      text: "Прямой мостик между живыми. Полезный ген уходит и к дальним родственникам — ему не нужна полная похожесть.",
-    },
-    {
-      title: "Трансдукция",
-      n: hgt.transduce,
-      text: "При разрыве клетки фаг случайно уносит обломок и заражает только похожих.",
-    },
-    {
-      title: "Везикулы",
-      n: hgt.vesicle,
-      text: "Живая клетка отпочковывает пузырёк с геном. Путь редкий и менее разборчивый.",
-    },
-    {
-      title: "С хозяина",
-      n: hgt.parasite,
-      text: "Паразит на теле хозяина иногда списывает его ген — перенос при тесном соседстве.",
-    },
-  ];
-  return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-display text-lg leading-tight">Горизонтальный перенос</p>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Закрыть перенос генов"
-          className="flex size-8 items-center justify-center rounded-full bg-line/70 text-muted hover:text-mist"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
-        Ген идёт не только от родителя к потомку. В воде видны спирали ДНК, шестигранные фаги,
-        пузырьки и ниточки мостиков.
-      </p>
-      <ul className="mt-2 flex flex-col gap-2">
-        {rows.map((row) => (
-          <li key={row.title} className="text-sm">
-            <div className="flex items-baseline justify-between gap-3">
-              <span>{row.title}</span>
-              <span className="tabular-nums text-muted">{row.n}</span>
-            </div>
-            <p className="text-xs leading-relaxed text-muted">{row.text}</p>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
-        Сейчас в капле: ДНК {hgt.dna}, фаги {hgt.phage}, везикулы {hgt.vesicles}. Яд поднимает
-        компетентность, жар рвёт голую ДНК, ползунок «Мутации» учащает все пути. Выберите клетку и
-        нажмите «Отдать ДНК», чтобы пустить её гены в воду.
-      </p>
-    </div>
   );
 }

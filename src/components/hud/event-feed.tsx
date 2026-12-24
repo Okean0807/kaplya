@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { usePlainText } from "@/components/science-context";
 import {
   EVENT_CATEGORIES,
   formatSimTime,
@@ -32,6 +33,7 @@ export function EventFeedDrawer({
   onClose: () => void;
   children?: ReactNode;
 }) {
+  const plain = usePlainText();
   return (
     <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -93,7 +95,7 @@ export function EventFeedDrawer({
             >
               <div className="flex min-w-0 items-start gap-2">
                 <span className={`mt-1 size-2 shrink-0 rounded-full ${CATEGORY_DOT[item.category]}`} />
-                <span className="text-mist leading-snug">{item.text}</span>
+                <span className="text-mist leading-snug">{plain(item.text)}</span>
               </div>
               {item.time != null ? (
                 <span className="shrink-0 tabular-nums text-[11px] text-muted">

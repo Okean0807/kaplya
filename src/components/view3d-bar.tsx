@@ -1,11 +1,16 @@
 import { useState } from "react";
+import { useScience } from "@/components/science-context";
+import { effectName, opticsName, PLAIN_FIELD } from "@/ui/plain-language";
+import type { FieldView } from "@/sim/world";
 import { GRID_NZ } from "@/sim/chemistry/environment";
-import { CELL_SCALES, EFFECTS, EFFECT_LABEL, EFFECT_MIN } from "@/view3d/effects";
+import { CELL_SCALES, EFFECTS, EFFECT_MIN } from "@/view3d/effects";
 import { MODES, type MicroscopeMode } from "@/view3d/microscope";
 import { fieldMeta, legendStops } from "@/view3d/volume";
 import type { View3D, View3DState } from "@/view3d/scene";
 
 const LEVEL_NAME = { low: "Низком", medium: "Среднем", high: "Высоком" } as const;
+/** Name of a field for the current view. */
+const fieldName = (kind: string, label: string, science: boolean) => (science ? label : (PLAIN_FIELD[kind as FieldView] ?? label));
 const chip = (on: boolean, disabled = false) =>
   `h-9 shrink-0 rounded-full px-3 text-xs ${disabled ? "bg-ink-2/50 text-muted opacity-50" : on ? "bg-biolume text-biolume-ink" : "bg-ink-2/80 text-mist"}`;
 
@@ -32,6 +37,7 @@ export default function View3DBar({
   /** Ask the host to re-read the view state after a change. */
   onChange: () => void;
 }) {
+  const science = useScience();
   const [note, setNote] = useState("");
   const act = (fn: () => void) => () => {
     fn();
@@ -57,7 +63,7 @@ export default function View3DBar({
           className={chip(state.preset === "iso")}
           onClick={act(() => view.setPreset("iso"))}
         >
-          Изометрия
+          {science ? "Изометрия" : "Под углом"}
         </button>
         <button
           type="button"
@@ -84,7 +90,7 @@ export default function View3DBar({
           {expanded ? "Меньше" : "Ещё"}
         </button>
         <span className="shrink-0 pl-1 text-[11px] tabular-nums text-muted">
-          {Math.round(state.fps)} к/с ·{" "}
+          {science ? `${Math.round(state.fps)} к/с · ` : ""}
           {state.level === "low" ? "низ" : state.level === "medium" ? "сред" : "выс"}
         </span>
       </div>
@@ -140,13 +146,13 @@ export default function View3DBar({
                   disabled={!e.available}
                   title={
                     e.available
-                      ? EFFECT_LABEL[id]
+                      ? effectName(id, science)
                       : `Только на «${LEVEL_NAME[EFFECT_MIN[id]]}» качестве и выше`
                   }
                   className={chip(e.on && e.available, !e.available)}
                   onClick={act(() => view.setEffect(id, !e.on))}
                 >
-                  {EFFECT_LABEL[id]}
+                  {effectName(id, science)}
                 </button>
               );
             })}
@@ -161,7 +167,7 @@ export default function View3DBar({
                 className={chip(state.microscope === id)}
                 onClick={act(() => view.setMicroscope(id))}
               >
-                {MODES[id].label}
+                {opticsName(id, science)}
               </button>
             ))}
           </Row>
@@ -196,9 +202,9 @@ export default function View3DBar({
             <a
               className={chip(false) + " inline-flex items-center"}
               href="?bench=1"
-              title="Измерить FPS на этом устройстве (отдельный мир, сохранение не трогает)"
+              title="Измерить плавность на этом устройстве (отдельный мир, сохранение не трогает)"
             >
-              Тест FPS
+              {science ? "Тест FPS" : "Тест скорости"}
             </a>
             {note ? <span className="shrink-0 text-[11px] text-coral">{note}</span> : null}
           </Row>
@@ -208,7 +214,7 @@ export default function View3DBar({
       {field && meta ? (
         <div className="flex flex-col gap-1 text-xs text-muted">
           <div className="flex items-center gap-1 overflow-x-auto">
-            <span className="shrink-0 pr-1">поле «{meta.label}»</span>
+            <span className="shrink-0 pr-1">{science ? "поле" : "слой"} «{fieldName(field.kind, meta.label, science)}»</span>
             <button
               type="button"
               aria-pressed={state.fieldMode === "slice"}
@@ -223,7 +229,7 @@ export default function View3DBar({
               disabled={!state.effects.volume.available}
               title={
                 state.effects.volume.available
-                  ? "Объёмный рендер"
+                  ? "Показать во всём объёме"
                   : "Объём — только на «Высоком» качестве"
               }
               className={chip(
@@ -235,12 +241,12 @@ export default function View3DBar({
               Объём
             </button>
             {field.planar ? (
-              <span className="shrink-0 pl-1 text-[11px]">двумерное поле</span>
+              <span className="shrink-0 pl-1 text-[11px]">{science ? "двумерное поле" : "одинаково на всей глубине"}</span>
             ) : null}
           </div>
           {state.fieldMode === "slice" || !state.effects.volume.available ? (
             <label className="flex items-center gap-2">
-              <span className="shrink-0">слой</span>
+              <span className="shrink-0">{science ? "слой" : "глубина"}</span>
               <input
                 type="range"
                 min={1}
@@ -251,12 +257,12 @@ export default function View3DBar({
                 className="h-6 w-36 accent-[var(--color-biolume,#7affd9)]"
                 aria-label="Высота среза поля: от дна к поверхности"
               />
-              <span className="tabular-nums">{layer.toFixed(1)}</span>
+              {science ? <span className="tabular-nums">{layer.toFixed(1)}</span> : null}
               <span>дно → поверхность</span>
             </label>
           ) : null}
           <Legend kind={field.kind} />
-          {field.planar ? (
+          {field.planar && science ? (
             <p className="text-[11px]">
               Модель хранит это поле только на плоскости; на всех слоях оно одинаково.
             </p>
@@ -278,20 +284,27 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 /** Colour scale of the field on its fixed range, with units; the isolines are drawn at 1/8 steps. */
 function Legend({ kind }: { kind: string }) {
+  const science = useScience();
   const m = fieldMeta(kind);
+  const name = fieldName(kind, m.label, science);
   const stops = legendStops(kind, 5);
   return (
-    <div className="flex flex-col gap-0.5" aria-label={`Шкала ${m.label}, ${m.unit}`}>
+    <div className="flex flex-col gap-0.5" aria-label={science ? `Шкала ${name}, ${m.unit}` : `Цвета слоя «${name}»`}>
       <div
         className="h-2.5 w-52 rounded-full"
         style={{ background: `linear-gradient(90deg, ${stops.map((s) => s.color).join(", ")})` }}
       />
       <div className="flex w-52 justify-between text-[10px] tabular-nums">
-        {stops.map((s, i) => (
-          <span key={i}>{s.value.toFixed(m.digits)}</span>
-        ))}
+        {science || kind === "temp" ? (
+          stops.map((s, i) => <span key={i}>{s.value.toFixed(m.digits)}</span>)
+        ) : (
+          <>
+            <span>{kind === "ph" ? "кислее" : "мало"}</span>
+            <span>{kind === "ph" ? "щелочнее" : "много"}</span>
+          </>
+        )}
       </div>
-      <span className="text-[10px]">{m.unit} · линии через 1/8 шкалы</span>
+      {science ? <span className="text-[10px]">{m.unit} · линии через 1/8 шкалы</span> : kind === "temp" ? <span className="text-[10px]">°C</span> : null}
     </div>
   );
 }

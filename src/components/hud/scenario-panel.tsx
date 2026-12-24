@@ -10,6 +10,7 @@ import {
   type ScenarioRun,
   type ScenarioStatus,
 } from "@/ui/scenarios";
+import { usePlainText, useScience } from "@/components/science-context";
 
 type ScenarioFilter = "all" | ScenarioMode;
 
@@ -44,6 +45,7 @@ export function ScenarioBanner({
   onRestart: () => void;
   onStop: () => void;
 }) {
+  const plain = usePlainText();
   const scenario = scenarioOf(run.scenarioId);
   if (!scenario) return null;
   const pctTime = Math.round(progress.timeFraction * 100);
@@ -54,14 +56,14 @@ export function ScenarioBanner({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Flag className="size-3.5 shrink-0 text-biolume" />
-          <span className="truncate font-medium">{scenario.title}</span>
+          <span className="truncate font-medium">{plain(scenario.title)}</span>
           <span className="rounded-full bg-line/80 px-2 py-0.5 text-[11px] text-muted">
             {SCENARIO_MODE_LABELS[scenario.mode]}
           </span>
           <span
             className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE[progress.status]}`}
           >
-            {SCENARIO_STATUS_LABELS[progress.status]}
+            {plain(SCENARIO_STATUS_LABELS[progress.status])}
           </span>
         </div>
 
@@ -126,6 +128,8 @@ export function ScenarioPanel({
   onStop: () => void;
   onClose: () => void;
 }) {
+  const science = useScience();
+  const plain = usePlainText();
   const [filter, setFilter] = useState<ScenarioFilter>("all");
   const activeScenario = activeRun ? scenarioOf(activeRun.scenarioId) : undefined;
   const filtered = filter === "all" ? SCENARIOS : SCENARIOS.filter((s) => s.mode === filter);
@@ -167,11 +171,11 @@ export function ScenarioPanel({
         <div className="mt-3 rounded-xl border border-biolume/35 bg-ink/55 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <span className="text-sm font-medium text-mist">{activeScenario.title}</span>
+              <span className="text-sm font-medium text-mist">{plain(activeScenario.title)}</span>
               <span
                 className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS_BADGE[activeProgress.status]}`}
               >
-                {SCENARIO_STATUS_LABELS[activeProgress.status]}
+                {plain(SCENARIO_STATUS_LABELS[activeProgress.status])}
               </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -205,7 +209,7 @@ export function ScenarioPanel({
               {formatDuration(activeScenario.durationS)}
             </span>
             <span>
-              Выживаемость: {Math.round(activeProgress.aliveFraction * 100)}% (старт{" "}
+              Живы: {Math.round(activeProgress.aliveFraction * 100)}% (в начале{" "}
               {activeRun.startAlive})
             </span>
             {activeProgress.status === "running" && activeProgress.nextLabel ? (
@@ -233,12 +237,12 @@ export function ScenarioPanel({
             >
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="text-sm font-medium text-mist">{sc.title}</span>
+                  <span className="text-sm font-medium text-mist">{plain(sc.title)}</span>
                   <span className="rounded-full bg-line px-2 py-0.5 text-[11px] text-muted">
                     {SCENARIO_MODE_LABELS[sc.mode]}
                   </span>
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted">{sc.summary}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">{plain(sc.summary)}</p>
               </div>
               <div className="flex items-center justify-between gap-2 pt-1">
                 <span className="text-[11px] text-muted tabular-nums">
@@ -258,8 +262,9 @@ export function ScenarioPanel({
       </div>
 
       <p className="mt-2.5 text-[11px] text-muted">
-        Цели сценариев — игровые ориентиры поверх текущей модели; научные тесты и 57 пресетов не
-        меняются.
+        {science
+          ? "Цели сценариев — игровые ориентиры поверх текущей модели; научные тесты и 57 пресетов не меняются."
+          : "Цели сценариев игровые: это не научный опыт."}
       </p>
     </div>
   );

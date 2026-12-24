@@ -6,6 +6,9 @@ import { SEASON_LABEL, WEATHER_LABEL } from "@/sim/world/shared";
 import type { LabDashboard } from "@/sim/lab/runner";
 import { LabPanel, type AuditCard } from "@/components/lab-panel";
 import { DropSummary } from "@/components/drawers/drop-summary";
+import { usePlainText, useScience } from "@/components/science-context";
+import { PLAIN_FIELD } from "@/ui/plain-language";
+import { profileText, volumeName } from "@/ui/plain-text";
 import {
   ENVIRONMENT_PROFILES,
   environmentProfileOf,
@@ -109,6 +112,8 @@ export function EnvironmentDrawer({
   onStir: () => void;
   onResetWorld: () => void;
 }) {
+  const science = useScience();
+  const plain = usePlainText();
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingProfileId, setPendingProfileId] = useState<EnvironmentProfileId | null>(null);
   const pendingProfile = pendingProfileId ? environmentProfileOf(pendingProfileId) : null;
@@ -132,13 +137,13 @@ export function EnvironmentDrawer({
           <p className="text-sm">
             Снаружи {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
             {" · "}
-            {droplet.volumeUl.toFixed(2)} мкл
+            {volumeName(droplet.volumeUl, science)}
             {" · "}
             {snap.species} {ru(snap.species, "вид", "вида", "видов")}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            Дождь настежь разливает каплю почти в десять раз: вода пресная, жизнь редеет, потом капля снова
-            сжимается и соли густеют. Снег и мороз прячут клетки в цисты; пыль мутит воду и приносит чужих.
+            Если капля открыта, дождь разливает её почти в десять раз: вода пресная, жизнь редеет, потом капля снова
+            сжимается и соли густеют. В снег и мороз клетки засыпают; пыль мутит воду и приносит чужих.
           </p>
 
           <div className="mt-3 flex flex-wrap gap-2">
@@ -296,8 +301,8 @@ export function EnvironmentDrawer({
 
           <div className="mt-3 border-t border-line pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium text-mist">Профили среды и Микроаквариум / Пруд</p>
-              <span className="text-[11px] text-muted">подложка, объём и стартовая экосистема</span>
+              <p className="text-xs font-medium text-mist">Готовые капли</p>
+              <span className="text-[11px] text-muted">поверхность, размер и жители</span>
             </div>
 
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -306,8 +311,6 @@ export function EnvironmentDrawer({
                 const pending = pendingProfileId === profile.id;
                 const subShort = substrateProfileOf(profile.substrate).shortLabel;
                 const angleDeg = Math.round(substrateContactAngleDeg(profile.substrate));
-                const volLabel =
-                  profile.volumeUl < 1 ? profile.volumeUl.toFixed(2) : profile.volumeUl.toFixed(1);
                 return (
                   <div
                     key={profile.id}
@@ -330,12 +333,13 @@ export function EnvironmentDrawer({
                       className="w-full text-left"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="text-xs font-medium text-mist">{profile.label}</span>
+                        <span className="text-xs font-medium text-mist">{plain(profile.label)}</span>
                         <span className="rounded-full bg-line/80 px-2 py-0.5 text-[10px] tabular-nums text-muted">
-                          {volLabel} мкл · {subShort} {angleDeg}°
+                          {volumeName(profile.volumeUl, science)} · {plain(subShort)}
+                          {science ? ` ${angleDeg}°` : ""}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] leading-snug text-muted">{profile.tagline}</p>
+                      <p className="mt-1 text-[11px] leading-snug text-muted">{profileText(profile, science).tagline}</p>
                     </button>
 
                     {profile.supportsPondSubmode ? (
@@ -373,13 +377,13 @@ export function EnvironmentDrawer({
 
             {pendingProfile ? (
               <div className="mt-2 rounded-xl border border-biolume/60 bg-ink/85 p-2.5 text-xs">
-                <p className="font-medium text-mist">Применить профиль «{pendingProfile.label}»?</p>
+                <p className="font-medium text-mist">Применить среду «{plain(pendingProfile.label)}»?</p>
                 <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                  {pendingProfile.description}
+                  {profileText(pendingProfile, science).description}
                 </p>
                 {snap.mode === "laboratory" ? (
                   <p className="mt-1 text-[11px] text-coral">
-                    Профиль переведёт каплю в режим песочницы.
+                    Капля вернётся в режим «Песочница».
                   </p>
                 ) : null}
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -429,7 +433,7 @@ export function EnvironmentDrawer({
           <DropSummary snap={snap} />
           {FIELD_GROUPS.map((group) => (
             <div key={group.title}>
-              <p className="text-xs text-muted">{group.title}</p>
+              <p className="text-xs text-muted">{science ? group.title : group.plainTitle}</p>
               <div className="mt-1 flex flex-wrap gap-1">
                 {group.items.map((item) => (
                   <button
@@ -441,12 +445,13 @@ export function EnvironmentDrawer({
                       snap.fieldView === item.id ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
                     }`}
                   >
-                    {item.label}
+                    {science ? item.label : PLAIN_FIELD[item.id]}
                   </button>
                 ))}
               </div>
             </div>
           ))}
+          {science ? (
           <div className="border-t border-line pt-2 text-xs text-muted tabular-nums">
             <p>
               Сообщество: Шеннон {snap.ecology.shannon.toFixed(2)} · Симпсон {snap.ecology.simpson.toFixed(2)} ·
@@ -482,6 +487,11 @@ export function EnvironmentDrawer({
               {snap.physics.incline > 1 ? ` · наклон ${snap.physics.incline.toFixed(0)}°` : ""}
             </p>
           </div>
+          ) : (
+            <p className="border-t border-line pt-2 text-xs text-muted">
+              Точные числа о сообществе, генах и физике капли есть в «Научном виде» (меню «?»).
+            </p>
+          )}
         </div>
       ) : null}
 
@@ -489,7 +499,7 @@ export function EnvironmentDrawer({
         <div className="mt-2">
           {snap.mode !== "laboratory" ? (
             <div className="rounded-xl bg-ink/50 p-3 text-xs text-muted">
-              <p>Для запуска воспроизводимых протоколов переключите каплю в режим «Лаборатория».</p>
+              <p>Чтобы ставить опыты, которые можно повторить, переключите каплю в режим «Лаборатория».</p>
               <button
                 type="button"
                 onClick={() => onModeChange("laboratory")}
@@ -501,7 +511,7 @@ export function EnvironmentDrawer({
           ) : (
             <LabPanel
               view={labView}
-              message={labNote}
+              message={plain(labNote)}
               onPreset={onLabPreset}
               onSeed={onLabSeed}
               onParam={onLabParam}

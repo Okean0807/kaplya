@@ -16,7 +16,9 @@ import {
   describeSubstratePhysics,
   substrateProfileOf,
 } from "@/ui/environment-profiles";
-import { formatUm } from "@/ui/scale-bar";
+import { lengthName } from "@/ui/plain-language";
+import { volumeName } from "@/ui/plain-text";
+import { usePlainText, useScience } from "@/components/science-context";
 
 export function DropletSizePanel({
   droplet,
@@ -35,6 +37,8 @@ export function DropletSizePanel({
   onToggleVolumeHold: (hold: boolean) => void;
   onClose?: () => void;
 }) {
+  const science = useScience();
+  const plain = usePlainText();
   const [conserve, setConserve] = useState(true);
   const bounds = dropletVolumeBoundsUl(droplet.contactAngle);
   const info = describeDropletGeometry(droplet);
@@ -49,7 +53,7 @@ export function DropletSizePanel({
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <p className="font-display text-lg leading-tight">Размер капли</p>
-            <p className="text-xs text-muted">Физический объём в микролитрах и геометрия мениска</p>
+            <p className="text-xs text-muted">{science ? "Физический объём в микролитрах и геометрия мениска" : "Сколько воды и на чём она лежит"}</p>
           </div>
           <button
             type="button"
@@ -65,13 +69,13 @@ export function DropletSizePanel({
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <MetricTile
           label="Объём"
-          value={`${info.volumeUl < 1 ? info.volumeUl.toFixed(2) : info.volumeUl.toFixed(1)} мкл`}
+          value={volumeName(info.volumeUl, science)}
         />
-        <MetricTile label="Диаметр пятна" value={formatUm(info.diameterUm)} />
-        <MetricTile label="Высота купола" value={formatUm(info.heightUm)} />
+        <MetricTile label={science ? "Диаметр пятна" : "Ширина"} value={lengthName(info.diameterUm, science)} />
+        <MetricTile label={science ? "Высота купола" : "Высота"} value={lengthName(info.heightUm, science)} />
         <MetricTile
-          label="Угол / площадь"
-          value={`${Math.round(info.contactAngleDeg)}° · ×${info.areaFactor.toFixed(1)}`}
+          label={science ? "Угол / площадь" : "Больше обычной"}
+          value={`${science ? `${Math.round(info.contactAngleDeg)}° · ` : ""}×${info.areaFactor.toFixed(1)}`}
         />
       </div>
 
@@ -87,16 +91,17 @@ export function DropletSizePanel({
               activePreset === preset.id ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
             }`}
           >
-            {preset.label} · {preset.volumeUl < 1 ? preset.volumeUl.toFixed(2) : preset.volumeUl.toFixed(1)} мкл
+            {preset.label}
+            {science ? ` · ${volumeName(preset.volumeUl, true)}` : ""}
           </button>
         ))}
       </div>
 
       <label className="mt-3 block text-sm">
         <span className="flex items-center justify-between gap-2 text-xs text-muted">
-          <span>Тонкая настройка объёма (логарифмическая шкала)</span>
+          <span>{science ? "Тонкая настройка объёма (логарифмическая шкала)" : "Точный размер"}</span>
           <span className="tabular-nums text-mist">
-            {bounds.minUl.toFixed(2)}…{bounds.maxUl.toFixed(1)} мкл
+            {science ? `${bounds.minUl.toFixed(2)}…${bounds.maxUl.toFixed(1)} мкл` : volumeName(info.volumeUl, false)}
           </span>
         </span>
         <input
@@ -107,7 +112,8 @@ export function DropletSizePanel({
           value={sliderVal}
           onChange={(e) => onChangeVolumeUl(sliderToVolumeUl(Number(e.target.value), bounds.minUl, bounds.maxUl), conserve)}
           className="kaplya-range mt-2"
-          aria-label="Объём капли в микролитрах"
+          aria-label="Объём капли"
+          aria-valuetext={volumeName(info.volumeUl, science)}
         />
       </label>
 
@@ -120,7 +126,7 @@ export function DropletSizePanel({
             conserve ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
           }`}
         >
-          Сохранить массу веществ
+          {science ? "Сохранить массу веществ" : "Менять только воду"}
         </button>
         <button
           type="button"
@@ -130,13 +136,15 @@ export function DropletSizePanel({
             !conserve ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
           }`}
         >
-          Сохранить концентрации
+          {science ? "Сохранить концентрации" : "Менять воду вместе с солью и едой"}
         </button>
       </div>
       <p className="mt-1.5 text-xs text-muted">
         {conserve
-          ? "При уменьшении капли соли и вещества сгущаются, при увеличении — разбавляются (чистая вода)."
-          : "Добавление или удаление готового раствора: концентрации полей не пересчитываются."}
+          ? "Меньше капля: соль и вещества гуще. Больше капля: они разбавляются."
+          : science
+            ? "Добавление или удаление готового раствора: концентрации полей не пересчитываются."
+            : "Вода останется такой же солёной и сытной."}
       </p>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -148,19 +156,19 @@ export function DropletSizePanel({
             volumeHeld ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
           }`}
         >
-          Удерживать объём (без дождя/испарения)
+          Держать размер
         </button>
       </div>
       <p className="mt-1 text-xs text-muted">
         {volumeHeld
-          ? "Объём зафиксирован (без дождя и усадки), атмосферный газообмен O₂/CO₂ сохраняется."
+          ? plain("Объём не меняют ни дождь, ни жара. Обмен O₂/CO₂ с воздухом сохраняется.")
           : "Погода и дождь постепенно возвращают объём капли к сезонному уровню."}
       </p>
 
       <div className="mt-3 border-t border-line pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-mist">Подложка и смачивание · {activeSubstrate.label}</span>
-          <span className="tabular-nums text-muted">
+          <span className="font-medium text-mist">{science ? "Подложка и смачивание" : "На чём лежит"} · {plain(activeSubstrate.label)}</span>
+          <span className={science ? "tabular-nums text-muted" : "hidden"}>
             угол {Math.round(substratePhys.contactAngleDeg)}° · адгезия {substratePhys.adhesion.toFixed(2)}
           </span>
         </div>
@@ -173,7 +181,7 @@ export function DropletSizePanel({
                 key={id}
                 type="button"
                 aria-pressed={selected}
-                title={prof.note}
+                title={science ? prof.note : prof.label}
                 onClick={() => onChangeSubstrate(id)}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs ${
                   selected ? "bg-biolume text-biolume-ink font-medium" : "bg-line text-mist"
@@ -183,14 +191,16 @@ export function DropletSizePanel({
                   className="size-2 shrink-0 rounded-full border border-ink/40"
                   style={{ background: prof.visual.canvasRim }}
                 />
-                <span>{prof.shortLabel}</span>
-                <span className="tabular-nums opacity-80">{Math.round(prof.contactAngleDeg)}°</span>
+                <span>{plain(prof.shortLabel)}</span>
+                {science ? <span className="tabular-nums opacity-80">{Math.round(prof.contactAngleDeg)}°</span> : null}
               </button>
             );
           })}
         </div>
         <p className="mt-1.5 text-xs text-muted">
-          Смена подложки перестраивает купол под новый угол смачивания при сохранении физического объёма воды и массы веществ.
+          {science
+            ? "Смена подложки перестраивает купол под новый угол смачивания при сохранении физического объёма воды и массы веществ."
+            : "На новой поверхности капля расплывётся или соберётся в купол. Воды и веществ останется столько же."}
         </p>
       </div>
     </div>

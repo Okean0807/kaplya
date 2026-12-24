@@ -49,10 +49,11 @@ export const ROLE_SWATCH: { id: Role; label: string; className: string }[] = [
   { id: "venom", label: "яд", className: "bg-role-venom" },
 ];
 
-export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; label: string }[] }[] =
+export const FIELD_GROUPS: { title: string; plainTitle: string; items: readonly { id: FieldView; label: string }[] }[] =
   [
     {
       title: "Газы и кислотность",
+      plainTitle: "Газы и кислотность",
       items: [
         { id: "oxygen", label: "O₂" },
         { id: "co2", label: "CO₂" },
@@ -61,6 +62,7 @@ export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; lab
     },
     {
       title: "Питание и вещества",
+      plainTitle: "Еда и вещества",
       items: [
         { id: "doc", label: "DOC" },
         { id: "nutrient", label: "N/P" },
@@ -74,6 +76,7 @@ export const FIELD_GROUPS: { title: string; items: readonly { id: FieldView; lab
     },
     {
       title: "Физика и микробиом",
+      plainTitle: "Вода и невидимая жизнь",
       items: [
         { id: "flow", label: "ток" },
         { id: "eps", label: "EPS" },
