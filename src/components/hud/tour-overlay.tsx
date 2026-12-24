@@ -64,6 +64,8 @@ export function TourOverlay({
     if (next === "finish") onFinish();
     else setIndex(next);
   };
+  // a card over the lower menu would hide the very buttons it explains
+  const lift = frame && frame.top > window.innerHeight / 2 ? { bottom: window.innerHeight - frame.top + 10 } : undefined;
   const last = index >= TOUR_STEPS.length - 1;
 
   return (
@@ -102,6 +104,7 @@ export function TourOverlay({
             setIndex(prevStep(index));
           }
         }}
+        style={lift}
         className="pointer-events-auto fixed inset-x-3 bottom-3 mx-auto flex max-w-md flex-col gap-2 rounded-2xl border border-line bg-ink/95 p-4 text-mist shadow-2xl outline-none backdrop-blur-md sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2"
       >
         <div className="flex items-start justify-between gap-3">

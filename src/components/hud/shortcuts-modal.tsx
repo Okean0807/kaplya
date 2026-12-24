@@ -41,7 +41,7 @@ export function ShortcutsModal({
               Справка и настройки
             </h2>
             <p className="mt-1 text-xs text-muted">
-              Работает одинаково в 2D-срезе и 3D-режиме; раскладка клавиатуры не влияет на команды.
+              Клавиши работают в 2D и в 3D, в русской и английской раскладке.
             </p>
           </div>
           <button
@@ -82,7 +82,7 @@ export function ShortcutsModal({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs text-muted">
-          <span>Нажмите Esc или кликните вне окна, чтобы вернуться к наблюдению.</span>
+          <span>Esc или касание вне окна закроет справку.</span>
           {onStartTour ? (
             <button
               type="button"

@@ -39,7 +39,7 @@ export function EventFeedDrawer({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <p className="font-display text-lg leading-tight">Хроника</p>
-          <div className="flex h-8 overflow-hidden rounded-full bg-line/70 text-xs">
+          <div className="flex h-10 overflow-hidden rounded-full bg-line/70 text-xs">
             <button
               type="button"
               aria-pressed={mode === "chronicle"}

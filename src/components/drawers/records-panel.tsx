@@ -46,7 +46,7 @@ export function RecordsPanel({
                 <button
                   type="button"
                   onClick={() => onShow(r.cellId!)}
-                  className="flex min-h-9 items-center gap-1.5 self-start rounded-full border border-line/70 bg-ink-2 px-3 py-1 text-left text-xs text-mist hover:bg-line/70"
+                  className="flex min-h-10 items-center gap-1.5 self-start rounded-full border border-line/70 bg-ink-2 px-3 py-1 text-left text-xs text-mist hover:bg-line/70"
                 >
                   <Microscope className="size-3.5 shrink-0" />
                   Показать в микроскопе

@@ -59,7 +59,7 @@ export function CameraHud({
           <div
             role="group"
             aria-label="Ракурс 3D"
-            className="flex h-9 overflow-hidden rounded-xl border border-line/70 bg-ink-2/85 text-xs backdrop-blur-sm"
+            className="flex h-10 overflow-hidden rounded-xl border border-line/70 bg-ink-2/85 text-xs backdrop-blur-sm"
           >
             {PRESETS.map((item) => (
               <button
