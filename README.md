@@ -30,14 +30,22 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - **6 сценариев-вызовов и «Что если…» (`src/ui/scenarios.ts`, `src/components/hud/scenario-panel.tsx`):** режимы «Выживание» («Бедная капля»), «Кризис» («Жара и высыхание», «Волна антибиотика», «Медь и биоплёнка») и «Что если…» («бедная капля и медь», «дождь после засухи») поверх публичных `applyEnvironmentProfile`, `disturb()` и `addSubstanceUniform` с детерминированным расписанием по `world.time`. Цели сценариев — игровые ориентиры; научные тесты и 74 пресета не меняются.
 - **Экспорт и шаринг карточек (`src/ui/share-config.ts`, `src/ui/experiment-card.ts`, `src/components/hud/share-panel.tsx`):** воспроизводимый код конфигурации `kaplya-exp@1` (`?exp=`) с белым списком полей, контрольной суммой `fnv1a`, проверкой версии движка и обязательным модальным подтверждением перед применением; генерация карточки `960×540` в PNG, SVG, JSON и текстового отчёта с актуальными базовыми линиями (`SCIENCE_FINGERPRINT` / `VERDICT_BASELINE`) и статусом `ПРИБЛИЖЕНИЕ`.
 
-## Живой разрез клетки (`Cell Lab`, не-научная, `src/sim/` не меняется)
+## «Рентген» клетки (не-научный, `src/sim/` не меняется)
 
-Кнопка «Разрез» в карточке клетки открывает лабораторию одной клетки (`src/cell-lab/`, `src/components/cell-lab/`):
+Кнопка в шапке, клавиша `X` или двойной клик по клетке открывают 3D-разрез поверх живой капли (`src/view3d/xray/`):
 
-- Разрез на Canvas 2D: ядро, поры и ЭПР у эукариот; нуклеоид с рибосомами 70S у прокариот. Видны разрывы и ремонт ДНК, поток мРНК и рост белка.
+- **Состояние из модели:** разрывы и ремонт ДНК, пять пулов мРНК, трансляция, энергия, дыхание, свет, АФК, повреждение, каталаза, слизь, фаг. Таблица связей: `src/view3d/xray/visual.ts`.
+- **Форма условная:** ядра, аппарата Гольджи, крист и отдельных рибосом в модели нет, подпись на экране это говорит.
+- **Быстрые действия:** УФ, H₂O₂, Cu²⁺, антибиотик, фаги (только прокариоты), корм. Во время опыта, протокола и сценария закрыты с объяснением.
+
+## Учебный стенд (`Cell Lab`, не-научный, `src/sim/` не меняется)
+
+Опыт на копии одной клетки (`src/cell-lab/`, `src/components/cell-lab/`). Открывается из карточки клетки, а без WebGL2 ещё и кнопкой «Рентгена» или клавишей `X`:
+
+- Разрез на Canvas 2D: ядро, поры и ЭПР у эукариот; нуклеоид с рибосомами 70S у прокариот.
 - Воздействия: УФ, H₂O₂, Cu²⁺, блок транскрипции, блок трансляции, фаг; переключатели всех генов; графики и журнал.
-- Молекулярная часть **иллюстрация** (пунктирная рамка): модель капли её не считает. Данные модели стоят в сплошной рамке с меткой «Из капли».
-- Капля на паузе, пока лаборатория открыта. Вернуть в каплю можно H₂O₂, Cu²⁺, фага (только прокариоты), случайную мутацию, корм и выброс ДНК, каждый раз отдельной кнопкой и только в песочнице.
+- Числа стенда **иллюстрация** (пунктирная рамка), из капли они не берутся. Данные модели стоят в сплошной рамке с меткой «Из капли».
+- Капля на паузе, пока стенд открыт. Вернуть в каплю можно УФ, H₂O₂, Cu²⁺, антибиотик, фага (только прокариоты), случайную мутацию, корм и выброс ДНК, каждый раз отдельной кнопкой и только в песочнице.
 
 ## Scripts
 
@@ -47,7 +55,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
 - `npm run test:sim` — 362 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 362 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets}.test.ts`, `src/cell-lab/*.test.ts`)
+- `npm run test:platform` — 400 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets}.test.ts`, `src/cell-lab/*.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)

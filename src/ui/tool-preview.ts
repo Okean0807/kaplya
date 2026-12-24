@@ -136,6 +136,7 @@ export function buildCursorPreview2D(opts: {
 export type EscapeAction =
   | "close-shortcuts"
   | "close-drawer"
+  | "exit-xray"
   | "exit-microscope"
   | "reset-tool"
   | "clear-selection"
@@ -144,6 +145,7 @@ export type EscapeAction =
 export function resolveEscapeAction(state: {
   shortcutsOpen: boolean;
   activeDrawer: string | null;
+  xrayOn?: boolean;
   microscopeOn: boolean;
   tool: string;
   hasMate: boolean;
@@ -151,6 +153,7 @@ export function resolveEscapeAction(state: {
 }): EscapeAction {
   if (state.shortcutsOpen) return "close-shortcuts";
   if (state.activeDrawer != null) return "close-drawer";
+  if (state.xrayOn) return "exit-xray";
   if (state.microscopeOn) return "exit-microscope";
   if (state.tool !== "watch") return "reset-tool";
   if (state.hasSelection || state.hasMate) return "clear-selection";
@@ -171,12 +174,13 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { keys: "WASD / Стрелки", description: "Плавно двигаться по капле" },
       { keys: "+ / −", description: "Приблизить или отдалить от центра" },
       { keys: "0", description: "Показать всю каплю" },
-      { keys: "Двойной клик", description: "Выбрать клетку и приблизиться к ней" },
+      { keys: "Двойной клик", description: "Открыть рентген клетки" },
     ],
   },
   {
     title: "Наблюдение",
     items: [
+      { keys: "X", description: "Рентген: показать клетку в разрезе; капля при этом живёт дальше" },
       { keys: "M", description: "Включить или выключить микроскоп (2D и 3D)" },
       { keys: "F", description: "Следить за выбранной клеткой или видом" },
       { keys: "Пробел (коротко)", description: "Пауза и продолжение" },
@@ -187,7 +191,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     title: "Меню и инструменты",
     items: [
       { keys: "?", description: "Открыть или закрыть эту справку" },
-      { keys: "Esc", description: "Закрыть меню, окно или микроскоп; убрать инструмент; снять выбор клетки" },
+      { keys: "Esc", description: "Закрыть меню, окно, рентген или микроскоп; убрать инструмент; снять выбор клетки" },
     ],
   },
 ];

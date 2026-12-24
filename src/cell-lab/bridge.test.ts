@@ -16,6 +16,8 @@ function start(domain: "prokaryote" | "eukaryote" = "prokaryote") {
 const ALL: DropReturn[] = [
   { type: "peroxide", strength: 1 },
   { type: "copper", strength: 1 },
+  { type: "antibiotic", strength: 1 },
+  { type: "uv", strength: 1 },
   { type: "phage", strength: 1 },
   { type: "mutate" },
   { type: "feed" },
@@ -49,7 +51,7 @@ describe("Cell Lab return to the droplet", () => {
 
   it("the dose at the cell is the promised one", () => {
     for (const domain of ["prokaryote", "eukaryote"] as const) {
-      for (const type of ["peroxide", "copper"] as const) {
+      for (const type of ["peroxide", "copper", "antibiotic"] as const) {
         for (const strength of [0, 1, 2] as const) {
           const { w, cell } = start(domain);
           const before = readCellDetails(w, cell.id)!.medium[type] ?? 0;
@@ -77,6 +79,17 @@ describe("Cell Lab return to the droplet", () => {
     const books = w.conservation();
     for (const key of ["carbon", "nitrogen", "phosphorus", "oxygen"] as const) {
       assert.ok(Math.abs(books[key].residual) < 1e-9, `${key} ${books[key].residual}`);
+    }
+  });
+
+  it("UV breaks the DNA of the cell; the weak and the middle dose do not kill at once", () => {
+    for (const strength of [0, 1] as const) {
+      const { w, cell } = start();
+      const before = cell.mol?.dna ?? 0;
+      assert.ok(applyReturn(w, cell.id, { type: "uv", strength }, false).ok);
+      assert.ok(cell.mol!.dna > before + 5);
+      w.step(1 / 30);
+      assert.equal(cell.dead, false);
     }
   });
 

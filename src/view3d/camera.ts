@@ -9,6 +9,9 @@ import {
   type CameraPreset3D,
 } from "../ui/camera-math.ts";
 
+/** Angle from the vertical at which a section is looked at. */
+const SECTION_TILT = 0.62;
+
 export type ViewPreset = CameraPreset3D | "free";
 
 /**
@@ -24,6 +27,8 @@ export class CameraRig {
   private homeDistance = 14;
   private wanted: { x: number; y: number; z: number } | null = null;
   private followDistance: number | null = null;
+  /** Angle from the vertical the camera moves to while it approaches a cell. */
+  private followTilt: number | null = null;
   private anim: { target: THREE.Vector3; pos: THREE.Vector3 } | null = null;
   private watchMode = true;
   private spacePan = false;
@@ -35,6 +40,7 @@ export class CameraRig {
   private readonly onControlStart = () => {
     this.anim = null;
     this.followDistance = null;
+    this.followTilt = null;
   };
 
   constructor(dom: HTMLElement) {
@@ -144,7 +150,7 @@ export class CameraRig {
   focusPoint(p: { x: number; y: number; z: number }, distance = MICROSCOPE_DISTANCE_3D) {
     this.wanted = { x: p.x, y: p.y, z: p.z };
     this.follow = true;
-    this.followDistance = Math.max(MIN_DISTANCE_3D, Math.min(MAX_DISTANCE_3D, distance));
+    this.followDistance = Math.max(this.controls.minDistance, Math.min(MAX_DISTANCE_3D, distance));
     this.anim = null;
     if (this.reducedMotion) {
       const offset = this.camera.position.clone().sub(this.controls.target);
@@ -155,6 +161,30 @@ export class CameraRig {
       this.followDistance = null;
       this.controls.update();
     }
+  }
+
+  /** Smoothly approach a cell for its section: closer than usual and from above at an angle. */
+  focusSection(p: { x: number; y: number; z: number }, distance: number) {
+    this.controls.minDistance = Math.min(MIN_DISTANCE_3D, distance * 0.3);
+    this.followTilt = SECTION_TILT;
+    if (this.reducedMotion) this.tilt(1);
+    this.focusPoint(p, distance);
+  }
+
+  /** The section is closed: the usual closest distance is back. */
+  leaveSection() {
+    this.controls.minDistance = MIN_DISTANCE_3D;
+    this.followTilt = null;
+  }
+
+  /** Turn the camera towards the wanted angle by the share `k`. */
+  private tilt(k: number) {
+    if (this.followTilt == null) return;
+    const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+    if (sph.phi < 0.02) sph.theta = 0;
+    sph.phi = Math.max(0.001, sph.phi + (this.followTilt - sph.phi) * k);
+    this.camera.position.setFromSpherical(sph).add(this.controls.target);
+    if (k >= 1 || Math.abs(sph.phi - this.followTilt) < 0.004) this.followTilt = null;
   }
 
   /** Screen-space pan (`dxPx > 0` moves viewport left, `dyPx > 0` moves viewport up). */
@@ -245,6 +275,7 @@ export class CameraRig {
       this.camera.position.x += dx;
       this.camera.position.y += dy;
       this.camera.position.z += dz;
+      this.tilt(damp(0, 1, 5, stepDt));
       const currentDist = this.camera.position.distanceTo(t);
       if (this.followDistance != null) {
         const nextDist = damp(currentDist, this.followDistance, 8, stepDt);
@@ -253,7 +284,7 @@ export class CameraRig {
           offset.setLength(nextDist);
           this.camera.position.copy(t).add(offset);
         }
-        if (Math.abs(nextDist - this.followDistance) < 0.02) {
+        if (Math.abs(nextDist - this.followDistance) < Math.min(0.02, this.followDistance * 0.01)) {
           this.followDistance = null;
         }
       } else if (currentDist > 4.2) {

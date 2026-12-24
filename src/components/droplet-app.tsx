@@ -79,6 +79,10 @@ import {
 } from "@/ui/reagents";
 import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
 import { GeneStudy } from "@/components/drawers/gene-study";
+import { XrayBar, type XrayGone } from "@/components/hud/xray-bar";
+import { XrayPanel } from "@/components/hud/xray-panel";
+import { CX, CY } from "@/sim/world/shared";
+import { deathReason, nearestCell, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
 import { SpeciesDrawer } from "@/components/drawers/species-drawer";
 import { RecordsPanel } from "@/components/drawers/records-panel";
 import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
@@ -221,6 +225,14 @@ function DropletMain() {
   const [layer, setLayer] = useState(2);
   const [barOpen, setBarOpen] = useState(false);
   const [microscopeOn, setMicroscopeOn] = useState(false);
+  const [xrayOn, setXrayOn] = useState(false);
+  const [xrayLoss, setXrayLoss] = useState<XrayLoss | null>(null);
+  const xrayRef = useRef(false);
+  const xrayWatchRef = useRef<XrayWatch | null>(null);
+  /** The X-ray switched 3D on by itself, so closing it brings 2D back. */
+  const xrayFrom2dRef = useRef(false);
+  const xrayTickRef = useRef<() => void>(() => undefined);
+  const setXrayRef = useRef<(on: boolean) => void>(() => undefined);
   const [opticalMode, setOpticalMode] = useState<MicroscopeMode>("bright");
   const [reticleOn, setReticleOn] = useState(true);
   const [volumeHeld, setVolumeHeld] = useState(false);
@@ -263,6 +275,8 @@ function DropletMain() {
   const uiGateRef = useRef<ThrottleGate | null>(null);
   const camGateRef = useRef<ThrottleGate | null>(null);
   const labBusy = () => runnerRef.current.tookPond || stashRef.current != null;
+  /** An experiment, a protocol or a scenario owns the drop. */
+  const dropBusy = () => labBusy() || (scenarioRunRef.current != null && !scenarioRunRef.current.settled);
   const living = useLivingDrop({
     worldRef,
     isBusy: labBusy,
@@ -411,6 +425,7 @@ function DropletMain() {
       }
       syncWorldLocal(true);
       livingTick.current();
+      xrayTickRef.current();
       readCam(true);
       const v = view3dRef.current;
       if (v) {
@@ -553,6 +568,10 @@ function DropletMain() {
         e.preventDefault();
         toggleMicroscopeRef.current();
         return;
+      } else if (e.code === "KeyX" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        setXrayRef.current(!xrayRef.current);
+        return;
       } else if (
         (e.code === "KeyF" || e.key === "f") &&
         (world.selectedId != null || world.highlightLineage != null)
@@ -651,6 +670,7 @@ function DropletMain() {
           onPoint: (p, fromMove) => applyRef.current(p, fromMove),
           onDoubleClickCell: (p) => {
             world.selectAt(p.x, p.y);
+            setXrayRef.current(true);
             uiGateRef.current?.mark(performance.now());
             setSnap(world.snapshot());
             setCellDetails(readCellDetails(world, world.selectedId));
@@ -673,6 +693,7 @@ function DropletMain() {
         });
         mounted.setMicroscope(microscopeRef.current ? opticalModeRef.current : "sky");
         view3dRef.current = mounted;
+        if (xrayRef.current) mounted.setXray(true);
         setShow3d(true);
         setV3(mounted.state());
       })
@@ -777,6 +798,8 @@ function DropletMain() {
 
   function chooseView(next: "2d" | "3d") {
     if (next === "3d" && !glOk) return;
+    xrayFrom2dRef.current = false;
+    if (next === "2d") closeXray();
     saveViewMode(next);
     setView(next);
   }
@@ -871,7 +894,70 @@ function DropletMain() {
     }
   }
 
+  /** Section of the selected cell, or of the nearest one when nothing is selected. The drop is not paused. */
+  function openXray() {
+    const world = worldRef.current;
+    if (!world) return;
+    const chosen = watchCell(world, world.selectedId);
+    if (!chosen) world.selectedId = nearestCell(world, xrayLoss?.x ?? CX, xrayLoss?.y ?? CY);
+    if (!glOk) {
+      // no WebGL2: the flat training stand takes the place of the 3D section
+      sync();
+      setLabCell(readCellDetails(world, world.selectedId));
+      return;
+    }
+    if (microscopeRef.current) setMicroscopeActive(false);
+    xrayWatchRef.current = chosen ?? watchCell(world, world.selectedId);
+    xrayRef.current = true;
+    setXrayOn(true);
+    setXrayLoss(null);
+    setHudMenu(null);
+    if (toolRef.current !== "watch") dropTool();
+    if (view3dRef.current) {
+      view3dRef.current.setXray(true);
+      setV3(view3dRef.current.state());
+    } else {
+      xrayFrom2dRef.current = true;
+      setView("3d");
+    }
+    sync();
+  }
+
+  function closeXray() {
+    if (!xrayRef.current) return;
+    xrayRef.current = false;
+    xrayWatchRef.current = null;
+    setXrayOn(false);
+    setXrayLoss(null);
+    view3dRef.current?.setXray(false);
+    if (xrayFrom2dRef.current) setView("2d");
+    xrayFrom2dRef.current = false;
+  }
+
+  setXrayRef.current = (on) => (on ? openXray() : closeXray());
+
+  xrayTickRef.current = () => {
+    const world = worldRef.current;
+    if (!world || !xrayRef.current) return;
+    const watch = xrayWatchRef.current;
+    const now = watchCell(world, world.selectedId);
+    if (now) {
+      xrayWatchRef.current = now;
+      if (xrayLoss) setXrayLoss(null);
+      return;
+    }
+    // closed card or a loaded drop: nothing to show any more
+    if (world.selectedId == null) {
+      closeXray();
+      return;
+    }
+    if (!watch || xrayLoss) return;
+    const cause = deathReason(world, watch);
+    setXrayLoss({ name: watch.name, reason: cause ? reasonText(cause, science) : null, x: watch.x, y: watch.y });
+  };
+
   function setMicroscopeActive(nextOn: boolean) {
+    if (nextOn) closeXray();
     setMicroscopeOn(nextOn);
     microscopeRef.current = nextOn;
     applyOptical(nextOn, opticalModeRef.current, reticleRef.current);
@@ -935,6 +1021,7 @@ function DropletMain() {
     const action = resolveEscapeAction({
       shortcutsOpen: shortcutsOpenRef.current,
       activeDrawer: activeDrawerRef.current,
+      xrayOn: xrayRef.current,
       microscopeOn: microscopeRef.current,
       tool: toolRef.current,
       hasMate: world?.mateId != null,
@@ -944,6 +1031,8 @@ function DropletMain() {
       setShortcutsOpen(false);
     } else if (action === "close-drawer") {
       setActiveDrawer(null);
+    } else if (action === "exit-xray") {
+      closeXray();
     } else if (action === "exit-microscope") {
       setMicroscopeActive(false);
     } else if (action === "reset-tool") {
@@ -1132,8 +1221,11 @@ function DropletMain() {
     world.selectAt(p.x, p.y);
     const cell = world.selectedId != null ? world.find(world.selectedId) : undefined;
     if (cell && !cell.dead) {
-      focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, 5), true);
-      syncCam();
+      if (glOk) openXray();
+      else {
+        focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, 5), true);
+        syncCam();
+      }
     }
     sync();
   }
@@ -1381,6 +1473,8 @@ function DropletMain() {
           glOk={glOk}
           onChooseView={chooseView}
           layersOn={microscopeOn || snap?.fieldView != null}
+          xrayOn={xrayOn}
+          onToggleXray={() => (xrayOn ? closeXray() : openXray())}
           shortcutsOpen={shortcutsOpen}
           onToggleShortcuts={() => {
             setHudMenu(null);
@@ -1425,6 +1519,7 @@ function DropletMain() {
                     const st = view3dRef.current.state();
                     setV3(st);
                     if (st.microscope !== "sky") {
+                      closeXray();
                       setOpticalMode(st.microscope);
                       opticalModeRef.current = st.microscope;
                       setMicroscopeOn(true);
@@ -1446,6 +1541,19 @@ function DropletMain() {
         />
 
         <div className="relative flex-1">
+          {xrayOn ? (
+            <div className="px-1.5 sm:px-3">
+              <XrayBar
+                cell={cellDetails}
+                gone={xrayLoss satisfies XrayGone | null}
+                onNext={() => {
+                  if (worldRef.current) worldRef.current.selectedId = null;
+                  openXray();
+                }}
+                onClose={closeXray}
+              />
+            </div>
+          ) : null}
           <MicroscopeOverlay
             open={microscopeOn}
             show3d={show3d}
@@ -1480,6 +1588,7 @@ function DropletMain() {
         <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails ? "sm:pr-[24rem]" : ""}`}>
           <CameraHud
             show3d={show3d}
+            section={xrayOn}
             preset3d={v3?.preset ?? "top"}
             zoomValue={zoomValue}
             umPerPixel={umPerPixel}
@@ -2021,8 +2130,13 @@ function DropletMain() {
             ) : null}
           </div>
           </div>
+          {xrayOn && cellDetails && worldRef.current && activeDrawer == null ? (
+            <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
+              <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} isBusy={dropBusy} onChanged={sync} />
+            </div>
+          ) : null}
           {cellDetails ? (
-            <div className={`pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
+            <div className={`${xrayOn ? "max-lg:hidden " : ""}pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
               <CellCard
                 key={cellDetails.id}
                 details={cellDetails}
@@ -2102,7 +2216,7 @@ function DropletMain() {
           <CellLabDialog
             world={worldRef.current}
             initial={labCell}
-            isBusy={() => labBusy() || (scenarioRunRef.current != null && !scenarioRunRef.current.settled)}
+            isBusy={dropBusy}
             onDropChanged={sync}
             onClose={() => setLabCell(null)}
           />

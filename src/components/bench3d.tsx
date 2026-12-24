@@ -3,7 +3,7 @@ import type { BenchResult } from "@/view3d/bench";
 
 /**
  * Benchmark page (?bench=1). It replaces the normal app on this URL: the app is not mounted, so the user's
- * save is neither read nor written. Add &auto=1 to start at once.
+ * save is neither read nor written. Add &auto=1 to start at once, &xray=1 to measure with the X-ray open.
  */
 export default function Bench3D() {
   const host = useRef<HTMLDivElement>(null);
@@ -25,6 +25,7 @@ export default function Bench3D() {
       const m = await import("@/view3d/bench");
       const r = await m.runBench(el, {
         signal: cancel.current,
+        xray: new URLSearchParams(window.location.search).get("xray") === "1",
         onProgress: (level, elapsed, total) => setProgress(level ? `${level}: ${elapsed.toFixed(0)} / ${total.toFixed(0)} с` : ""),
       });
       setResult(r);

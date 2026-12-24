@@ -4,6 +4,7 @@
  * `World`, never calls `restore()` or `persist()`, and the page that runs it does not mount the normal app.
  */
 import { CX, CY, PRESETS, World } from "../sim/world.ts";
+import { nearestCell } from "../ui/xray.ts";
 import { defaultToggles, DEFAULT_CELL_SCALE, type Settings } from "./effects.ts";
 import type { QualityLevel } from "./quality.ts";
 
@@ -63,6 +64,8 @@ export function makeBenchWorld(cells = BENCH_CELLS): World {
 }
 
 export type BenchOptions = {
+  /** Measure with the X-ray of a cell open. */
+  xray?: boolean;
   seconds?: number;
   warmup?: number;
   onProgress?: (level: QualityLevel | null, elapsed: number, total: number) => void;
@@ -94,6 +97,10 @@ export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Prom
       },
     });
     try {
+      if (opts.xray) {
+        world.selectedId = nearestCell(world, CX, CY);
+        view.setXray(true);
+      }
       const gl = view.debug.renderer.getContext();
       const ext = gl.getExtension("WEBGL_debug_renderer_info");
       if (ext && result.gpu === "неизвестно") result.gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));

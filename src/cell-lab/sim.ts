@@ -330,7 +330,7 @@ export function stepCellLab(lab: CellLab) {
   lab.viability = clamp01(lab.viability + (harm > 0 ? -harm : 0.02) * dt);
   if (lab.viability <= 0) {
     lab.alive = false;
-    say(lab, "Клетка погибла в лаборатории. В капле она жива");
+    say(lab, "Клетка погибла на стенде. В капле она жива");
   }
   if (lab.tick % HISTORY_EVERY === 0 || !lab.alive) {
     lab.history.push(sampleOf(lab));

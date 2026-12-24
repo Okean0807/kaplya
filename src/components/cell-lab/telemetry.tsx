@@ -39,7 +39,7 @@ export function Telemetry({ lab }: { lab: CellLab }) {
         {lab.log.length === 0 ? (
           <p className="text-xs text-muted">Пока ничего не произошло. Выберите воздействие.</p>
         ) : (
-          <ol className="flex max-h-48 flex-col gap-1 overflow-y-auto text-xs text-mist" tabIndex={0} aria-label="Журнал лаборатории">
+          <ol className="flex max-h-48 flex-col gap-1 overflow-y-auto text-xs text-mist" tabIndex={0} aria-label="Журнал стенда">
             {[...lab.log].reverse().map((e, i) => (
               <li key={lab.log.length - i}>
                 <span className="tabular-nums text-muted">{e.time.toFixed(0)} с</span> {e.text}

@@ -1,5 +1,5 @@
 /**
- * The only way from the laboratory back to the droplet. It calls existing public World functions and nothing else;
+ * The only way from the training stand and from the quick actions of the X-ray to the droplet. It calls existing public World functions and nothing else;
  * effects without such a function have no return and stay an illustration.
  */
 import { ChemicalEnvironment } from "../sim/chemistry/environment.ts";
@@ -12,9 +12,15 @@ export type Strength = 0 | 1 | 2;
 export const STRENGTH_LABEL = ["Слабо", "Средне", "Сильно"] as const;
 export const LAB_LEVEL = [0.25, 0.5, 1] as const;
 export const PHAGE_COUNT = [4, 8, 16] as const;
+/** UV pulse (A031). Up to dose 2 the pulse breaks DNA and kills nobody by itself; 3 kills a part of the cells (Phase 20A, step 4). */
+export const UV_DOSE = [0.3, 1, 3] as const;
+
+export type PointReagent = "peroxide" | "copper" | "antibiotic";
+const REAGENT_NAME: Record<PointReagent, string> = { peroxide: "H₂O₂ добавлена", copper: "Cu²⁺ добавлена", antibiotic: "Антибиотик добавлен" };
 
 export type DropReturn =
-  | { type: "peroxide" | "copper"; strength: Strength }
+  | { type: PointReagent; strength: Strength }
+  | { type: "uv"; strength: Strength }
   | { type: "phage"; strength: Strength }
   | { type: "mutate" }
   | { type: "feed" }
@@ -22,15 +28,13 @@ export type DropReturn =
 
 /** Laboratory actions with no public function in the model, and why. */
 export const LOCAL_ONLY = {
-  uv: "В модели капли нет УФ и отдельных разрывов ДНК.",
-  txBlock: "Модель не считает мРНК, блокировать в капле нечего.",
-  tlBlock: "Антибиотик капли сразу тормозит рост всей клетки, рибосом в модели нет.",
+  txBlock: "Модель считает уровни мРНК, но вещества, которое останавливает чтение ДНК, в капле нет.",
   gene: "Модель не умеет менять один выбранный ген. В капле возможна только случайная мутация.",
-  virus: "Вирус эукариот здесь только иллюстрация, вернуть его в каплю нельзя.",
+  virus: "Кнопка выпускает вирусы бактерий, а это сложная клетка. Её вирус показан только на стенде.",
 } as const;
 
 /** Concentration of a point dose at the cell, drop units: the same three doses as on the reagent rack. */
-export function targetAtCell(type: "peroxide" | "copper", strength: Strength): number {
+export function targetAtCell(type: PointReagent, strength: Strength): number {
   return reagentById(type)!.doses[strength];
 }
 
@@ -89,10 +93,15 @@ export function applyReturn(world: World, cellId: number, action: DropReturn, bu
     const n = world.releasePhages(PHAGE_COUNT[action.strength], o.x, o.y, 1);
     return n > 0 ? { ok: true, text: `Рядом с клеткой в капле выпущено фагов: ${n}.` } : { ok: false, text: "Капля не приняла фагов." };
   }
+  if (action.type === "uv") {
+    const dose = UV_DOSE[action.strength];
+    const n = world.uvPulse(o.x, o.y, pipetteDispersionRadiusWorld(world.geometry.footprintRadiusWorld), dose);
+    return n > 0 ? { ok: true, text: `УФ-вспышка, доза ${dose}. Клеток под лучом: ${n}.` } : { ok: false, text: "Клетка вне луча." };
+  }
   const gain = pointGain(world, cellId);
   if (gain <= 0) return { ok: false, text: "Клетка вне зоны пипетки." };
   const target = targetAtCell(action.type, action.strength);
   const booked = world.addSubstance(action.type, (target / gain) * world.geometry.volumeUl, o.x, o.y, o.z);
   if (booked <= 0) return { ok: false, text: "Капля не приняла вещество." };
-  return { ok: true, text: `${action.type === "copper" ? "Cu²⁺" : "H₂O₂"} добавлена в каплю: +${target.toFixed(2)} у клетки.` };
+  return { ok: true, text: `${REAGENT_NAME[action.type]} в каплю: +${target.toFixed(2)} у клетки.` };
 }
