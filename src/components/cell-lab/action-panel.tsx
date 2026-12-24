@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LAB_LEVEL, LOCAL_ONLY, PHAGE_COUNT, STRENGTH_LABEL, targetAtCell, type DropReturn, type Strength } from "@/cell-lab/bridge";
+import { LAB_LEVEL, LOCAL_ONLY, PHAGE_COUNT, STRENGTH_LABEL, UV_DOSE, targetAtCell, type DropReturn, type Strength } from "@/cell-lab/bridge";
 import type { CellLab, LabAction } from "@/cell-lab/sim";
 import { LabButton, SourceBox, SourceTag } from "./ui";
 
@@ -26,7 +26,12 @@ export function ActionPanel({ lab, act, drop }: { lab: CellLab; act: (a: LabActi
         ))}
       </div>
 
-      <Action title="УФ-вспышка" text="Рвёт ДНК. Ремонт тратит АТФ." local={LOCAL_ONLY.uv}>
+      <Action
+        title="УФ-вспышка"
+        text="Рвёт ДНК. Ремонт тратит АТФ."
+        back={{ action: { type: "uv", strength }, dose: `доза ${UV_DOSE[strength]}` }}
+        drop={drop}
+      >
         <LabButton disabled={off} onClick={() => act({ type: "uv", level })}>Облучить</LabButton>
       </Action>
       <Action
@@ -50,7 +55,12 @@ export function ActionPanel({ lab, act, drop }: { lab: CellLab; act: (a: LabActi
           {lab.txBlock > 0 ? "Снять" : "Включить"}
         </LabButton>
       </Action>
-      <Action title="Блок трансляции" text="Рибосомы замирают на мРНК, белка всё меньше." local={LOCAL_ONLY.tlBlock}>
+      <Action
+        title="Блок трансляции"
+        text="Рибосомы замирают на мРНК, белка всё меньше. В капле это делает антибиотик."
+        back={{ action: { type: "antibiotic", strength }, dose: `антибиотик +${targetAtCell("antibiotic", strength).toFixed(2)} у клетки` }}
+        drop={drop}
+      >
         <LabButton disabled={off} active={lab.tlBlock > 0} onClick={() => act({ type: "tlBlock", level: lab.tlBlock > 0 ? 0 : 1 })}>
           {lab.tlBlock > 0 ? "Снять" : "Включить"}
         </LabButton>

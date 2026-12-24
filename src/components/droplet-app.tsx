@@ -80,6 +80,7 @@ import {
 import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
 import { GeneStudy } from "@/components/drawers/gene-study";
 import { XrayBar, type XrayGone } from "@/components/hud/xray-bar";
+import { XrayPanel } from "@/components/hud/xray-panel";
 import { CX, CY } from "@/sim/world/shared";
 import { deathReason, nearestCell, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
 import { SpeciesDrawer } from "@/components/drawers/species-drawer";
@@ -274,6 +275,8 @@ function DropletMain() {
   const uiGateRef = useRef<ThrottleGate | null>(null);
   const camGateRef = useRef<ThrottleGate | null>(null);
   const labBusy = () => runnerRef.current.tookPond || stashRef.current != null;
+  /** An experiment, a protocol or a scenario owns the drop. */
+  const dropBusy = () => labBusy() || (scenarioRunRef.current != null && !scenarioRunRef.current.settled);
   const living = useLivingDrop({
     worldRef,
     isBusy: labBusy,
@@ -2121,8 +2124,13 @@ function DropletMain() {
             ) : null}
           </div>
           </div>
+          {xrayOn && cellDetails && worldRef.current && activeDrawer == null ? (
+            <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
+              <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} isBusy={dropBusy} onChanged={sync} />
+            </div>
+          ) : null}
           {cellDetails ? (
-            <div className={`${xrayOn ? "max-sm:hidden " : ""}pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
+            <div className={`${xrayOn ? "max-lg:hidden " : ""}pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
               <CellCard
                 key={cellDetails.id}
                 details={cellDetails}
@@ -2202,7 +2210,7 @@ function DropletMain() {
           <CellLabDialog
             world={worldRef.current}
             initial={labCell}
-            isBusy={() => labBusy() || (scenarioRunRef.current != null && !scenarioRunRef.current.settled)}
+            isBusy={dropBusy}
             onDropChanged={sync}
             onClose={() => setLabCell(null)}
           />

@@ -1,0 +1,126 @@
+import { useState } from "react";
+import { applyReturn, neighboursOf, returnRefusal, STRENGTH_LABEL, type DropReturn, type ReturnResult, type Strength } from "@/cell-lab/bridge";
+import { useScience } from "@/components/science-context";
+import type { World } from "@/sim/world";
+import type { CellDetails } from "@/ui/inspect";
+import { XRAY_ACTIONS } from "@/ui/xray-actions";
+import { readXrayState, xrayReadings, type Reading } from "@/ui/xray-state";
+
+type Tab = "read" | "act";
+
+/** Readings and quick actions of the opened cell. A side panel on a wide screen, two folding cards on a narrow one. */
+export function XrayPanel({ world, details, isBusy, onChanged }: { world: World; details: CellDetails; isBusy: () => boolean; onChanged: () => void }) {
+  const science = useScience();
+  const [tab, setTab] = useState<Tab | null>(null);
+  const [strength, setStrength] = useState<Strength>(1);
+  const [result, setResult] = useState<ReturnResult | null>(null);
+  const state = readXrayState(world, details);
+  if (!state) return null;
+  const { cell, mrna } = xrayReadings(state, science);
+  const busy = isBusy();
+  const locked = returnRefusal(world, details.id, { type: "feed" }, busy);
+  const neighbours = neighboursOf(world, details.id);
+  const pane = (id: Tab) => (tab === id ? "" : "max-lg:hidden");
+
+  function act(make: (s: Strength) => DropReturn, done: string) {
+    const r = applyReturn(world, details.id, make(strength), isBusy());
+    setResult(r.ok && !science ? { ok: true, text: done } : r);
+    onChanged();
+  }
+
+  return (
+    <section aria-label="Показатели и действия рентгена" className="pointer-events-auto flex flex-col gap-1.5 max-lg:mx-auto max-lg:w-full max-lg:max-w-md lg:max-h-[calc(100dvh-6.25rem)]">
+      <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:max-h-none lg:min-h-0 ${pane("read")}`}>
+        <ul className="grid gap-1.5 max-lg:grid-cols-2 max-lg:gap-x-4">
+          {cell.map((r) => (
+            <Row key={r.id} r={r} />
+          ))}
+        </ul>
+        <h3 className="mb-1.5 mt-2.5 border-t border-line/70 pt-2 text-xs font-medium text-mist">{science ? "Пулы мРНК" : "Копии генов в работе"}</h3>
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+          {mrna.map((r) => (
+            <Row key={r.id} r={r} />
+          ))}
+        </ul>
+        <p className="mt-2 text-[11px] leading-tight text-muted">Цвета точек те же, что на рисунке.</p>
+      </div>
+
+      <div className={`kaplya-hud-surface max-h-[36dvh] shrink-0 overflow-y-auto rounded-2xl p-3 ${pane("act")}`}>
+        <div className="mb-2 flex gap-1" role="group" aria-label="Сила воздействия">
+          {STRENGTH_LABEL.map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={strength === i}
+              onClick={() => setStrength(i as Strength)}
+              className={`h-10 flex-1 rounded-xl text-xs lg:h-8 ${strength === i ? "bg-line font-medium text-mist ring-1 ring-biolume/70" : "text-muted hover:text-mist"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-2">
+          {XRAY_ACTIONS.map((a) => {
+            const refusal = returnRefusal(world, details.id, a.make(strength), busy);
+            return (
+              <button
+                key={a.id}
+                type="button"
+                disabled={refusal !== null}
+                title={refusal ?? a.hint(strength, details.domain)}
+                onClick={() => act(a.make, a.done)}
+                className="h-10 rounded-xl bg-line/70 px-2 text-xs text-mist hover:bg-line disabled:opacity-40"
+              >
+                {science ? a.term : a.label}
+              </button>
+            );
+          })}
+        </div>
+        <p role="status" className={`mt-2 text-[11px] leading-snug ${result && !result.ok ? "text-coral" : "text-muted"}`}>
+          {locked ??
+            result?.text ??
+            (details.domain === "eukaryote"
+              ? "Антибиотик почти не действует на сложную клетку. Вирусы здесь только для бактерий."
+              : neighbours > 0
+                ? `Действие заденет и соседей: ${neighbours}.`
+                : "Соседей рядом нет.")}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5 lg:hidden">
+        {(
+          [
+            ["read", "Показатели"],
+            ["act", "Действия"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-expanded={tab === id}
+            onClick={() => setTab(tab === id ? null : id)}
+            className={`h-10 rounded-xl border border-line/70 text-xs ${tab === id ? "bg-biolume font-medium text-biolume-ink" : "bg-ink-2/90 text-mist"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Row({ r }: { r: Reading }) {
+  const color = `#${r.color.toString(16).padStart(6, "0")}`;
+  return (
+    <li className="min-w-0 text-[11px] leading-tight">
+      <div className="flex items-baseline gap-1.5">
+        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: color }} />
+        <span className="min-w-0 flex-1 text-muted">{r.label}</span>
+        <span className={`shrink-0 tabular-nums ${r.bad ? "text-coral" : "text-mist"}`}>{r.value}</span>
+      </div>
+      <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-line/70" aria-hidden="true">
+        <div className="h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${Math.round(r.share * 100)}%`, background: color }} />
+      </div>
+    </li>
+  );
+}
