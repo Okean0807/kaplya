@@ -311,6 +311,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (!force && nextKey === substrateKey) return;
     substrateKey = nextKey;
     droplet.setSubstrate(world.substrate, mode);
+    droplet.setPlasma(world.blood !== null && !MODES[mode].bg);
     if (lens) {
       lens.setSubstrate(world.substrate, mode, on("caustics"));
       if (world.blood && !MODES[mode].bg) lens.setPlasma();

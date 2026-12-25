@@ -32,23 +32,13 @@ function atlasTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** Soft halo around the foot of the drop: amber in the heat, icy in the frost. `full`: a disc of tinted plasma under the cells. */
-function haloTexture(full: boolean): THREE.CanvasTexture {
+/** Soft halo around the foot of the drop: amber in the heat, icy in the frost. */
+function haloTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d")!;
   // the edge of the drop stands at 1 / 1.4 of the half side
-  const grad = g.createRadialGradient(128, 128, full ? 0 : 78, 128, 128, full ? 91 : 124);
-  if (full) {
-    grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-    grad.addColorStop(0.9, "rgba(255, 255, 255, 0.5)");
-    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 256, 256);
-    const disc = new THREE.CanvasTexture(c);
-    disc.colorSpace = THREE.SRGBColorSpace;
-    return disc;
-  }
+  const grad = g.createRadialGradient(128, 128, 78, 128, 128, 124);
   grad.addColorStop(0, "rgba(255, 255, 255, 0)");
   grad.addColorStop(0.28, "rgba(255, 255, 255, 0.95)");
   grad.addColorStop(0.4, "rgba(255, 255, 255, 0.35)");
@@ -67,8 +57,6 @@ function haloTexture(full: boolean): THREE.CanvasTexture {
 export class DropFxLayer {
   readonly group = new THREE.Group();
   private atlas = atlasTexture();
-  private edge = haloTexture(false);
-  private plasma = haloTexture(true);
   private halo: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private sprites: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private place = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
@@ -124,7 +112,7 @@ export class DropFxLayer {
     this.sprites = new THREE.Mesh(geometry, material);
     this.sprites.frustumCulled = false;
     this.sprites.renderOrder = 9;
-    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.edge, transparent: true, depthWrite: false, toneMapped: false }));
+    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: haloTexture(), transparent: true, depthWrite: false, toneMapped: false }));
     this.halo.rotation.x = -Math.PI / 2;
     this.halo.position.y = 0.012;
     this.halo.renderOrder = 6;
@@ -164,13 +152,10 @@ export class DropFxLayer {
     this.sprites.visible = this.count > 0;
     this.sprites.geometry.instanceCount = this.count;
     if (this.count > 0) this.place.needsUpdate = this.tone.needsUpdate = this.look.needsUpdate = true;
-    const glow = amb.blood ? 0.9 : Math.max(amb.warm, amb.frost);
+    const glow = Math.max(amb.warm, amb.frost);
     this.halo.visible = glow > 0.02;
     if (this.halo.visible) {
-      // the plasma lies under the cells, the glow of the weather over them
-      this.halo.renderOrder = amb.blood ? -1 : 6;
-      this.halo.material.map = amb.blood ? this.plasma : this.edge;
-      this.halo.material.color.set(amb.blood ? 0x8a3346 : amb.warm >= amb.frost ? 0xff9a3c : 0x9fdcff);
+      this.halo.material.color.set(amb.warm >= amb.frost ? 0xff9a3c : 0x9fdcff);
       this.halo.material.opacity = glow * 0.85;
       this.halo.scale.setScalar(droplet.cap.a * SCENE_PER_UM * 2 * 1.4);
     }
@@ -182,8 +167,7 @@ export class DropFxLayer {
     this.sprites.geometry.dispose();
     this.sprites.material.dispose();
     this.halo.geometry.dispose();
-    this.edge.dispose();
-    this.plasma.dispose();
+    this.halo.material.map?.dispose();
     this.halo.material.dispose();
   }
 }
