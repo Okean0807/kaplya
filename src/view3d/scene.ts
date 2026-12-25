@@ -71,7 +71,7 @@ export type View3DOptions = {
   /** A tap in the X-ray: the part under it, or null beside all parts. */
   onPickPart?: (part: PartId | null) => void;
   /** Free pixels taken by the host's top and bottom panels. */
-  getInsets: () => { top: number; bottom: number };
+  getInsets: () => { top: number; bottom: number; tight?: boolean };
   quality: QualityChoice;
   /** Called once per rendered frame with the real frame time in ms (the benchmark uses it). */
   onFrame?: (dtMs: number) => void;
@@ -362,6 +362,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const ins = opts.getInsets();
     return Math.max(0.2, (height - ins.top - ins.bottom) / Math.max(1, height));
   };
+  /** Radius that the overview has to hold; the playful screen lets the drop come closer to the edges. */
+  const reach = () => droplet.cap.a * SCENE_PER_UM * (opts.getInsets().tight ? 0.88 : 1);
   const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let laidOut = false;
   const resize = () => {
@@ -373,13 +375,13 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     applyQuality();
     insetKey = "";
     // the host is hidden while the scene is built: its first real size is the one to fit the drop into
-    rig.keepFramed(droplet.cap.a * SCENE_PER_UM, width / height, freeShare(), !laidOut);
+    rig.keepFramed(reach(), width / height, freeShare(), !laidOut);
     if (width > 1 && height > 1) laidOut = true;
   };
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   resize();
-  rig.fit(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
+  rig.fit(reach(), width / height, freeShare());
   rig.home(true);
 
   const applyInsets = () => {
@@ -637,7 +639,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       orgFrame.y[i] = shownAt.y;
       orgFrame.z[i] = shownAt.z;
     }
-    rig.keepFramed(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
+    rig.keepFramed(reach(), width / height, freeShare());
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);
     if (xrayOn && xrayThing) trackThing(t, xrayThing);
@@ -758,7 +760,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     home() {
       droplet.update(world.droplet);
       applySubstrateVisuals(true);
-      rig.fit(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
+      rig.fit(reach(), width / height, freeShare());
       rig.home();
     },
     zoomBy(f) {

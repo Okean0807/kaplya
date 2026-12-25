@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { plainText } from "@/ui/plain-text";
 
-/** «Научный вид»: false shows everyday words, true shows formulas, terms and exact units. */
+/** «Научные термины»: false shows everyday words, true shows formulas, terms and exact units. */
 export const ScienceContext = createContext(false);
 export const useScience = () => useContext(ScienceContext);
 

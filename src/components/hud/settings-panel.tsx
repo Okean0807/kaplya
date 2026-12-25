@@ -10,6 +10,7 @@ export type PerfMode = (typeof PERF_MODES)[number][0];
 
 /** Settings of the view and of the device. None of them is saved into the drop. */
 export function SettingsPanel({
+  easy,
   science,
   onScience,
   soundOn,
@@ -17,6 +18,8 @@ export function SettingsPanel({
   snap,
   onSetPerfMode,
 }: {
+  /** The «Чайник» mode always speaks plainly, so the choice of words is not offered there. */
+  easy: boolean;
   science: boolean;
   onScience: (on: boolean) => void;
   soundOn: boolean;
@@ -26,12 +29,14 @@ export function SettingsPanel({
 }) {
   return (
     <section aria-label="Настройки" className="mt-4 flex flex-col gap-2 rounded-xl border border-line/80 bg-ink-2/75 p-3">
-      <Switch
-        label="Научный вид"
-        hint="Формулы, научные термины и точные единицы вместо простых слов"
-        on={science}
-        onToggle={() => onScience(!science)}
-      />
+      {easy ? null : (
+        <Switch
+          label="Научные термины"
+          hint="Формулы, научные слова и точные единицы вместо простых слов"
+          on={science}
+          onToggle={() => onScience(!science)}
+        />
+      )}
       <Switch label="Звук капли" hint="Тихие звуки событий в воде" on={soundOn} onToggle={onToggleSound} />
       {snap && snap.mode !== "laboratory" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -51,7 +56,7 @@ export function SettingsPanel({
           </div>
         </div>
       ) : null}
-      {science && snap?.pace ? (
+      {science && !easy && snap?.pace ? (
         <p className="text-xs text-muted tabular-nums">
           {snap.pace.fps.toFixed(0)} кадр/с · {snap.pace.sps.toFixed(0)} шаг/с · {snap.pace.agents} клеток ·{" "}
           {snap.pace.stepMs.toFixed(1)} мс · {snap.pace.bottleneck}

@@ -19,7 +19,8 @@ import {
 } from "@/view3d/substrate-visuals";
 import type { CursorPreview2D } from "@/ui/tool-preview";
 
-export type Insets = { top: number; bottom: number };
+/** `tight`: the drop fills the free part of the screen, without the wide margin of the science view. */
+export type Insets = { top: number; bottom: number; tight?: boolean };
 
 type View = { scale: number; ox: number; oy: number; dpr: number; padTop: number; padBottom: number };
 
@@ -43,6 +44,7 @@ const lens = {
   bottom: -1,
   insetKey: "",
   span: WORLD,
+  tight: false,
   mode: "sky" as MicroscopeMode,
   reticle: false,
   umPerPixel: 0,
@@ -317,8 +319,14 @@ function followTarget(world: World): { x: number; y: number; key: string } | nul
   return null;
 }
 
+function tightSpan(world: World): number {
+  let most = 0;
+  for (let i = 0; i < 16; i++) most = Math.max(most, world.membraneRadius((i / 16) * Math.PI * 2));
+  return most * 2.08 + 20;
+}
+
 function easeCamera(world: World, dt: number) {
-  const targetSpan = Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
+  const targetSpan = lens.tight ? tightSpan(world) : Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
   lens.span = reduceMotion ? targetSpan : damp(lens.span, targetSpan, 2.5, dt);
 
   lens.zoom = reduceMotion || Math.abs(lens.zoom - lens.targetZoom) < 1e-4 ? lens.targetZoom : damp(lens.zoom, lens.targetZoom, 14, dt);
@@ -556,6 +564,7 @@ function drawReticle(ctx: CanvasRenderingContext2D, bw: number, bh: number) {
 
 function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 / 60) {
   recordShown(world, dt);
+  lens.tight = insets.tight === true;
   easeInsets(canvas, insets, dt);
   easeCamera(world, dt);
   const box = layout(canvas, insets);

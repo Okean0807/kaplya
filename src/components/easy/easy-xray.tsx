@@ -1,0 +1,60 @@
+import { useState } from "react";
+import { Bubble } from "@/components/easy/bubble";
+import { partName, type PartId } from "@/ui/xray-parts";
+
+/** Name of the opened object between two arrows; the table of readings stays in «Наука». */
+export function EasyXrayBar({ title, note, gone, nextLabel, onNext, onStep, onClose }: { title: string; note: string; gone: boolean; nextLabel: string; onNext: () => void; onStep: (dir: 1 | -1) => void; onClose: () => void }) {
+  return (
+    <div role="region" aria-label="Рентген" className="kaplya-panel pointer-events-auto mx-auto flex w-full max-w-md items-center gap-2 p-1.5">
+      <Bubble size="sm" tone="#8a5bd0" icon="left" label="Предыдущая" disabled={gone} onClick={() => onStep(-1)} />
+      <div role="status" className="min-w-0 flex-1 text-center">
+        <p className="truncate text-sm font-semibold text-white">{title}</p>
+        <p className={`text-xs leading-tight ${gone ? "text-coral" : "text-muted"}`}>{note}</p>
+      </div>
+      {gone ? (
+        <button type="button" onClick={onNext} className="h-10 shrink-0 rounded-full bg-biolume px-3 text-xs font-semibold text-biolume-ink">
+          {nextLabel}
+        </button>
+      ) : (
+        <Bubble size="sm" tone="#8a5bd0" icon="right" label="Следующая" onClick={() => onStep(1)} />
+      )}
+      <Bubble size="sm" tone="#24515f" icon="close" label="Выйти из клетки" onClick={onClose} />
+    </div>
+  );
+}
+
+/** Parts of the section as chips; one sentence about the chosen one, the rest on request. */
+export function EasyXrayParts({ parts, part, what, more, onPart }: { parts: readonly PartId[]; part: PartId | null; what: string | null; more: string | null; onPart: (p: PartId | null) => void }) {
+  const [open, setOpen] = useState(false);
+  if (parts.length === 0) return null;
+  return (
+    <section aria-label="Части клетки" className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col gap-2">
+      {part && what ? (
+        <div className="kaplya-panel kaplya-pop mx-auto w-full max-w-md px-4 py-2.5 text-center">
+          <h3 className="font-display text-lg leading-tight text-white">{partName(part, false)}</h3>
+          <p className="mt-0.5 text-sm leading-snug text-mist">{what}</p>
+          {more && open ? <p className="mt-1 text-xs leading-snug text-muted">{more}</p> : null}
+          {more ? (
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="h-10 text-xs font-medium text-biolume">
+              {open ? "Короче" : "Что с ней сейчас?"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <ul className="flex flex-wrap justify-center gap-1.5 max-sm:max-h-[5.75rem] max-sm:overflow-y-auto" aria-label="Части на рисунке">
+        {parts.map((id) => (
+          <li key={id}>
+            <button
+              type="button"
+              aria-pressed={part === id}
+              onClick={() => onPart(part === id ? null : id)}
+              className={`kaplya-chip h-10 rounded-full px-3 text-xs font-semibold ${part === id ? "bg-biolume text-biolume-ink" : "bg-[#1d566a]/95 text-white"}`}
+            >
+              {partName(id, false)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
