@@ -397,6 +397,35 @@ const ART = {
       <path d="M12 12c4-3 9 0 8 4s-7 5-9 1c0-2-.5-4 1-5Z" fill="#c47a3c" stroke="none" />
     </>
   ),
+  neutrophil: (
+    <>
+      <path d="M16 4c5-1 6 3 8 5s5 4 3 8-3 5-5 7-6 4-9 2-6-1-8-4 0-5-1-8 1-6 4-7 4-2 8-3Z" fill="#d6e6ff" />
+      <path d="M12 12c2-2 4 0 3 2s2 2 4 1 4 2 2 4-3 1-4 3-4 1-4-1 0-3-2-4-1-3 1-5Z" fill="#6b5bd0" stroke="none" />
+    </>
+  ),
+  lymph: (
+    <>
+      <circle cx="16" cy="16" r="12.5" fill="#cfe6ff" />
+      <circle cx="16" cy="17" r="9" fill="#5b6fd6" stroke="none" />
+      {eye(13, 15.5)}
+      {eye(19, 15.5)}
+      <path d="M13 21c2 1.5 4 1.5 6 0" fill="none" stroke="#fff" />
+    </>
+  ),
+  spore: (
+    <>
+      <ellipse cx="16" cy="16" rx="11" ry="12.5" fill="#e3b56b" />
+      <ellipse cx="16" cy="16" rx="7" ry="8.5" fill="#fff0c4" />
+      <path d="M11.5 16c1 1.300 2.800 1.300 3.800 0M17 16c1 1.300 2.800 1.300 3.800 0" fill="none" />
+    </>
+  ),
+  dna: (
+    <>
+      <path d="M10 3c0 9 12 8 12 13s-12 4-12 13" fill="none" stroke="#6fd6f5" strokeWidth="3" />
+      <path d="M22 3c0 9-12 8-12 13s12 4 12 13" fill="none" stroke="#ff8ec7" strokeWidth="3" />
+      <path d="M12 7h8M12 25h8M13 16h6" stroke="#fff" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconId = keyof typeof ART;

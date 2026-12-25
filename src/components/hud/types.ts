@@ -5,7 +5,7 @@ import { substanceByView } from "@/sim/chemistry/substances";
 import type { SectionDrawer, SectionEnvTab } from "@/ui/sections";
 
 export type Tool =
-  "watch" | "light" | "nutrient" | "pipette" | "toxin" | "seed" | "favor" | "cross";
+  "watch" | /** a bubble of the «Чайник» dock */ "easy" | "light" | "nutrient" | "pipette" | "toxin" | "seed" | "favor" | "cross";
 
 export type DrawerId = SectionDrawer | null;
 
