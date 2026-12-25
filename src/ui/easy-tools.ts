@@ -58,6 +58,8 @@ export function splashAt(fx: DropFx, id: string, x: number, y: number, now: numb
   fx.splash(look, tone, x, y, now, big);
 }
 
+export const cueOf = (tool: EasyTool): "drip" | "fizz" | "pop" => (tool.kind === "resident" ? "pop" : tool.kind === "flask" ? "fizz" : "drip");
+
 /** Name of the splash of a held tool. */
 export function splashOf(tool: EasyTool): string {
   if (tool.kind === "feed") return "doc";

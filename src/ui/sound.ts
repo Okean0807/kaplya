@@ -6,7 +6,7 @@ export type Tone = { from: number; to: number; seconds: number; gain: number; wa
 
 /** Soft signals. Peak gains are far below speech level. */
 export const TONES: Record<MomentKind, Tone> = {
-  division: { from: 520, to: 780, seconds: 0.16, gain: 0.05, wave: "sine" },
+  division: { from: 560, to: 250, seconds: 0.1, gain: 0.06, wave: "sine" },
   lysis: { from: 320, to: 90, seconds: 0.35, gain: 0.09, wave: "triangle" },
   phSpike: { from: 440, to: 622, seconds: 0.6, gain: 0.07, wave: "sine" },
   drying: { from: 260, to: 130, seconds: 1.1, gain: 0.07, wave: "sine" },
@@ -15,6 +15,26 @@ export const TONES: Record<MomentKind, Tone> = {
 
 /** Real milliseconds between two signals of one kind, so that ×100 speed does not turn into noise. */
 export const TONE_GAP_MS: Record<MomentKind, number> = { division: 450, lysis: 900, phSpike: 4000, drying: 8000, bloom: 8000 };
+
+/** Answers to the hand: a drop from the pipette, a fizzing flask, a bubble of the dock, a shaken drop. */
+export type Cue = "drip" | "fizz" | "pop" | "click" | "shake";
+export type CueSound = Tone & { /** Share of filtered noise instead of the pure tone, 0..1. */ hiss: number };
+
+export const CUES: Record<Cue, CueSound> = {
+  drip: { from: 340, to: 980, seconds: 0.13, gain: 0.11, wave: "sine", hiss: 0 },
+  fizz: { from: 5200, to: 2400, seconds: 0.75, gain: 0.05, wave: "sine", hiss: 1 },
+  pop: { from: 620, to: 240, seconds: 0.09, gain: 0.08, wave: "sine", hiss: 0 },
+  click: { from: 900, to: 560, seconds: 0.045, gain: 0.05, wave: "sine", hiss: 0 },
+  shake: { from: 700, to: 180, seconds: 0.6, gain: 0.1, wave: "sine", hiss: 1 },
+};
+/** A stroke over the drop pours many times a second; the ear needs a pause. */
+export const CUE_GAP_MS: Record<Cue, number> = { drip: 110, fizz: 420, pop: 90, click: 40, shake: 500 };
+
+export function cueDue(cue: Cue, last: Map<Cue, number>, nowMs: number): boolean {
+  if (nowMs - (last.get(cue) ?? Number.NEGATIVE_INFINITY) < CUE_GAP_MS[cue]) return false;
+  last.set(cue, nowMs);
+  return true;
+}
 
 /** Pure: which signals may sound now. `last` is updated for those. */
 export function tonesDue(moments: readonly Moment[], last: Map<MomentKind, number>, nowMs: number): MomentKind[] {
@@ -64,7 +84,9 @@ export function waterNoise(length: number): Float32Array<ArrayBuffer> {
 export class DropSound {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
   private last = new Map<MomentKind, number>();
+  private lastCue = new Map<Cue, number>();
   on = false;
 
   /** Must be called from a user gesture the first time: browsers keep audio suspended until then. */
@@ -99,11 +121,51 @@ export class DropSound {
     }
   }
 
+  /** A short answer to a touch. Silent while the sound is off. */
+  cue(cue: Cue) {
+    const { ctx, master, noise } = this;
+    if (!this.on || !ctx || !master || !noise || ctx.state !== "running" || !cueDue(cue, this.lastCue, performance.now())) return;
+    const c = CUES[cue];
+    const now = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(c.gain, now + Math.min(0.03, c.seconds * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + c.seconds);
+    gain.connect(master);
+    if (c.hiss > 0) {
+      const source = ctx.createBufferSource();
+      source.buffer = noise;
+      // the hum of the water played fast becomes a hiss
+      source.playbackRate.value = 6;
+      source.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.Q.value = 0.8;
+      band.frequency.setValueAtTime(c.from, now);
+      band.frequency.exponentialRampToValueAtTime(c.to, now + c.seconds);
+      // little is left of brown noise that high, so it is lifted back
+      const lift = ctx.createGain();
+      lift.gain.value = 14 * c.hiss;
+      source.connect(band).connect(lift).connect(gain);
+      source.start(now);
+      source.stop(now + c.seconds + 0.05);
+      return;
+    }
+    const osc = ctx.createOscillator();
+    osc.type = c.wave;
+    osc.frequency.setValueAtTime(c.from, now);
+    osc.frequency.exponentialRampToValueAtTime(c.to, now + c.seconds);
+    osc.connect(gain);
+    osc.start(now);
+    osc.stop(now + c.seconds + 0.05);
+  }
+
   dispose() {
     this.on = false;
     void this.ctx?.close();
     this.ctx = null;
     this.master = null;
+    this.noise = null;
   }
 
   private build() {
@@ -114,6 +176,7 @@ export class DropSound {
     master.connect(ctx.destination);
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate);
     buffer.copyToChannel(waterNoise(buffer.length), 0);
+    this.noise = buffer;
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
     noise.loop = true;

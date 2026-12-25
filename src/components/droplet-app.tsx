@@ -152,7 +152,7 @@ import { WorldChoice } from "@/components/easy/world-choice";
 import { easyCell, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
 import { EmoteDirector } from "@/ui/cell-emotes";
 import { dropFx } from "@/ui/drop-fx";
-import { actWithTool, applyElement, splashAt, splashOf, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
+import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
 import { CellCard } from "@/components/microscope/cell-card";
@@ -629,7 +629,8 @@ function DropletMain() {
         e.key === "Ь"
       ) {
         e.preventDefault();
-        toggleMicroscopeRef.current();
+        // the microscope is a panel of «Наука»
+        if (!easyRef.current) toggleMicroscopeRef.current();
         return;
       } else if (e.code === "KeyX" && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
@@ -907,6 +908,7 @@ function DropletMain() {
     strokeRef.current = { x: p.x, y: p.y, at: now };
     if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) return;
     splashAt(dropFx, splashOf(held), p.x, p.y, now, !stroke);
+    living.cue(cueOf(held));
     sync(!stroke);
   }
 
@@ -916,6 +918,7 @@ function DropletMain() {
     applyElement(world, id);
     if (id === "rain") dropFx.rain(performance.now());
     if (id === "shake") dropFx.shake(performance.now());
+    living.cue(id === "shake" ? "shake" : id === "rain" ? "drip" : "click");
     sync();
   }
 
@@ -1727,7 +1730,7 @@ function DropletMain() {
       onAtlas: () => setAtlasOpen(true),
       atlasLabel: kind === "blood" ? "Атлас крови" : "Атлас",
     },
-    onClick: () => {},
+    onClick: () => living.cue("click"),
   };
   const objectsOpen = objects.busy && !cellDetails && tool === "watch" && !xrayOn && activeDrawer == null;
   return (
@@ -1991,7 +1994,7 @@ function DropletMain() {
 
         <div
           ref={botRef}
-          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[45%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !hint && !news ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
+          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !hint && !news ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
         >
           {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:max-h-[calc(100dvh-10.5rem)] lg:w-[26rem]">
@@ -2010,7 +2013,7 @@ function DropletMain() {
               </p>
             ) : null}
 
-            {hint && !easy ? (
+            {hint && !easy && activeDrawer == null ? (
               <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Одна капля. Целый мир.</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
@@ -2032,7 +2035,7 @@ function DropletMain() {
               </div>
             ) : null}
 
-            {news && !easy ? (
+            {news && !easy && activeDrawer == null ? (
               <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
@@ -2632,6 +2635,7 @@ function DropletMain() {
                   onTreat={(id, level) => {
                     if (worldRef.current) applyTreatment(worldRef.current, id, level);
                     if (level > 0) splashAt(dropFx, id === "antimalarial" ? "acid" : id === "carT" ? "copper" : id, CX, CY, performance.now(), true);
+                    living.cue("fizz");
                     sync();
                   }}
                 />

@@ -877,7 +877,13 @@ function cloudOf(tone: readonly [number, number, number]): HTMLCanvasElement {
 /** Splashes, ripples, crystals and the signs over cells. */
 function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now: number) {
   ctx.save();
-  for (const s of dropFx.sprites(amb, now, world.membraneRadius(0))) {
+  const sprites = dropFx.sprites(amb, now, world.membraneRadius(0));
+  // what is dissolved stays inside the edge of the drop
+  if (sprites.length > 0) {
+    traceMembrane(ctx, world);
+    ctx.clip();
+  }
+  for (const s of sprites) {
     const edge = s.rim === null ? 1 : world.membraneRadius(s.rim) / world.membraneRadius(0);
     ctx.save();
     ctx.translate(CX + (s.x - CX) * edge, CY + (s.y - CY) * edge);
@@ -888,6 +894,8 @@ function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now:
     else paintFx(ctx, s.shape, s.tone);
     ctx.restore();
   }
+  ctx.restore();
+  ctx.save();
   const pixel = view.dpr / view.scale;
   for (const e of dropFx.shownEmotes(now)) {
     const o = world.find(e.cell);

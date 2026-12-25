@@ -307,11 +307,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
 
   let substrateKey = "";
   const applySubstrateVisuals = (force = false) => {
-    const nextKey = `${world.substrate}|${mode}|${on("caustics") ? 1 : 0}|${lens ? 1 : 0}`;
+    const nextKey = `${world.substrate}|${mode}|${on("caustics") ? 1 : 0}|${lens ? 1 : 0}|${world.blood ? 1 : 0}`;
     if (!force && nextKey === substrateKey) return;
     substrateKey = nextKey;
     droplet.setSubstrate(world.substrate, mode);
-    if (lens) lens.setSubstrate(world.substrate, mode, on("caustics"));
+    if (lens) {
+      lens.setSubstrate(world.substrate, mode, on("caustics"));
+      if (world.blood && !MODES[mode].bg) lens.setPlasma();
+    }
   };
 
   /** Start loading the chunks the active effects need; swap materials and visibility to match. */

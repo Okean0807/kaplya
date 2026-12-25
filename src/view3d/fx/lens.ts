@@ -183,6 +183,11 @@ export class LensFx {
     this.uniforms.uCaustic.value = visuals.caustic;
   }
 
+  /** Plasma is not blue: its colour replaces the tint of the substrate until the substrate is set again. */
+  setPlasma() {
+    this.uniforms.uTint.value.setRGB(0.42, 0.13, 0.19);
+  }
+
   dispose() {
     this.shellMaterial.dispose();
     this.substrate.geometry.dispose();
