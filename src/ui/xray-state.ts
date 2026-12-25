@@ -34,12 +34,26 @@ export type XrayState = {
   activity: number;
 };
 
+/** Troubles of the whole body, shares 0..1; only the drawing follows them. */
+export type XrayLoads = {
+  /** Reserve for a daughter; empty stores are drawn deflated. */
+  reserve: number;
+  hypoxia: number;
+  /** Salt. */
+  osmotic: number;
+  toxin: number;
+  /** A bite, not the oxidative damage. */
+  wound: number;
+};
+
 export const ROS_FULL = 1.5;
+/** A bite adds about this much to the wound of a cell. */
+const WOUND_FULL = 2;
 
 const share = (v: number, full = 1) => Math.min(1, Math.max(0, v / full));
 
 /** Read-only: no random numbers, no lazy field, nothing is written to the cell. */
-export function readXrayState(world: World, d: CellDetails): XrayState | null {
+export function readXrayState(world: World, d: CellDetails): (XrayState & XrayLoads) | null {
   const o = world.find(d.id);
   if (!o || o.dead) return null;
   const m = readMolecular(o);
@@ -59,6 +73,11 @@ export function readXrayState(world: World, d: CellDetails): XrayState | null {
     damage: share(p.damage, OXIDATIVE_LETHAL_DAMAGE),
     phage: share(m.phage),
     prophage: d.infection?.lysogenic ?? false,
+    reserve: share(d.reserveRatio),
+    hypoxia: share(d.stresses.hypoxia),
+    osmotic: share(d.stresses.osmotic),
+    toxin: share(d.stresses.toxin),
+    wound: share(d.stresses.wound, WOUND_FULL),
     activity,
   };
 }

@@ -21,6 +21,7 @@ function calm(domain: "prokaryote" | "eukaryote", photo = false) {
   cell.mol = { ...CALM };
   cell.phys = { ...cell.phys, ros: 0, damage: 0, pathway: "aerobic", limitO2: 0, limitLight: 0 };
   cell.energy = 0;
+  Object.assign(cell, { reduced: 0, reducedN: 0, reducedP: 0, hypoxia: 0, osmoticHurt: 0, toxinStress: 0, wound: 0 });
   cell.infection = null;
   cell.lysogenic = false;
   cell.dormant = false;
@@ -32,10 +33,11 @@ const look = (w: World, o: Organism) => visualOf(readXrayState(w, readCellDetail
 
 /** Flat list of the drawn numbers, to see which of them moved. */
 function flat(v: Visual): Record<string, number> {
-  const { mrna, levels, ...rest } = v;
+  const { mrna, levels, signs, ...rest } = v;
   const out: Record<string, number> = { ...rest };
   for (const [k, x] of Object.entries(mrna)) out[`mrna.${k}`] = x;
   for (const [k, x] of Object.entries(levels)) out[`level.${k}`] = x;
+  for (const [k, x] of Object.entries(signs)) out[`sign.${k}`] = x;
   return out;
 }
 const phage = (cell: Organism, lysogenic: boolean) => {
@@ -50,13 +52,18 @@ const LINKS: { field: string; set: (o: Organism) => void; moves: string[]; photo
   { field: "mol.repair", set: (o) => (o.mol!.repair = 0.8), moves: ["mrna.repair"] },
   { field: "mol.eps", set: (o) => (o.mol!.eps = 0.8), moves: ["mrna.eps", "level.slime"] },
   { field: "mol.translation", set: (o) => (o.mol!.translation = 0.8), moves: ["proteins", "level.ribosome"] },
-  { field: "energy", set: (o) => (o.energy = 60), moves: ["atp"] },
+  { field: "energy", set: (o) => (o.energy = 60), moves: ["atp", "sign.hunger", "pace"] },
   { field: "phys.limitO2", set: (o) => (o.phys.limitO2 = 0.9), moves: ["level.power"] },
   { field: "phys.limitLight", set: (o) => (o.phys.limitLight = 0.9), moves: ["level.leaf"], photo: true },
   { field: "phys.ros", set: (o) => (o.phys.ros = 0.9), moves: ["ros"] },
-  { field: "phys.damage", set: (o) => (o.phys.damage = 1.2), moves: ["wounds"] },
+  { field: "phys.damage", set: (o) => (o.phys.damage = 1.2), moves: ["wounds", "sign.tear"] },
+  { field: "wound", set: (o) => (o.wound = 1.2), moves: ["sign.tear"] },
+  { field: "reserve", set: (o) => Object.assign(o, { reduced: 1, reducedN: 1, reducedP: 1 }), moves: ["sign.stores"] },
+  { field: "hypoxia", set: (o) => (o.hypoxia = 0.8), moves: ["sign.cold"] },
+  { field: "osmoticHurt", set: (o) => (o.osmoticHurt = 0.8), moves: ["sign.squeeze"] },
+  { field: "toxinStress", set: (o) => (o.toxinStress = 0.8), moves: ["sign.murk"] },
   { field: "genes.catalase", set: (o) => (o.genes!.catalase = 0.7), moves: ["shield", "level.peroxisome"] },
-  { field: "infection, lytic", set: (o) => phage(o, false), moves: ["phages", "mrna.phage"] },
+  { field: "infection, lytic", set: (o) => phage(o, false), moves: ["phages", "mrna.phage", "sign.strain"] },
   { field: "infection, lysogenic", set: (o) => phage(o, true), moves: ["prophage"] },
   { field: "physio", set: (o) => (o.physio = "persister"), moves: ["pace"] },
 ];

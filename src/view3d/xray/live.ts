@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { XRAY_COLOR, type MrnaPool } from "../../ui/xray-state.ts";
 import { hash01 } from "../noise.ts";
 import type { Workshop } from "./paint.ts";
+import { SYMPTOMS } from "./symptoms.ts";
 import { CAPACITY, CHANNELS, type Visual } from "./visual.ts";
 
 /** Places that the moving parts use; each builder returns its own. */
@@ -128,7 +129,7 @@ export class LiveParts {
       o.position.copy(pick(at.ribosomes, (h(i, 17) + i * 0.618) % 1));
       o.position.y = 0.03;
       o.rotation.set(1.1, h(i, 18) * 6.28, 0);
-      o.scale.setScalar(1.15);
+      o.scale.setScalar(1.15 + 0.45 * this.shop.uniforms.signs.strain.value);
     };
     this.add((x) => x.phages, CAPACITY.phages, head, XRAY_COLOR.phage, lay, true);
     this.add((x) => x.phages, CAPACITY.phages, tail, 0xffd3e6, lay);
@@ -153,6 +154,8 @@ export class LiveParts {
     this.started = true;
     const levels = this.shop.uniforms.levels;
     for (const c of CHANNELS) levels[c].value += (v.levels[c] - levels[c].value) * k;
+    const signs = this.shop.uniforms.signs;
+    for (const s of SYMPTOMS) signs[s].value += (v.signs[s] - signs[s].value) * k;
     if (!still) {
       this.flow += dt * v.pace;
       this.build += dt * levels.ribosome.value;

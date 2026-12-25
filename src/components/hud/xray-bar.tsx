@@ -3,7 +3,7 @@ import { useScience } from "@/components/science-context";
 import type { Domain } from "@/sim/chemistry/phase12";
 import type { CellForm } from "@/sim/chemistry/phase21";
 import type { OpenThing } from "@/components/use-xray-thing";
-import type { ConditionInput } from "@/ui/cell-condition";
+import { conditionOf, SYMPTOM_TEXT, type ConditionInput } from "@/ui/cell-condition";
 import { cellStatus, domainName } from "@/ui/plain-language";
 import { groupOf, lookOf, THING_GROUPS, type ThingGroup } from "@/ui/xray-target";
 import { KIND_NOTE, type CellKind } from "@/ui/xray-kind";
@@ -64,7 +64,7 @@ export function XrayBar({
               {status?.tone === "warn" ? <span className="text-coral">· {status.text} </span> : null}
               <span className="font-normal text-muted">· {domainName(cell.domain, science, cell.form)}</span>
             </p>
-            <p className="text-[11px] leading-tight text-muted">{onStand ? "3D недоступен: части показаны списком" : KIND_NOTE[kind][i]}</p>
+            <p className="text-[11px] leading-tight text-muted">{onStand ? "3D недоступен: части показаны списком" : (SYMPTOM_TEXT[conditionOf(cell)] ?? KIND_NOTE[kind])[i]}</p>
           </>
         ) : (
           <p className="text-xs text-muted">Живых клеток нет</p>

@@ -148,8 +148,8 @@ describe("cell section", () => {
     assert.ok(bodyPoint(b, 1, 0, 0, 0).x > 1.1);
   });
 
-  it("the water pump works faster under osmotic load", () => {
-    assert.ok(pumpRate(0.8) > pumpRate(0.2) && pumpRate(0) > 0);
+  it("the water pump works slower in salty water", () => {
+    assert.ok(pumpRate(0.8) < pumpRate(0.2) && pumpRate(1) > 0);
   });
 
   it("a rod has a straight side and round ends", () => {
