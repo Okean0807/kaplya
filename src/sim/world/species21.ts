@@ -1,5 +1,6 @@
 import type { Domain } from "../chemistry/phase12.ts";
 import type { CellForm } from "../chemistry/phase21.ts";
+import { bloodKind, bloodSpeciesByName } from "./species22.ts";
 import { finishGenome, PRESETS, presetDomain, type Genome } from "./shared.ts";
 
 /**
@@ -21,11 +22,13 @@ export const NEW_SPECIES: Record<"archaeon" | "yeast", { genome: Genome; domain:
 const BY_OBJECT = new Map(Object.values(NEW_SPECIES).map((s) => [s.genome, s]));
 
 export function speciesByName(name: string): Genome | undefined {
-  return PRESETS[name] ?? (name === "archaeon" || name === "yeast" ? NEW_SPECIES[name].genome : undefined);
+  return PRESETS[name] ?? bloodSpeciesByName(name) ?? (name === "archaeon" || name === "yeast" ? NEW_SPECIES[name].genome : undefined);
 }
 
 /** Domain and form of a founding genome object. */
 export function foundingKind(g: Genome): { domain: Domain; form?: CellForm } {
+  const blood = bloodKind(g);
+  if (blood) return blood;
   const s = BY_OBJECT.get(g);
   return s ? { domain: s.domain, ...(s.form ? { form: s.form } : {}) } : { domain: presetDomain(g) };
 }

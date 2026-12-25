@@ -10,6 +10,7 @@ import {
   reserveCanBuild,
 } from "../physiology/model.ts";
 import type { World } from "../world.ts";
+import { isBloodForm } from "./species22.ts";
 import { GENE_KEYS, MAX_DET, MAX_NECTAR, MAX_SPORES, ROLE_LABEL, ROOTS, SPEC, clamp, cloneGenome, emptyHist, genomeDistance, radiusOf, roleOf } from "./shared.ts";
 import type { Genome, Lineage, Organism, Spore } from "./shared.ts";
 
@@ -33,7 +34,7 @@ export function reproduce(w: World) {
   const pressure = Math.max(0, (alive - eco * 0.45) / Math.max(40, eco * 0.4));
   w.mated.clear();
   for (const o of w.orgs) {
-    if (o.dead || o.dormant || o.physio === "persister" || (o.phys?.damage ?? 0) > 1 || o.nutrientStress > 0.85) continue;
+    if (o.dead || isBloodForm(o.form) || o.dormant || o.physio === "persister" || (o.phys?.damage ?? 0) > 1 || o.nutrientStress > 0.85) continue;
     if (w.mated.has(o.id)) continue;
     const over = alive + w.pending.length - w.birthCap;
     if (over >= 36) break;
@@ -121,6 +122,7 @@ export function pickMate(w: World, o: Organism): Organism | null  {
 }
 
 export function deathCause(w: World, o: Organism): DeathCause | null  {
+  if (isBloodForm(o.form)) return null;
   if (o.hypoxia > 1) return "hypoxia";
   if (o.osmoticHurt > 1) return "osmoticStress";
   if (o.heatHurt > 1) return "temperature";

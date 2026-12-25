@@ -126,6 +126,10 @@ export class ChemicalEnvironment {
   alkalinity = 1;
   books = new MatterBooks();
   /** Phase 11 substances (glucose, antibiotic, copper). null until the first dose of any of them. */
+  /** Phase 22: carbon, nitrogen and oxygen held outside the fields and the cells (cytokines, oxygen bound by erythrocytes). Zero in water. */
+  heldC = 0;
+  heldN = 0;
+  heldO = 0;
   lazy: LazySubstances | null = null;
   private readonly gas = new GasExchangeModel();
 
@@ -247,6 +251,7 @@ export class ChemicalEnvironment {
     let mass =
       (this.carbonDioxide.mean() + this.doc.mean() + this.eps.mean() + this.signalMass()) * volumeUl +
       this.detritusC +
+      this.heldC +
       Math.max(0, reduced);
     const glucose = this.lazy?.fields.glucose;
     if (glucose) mass += glucose.mean() * volumeUl;
@@ -256,7 +261,7 @@ export class ChemicalEnvironment {
   }
 
   nitrogenMass(volumeUl: number, reducedN: number) {
-    return this.nitrogenMean() * volumeUl + this.detritusN + Math.max(0, reducedN);
+    return this.nitrogenMean() * volumeUl + this.detritusN + this.heldN + Math.max(0, reducedN);
   }
 
   phosphorusMass(volumeUl: number, reducedP: number) {
@@ -264,7 +269,7 @@ export class ChemicalEnvironment {
   }
 
   oxygenMass(volumeUl: number) {
-    const mass = this.oxygen.mean() * volumeUl + this.waterOxygen;
+    const mass = this.oxygen.mean() * volumeUl + this.waterOxygen + this.heldO;
     const peroxide = this.lazy?.fields.peroxide;
     return peroxide ? mass + peroxide.mean() * volumeUl : mass;
   }
