@@ -1,6 +1,8 @@
 import { virusEntryProbability } from "../sim/microbial/euk-virus.ts";
 import { infectionProbability, effectiveBurst, phageDefence } from "../sim/microbial/phage.ts";
 import type { Locus } from "../sim/genetics/genome.ts";
+import type { Particle } from "../sim/blood/adaptive.ts";
+import { antibodyCover } from "./blood-look.ts";
 import type { World } from "../sim/world.ts";
 import { LOCUS_LABEL } from "./inspect.ts";
 import { locusName } from "./plain-language.ts";
@@ -18,7 +20,9 @@ export type SporeBlock = "young" | "cold" | "poor" | "crowded";
 export type PhageFacts = { kind: "phage"; age: number; loss: number; latent: number; burst: number; receptor: number; virus?: VirusKind; target: { name: string; chance: number } | null };
 export type ParcelFacts = { kind: "carrier" | "vesicle" | "dna"; left: number; seconds: number; gene: Pair; donor: string };
 export type SporeFacts = { kind: "spore"; name: string; complex: boolean; ripe: number; left: number; seconds: number; carbon: number; banked: boolean; blocks: SporeBlock[] };
-export type ThingFacts = PhageFacts | ParcelFacts | SporeFacts;
+/** A virus particle of the blood: it carries no genome in the model, only its kind and the time it has left. */
+export type ParticleFacts = { kind: "particle"; virus: Particle["kind"]; seconds: number; cover: number; /** No donor: kept empty so that parcel readers stay simple. */ donor: "" };
+export type ThingFacts = PhageFacts | ParcelFacts | SporeFacts | ParticleFacts;
 
 /** Cells this far around a virus are looked at for the most suitable host, world units. */
 const HOST_REACH = 160;
@@ -38,6 +42,7 @@ export function sporeBlocks(world: World, s: { age: number; hatch: number }): Sp
 
 /** Read-only, like `readXrayState`. */
 export function readThingFacts(world: World, t: Thing): ThingFacts {
+  if (t.kind === "particle") return { kind: "particle", virus: t.item.kind, seconds: Math.max(0, t.item.life), cover: antibodyCover(world, t.item), donor: "" };
   if (t.kind === "phage") {
     const g = t.item.genome;
     let target: PhageFacts["target"] = null;
@@ -70,6 +75,7 @@ const blockText = (f: SporeFacts, i: 0 | 1) => (f.blocks.length ? f.blocks.map((
 
 export const THING_NAME: Record<ThingLook, Pair> = {
   enveloped: ["Вирус в жирной оболочке", "Оболочечный вирус эукариот"],
+  particle: ["Вирус в крови", "Вирусная частица (модель тропизма)"],
   giant: ["Гигантский вирус", "Гигантский вирус (NCLDV)"],
   phage: ["Вирус бактерий", "Бактериофаг"],
   carrier: ["Оболочка вируса с чужим геном", "Трансдуцирующая частица"],
@@ -82,6 +88,7 @@ export const GROUP_NAME: Record<"cell" | "phage" | "spore" | "vesicle" | "dna", 
 /** Is it alive: the question a reader asks first. */
 export const THING_LIFE: Record<ThingLook, Pair> = {
   enveloped: ["не живой: сам не ест и не размножается", "неклеточная форма, без обмена веществ"],
+  particle: ["не живой: может лишь войти в свою клетку", "неклеточная форма, без обмена веществ"],
   giant: ["не живой, хотя больше иной бактерии", "неклеточная форма, без обмена веществ"],
   phage: ["не живой: сам не ест и не размножается", "неклеточная форма, без обмена веществ"],
   carrier: ["не живая: просто переносит ген", "неклеточная частица, без генома фага"],
@@ -94,6 +101,13 @@ export type ThingReading = { id: string; label: string; value: string; share?: n
 
 export function thingReadings(f: ThingFacts, science: boolean): ThingReading[] {
   const t = (p: string, s: string) => (science ? s : p);
+  if (f.kind === "particle") {
+    return [
+      { id: "host", label: t("Заходит в", "Клетка-мишень"), value: f.virus === "helperVirus" ? t("защитника-помощника", "Т-хелпер") : t("большого пожирателя", "макрофаг") },
+      { id: "cover", label: t("Метки мешают войти", "Блокада входа антителами"), value: pct(f.cover), share: f.cover },
+      { id: "left", label: t("Ещё проживёт не дольше", "Остаток жизни"), value: secs(f.seconds) },
+    ];
+  }
   if (f.kind === "phage") {
     return [
       { id: "stage", label: t("Чем занят", "Стадия"), value: t("ищет клетку", "свободный поиск") },
@@ -125,11 +139,17 @@ type Card = { what: Pair; now?: (f: ThingFacts) => Pair | null; broken: Pair; fr
 const forPhage = (get: (f: PhageFacts) => Pair) => (f: ThingFacts) => (f.kind === "phage" ? get(f) : null);
 const forVirus = forPhage;
 const forSpore = (get: (f: SporeFacts) => Pair) => (f: ThingFacts) => (f.kind === "spore" ? get(f) : null);
-const forParcel = (get: (f: ParcelFacts) => Pair) => (f: ThingFacts) => (f.kind === "phage" || f.kind === "spore" ? null : get(f));
+const forParcel = (get: (f: ParcelFacts) => Pair) => (f: ThingFacts) => (f.kind === "phage" || f.kind === "spore" || f.kind === "particle" ? null : get(f));
 const geneNow = forParcel((f) => [`Ген «${f.gene[0]}» от вида ${f.donor}.`, `Локус «${f.gene[1]}», донор ${f.donor}.`]);
 const leftNow = forParcel((f) => [`Цело на ${pct(f.left)}.`, `Остаток ${f.seconds.toFixed(1)} с, ${pct(f.left)} срока.`]);
 
 const CARDS: Record<ThingPart, Card> = {
+  antibodyMarks: {
+    what: ["Метки из крови сели на шипы и мешают вирусу войти в клетку.", "Антитела на гликопротеинах: нейтрализуют вход вириона."],
+    now: (f) => (f.kind === "particle" ? [`Метки перекрывают вход на ${pct(f.cover)}.`, `Блокада входа ${pct(f.cover)} (по концентрации рядом).`] : null),
+    broken: ["Без меток вирус легко входит в клетку.", "Без антител нет блокады входа."],
+    from: "model",
+  },
   capsid: {
     what: ["Прочная многогранная коробка из белка. Бережёт ДНК в пути.", "Икосаэдрический белковый капсид."],
     now: (f) => (f.kind === "phage" ? [`Плавает уже ${secs(f.age)}. Каждую секунду может распасться.`, `Возраст ${f.age.toFixed(1)} с, распад ${(f.loss * 100).toFixed(1)} % за 1 с.`] : f.kind === "carrier" ? [`Цела на ${pct(f.left)}.`, `Остаток ${f.seconds.toFixed(1)} с.`] : null),
@@ -201,7 +221,7 @@ const CARDS: Record<ThingPart, Card> = {
   },
   spikes: {
     what: ["Шипы торчат из оболочки. Ими вирус цепляется за подходящую клетку.", "Гликопротеины: связывают рецептор клетки и запускают слияние мембран."],
-    now: forVirus((f) => (f.target ? [`Лучше всего рядом подходит ${f.target.name}.`, `Рецептор ${f.receptor.toFixed(2)}, цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Подходящих клеток рядом нет.", `Рецептор ${f.receptor.toFixed(2)}, хозяина в радиусе ${HOST_REACH} нет.`])),
+    now: (f) => (f.kind === "particle" ? [`Шипы подходят только одному виду клеток крови.`, `Тропизм: ${f.virus}.`] : null) ?? forVirus((f) => (f.target ? [`Лучше всего рядом подходит ${f.target.name}.`, `Рецептор ${f.receptor.toFixed(2)}, цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Подходящих клеток рядом нет.", `Рецептор ${f.receptor.toFixed(2)}, хозяина в радиусе ${HOST_REACH} нет.`]))(f),
     broken: ["Без шипов вирус не узнаёт клетку и проплывает мимо.", "Без связывания с рецептором вход невозможен."],
     from: "model",
   },
@@ -301,7 +321,7 @@ export function fateText(kind: ThingLook, fate: Exclude<ThingFate, { type: "relo
     case "taken":
       return kind === "dna" ? "ДНК забрала клетка." : kind === "vesicle" ? "Пузырёк слился с клеткой." : "Частица отдала ген клетке.";
     case "decayed":
-      return kind === "phage" || kind === "enveloped" || kind === "giant" ? "Вирус распался в воде." : kind === "spore" ? "Спора слишком долго ждала и погибла." : kind === "vesicle" ? "Пузырёк распался." : kind === "dna" ? "ДНК распалась в воде." : "Частица распалась.";
+      return kind === "phage" || kind === "enveloped" || kind === "giant" || kind === "particle" ? "Вирус распался в воде." : kind === "spore" ? "Спора слишком долго ждала и погибла." : kind === "vesicle" ? "Пузырёк распался." : kind === "dna" ? "ДНК распалась в воде." : "Частица распалась.";
     case "crowded":
       return "Объект вытеснили новые: в капле их стало слишком много.";
     case "unknown":

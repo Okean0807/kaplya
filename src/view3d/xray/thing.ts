@@ -10,7 +10,7 @@ import { buildSpore } from "./spore.ts";
 import { hueColor, type ThingParts, type ThingPlan } from "./thing-plan.ts";
 
 export function buildThing(shop: Workshop, plan: ThingPlan): ThingParts {
-  const parts = plan.thing === "enveloped" ? buildEnveloped(shop, plan) : plan.thing === "giant" ? buildGiant(shop, plan) : plan.thing === "phage" || plan.thing === "carrier" ? buildPhage(shop, plan) : plan.thing === "spore" ? buildSpore(shop, plan) : plan.thing === "dna" ? freeDna(shop, plan) : buildVesicle(shop, plan);
+  const parts = plan.thing === "enveloped" || plan.thing === "particle" ? buildEnveloped(shop, plan.thing === "particle" ? { ...plan, antibody: plan.antibody ?? true } : plan) : plan.thing === "giant" ? buildGiant(shop, plan) : plan.thing === "phage" || plan.thing === "carrier" ? buildPhage(shop, plan) : plan.thing === "spore" ? buildSpore(shop, plan) : plan.thing === "dna" ? freeDna(shop, plan) : buildVesicle(shop, plan);
   shop.part = undefined;
   return parts;
 }

@@ -76,16 +76,31 @@ const THING_PART = {
   gene: ["Целый ген", "Фрагмент с геном"],
   bubble: ["Плёнка пузырька", "Липидный бислой везикулы"],
   cargo: ["Груз: кусочек ДНК", "ДНК-груз"],
+  antibodyMarks: ["Метки на шипах", "Антитела на гликопротеинах"],
 } as const satisfies Record<string, Pair>;
 
-export type CellPart = keyof typeof CELL_PART;
+/** Parts that only the plasma cells have (PR 22E). Kept apart from `CELL_PARTS`: a water cell never draws them. */
+const BLOOD_PART = {
+  hemoglobin: ["Красный носитель кислорода", "Гемоглобин"],
+  parasite: ["Паразит внутри", "Малярийный паразит (по стадиям)"],
+  weapons: ["Капли с защитным оружием", "Защитные гранулы"],
+  receptors: ["Щупики-датчики", "Рецепторы на поверхности"],
+  antibodies: ["Метки против врага", "Антитела"],
+  markerTags: ["Метки на поверхности", "Поверхностный маркер"],
+  shieldCoat: ["Щит от защитников", "Защита от лизиса (щит)"],
+  acidCloud: ["Кислое облако вокруг", "Закисление среды (pH)"],
+} as const satisfies Record<string, Pair>;
+
+export type BloodPart = keyof typeof BLOOD_PART;
+export type CellPart = keyof typeof CELL_PART | BloodPart;
 export type ThingPart = keyof typeof THING_PART;
 export type PartId = CellPart | ThingPart;
 
-export const PART_NAME: Record<PartId, Pair> = { ...CELL_PART, ...THING_PART };
+export const PART_NAME: Record<PartId, Pair> = { ...CELL_PART, ...BLOOD_PART, ...THING_PART };
 export const CELL_PARTS = Object.keys(CELL_PART) as CellPart[];
+export const BLOOD_PARTS = Object.keys(BLOOD_PART) as BloodPart[];
 export const THING_PARTS = Object.keys(THING_PART) as ThingPart[];
-export const isCellPart = (id: PartId): id is CellPart => id in CELL_PART;
+export const isCellPart = (id: PartId): id is CellPart => id in CELL_PART || id in BLOOD_PART;
 export const PART_IDS = Object.keys(PART_NAME) as PartId[];
 
 export const partName = (id: PartId, science: boolean): string => PART_NAME[id][science ? 1 : 0];

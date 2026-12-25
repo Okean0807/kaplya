@@ -44,6 +44,22 @@ export function buildEnveloped(shop: Workshop, plan: ThingPlan): ThingParts {
   shop.many(new THREE.CylinderGeometry(0.013, 0.017, 0.15, 7), { color: 0xc9762f, rim: 0.3 }, stems);
   shop.many(new THREE.SphereGeometry(0.036, 8, 5), { color: 0xffae52, rim: 0.5, glow: 0.12 }, heads);
 
+  let follow: ThingParts["follow"];
+  if (plan.antibody) {
+    shop.part = "antibodyMarks";
+    const marks = new THREE.Group();
+    shop.group.add(marks);
+    const places = knobs.slice(0, 26).map((p, i) => {
+      const out = p.clone().normalize();
+      const turn = new THREE.Quaternion().setFromUnitVectors(UP, out).multiply(new THREE.Quaternion().setFromAxisAngle(UP, i));
+      return new THREE.Matrix4().compose(bodyPoint(b, p.x, p.y, p.z, 0).addScaledVector(out, 0.26), turn, new V(1, 1, 1));
+    });
+    const arm = (side: number) => new THREE.CylinderGeometry(0.009, 0.009, 0.07, 6).rotateZ(side * -0.7).translate(side * 0.024, 0.025, 0);
+    const made = [new THREE.CylinderGeometry(0.009, 0.009, 0.07, 6).translate(0, -0.035, 0), arm(1), arm(-1)].map((g) => shop.many(g, { color: 0xffe27a, glow: 0.35 }, places, marks)!);
+    places.forEach((m) => shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.05, { outer: true }));
+    follow = (v) => made.forEach((m) => (m.count = Math.round(places.length * Math.min(1, v.antibody ?? 0))));
+  }
+
   shop.part = "viralEnvelope";
   shop.zone(outline(b, 0.04), 0.06, { closed: true });
   shop.zone([new V()], 0.74, { outer: true });
@@ -70,7 +86,7 @@ export function buildEnveloped(shop: Workshop, plan: ThingPlan): ThingParts {
   shop.tube(thread, 0.0125, { color: 0xff7f7f, glow: 0.25, rim: 0.5 }, undefined, false, 5);
   // proteins sit on the thread like beads
   shop.many(new THREE.SphereGeometry(0.024, 10, 8), { color: 0xffc7b0, rim: 0.35 }, thread.filter((_, i) => i % 2 === 0).map((p) => place(p.x, p.y, p.z)));
-  return {};
+  return follow ? { follow } : {};
 }
 
 /** A giant virus: a large box under a coat of fibres, an inner membrane, a dense core and the star-shaped gate. */

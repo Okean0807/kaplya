@@ -6,9 +6,10 @@ import { buildCell } from "./cells.ts";
 import { wrapCyst } from "./cyst.ts";
 import { Workshop } from "./paint.ts";
 import { partsIn, pickZone, type Zone } from "./parts.ts";
-import type { CellPlan } from "./plan.ts";
+import { bloodFlags, type CellPlan } from "./plan.ts";
 
 const FULL: CellPlan = { domain: "eukaryote", kind: "flagellate", hue: 120, seed: 5, green: true, wall: true, tail: true, plasmids: 3, cyst: false, biofilm: false, detail: 1 };
+const BLOOD = ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast"] as const;
 const PLANS: [string, CellPlan][] = [
   ["green complex cell", FULL],
   ["bare complex cell", { ...FULL, green: false, wall: false, tail: false, detail: 0.4 }],
@@ -33,6 +34,15 @@ const PLANS: [string, CellPlan][] = [
       [`cyst of ${kind}`, { ...own, tail: false, cyst: true }],
     ];
   }),
+  // plasma cells (PR 22E): with everything a state can add, and bare
+  ...BLOOD.flatMap((kind): [string, CellPlan][] => {
+    const own: CellPlan = { ...FULL, kind, green: false, wall: false, tail: false, plasmids: 0, blood: bloodFlags(kind) };
+    return [
+      [kind, own],
+      [`${kind}, few details`, { ...own, detail: 0.4, blood: { parasite: false, marker: false, acid: false, antibodies: false } }],
+    ];
+  }),
+  ["erythrocyte with a parasite", { ...FULL, kind: "erythrocyte", green: false, wall: false, tail: false, plasmids: 0, blood: { parasite: true, marker: false, acid: false, antibodies: false } }],
   ["cyst of a complex cell", { ...FULL, tail: false, cyst: true }],
   ["resting bacterium", { ...FULL, domain: "prokaryote", kind: "rod", tail: false, cyst: true, plasmids: 1 }],
 ];
@@ -68,6 +78,22 @@ describe("parts of a section", () => {
     assert.equal(tap(shop.zones, new THREE.Vector3(0.6, 0, -0.2)), "mitochondria");
     assert.equal(tap(shop.zones, new THREE.Vector3(0, 0, 2.4)), null);
     shop.dispose();
+  });
+
+  it("a plasma cell shows the parts that its state adds, and only then", () => {
+    const list = (p: CellPlan) => {
+      const shop = shopOf(p);
+      const parts = partsIn(shop.zones);
+      shop.dispose();
+      return parts;
+    };
+    const base: CellPlan = { ...FULL, kind: "erythrocyte", green: false, wall: false, tail: false, plasmids: 0, blood: bloodFlags("erythrocyte", null) };
+    assert.deepEqual(list(base).filter((p) => p === "parasite" || p === "nucleus"), []);
+    assert.ok(list({ ...base, blood: { ...base.blood!, parasite: true } }).includes("parasite"));
+    const blast: CellPlan = { ...base, kind: "blast", blood: bloodFlags("blast") };
+    for (const p of ["markerTags", "acidCloud", "shieldCoat", "nucleus"] as const) assert.ok(list(blast).includes(p), p);
+    const lost = list({ ...blast, blood: { ...blast.blood!, marker: false, acid: false } });
+    assert.ok(!lost.includes("markerTags") && !lost.includes("acidCloud"));
   });
 
   it("from below only the outside is reachable", () => {

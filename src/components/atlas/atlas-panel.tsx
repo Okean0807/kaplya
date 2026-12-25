@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useScience } from "@/components/science-context";
 import type { World } from "@/sim/world";
-import { ATLAS, ATLAS_GROUPS, sowEntry, sowRefusal, type AtlasEntry, type AtlasGroupId, type SowResult } from "@/ui/atlas";
+import { ATLAS, ATLAS_GROUPS, BLOOD_ABSENT, sowEntry, sowRefusal, type AtlasEntry, type AtlasGroupId, type SowResult } from "@/ui/atlas";
 
 export type AtlasLinks = {
   world: World;
@@ -33,7 +33,7 @@ export function AtlasPanel({ world, isBusy, onChanged, onView, onReagent }: Atla
         {result?.text ?? ""}
       </p>
       <ul className="mt-1 grid gap-2">
-        {ATLAS.filter((e) => e.group === group).map((e) => {
+        {[...ATLAS, ...BLOOD_ABSENT].filter((e) => e.group === group).map((e) => {
           const refusal = e.sow ? sowRefusal(world, e, isBusy()) : null;
           return (
             <li key={e.id} className="rounded-xl border border-line/70 p-2.5">

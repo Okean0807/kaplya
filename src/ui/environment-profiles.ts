@@ -8,11 +8,12 @@ import {
 import type { LabControls, LabPopulation } from "../sim/lab/controls.ts";
 import { DROP_RADIUS_MAX, VOL_MIN, type SeasonId, type WeatherId } from "../sim/world/shared.ts";
 import type { World } from "../sim/world.ts";
+import { startBlood } from "./blood.ts";
 
 export type PondSubmode = "open" | "closed";
 
 export type EnvironmentProfileId =
-  "glass-slide" | "leaf-dew" | "stone-puddle" | "plastic-bead" | "brackish-biofilm" | "pond";
+  "glass-slide" | "leaf-dew" | "stone-puddle" | "plastic-bead" | "brackish-biofilm" | "pond" | "plasma";
 
 export type FluxConfig = {
   gasExchange: boolean;
@@ -74,6 +75,8 @@ export type EnvironmentProfile = {
   flux: FluxConfig;
   populations: readonly LabPopulation[];
   recommendedCamera3D: "top" | "iso" | "side";
+  /** The closed plasma drop of the «Капля крови» mode: it has no water community and no weather. */
+  blood?: true;
 };
 
 export type ApplySubstrateResult = {
@@ -468,6 +471,39 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     ],
     recommendedCamera3D: "iso",
   },
+  {
+    id: "plasma",
+    label: "Плазма крови",
+    shortLabel: "Кровь",
+    tagline: "Закрытая капля плазмы 37 °C с клетками крови",
+    description:
+      "Учебная модель крови: эритроциты, макрофаги, нейтрофилы и лимфоциты в замкнутой капле без костного мозга. Не медицинский совет.",
+    substrate: "glass",
+    volumeUl: 0.59,
+    temperatureC: 37,
+    light: 0,
+    orbit: false,
+    exposure: 0,
+    season: "summer",
+    weather: "clear",
+    salt: 0.3,
+    organic: 0,
+    mineral: 0,
+    nitrogen: 0,
+    phosphorus: 0,
+    eps: 0,
+    oxygen: 0.7,
+    co2: 0.3,
+    airflow: 0,
+    incline: 0,
+    birthCap: 520,
+    holdVolume: true,
+    supportsPondSubmode: false,
+    flux: { gasExchange: false, rainInput: 0, dustInput: 0, nutrientInput: 0, organismInput: 0 },
+    populations: [],
+    recommendedCamera3D: "iso",
+    blood: true,
+  },
 ];
 
 const ENVIRONMENT_PROFILE_BY_ID = new Map<EnvironmentProfileId, EnvironmentProfile>(
@@ -602,7 +638,23 @@ export function applyEnvironmentProfile(
   options: ApplyEnvironmentProfileOptions = {},
 ): ApplyEnvironmentProfileResult {
   const profile = environmentProfileOf(profileId);
-  const resetCommunity = options.resetCommunity ?? true;
+  // Blood cells cannot live in pond water, and pond cells cannot live in plasma: crossing over always starts anew.
+  const leavingBlood = world.blood !== null && !profile.blood;
+  if (profile.blood) {
+    startBlood(world, "healthy");
+    return {
+      profileId: profile.id,
+      substrate: world.substrate,
+      contactAngleDeg: (world.droplet.contactAngle * 180) / Math.PI,
+      volumeUl: world.droplet.volumeUl,
+      resetCommunity: true,
+      volumeHeld: isVolumeHeld(world),
+    };
+  }
+  if (leavingBlood) {
+    world.genesis();
+  }
+  const resetCommunity = leavingBlood || (options.resetCommunity ?? true);
   const pondSubmode = profile.supportsPondSubmode
     ? (options.pondSubmode ?? profile.defaultPondSubmode ?? "open")
     : undefined;

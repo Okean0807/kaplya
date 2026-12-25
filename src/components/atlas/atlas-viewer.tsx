@@ -5,6 +5,7 @@ import { useScience } from "@/components/science-context";
 import type { World } from "@/sim/world";
 import type { AtlasEntry, AtlasModel } from "@/ui/atlas";
 import { sampleCellCard } from "@/ui/xray-cards";
+import { isBloodKind } from "@/ui/xray-kind";
 import { isCellPart, partName, type PartId, type ThingPart } from "@/ui/xray-parts";
 import { sampleThingCard } from "@/ui/xray-things";
 import { openSample, type SampleView } from "@/view3d/sample-view";
@@ -71,7 +72,7 @@ export default function AtlasViewer({ world, entry, isBusy, onDropChanged, onClo
 
   useEffect(() => viewRef.current?.setPart(part), [part]);
 
-  const card = part ? (isCellPart(part) ? sampleCellCard(part, science) : sampleThingCard(part as ThingPart, science)) : null;
+  const card = part ? (isCellPart(part) ? sampleCellCard(part, science, entry.model.type === "cell" && isBloodKind(entry.model.kind)) : sampleThingCard(part as ThingPart, science)) : null;
   const i = science ? 1 : 0;
   return (
     <dialog

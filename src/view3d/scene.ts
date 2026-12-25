@@ -17,7 +17,7 @@ import {
   collectParticles,
   createOrgFrame,
   createParticleFrame,
-  DEAD_BUCKET,
+  isDeadAt,
   FLAG_LINEAGE,
   FLAG_SELECTED,
   ORG_CAPACITY,
@@ -46,6 +46,7 @@ import { planOf } from "./xray/plan.ts";
 import { kindOf, type CellKind } from "../ui/xray-kind.ts";
 import { visualOf } from "./xray/visual.ts";
 import { readXrayState } from "../ui/xray-state.ts";
+import { readBloodLook } from "../ui/blood-look.ts";
 import { pixelWorldSize } from "./picking.ts";
 import { isPresent, type Thing } from "../ui/xray-target.ts";
 import { readBody } from "../ui/xray-rest.ts";
@@ -558,7 +559,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         break;
       }
     }
-    xrayDead = slot < 0 || orgFrame.bucket[slot] === DEAD_BUCKET;
+    xrayDead = slot < 0 || isDeadAt(orgFrame, slot);
     if (xrayDead || !xray) {
       if (slot >= 0 && xray && xrayCell === orgFrame.id[slot]) orgFrame.radius[slot] = 0;
       return;
@@ -584,12 +585,13 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       xrayStateAt = t;
       const details = readCellDetails(world, id);
       const state = details ? readXrayState(world, details) : null;
+      const blood = details ? readBloodLook(world, id) : null;
       if (details && (xrayPlanAt < 0 || t - xrayPlanAt > 1)) {
         xrayPlanAt = t;
         xrayKind ??= kindOf(details);
-        xray.setPlan(planOf(details, xrayLevel, xrayKind));
+        xray.setPlan(planOf(details, xrayLevel, xrayKind, blood));
       }
-      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!, details!.position.neighbors42));
+      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!, details!.position.neighbors42), blood);
     }
   };
 
@@ -615,7 +617,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     xrayPose.z += (thingAt.z - xrayPose.z) * k;
     if (xrayStateAt < 0 || t - xrayStateAt > 0.2) {
       xrayStateAt = t;
-      xray.setThing(thingPlanOf(thing, thingSeed, xrayLevel), thingVisualOf(readThingFacts(world, thing)));
+      const facts = readThingFacts(world, thing);
+      xray.setThing(thingPlanOf(thing, thingSeed, xrayLevel, facts), thingVisualOf(facts));
     }
   };
 

@@ -1,12 +1,18 @@
+import { BLOOD_NOTE } from "./blood-look.ts";
 import type { CellDetails } from "./inspect.ts";
 
-export type CellKind = "rod" | "coccus" | "spirillum" | "cyano" | "parasite" | "scavenger" | "amoeba" | "shelled" | "ciliate" | "diatom" | "alga" | "flagellate" | "stinger" | "archaeon" | "yeast";
+export type CellKind = "rod" | "coccus" | "spirillum" | "cyano" | "parasite" | "scavenger" | "amoeba" | "shelled" | "ciliate" | "diatom" | "alga" | "flagellate" | "stinger" | "archaeon" | "yeast" | BloodKind;
+/** Plasma cells (PR 22E); a bacterium of the blood is drawn as a rod. */
+export type BloodKind = "erythrocyte" | "macrophage" | "neutrophil" | "helper" | "killer" | "bcell" | "blast";
+const BLOOD_KINDS: readonly string[] = ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast"];
+export const isBloodKind = (k: string): k is BloodKind => BLOOD_KINDS.includes(k);
 
 /** Which textbook cell stands for a cell of the model. It is the closest one by the way of life; the model has no species. */
 export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & { form?: CellDetails["form"] }): CellKind {
   const v = (key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
   if (d.domain === "archaea") return "archaeon";
   if (d.form === "yeast") return "yeast";
+  if (d.form && isBloodKind(d.form)) return d.form;
   if (d.domain !== "eukaryote") {
     if (d.role === "latch") return "parasite";
     if (v("photo") >= 0.4) return "cyano";
@@ -24,6 +30,13 @@ export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & { fo
 
 /** Says openly that the look is borrowed from a textbook. */
 export const KIND_NOTE: Record<CellKind, readonly [plain: string, science: string]> = {
+  erythrocyte: BLOOD_NOTE.erythrocyte,
+  macrophage: BLOOD_NOTE.macrophage,
+  neutrophil: BLOOD_NOTE.neutrophil,
+  helper: BLOOD_NOTE.helper,
+  killer: BLOOD_NOTE.killer,
+  bcell: BLOOD_NOTE.bcell,
+  blast: BLOOD_NOTE.blast,
   rod: ["Нарисована палочкой. Формы бактерий в модели нет", "Образец: палочка. Гена формы в модели нет"],
   coccus: ["Нарисована шариком: она мелкая и медленная", "Образец: кокк (малый размер, низкая скорость). Гена формы в модели нет"],
   spirillum: ["Нарисована волной: она гладкая и быстрая", "Образец: спирилла (высокая скорость). Гена формы в модели нет"],

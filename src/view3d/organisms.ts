@@ -3,11 +3,13 @@ import { cellShape, INNER, INNER_MAX, shadowShape } from "./cell-shapes.ts";
 import {
   DEAD_BUCKET,
   FLAG_ATTACHED,
+  FLAG_DEAD,
   FLAG_DORMANT,
   FLAG_FAVORED,
   FLAG_LINEAGE,
   FLAG_MATE,
   FLAG_SELECTED,
+  isBloodBucket,
   ORG_BUCKETS,
   type OrgBucket,
   type OrgFrame,
@@ -166,7 +168,14 @@ export class OrganismLayer {
         opacity: dead ? 0.55 : 1,
       });
       patchCellMaterial(mat, this.uniforms, bucket);
+      const single = isBloodBucket(ORG_BUCKETS.indexOf(bucket));
       for (let lod = 0; lod < 2; lod++) {
+        if (single && lod === 1) {
+          // one body for both distances: the slot of the near one holds the same mesh and is never filled
+          this.meshes.push(this.meshes[this.meshes.length - 1]!);
+          this.fx.push(this.fx[this.fx.length - 1]!);
+          continue;
+        }
         const geom = cellShape(bucket, lod === 1 ? "near" : "far");
         const mesh = new THREE.InstancedMesh(geom, mat, capacity);
         mesh.count = 0;
@@ -294,8 +303,9 @@ export class OrganismLayer {
       const b = frame.bucket[i]!;
       const f = frame.flags[i]!;
       const dormant = (f & FLAG_DORMANT) !== 0;
-      const dead = b === DEAD_BUCKET;
-      const isNear = far[i]! < nearEnd;
+      const blood = isBloodBucket(b);
+      const dead = b === DEAD_BUCKET || (f & FLAG_DEAD) !== 0;
+      const isNear = !blood && far[i]! < nearEnd;
       const mi = b * 2 + (isNear ? 1 : 0);
       const mesh = this.meshes[mi]!;
       const slot = counts[mi]!++;
@@ -342,6 +352,7 @@ export class OrganismLayer {
       }
     }
     this.meshes.forEach((m, i) => {
+      if (i > 0 && m === this.meshes[i - 1]) return; // the shared slot of a plasma cell
       m.count = counts[i]!;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -365,7 +376,7 @@ export class OrganismLayer {
 
   /** Number of draw calls this layer adds at most. */
   get drawCalls() {
-    return this.meshes.filter((m) => m.count > 0).length + (this.halo.count > 0 ? 1 : 0) + (this.flag.count > 0 ? 1 : 0) + (this.shadow.visible && this.shadow.count > 0 ? 1 : 0);
+    return new Set(this.meshes.filter((m) => m.count > 0)).size + (this.halo.count > 0 ? 1 : 0) + (this.flag.count > 0 ? 1 : 0) + (this.shadow.visible && this.shadow.count > 0 ? 1 : 0);
   }
 
   dispose() {
@@ -380,7 +391,7 @@ export class OrganismLayer {
     (this.halo.material as THREE.Material).dispose();
     this.flag.geometry.dispose();
     (this.flag.material as THREE.Material).dispose();
-    this.meshes.forEach((m) => m.dispose());
+    new Set(this.meshes).forEach((m) => m.dispose());
     this.halo.dispose();
     this.flag.dispose();
   }

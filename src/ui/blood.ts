@@ -1,0 +1,119 @@
+/**
+ * The «Капля крови» mode for the interface (PR 22E): the starting mixes, the treatments at three strengths and
+ * the readings of the panel. Every change goes through the public functions of `src/sim/blood/`; the rest only reads.
+ */
+import { addLymph, countInfected, releaseVirus } from "../sim/blood/adaptive.ts";
+import { addBloodCell, BLOOD_LIFESPAN, BLOOD_WEIGHT, countForm, cytokineTotal, enableBlood } from "../sim/blood/blood.ts";
+import { infectBacteria, infectMalaria, parasitemia, setTreatment } from "../sim/blood/disease.ts";
+import { chemoTotal, countBlasts, giveChemo, seedBlasts, setCarT } from "../sim/blood/leukemia.ts";
+import { STORM_THRESHOLD } from "../sim/blood/profile.ts";
+import type { World } from "../sim/world.ts";
+import type { LymphForm } from "../sim/world/species22.ts";
+
+type Pair = readonly [plain: string, science: string];
+
+export type BloodScenarioId = "healthy" | "bacteria" | "malaria" | "helperVirus" | "macrophageVirus" | "leukemia";
+
+export const BLOOD_SCENARIOS: readonly { id: BloodScenarioId; name: Pair; note: Pair }[] = [
+  { id: "healthy", name: ["Здоровая кровь", "Здоровая плазма"], note: ["Красные клетки и защитники, никто не нападает.", "Эритроциты, фагоциты и лимфоциты без инфекции."] },
+  { id: "bacteria", name: ["Бактерии в крови", "Сепсис (бактерии плазмы)"], note: ["Защитники едят бактерий; если тревога растёт, клетки слабеют.", "Бактерии делятся на глюкозе; фагоцитоз и цитокины."] },
+  { id: "malaria", name: ["Паразит в красных клетках", "Малярия"], note: ["Паразит растёт внутри и рвёт клетки.", "Плазмодий: кольцо, трофозоит, шизонт."] },
+  { id: "helperVirus", name: ["Вирус против помощников", "helperVirus (Т-хелперы)"], note: ["Помощников становится меньше, защита слабеет.", "Вирус-модель с тропизмом к Т-хелперам."] },
+  { id: "macrophageVirus", name: ["Вирус против пожирателей", "macrophageVirus (макрофаги)"], note: ["Вирус прячется в больших пожирателях.", "Вирус-модель с тропизмом к макрофагам."] },
+  { id: "leukemia", name: ["Лейкоз: незрелые клетки", "Лейкоз (бласты)"], note: ["Незрелые клетки быстро растут и закисляют воду.", "Бласты, в том числе стволовые; гликолиз и кислотность."] },
+];
+
+function cells(w: World, erythrocytes: number, macrophages: number, neutrophils: number, lymph: number) {
+  for (let i = 0; i < erythrocytes; i++) addBloodCell(w, "erythrocyte");
+  for (let i = 0; i < macrophages; i++) addBloodCell(w, "macrophage");
+  for (let i = 0; i < neutrophils; i++) addBloodCell(w, "neutrophil");
+  for (const form of ["helper", "killer", "bcell"] as const satisfies readonly LymphForm[]) for (let i = 0; i < lymph; i++) addLymph(w, form);
+}
+
+/** A new closed plasma drop with the mix of the scenario. It replaces whatever was in the drop. */
+export function startBlood(w: World, id: BloodScenarioId) {
+  enableBlood(w);
+  // The protocol lock of the model also holds the frame clock, which is meant for a lab run that steps the drop itself.
+  // Here the person watches the drop, so the clock runs; the lock stays and keeps the water tools out.
+  w.experimentHold = false;
+  if (id === "leukemia") {
+    cells(w, 24, 3, 2, 3);
+    seedBlasts(w, 10, 2);
+  } else {
+    cells(w, 40, 3, 4, id === "helperVirus" ? 4 : 3);
+    if (id === "bacteria") infectBacteria(w, 12);
+    if (id === "malaria") infectMalaria(w, 3);
+    if (id === "helperVirus") releaseVirus(w, "helperVirus", 24);
+    if (id === "macrophageVirus") releaseVirus(w, "macrophageVirus", 6);
+  }
+  w.markBooks();
+}
+
+export type TreatmentId = "antibiotic" | "antimalarial" | "chemo" | "carT";
+export type Strength = 0 | 1 | 2 | 3;
+export const STRENGTHS = ["нет", "слабо", "средне", "сильно"] as const;
+
+/** A switch keeps its level; chemotherapy is given in portions, each press adds one. */
+export const TREATMENTS: readonly { id: TreatmentId; name: Pair; note: Pair; portion: boolean }[] = [
+  { id: "antibiotic", name: ["Против бактерий", "Антибиотик"], note: ["Мешает бактериям расти и делиться.", "Тормозит рост и деление бактерий."], portion: false },
+  { id: "antimalarial", name: ["Против паразита", "Противомалярийное"], note: ["Убивает паразита внутри красных клеток.", "Гибель паразита в эритроцитах."], portion: false },
+  { id: "chemo", name: ["Яд для быстрых клеток", "Химиотерапия"], note: ["Каждое нажатие добавляет порцию. Задевает и здоровые клетки.", "Порция на нажатие; бьёт по делящимся клеткам."], portion: true },
+  { id: "carT", name: ["Обученные защитники", "CAR-T / BiTE"], note: ["Т-киллеры ищут клетки с меткой и убивают их.", "Киллеры идут к бластам с маркером; кислотность мешает."], portion: false },
+];
+
+export function applyTreatment(w: World, id: TreatmentId, level: Strength) {
+  if (!w.blood) return;
+  if (id === "antibiotic" || id === "antimalarial") setTreatment(w, id, level);
+  else if (id === "chemo") giveChemo(w, level);
+  else setCarT(w, level);
+}
+
+/** The level a switch holds now; a portion has none. Reads only. */
+export function treatmentLevel(w: World, id: TreatmentId): Strength {
+  const b = w.blood;
+  if (!b) return 0;
+  if (id === "antibiotic" || id === "antimalarial") return b.disease[id];
+  return id === "carT" ? b.leukemia.carT : 0;
+}
+
+export type BloodReading = { id: string; label: Pair; value: string; warn?: boolean };
+
+/** What the drop of plasma holds now. Reads only: no field is made and no random number is drawn. */
+export function bloodReadings(w: World): BloodReading[] {
+  const b = w.blood;
+  if (!b) return [];
+  const rows: BloodReading[] = [];
+  const count = (id: string, label: Pair, n: number, warn = false) => rows.push({ id, label, value: String(n), warn });
+  count("erythrocyte", ["Красные клетки", "Эритроциты"], countForm(w, "erythrocyte"));
+  count("macrophage", ["Большие пожиратели", "Макрофаги"], countForm(w, "macrophage"));
+  count("neutrophil", ["Быстрые пожиратели", "Нейтрофилы"], countForm(w, "neutrophil"));
+  count("lymph", ["Защитники", "Лимфоциты"], countForm(w, "helper") + countForm(w, "killer") + countForm(w, "bcell"));
+  const bacteria = countForm(w, "bacterium");
+  if (bacteria) count("bacteria", ["Бактерии", "Бактерии плазмы"], bacteria, true);
+  const share = parasitemia(w);
+  if (share > 0) rows.push({ id: "parasite", label: ["Заражено красных клеток", "Паразитемия"], value: `${Math.round(share * 100)}%`, warn: true });
+  const viral = countInfected(w, "helperVirus") + countInfected(w, "macrophageVirus");
+  if (viral || b.adaptive.particles.length) count("virus", ["Вирусы: в воде и в клетках", "Частицы и заражённые клетки"], viral + b.adaptive.particles.length, true);
+  const blasts = countBlasts(w);
+  if (blasts) count("blast", ["Незрелые клетки", "Бласты"], blasts, true);
+  const signal = cytokineTotal(b) / STORM_THRESHOLD;
+  rows.push({ id: "alarm", label: ["Тревога в крови", "Цитокины"], value: signal >= 1 ? "буря" : signal >= 0.4 ? "сильная" : signal >= 0.05 ? "есть" : "тихо", warn: signal >= 1 });
+  if (chemoTotal(b.leukemia) > 1e-6) rows.push({ id: "chemo", label: ["Яд для быстрых клеток в воде", "Химиопрепарат в воде"], value: "есть" });
+  return rows;
+}
+
+/** The honest card of the mode (dev rules §12): weights, clock, limits. */
+export const BLOOD_CARD = {
+  plain: [
+    "Одна нарисованная клетка стоит за много настоящих: это представители, а не счёт крови.",
+    `Время ужато: красная клетка живёт ${BLOOD_LIFESPAN.erythrocyte / 60} минут модели, быстрый пожиратель ${BLOOD_LIFESPAN.neutrophil / 60}. В теле это недели и дни.`,
+    "Капля закрыта: костного мозга нет, новые клетки сами не приходят.",
+    "Учебная модель, не медицинский совет.",
+  ],
+  science: [
+    `Представительные клетки с весом (A036): эритроцит ${BLOOD_WEIGHT.erythrocyte}, макрофаг ${BLOOD_WEIGHT.macrophage}, нейтрофил ${BLOOD_WEIGHT.neutrophil}, бласт ${BLOOD_WEIGHT.blast}.`,
+    `Сжатие времени (A037): срок жизни в секундах модели: эритроцит ${BLOOD_LIFESPAN.erythrocyte}, нейтрофил ${BLOOD_LIFESPAN.neutrophil}, макрофаг ${BLOOD_LIFESPAN.macrophage}, бласт ${BLOOD_LIFESPAN.blast}.`,
+    "Замкнутая капля без костного мозга: притока клеток нет; тромбоциты, свёртывание и комплемент не считаются (L009).",
+    "Учебная модель, не медицинский совет.",
+  ],
+} as const;

@@ -78,7 +78,10 @@ describe("v1.1 substrate and environment registries", () => {
     }
   });
 
-  it("defines all 6 environment profiles within physical substrate volume bounds", () => {
+  // PR 22E added a seventh profile, «Плазма крови»: a closed drop of the blood mode. It has no water community
+  // (its cells come from `ui/blood.ts`), so only the "has pond species" checks below skip it; the six water
+  // profiles are checked exactly as before, and the plasma profile has its own test.
+  it("defines the 6 water profiles and the plasma profile within physical substrate volume bounds", () => {
     const expectedIds: EnvironmentProfileId[] = [
       "glass-slide",
       "leaf-dew",
@@ -86,6 +89,7 @@ describe("v1.1 substrate and environment registries", () => {
       "plastic-bead",
       "brackish-biofilm",
       "pond",
+      "plasma",
     ];
     assert.deepEqual(
       ENVIRONMENT_PROFILES.map((p) => p.id),
@@ -100,7 +104,8 @@ describe("v1.1 substrate and environment registries", () => {
         profile.volumeUl >= bounds.minUl && profile.volumeUl <= bounds.maxUl,
         `${profile.id} volumeUl=${profile.volumeUl} outside [${bounds.minUl}, ${bounds.maxUl}]`,
       );
-      assert.ok(profile.populations.length > 0);
+      if (profile.blood) assert.equal(profile.populations.length, 0);
+      else assert.ok(profile.populations.length > 0);
       for (const pop of profile.populations) {
         assert.ok(presetNames.has(pop.preset), `unknown preset ${pop.preset}`);
         assert.ok(pop.count > 0);
@@ -163,8 +168,30 @@ describe("v1.1 applySubstrate", () => {
 });
 
 describe("v1.1 applyEnvironmentProfile and Microaquarium / Pond mode", () => {
+  it("applies the plasma profile as a closed blood drop and leaves it for a water profile without trace", () => {
+    const w = new World(23);
+    const res = applyEnvironmentProfile(w, "plasma");
+    assert.equal(res.profileId, "plasma");
+    assert.ok(w.blood);
+    assert.equal(w.mode, "laboratory");
+    assert.equal(w.protocolLock, true);
+    assert.equal(w.exchange, "closed");
+    assert.ok(w.orgs.some((o) => o.form === "erythrocyte"));
+    assertBooksBalanced(w, "profile:plasma");
+
+    const back = applyEnvironmentProfile(w, "glass-slide", { resetCommunity: false });
+    assert.equal(w.blood, null);
+    assert.equal(back.resetCommunity, true);
+    assert.equal(w.mode, "sandbox");
+    assert.equal(w.protocolLock, false);
+    assert.ok(w.orgs.every((o) => o.form !== "erythrocyte"));
+    assert.ok(w.living() > 0);
+    assertBooksBalanced(w, "plasma->glass-slide");
+  });
+
   it("applies every profile cleanly with community reset and balanced ledgers", () => {
-    for (const profile of ENVIRONMENT_PROFILES) {
+    // water profiles; the plasma one is covered above (it is a closed laboratory drop, not a sandbox)
+    for (const profile of ENVIRONMENT_PROFILES.filter((p) => !p.blood)) {
       const w = new World(23);
       const res = applyEnvironmentProfile(w, profile.id, { resetCommunity: true });
 

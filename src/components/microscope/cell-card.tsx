@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, LocateFixed, Utensils, X } from "lucide-react";
 import { CellInspector, type CellActions } from "@/components/microscope/cell-inspector";
 import { useScience } from "@/components/science-context";
+import { BLOOD_NAME } from "@/ui/blood-look";
 import type { CellDetails } from "@/ui/inspect";
 import { STARVING } from "@/ui/cell-condition";
 import { cellStatus, energyShare, healthShare, roleName, type StatusTone } from "@/ui/plain-language";
@@ -26,6 +27,8 @@ export function CellCard({
   const science = useScience();
   const [open, setOpen] = useState(false);
   const status = cellStatus(details, science);
+  // a plasma cell has no pond role and is not fed: it is called by its kind, and treatments live in the «Капля» tab
+  const blood = details.form && details.form in BLOOD_NAME ? BLOOD_NAME[details.form as keyof typeof BLOOD_NAME][science ? 1 : 0] : null;
 
   return (
     <section
@@ -43,7 +46,7 @@ export function CellCard({
                 {status.text}
               </span>
               {" · "}
-              {roleName(details.role, science)}
+              {blood ?? roleName(details.role, science)}
             </p>
           </div>
           <button
@@ -77,10 +80,12 @@ export function CellCard({
             <LocateFixed className="size-4" />
             Следить
           </button>
-          <button type="button" onClick={onFeed} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-line/70 px-2 text-xs">
-            <Utensils className="size-4" />
-            Накормить
-          </button>
+          {blood ? null : (
+            <button type="button" onClick={onFeed} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-line/70 px-2 text-xs">
+              <Utensils className="size-4" />
+              Накормить
+            </button>
+          )}
           <button
             type="button"
             aria-expanded={open}

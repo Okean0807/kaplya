@@ -11,9 +11,21 @@ import { PoseBuffer, type Pose } from "./interp.ts";
 import { lightLevelAt } from "../sim/world/views.ts";
 
 /** Instance buckets: one per leading role, plus dead cells. One InstancedMesh (one draw call) per bucket. */
-export const ORG_BUCKETS = [...ROLE_KEYS, "dead"] as const;
+export const ROLE_BUCKETS = [...ROLE_KEYS, "dead"] as const;
+/**
+ * Plasma cells (PR 22E). One draw call each and no far/near pair, so the blood view adds at most six of them; in the water drop they stay empty.
+ * The three lymphocytes share a body and differ by their colour.
+ */
+export const BLOOD_BUCKETS = ["erythrocyte", "macrophage", "neutrophil", "lymphocyte", "blast", "germ"] as const;
+export type BloodBucket = (typeof BLOOD_BUCKETS)[number];
+export const ORG_BUCKETS = [...ROLE_BUCKETS, ...BLOOD_BUCKETS] as const;
 export type OrgBucket = (typeof ORG_BUCKETS)[number];
-export const DEAD_BUCKET = ORG_BUCKETS.length - 1;
+export const DEAD_BUCKET = ROLE_BUCKETS.length - 1;
+export const isBloodBucket = (b: number) => b > DEAD_BUCKET;
+/** Water cells that died lie in the dead bucket; plasma cells carry the flag instead. */
+export const isDeadAt = (f: { bucket: Uint8Array; flags: Uint8Array }, i: number) => f.bucket[i] === DEAD_BUCKET || (f.flags[i]! & FLAG_DEAD) !== 0;
+
+const BLOOD_BUCKET_OF: Record<string, BloodBucket> = { erythrocyte: "erythrocyte", macrophage: "macrophage", neutrophil: "neutrophil", helper: "lymphocyte", killer: "lymphocyte", bcell: "lymphocyte", blast: "blast", bacterium: "germ" };
 
 export const FLAG_DORMANT = 1;
 export const FLAG_ATTACHED = 2;
@@ -21,6 +33,8 @@ export const FLAG_FAVORED = 4;
 export const FLAG_SELECTED = 8;
 export const FLAG_MATE = 16;
 export const FLAG_LINEAGE = 32;
+/** A dead plasma cell keeps its own body and turns grey (no extra draw call for the dead bucket). */
+export const FLAG_DEAD = 64;
 
 export const ORG_CAPACITY = 1024;
 
@@ -84,6 +98,8 @@ export function recordPoses(world: World, poses: PoseBuffer, wallSeconds: number
 }
 
 function bucketOf(o: Organism): number {
+  const blood = o.form ? BLOOD_BUCKET_OF[o.form] : undefined;
+  if (blood) return ROLE_BUCKETS.length + BLOOD_BUCKETS.indexOf(blood);
   if (o.dead) return DEAD_BUCKET;
   return ROLE_KEYS.indexOf(roleOf(o));
 }
@@ -119,7 +135,8 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
       (o.favored ? FLAG_FAVORED : 0) |
       (o.id === selected ? FLAG_SELECTED : 0) |
       (o.id === mate ? FLAG_MATE : 0) |
-      (lineage != null && o.lineage === lineage ? FLAG_LINEAGE : 0);
+      (lineage != null && o.lineage === lineage ? FLAG_LINEAGE : 0) |
+      (o.dead ? FLAG_DEAD : 0);
     frame.school[n] = o.school > 0.55 ? 1 : 0;
     frame.vigor[n] = Math.min(1, Math.max(0, o.energy / 60));
     const alive = !o.dead && !o.dormant;
@@ -212,6 +229,8 @@ export function collectParticles(world: World, scale: number, frame: ParticleFra
   const phage: { x: number; y: number }[] = [];
   for (const p of world.parcels) (p.kind === "dna" ? dna : p.kind === "vesicle" ? ves : phage).push(p);
   for (const p of world.microbes.phages) phage.push(p);
+  // virus particles of the blood (phase 22C); read only
+  if (world.blood) for (const p of world.blood.adaptive.particles) phage.push(p);
   fillKind(cap, "dna", dna, s, frame);
   fillKind(cap, "vesicle", ves, s, frame);
   fillKind(cap, "phage", phage, s, frame);

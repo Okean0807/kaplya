@@ -5,6 +5,9 @@ import type { DropletGeometry } from "@/sim/physics/droplet";
 import { SEASON_LABEL, WEATHER_LABEL } from "@/sim/world/shared";
 import type { LabDashboard } from "@/sim/lab/runner";
 import { LabPanel, type AuditCard } from "@/components/lab-panel";
+import { BloodPanel } from "@/components/drawers/blood-panel";
+import type { World } from "@/sim/world";
+import type { BloodScenarioId } from "@/ui/blood";
 import { DropSummary } from "@/components/drawers/drop-summary";
 import { usePlainText, useScience } from "@/components/science-context";
 import { PLAIN_FIELD } from "@/ui/plain-language";
@@ -41,6 +44,9 @@ export function EnvironmentDrawer({
   activeProfileId,
   pondSubmode,
   volumeHeld,
+  world,
+  onBloodScenario,
+  onBloodChanged,
   onModeChange,
   onApplyProfile,
   onPondSubmode,
@@ -80,6 +86,10 @@ export function EnvironmentDrawer({
   activeProfileId: EnvironmentProfileId | null;
   pondSubmode: PondSubmode;
   volumeHeld: boolean;
+  /** The drop itself: the blood panel reads it and gives treatments through the public functions of the model. */
+  world: World | null;
+  onBloodScenario: (id: BloodScenarioId) => void;
+  onBloodChanged: () => void;
   onModeChange: (mode: SimMode) => void;
   onApplyProfile: (
     id: EnvironmentProfileId,
@@ -117,13 +127,16 @@ export function EnvironmentDrawer({
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingProfileId, setPendingProfileId] = useState<EnvironmentProfileId | null>(null);
   const pendingProfile = pendingProfileId ? environmentProfileOf(pendingProfileId) : null;
+  const blood = world?.blood != null;
 
   return (
     <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
       <div className="flex items-center justify-between gap-2 border-b border-line pb-2 max-sm:pb-1.5">
         <div className="min-w-0">
-          <p className={`font-display text-lg leading-tight max-sm:text-base ${activeTab === "medium" ? "max-sm:sr-only" : ""}`}>{TITLE[activeTab]}</p>
-          {activeTab === "medium" ? (
+          <p className={`font-display text-lg leading-tight max-sm:text-base ${activeTab === "medium" ? "max-sm:sr-only" : ""}`}>{activeTab === "medium" && blood ? "Капля крови" : TITLE[activeTab]}</p>
+          {activeTab === "medium" && blood ? (
+            <p className="text-sm">Закрытая капля плазмы · 37 °C</p>
+          ) : activeTab === "medium" ? (
             <p className="text-sm">
               Снаружи {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
               {" · "}
@@ -145,6 +158,8 @@ export function EnvironmentDrawer({
 
       {activeTab === "medium" ? (
         <div className="mt-2 sm:mt-3">
+          {blood && world ? <BloodPanel world={world} onScenario={onBloodScenario} onChanged={onBloodChanged} /> : (
+          <>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -309,6 +324,9 @@ export function EnvironmentDrawer({
             )}
           </div>
 
+          </>
+          )}
+
           <div className="mt-3 border-t border-line pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium text-mist">Готовые капли</p>
@@ -391,7 +409,9 @@ export function EnvironmentDrawer({
                 <p className="mt-1 text-[11px] leading-relaxed text-muted">
                   {profileText(pendingProfile, science).description}
                 </p>
-                {snap.mode === "laboratory" ? (
+                {blood && !pendingProfile.blood ? (
+                  <p className="mt-1 text-[11px] text-coral">Капля крови заменится водной, клетки крови не переносятся.</p>
+                ) : snap.mode === "laboratory" && !pendingProfile.blood ? (
                   <p className="mt-1 text-[11px] text-coral">
                     Капля вернётся в режим «Песочница».
                   </p>
@@ -410,6 +430,7 @@ export function EnvironmentDrawer({
                   >
                     Запустить заново
                   </button>
+                  {blood || pendingProfile.blood ? null : (
                   <button
                     type="button"
                     title="Обновит подложку, объём и климат без сброса текущих клеток"
@@ -424,6 +445,7 @@ export function EnvironmentDrawer({
                   >
                     Только среду
                   </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setPendingProfileId(null)}
@@ -440,7 +462,7 @@ export function EnvironmentDrawer({
 
       {activeTab === "fields" ? (
         <div className="mt-3 flex flex-col gap-3">
-          <DropSummary snap={snap} />
+          {blood ? null : <DropSummary snap={snap} />}
           {FIELD_GROUPS.map((group) => (
             <div key={group.title}>
               <p className="text-xs text-muted">{science ? group.title : group.plainTitle}</p>
@@ -461,7 +483,7 @@ export function EnvironmentDrawer({
               </div>
             </div>
           ))}
-          {science ? (
+          {blood ? null : science ? (
           <div className="border-t border-line pt-2 text-xs text-muted tabular-nums">
             <p>
               Сообщество: Шеннон {snap.ecology.shannon.toFixed(2)} · Симпсон {snap.ecology.simpson.toFixed(2)} ·
@@ -505,7 +527,10 @@ export function EnvironmentDrawer({
         </div>
       ) : null}
 
-      {activeTab === "lab" ? (
+      {activeTab === "lab" && blood ? (
+        <p className="mt-2 rounded-xl bg-ink/50 p-3 text-xs text-muted">В капле крови опыты лаборатории не ставятся. Выберите водную среду на вкладке «Капля».</p>
+      ) : null}
+      {activeTab === "lab" && !blood ? (
         <div className="mt-2">
           {snap.mode !== "laboratory" ? (
             <div className="rounded-xl bg-ink/50 p-3 text-xs text-muted">

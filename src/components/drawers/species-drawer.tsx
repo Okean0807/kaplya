@@ -11,11 +11,14 @@ export function SpeciesDrawer({
   atlas,
   onPick,
   onClose,
+  nameOf,
 }: {
   snap: Snapshot;
   atlas: AtlasLinks | null;
   onPick: (lineage: number) => void;
   onClose: () => void;
+  /** In the plasma drop a family is called by the kind of its cells instead of a pond role. */
+  nameOf?: (lineage: number) => string | null;
 }) {
   const science = useScience();
   const [tab, setTab] = useState<"living" | "atlas">("living");
@@ -70,7 +73,7 @@ export function SpeciesDrawer({
                       {line.name}
                       <span className="text-muted">
                         {" "}
-                        · {roleName(line.role, science)}
+                        · {nameOf?.(line.id) ?? roleName(line.role, science)}
                         {line.parentName ? ` · от ${line.parentName}` : ""}
                       </span>
                     </span>
@@ -109,7 +112,7 @@ export function SpeciesDrawer({
                         {node.name}
                         <span className="text-muted">
                           {" "}
-                          · {roleName(node.role, science)}
+                          · {nameOf?.(node.id) ?? roleName(node.role, science)}
                           {node.kind === "sibling"
                             ? " · ветвь"
                             : node.kind === "child"

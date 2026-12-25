@@ -2,6 +2,8 @@ import { buildAlga } from "./alga.ts";
 import { buildAmoeba } from "./amoeba.ts";
 import { buildArchaeon } from "./archaeon.ts";
 import { buildBiofilm } from "./biofilm.ts";
+import { buildBlood } from "./blood.ts";
+import { isBloodKind } from "../../ui/xray-kind.ts";
 import { buildCiliate } from "./ciliate.ts";
 import { buildDiatom } from "./diatom.ts";
 import { buildFlagellate } from "./flagellate.ts";
@@ -18,6 +20,7 @@ export function buildCell(shop: Workshop, plan: CellPlan): Anatomy {
 }
 
 function buildKind(shop: Workshop, plan: CellPlan): Anatomy {
+  if (isBloodKind(plan.kind)) return buildBlood(shop, plan, plan.kind);
   if (plan.kind === "archaeon") return buildArchaeon(shop, plan);
   if (plan.kind === "yeast") return buildYeast(shop, plan);
   if (plan.domain !== "eukaryote") return buildProkaryote(shop, plan);

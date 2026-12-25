@@ -6,6 +6,12 @@ import { fieldVolume, flowAtMany, lightLevelAt } from "../sim/world/views.ts";
 import { createTracers, stepTracers } from "./tracers.ts";
 import { collectLight, collectOrganisms, collectParticles, createOrgFrame, createParticleFrame, recordPoses, type LightFrame } from "./data.ts";
 import { PoseBuffer } from "./interp.ts";
+import { makeBloodBenchWorld } from "./bench.ts";
+import { planOf } from "./xray/plan.ts";
+import { bloodReadings } from "../ui/blood.ts";
+import { antibodyCover, bloodRows, readBloodLook } from "../ui/blood-look.ts";
+import { cellCard, readCellFacts } from "../ui/xray-cards.ts";
+import { kindOf } from "../ui/xray-kind.ts";
 import { readWorldEventFeed } from "../ui/events.ts";
 import { readCellDetails } from "../ui/inspect.ts";
 import { SUBSTRATE_ORDER, applySubstrate } from "../ui/environment-profiles.ts";
@@ -25,6 +31,37 @@ function digest(w: World) {
   const { pace: _pace, ...rest } = snap;
   void _pace;
   return { capture: fnv1a(JSON.stringify(w.capture())), snapshot: fnv1a(JSON.stringify(rest)), rng: w.rng.state };
+}
+
+/** The same promise for the plasma drop (PR 22E): 3D data, the panel and the X-ray only read it. */
+function plasmaStaysUntouched() {
+  const a = makeBloodBenchWorld();
+  const b = makeBloodBenchWorld();
+  assert.deepEqual(digest(a), digest(b));
+  const poses = new PoseBuffer();
+  const orgs = createOrgFrame();
+  const parts = createParticleFrame();
+  let looks = 0;
+  for (let i = 0; i < 40; i++) {
+    a.step(DT);
+    b.step(DT);
+    recordPoses(a, poses, i * DT);
+    collectOrganisms(a, poses, i * DT, orgs, 2);
+    collectParticles(a, 1, parts);
+    bloodReadings(a);
+    const cell = a.orgs[(i * 7) % a.orgs.length]!;
+    const details = readCellDetails(a, cell.id);
+    const look = readBloodLook(a, cell.id);
+    if (details && look) {
+      looks++;
+      assert.ok(cellCard("membrane", readCellFacts(a, details)!, false));
+      planOf(details, "low", kindOf(details), look);
+      bloodRows(look, true);
+    }
+    for (const p of a.blood!.adaptive.particles.slice(0, 2)) antibodyCover(a, p);
+  }
+  assert.ok(looks > 20);
+  assert.deepEqual(digest(a), digest(b));
 }
 
 describe("3D view is read-only", () => {
@@ -72,6 +109,7 @@ describe("3D view is read-only", () => {
     assert.ok(lit > 0, "photosynthesizers glowed at least once");
     assert.ok(tracers.count >= 120, "tracers were advected");
     assert.deepEqual(digest(a), digest(b));
+    plasmaStaysUntouched();
   });
 
   it("the prepared data describes the model", () => {

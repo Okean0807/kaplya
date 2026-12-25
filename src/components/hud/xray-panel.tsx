@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { applyReturn, neighboursOf, returnRefusal, STRENGTH_LABEL, type DropReturn, type ReturnResult, type Strength } from "@/cell-lab/bridge";
 import { XrayParts } from "@/components/hud/xray-parts";
 import { useScience } from "@/components/science-context";
+import { bloodRows, readBloodLook } from "@/ui/blood-look";
 import type { World } from "@/sim/world";
 import type { CellDetails } from "@/ui/inspect";
 import { actionsFor } from "@/ui/xray-actions";
@@ -44,8 +45,9 @@ export function XrayPanel({
   if (!state) return null;
   const { cell, mrna } = xrayReadings(state, science);
   const facts = readCellFacts(world, details);
+  const blood = world.blood ? readBloodLook(world, details.id) : null;
   const busy = isBusy();
-  const locked = returnRefusal(world, details.id, { type: "feed" }, busy);
+  const locked = blood ? "В капле крови быстрые действия не работают: лечение дают на вкладке «Капля»." : returnRefusal(world, details.id, { type: "feed" }, busy);
   const neighbours = neighboursOf(world, details.id);
   const pane = (id: Tab) => (tab === id ? "" : "max-lg:hidden");
 
@@ -58,6 +60,17 @@ export function XrayPanel({
   return (
     <section aria-label="Показатели и действия рентгена" className="pointer-events-auto flex flex-col gap-1.5 max-lg:mx-auto max-lg:w-full max-lg:max-w-md lg:max-h-[calc(100dvh-6.25rem)]">
       <div className={`kaplya-hud-surface max-h-[30dvh] overflow-y-auto rounded-2xl p-3 lg:max-h-none lg:min-h-0 ${pane("read")}`}>
+        {blood ? (
+          <dl className="grid gap-1 text-[11px] leading-tight max-lg:grid-cols-2 max-lg:gap-x-4">
+            {bloodRows(blood, science).map((r) => (
+              <div key={r.id} className="flex items-baseline justify-between gap-2">
+                <dt className="text-muted">{r.label}</dt>
+                <dd className={`text-right tabular-nums ${r.bad ? "text-coral" : "text-mist"}`}>{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+        <>
         <ul className="grid gap-1.5 max-lg:grid-cols-2 max-lg:gap-x-4">
           {cell.map((r) => (
             <Row key={r.id} r={r} />
@@ -70,9 +83,15 @@ export function XrayPanel({
           ))}
         </ul>
         {flat ? null : <p className="mt-2 text-[11px] leading-tight text-muted">Цвета точек те же, что на рисунке.</p>}
+        </>
+        )}
       </div>
 
       <div className={`kaplya-hud-surface max-h-[30dvh] shrink-0 overflow-y-auto rounded-2xl p-3 ${pane("act")}`}>
+        {blood ? (
+          <p className="text-[11px] leading-snug text-muted">{locked}</p>
+        ) : (
+        <>
         <div className="mb-2 flex gap-1" role="group" aria-label="Сила воздействия">
           {STRENGTH_LABEL.map((label, i) => (
             <button
@@ -121,6 +140,8 @@ export function XrayPanel({
                 ? `Действие заденет и соседей: ${neighbours}.`
                 : "Соседей рядом нет.")}
         </p>
+        </>
+        )}
       </div>
 
       <div className={`kaplya-hud-surface max-h-[30dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
