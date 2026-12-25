@@ -57,7 +57,7 @@ export function XrayPanel({
 
   return (
     <section aria-label="Показатели и действия рентгена" className="pointer-events-auto flex flex-col gap-1.5 max-lg:mx-auto max-lg:w-full max-lg:max-w-md lg:max-h-[calc(100dvh-6.25rem)]">
-      <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:max-h-none lg:min-h-0 ${pane("read")}`}>
+      <div className={`kaplya-hud-surface max-h-[30dvh] overflow-y-auto rounded-2xl p-3 lg:max-h-none lg:min-h-0 ${pane("read")}`}>
         <ul className="grid gap-1.5 max-lg:grid-cols-2 max-lg:gap-x-4">
           {cell.map((r) => (
             <Row key={r.id} r={r} />
@@ -72,7 +72,7 @@ export function XrayPanel({
         {flat ? null : <p className="mt-2 text-[11px] leading-tight text-muted">Цвета точек те же, что на рисунке.</p>}
       </div>
 
-      <div className={`kaplya-hud-surface max-h-[36dvh] shrink-0 overflow-y-auto rounded-2xl p-3 ${pane("act")}`}>
+      <div className={`kaplya-hud-surface max-h-[30dvh] shrink-0 overflow-y-auto rounded-2xl p-3 ${pane("act")}`}>
         <div className="mb-2 flex gap-1" role="group" aria-label="Сила воздействия">
           {STRENGTH_LABEL.map((label, i) => (
             <button
@@ -123,7 +123,7 @@ export function XrayPanel({
         </p>
       </div>
 
-      <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
+      <div className={`kaplya-hud-surface max-h-[30dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
         <XrayParts flat={flat} parts={parts} part={part} card={part && facts && isCellPart(part) ? cellCard(part, facts, science) : null} onPart={onPart} />
       </div>
 

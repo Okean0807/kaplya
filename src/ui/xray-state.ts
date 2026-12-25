@@ -3,6 +3,7 @@ import { metabolismScale } from "../sim/microbial/dormancy.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../sim/chemistry/phase17.ts";
 import { readMolecular } from "../sim/world/molecular.ts";
 import type { World } from "../sim/world.ts";
+import { energyShare } from "./cell-condition.ts";
 import type { CellDetails } from "./inspect.ts";
 
 export type MrnaPool = "growth" | "stress" | "repair" | "eps" | "phage";
@@ -33,8 +34,6 @@ export type XrayState = {
   activity: number;
 };
 
-/** `feedSelected` and the metabolism keep the energy below this. */
-export const ENERGY_FULL = 88;
 export const ROS_FULL = 1.5;
 
 const share = (v: number, full = 1) => Math.min(1, Math.max(0, v / full));
@@ -52,7 +51,7 @@ export function readXrayState(world: World, d: CellDetails): XrayState | null {
     repair: (repairCapacity(o.energy, o.mutate, activity) * m.dna) / (2 + m.dna),
     mrna: { growth: share(m.growth), stress: share(m.stress), repair: share(m.repair), eps: share(m.eps), phage: share(m.phage) },
     translation: share(m.translation),
-    energy: share(d.energy, ENERGY_FULL),
+    energy: energyShare(d.energy),
     respiration: p.pathway === "aerobic" ? share(p.limitO2) * activity : 0,
     light: photo >= 0.4 ? share(p.limitLight) : null,
     ros: share(p.ros, ROS_FULL),

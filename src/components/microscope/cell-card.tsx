@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, LocateFixed, Utensils, X } from "lucide-react";
 import { CellInspector, type CellActions } from "@/components/microscope/cell-inspector";
 import { useScience } from "@/components/science-context";
 import type { CellDetails } from "@/ui/inspect";
+import { STARVING } from "@/ui/cell-condition";
 import { cellStatus, energyShare, healthShare, roleName, type StatusTone } from "@/ui/plain-language";
 
 const STATUS_COLOR: Record<StatusTone, string> = { ok: "text-biolume", warn: "text-coral", muted: "text-muted" };
@@ -30,7 +31,7 @@ export function CellCard({
     <section
       data-cell-card
       aria-label={`Клетка ${details.name}`}
-      className="flex max-h-[56dvh] flex-col overflow-hidden rounded-2xl border border-line bg-ink-2/90 text-mist backdrop-blur-md sm:max-h-[calc(100dvh-10.5rem)]"
+      className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-line bg-ink-2/90 text-mist backdrop-blur-md sm:max-h-[calc(100dvh-10.5rem)]"
     >
       <div className="flex shrink-0 flex-col gap-1.5 p-2 pl-3">
         <div className="flex items-center gap-2">
@@ -55,10 +56,11 @@ export function CellCard({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 pr-1">
-          <Meter label="Энергия" share={energyShare(details.energy)} exact={science ? details.energy.toFixed(1) : undefined} />
+        <div className={`grid grid-cols-2 gap-3 pr-1 ${open ? "max-sm:hidden" : ""}`}>
+          <Meter label="Энергия" low={STARVING} share={energyShare(details.energy)} exact={science ? details.energy.toFixed(1) : undefined} />
           <Meter
             label="Здоровье"
+            low={0.5}
             share={healthShare(details.physiology.damage)}
             exact={science ? `повр. ${details.physiology.damage.toFixed(2)}` : undefined}
           />
@@ -95,7 +97,7 @@ export function CellCard({
   );
 }
 
-function Meter({ label, share, exact }: { label: string; share: number; exact?: string }) {
+function Meter({ label, share, low, exact }: { label: string; share: number; low: number; exact?: string }) {
   const pct = Math.round(share * 100);
   return (
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
@@ -104,7 +106,7 @@ function Meter({ label, share, exact }: { label: string; share: number; exact?: 
         <span className="tabular-nums text-mist">{exact ?? `${pct}%`}</span>
       </div>
       <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-line">
-        <div className={`h-full rounded-full ${share < 0.25 ? "bg-coral" : "bg-biolume"}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full rounded-full ${share < low ? "bg-coral" : "bg-biolume"}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

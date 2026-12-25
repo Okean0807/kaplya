@@ -5,6 +5,7 @@ import type { CellForm } from "../sim/chemistry/phase21.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../sim/chemistry/phase17.ts";
 import type { PhysioState } from "../sim/microbial/types.ts";
 import { ROLE_LABEL, type FieldView, type Role } from "../sim/world/shared.ts";
+import { conditionOf, energyShare, type ConditionInput } from "./cell-condition.ts";
 import { DOMAIN_LABEL, LOCUS_LABEL, PHYSIO_LABEL, type CellDetails, type CellLocusInfo, type DivisionGateId, ZONE_LABEL } from "./inspect.ts";
 import { doseChips, formatDose, type Reagent, type ReagentTab } from "./reagents.ts";
 import { formatUm } from "./scale-bar.ts";
@@ -213,16 +214,36 @@ export function cocktailText(c: { id: string; label: string; role: string }, sci
   return { label: plain?.label ?? c.label, role: plain?.role ?? c.role };
 }
 
+export { energyShare };
 export type StatusTone = "ok" | "warn" | "muted";
 
 /** The one thing worth saying about a cell first. */
-export function cellStatus(d: Pick<CellDetails, "infection" | "physio" | "readyToDivide"> & { physiology: { damage: number } }, science: boolean): { text: string; tone: StatusTone } {
-  if (d.infection && !d.infection.lysogenic) return { text: infectionName(d.infection, science), tone: "warn" };
-  if (d.physio !== "active" && d.physio !== "stressed") return { text: physioName(d.physio, science), tone: "muted" };
-  if (d.physiology.damage > 1) return { text: science ? `Повреждение ${d.physiology.damage.toFixed(2)}` : "Сильно повреждена", tone: "warn" };
-  if (d.physio === "stressed") return { text: physioName(d.physio, science), tone: "warn" };
-  if (d.readyToDivide) return { text: "Готова делиться", tone: "ok" };
-  return { text: physioName(d.physio, science), tone: "ok" };
+export function cellStatus(d: ConditionInput, science: boolean): { text: string; tone: StatusTone } {
+  const share = `энергия ${Math.round(energyShare(d.energy ?? 0) * 100)} %`;
+  switch (conditionOf(d)) {
+    case "infected":
+      return { text: d.infection ? infectionName(d.infection, science) : "", tone: "warn" };
+    case "resting":
+      return { text: physioName(d.physio, science), tone: "muted" };
+    case "damaged":
+      return { text: science ? `Повреждение ${d.physiology.damage.toFixed(2)}` : "Сильно повреждена", tone: "warn" };
+    case "poisoned":
+      return { text: science ? `Токсический стресс ${(d.stresses?.toxin ?? 0).toFixed(2)}` : "Отравлена", tone: "warn" };
+    case "hypoxic":
+      return { text: science ? `Гипоксия ${(d.stresses?.hypoxia ?? 0).toFixed(2)}` : "Задыхается", tone: "warn" };
+    case "salted":
+      return { text: science ? `Осмотический стресс ${(d.stresses?.osmotic ?? 0).toFixed(2)}` : "Сжата солью", tone: "warn" };
+    case "exhausted":
+      return { text: science ? `Истощение, ${share}` : "Истощена", tone: "warn" };
+    case "starving":
+      return { text: science ? `Голодание, ${share}` : "Голодает", tone: "warn" };
+    case "stressed":
+      return { text: physioName(d.physio, science), tone: "warn" };
+    case "ready":
+      return { text: "Готова делиться", tone: "ok" };
+    case "fine":
+      return { text: physioName(d.physio, science), tone: "ok" };
+  }
 }
 
 /** 1 = no damage, 0 = the limit of oxidative death (A026). */
@@ -254,9 +275,6 @@ export const PLAIN_GATE: Record<DivisionGateId, string> = {
   reserve: "Есть запас для потомка",
   space: "Есть место рядом",
 };
-
-/** The model keeps the energy of a cell at 90 or lower. */
-export const energyShare = (energy: number) => Math.min(1, Math.max(0, energy / 90));
 
 const PLAIN_EFFECT: Record<EffectId, string> = {
   lens: "Линза",

@@ -3,7 +3,8 @@ import { useScience } from "@/components/science-context";
 import type { Domain } from "@/sim/chemistry/phase12";
 import type { CellForm } from "@/sim/chemistry/phase21";
 import type { OpenThing } from "@/components/use-xray-thing";
-import { domainName } from "@/ui/plain-language";
+import type { ConditionInput } from "@/ui/cell-condition";
+import { cellStatus, domainName } from "@/ui/plain-language";
 import { groupOf, lookOf, THING_GROUPS, type ThingGroup } from "@/ui/xray-target";
 import { KIND_NOTE, type CellKind } from "@/ui/xray-kind";
 import { GROUP_NAME, THING_LIFE, THING_NAME } from "@/ui/xray-things";
@@ -22,7 +23,7 @@ export function XrayBar({
   onStand,
   onClose,
 }: {
-  cell: { name: string; domain: Domain; form?: CellForm } | null;
+  cell: (ConditionInput & { name: string; domain: Domain; form?: CellForm }) | null;
   gone: XrayGone | null;
   kind: CellKind;
   thing: OpenThing | null;
@@ -35,6 +36,7 @@ export function XrayBar({
 }) {
   const science = useScience();
   const i = science ? 1 : 0;
+  const status = cell ? cellStatus(cell, science) : null;
   const active = thing ? groupOf(thing.thing.kind) : "cell";
   const ended = thing ? thing.gone !== null : gone !== null;
   const next = thing ? (thing.gone?.cellId != null ? "Открыть клетку" : counts[groupOf(thing.thing.kind)] > 0 ? "Следующий" : "К клетке") : "Соседняя клетка";
@@ -55,7 +57,9 @@ export function XrayBar({
         ) : cell ? (
           <>
             <p className="truncate text-xs font-medium text-mist">
-              {cell.name} <span className="font-normal text-muted">· {domainName(cell.domain, science, cell.form)}</span>
+              {cell.name}{" "}
+              {status?.tone === "warn" ? <span className="text-coral">· {status.text} </span> : null}
+              <span className="font-normal text-muted">· {domainName(cell.domain, science, cell.form)}</span>
             </p>
             <p className="text-[11px] leading-tight text-muted">{onStand ? "3D недоступен: части показаны списком" : KIND_NOTE[kind][i]}</p>
           </>
