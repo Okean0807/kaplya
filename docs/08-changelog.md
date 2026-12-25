@@ -11,7 +11,7 @@
 | Открытые PR | нет |
 | Научная фаза | Phase 12–15, **Phase 16** (`35b4b337`), **Phase 17 / v2.0**, **Phase 18**, **Phase 19** (PR #27), **Phase 20A** (PR #28); интерфейсная **Phase 20B** (PR #31); **Phase 21A** (PR #34), **Phase 21B** (PR #35); вердикт `0694e5b4` |
 | Отпечаток / вердикт | **`4aad15a1`** / **`0694e5b4`** (сдвиг Phase 21A `35b4b337` → `4aad15a1`: фаг заражает только бактерий; ранее сдвиг отпечатка Phase 15 `91cf7c6d` → Phase 16 `35b4b337` за счёт анизотропной вертикальной диффузии `XY explicit + Z TDMA`, `dz = H_eff / nz`, `nz`-инвариантных `exchangeGases`/пипетки и `GRID_NZ = 6`; вердикт аудита не менялся) |
-| Тесты | `test:sim` **405/405**, `test:platform` **545/545**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `vite build` **OK** |
+| Тесты | `test:sim` **407/407**, `test:platform` **545/545**, `typecheck` / `lint` / `scientific-audit` / `check:baselines` / `vite build` **OK** |
 | world.ts | ~2 150 строк + 12 модулей в `src/sim/world/` |
 | Вещества | 11 базовых полей + 9 «ленивых» (глюкоза, антибиотик, Cu²⁺, кислота, щёлочь, HCO₃⁻, H₂O₂, ЭДТА, жёсткость); сетка **`16×16×6`**; допущения A001–A035; 74 пресета (57 прежних + 17 Phase 18); `DROP_RADIUS_MAX = √20` (~52,7 µL), `FLOOD_RADIUS_MAX = √10` |
 | Следующий шаг | Замер скорости «Рентгена» на устройствах (`?bench=1&xray=1`); предел `takeCell` или объём капли (раздел «После Phase 19» в `07-roadmap.md`) |
@@ -26,6 +26,7 @@
 - Цитокин (A040): ленивое поле, углерод и азот платит отправитель, при распаде возвращаются в детрит. Подвоз клеток через `flux.organismInput` как внешний приход (A038).
 - Сохранение: ключ `blood` только в плазме, водная копия не изменилась; тест «loads a save that has no blood».
 - Допущения A036–A042; правило содержания режима крови в `docs/05-dev-rules.md` §12.
+- `BLOOD_FINGERPRINT 7aead374` (`src/sim/blood/baselines.ts`, сценарий `scenario.ts`, `blood-golden.test.ts`, третья строка в `scripts/check-baselines.mjs`).
 - Водные `SCIENCE_FINGERPRINT 4aad15a1`, `VERDICT_BASELINE 0694e5b4`, golden и `save-v4-seed7-200.json` не сдвинуты.
 
 ## 2026-12-25 · Капля и материалы разреза (не-научная, Kap-028, PR 6)
