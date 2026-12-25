@@ -6,8 +6,8 @@ import { finishGenome, type Genome } from "./shared.ts";
  * Phase 22A: representative cells of the plasma world. These genomes are not in PRESETS: the water drop never meets them.
  * hunt/graze stay 0 on purpose: the generic predation code must not touch blood cells; phagocytosis is the blood module's own step.
  */
-export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell";
-export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell"];
+export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell" | "blast";
+export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell", "blast"];
 /** Phase 22C: cells of the adaptive answer. */
 export const LYMPH_FORMS = ["helper", "killer", "bcell"] as const;
 export type LymphForm = (typeof LYMPH_FORMS)[number];
@@ -42,7 +42,7 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     domain: "prokaryote",
     form: "bacterium",
   },
-  /** T helper (CD4+): the cell that lets the killers and the B cells work. The only gate HIV-1 enters by (A053). */
+  /** T helper (CD4+): the cell that lets the killers and the B cells work. The only gate helperVirus enters by (A053). */
   helper: {
     genome: finishGenome({ photo: 0, speed: 0.2, sense: 0.5, size: 0.33, armor: 0.05, life: 1, mutate: 0, hue: 268 }),
     domain: "eukaryote",
@@ -57,6 +57,12 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     genome: finishGenome({ photo: 0, speed: 0.14, sense: 0.4, size: 0.36, armor: 0.05, life: 1, mutate: 0, hue: 176 }),
     domain: "eukaryote",
     form: "bcell",
+  },
+  /** Phase 22D (A048): a blast of leukaemia. Its division and its fermentation are the blood module's own step. */
+  blast: {
+    genome: finishGenome({ photo: 0, speed: 0.1, sense: 0.2, size: 0.4, armor: 0.1, life: 1, mutate: 0, hue: 92 }),
+    domain: "eukaryote",
+    form: "blast",
   },
 };
 

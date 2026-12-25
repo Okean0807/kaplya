@@ -10,7 +10,7 @@ import { splitCell, takeNutrients } from "./disease.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
 
 /**
- * Phase 22C: the adaptive answer (helpers, killers, B cells, antibody) and two viruses of the blood (HIV-1, Ebola).
+ * Phase 22C: the adaptive answer (helpers, killers, B cells, antibody) and two abstract models of viral tropism (helperVirus, macrophageVirus).
  * Phenomenology only (docs/05-dev-rules.md §12): states, counts, a blocking factor. Nothing here runs without `World.blood`.
  */
 export type LymphState = "resting" | "activated" | "memory";
@@ -44,7 +44,7 @@ export const LYSIS_RATE = 1.2;
 const KILLER_SIGHT = 110;
 const ANTIGEN_SIGHT = 120;
 
-export type VirusKind = "hiv" | "ebola";
+export type VirusKind = "helperVirus" | "macrophageVirus";
 export type Particle = { x: number; y: number; kind: VirusKind; life: number };
 export type Infected = { kind: VirusKind; elapsed: number; hidden: boolean; budded: number };
 
@@ -53,15 +53,15 @@ export type Infected = { kind: VirusKind; elapsed: number; hidden: boolean; budd
  * gives its matter to the detritus as any dead cell does. So the particle list needs no entry in the books.
  */
 export const VIRUS: Record<VirusKind, { host: LymphForm | "macrophage"; latent: number; budEvery: number; burst: number; decay: number; hidden: number; entry: number }> = {
-  hiv: { host: "helper", latent: 40, budEvery: 9, burst: 0, decay: 0.004, hidden: 0.35, entry: 0.5 },
-  ebola: { host: "macrophage", latent: 25, budEvery: 0, burst: 8, decay: 0.01, hidden: 0, entry: 0.7 },
+  helperVirus: { host: "helper", latent: 40, budEvery: 9, burst: 0, decay: 0.004, hidden: 0.35, entry: 0.5 },
+  macrophageVirus: { host: "macrophage", latent: 25, budEvery: 0, burst: 8, decay: 0.01, hidden: 0, entry: 0.7 },
 };
 /** A virus is a weaker alarm than a bacterium: share of the full cytokine rate (A053). */
 export const VIRUS_SIGNAL = 0.25;
 const ENTRY_REACH = 14;
 /** Share of its reserve that a lysed macrophage spills as cytokine (A054). */
-const EBOLA_SPILL = 0.6;
-/** Chance per second that a hidden HIV-1 infection wakes up. */
+const MACROPHAGE_SPILL = 0.6;
+/** Chance per second that a hidden helperVirus infection wakes up. */
 const HIDDEN_WAKES = 0.002;
 /** Particles kept at once, for the cost of a step. */
 const PARTICLE_CAP = 400;
@@ -195,7 +195,7 @@ function ableHelpers(w: World, b: BloodState): number {
 
 /**
  * How much of the adaptive work can be done at all: it follows the number of able helpers (A047).
- * Without helpers the killers and the B cells keep only a small share of their rate: that is what HIV-1 takes away.
+ * Without helpers the killers and the B cells keep only a small share of their rate: that is what helperVirus takes away.
  */
 export function helpFactor(w: World): number {
   return w.blood ? 0.15 + 0.85 * Math.min(1, ableHelpers(w, w.blood) / 3) : 0.15;
@@ -401,7 +401,7 @@ function stepParticles(w: World, b: BloodState, dt: number) {
         a.books.blocked++;
         continue;
       }
-      a.infected.set(h.id, { kind: p.kind, elapsed: 0, hidden: p.kind === "hiv" && simRandom() < spec.hidden, budded: 0 });
+      a.infected.set(h.id, { kind: p.kind, elapsed: 0, hidden: p.kind === "helperVirus" && simRandom() < spec.hidden, budded: 0 });
       a.books.entered++;
       entered = true;
       break;
@@ -411,7 +411,7 @@ function stepParticles(w: World, b: BloodState, dt: number) {
   a.particles = kept.length > PARTICLE_CAP ? kept.slice(0, PARTICLE_CAP) : kept;
 }
 
-/** Inside the hosts: HIV-1 buds slowly from a living helper, Ebola bursts a macrophage (A053, A054). */
+/** Inside the hosts: helperVirus buds slowly from a living helper, macrophageVirus bursts a macrophage (A053, A054). */
 function stepInfections(w: World, b: BloodState, dt: number) {
   const a = b.adaptive;
   if (a.infected.size === 0) return;
@@ -430,11 +430,11 @@ function stepInfections(w: World, b: BloodState, dt: number) {
       continue;
     }
     if (inf.elapsed < spec.latent) continue;
-    if (inf.kind === "hiv") {
+    if (inf.kind === "helperVirus") {
       if (host.energy < BUD_COST) continue;
       if (simRandom() >= 1 - Math.exp((-1 / spec.budEvery) * dt)) continue;
       host.energy -= BUD_COST;
-      a.particles.push({ x: host.x, y: host.y, kind: "hiv", life: 220 });
+      a.particles.push({ x: host.x, y: host.y, kind: "helperVirus", life: 220 });
       inf.budded++;
       a.books.budded++;
       // A helper that has worked for the virus long enough is spent and dies.
@@ -446,8 +446,8 @@ function stepInfections(w: World, b: BloodState, dt: number) {
       continue;
     }
     // The dying macrophage spills what it held as one burst of signal: the storm of L009, paid from its own reserve.
-    releaseCytokine(w, host, b, host.reduced * EBOLA_SPILL);
-    for (let i = 0; i < spec.burst; i++) a.particles.push({ x: host.x, y: host.y, kind: "ebola", life: 220 });
+    releaseCytokine(w, host, b, host.reduced * MACROPHAGE_SPILL);
+    for (let i = 0; i < spec.burst; i++) a.particles.push({ x: host.x, y: host.y, kind: "macrophageVirus", life: 220 });
     a.books.budded += spec.burst;
     a.infected.delete(id);
     a.lymph.delete(id);
@@ -464,9 +464,9 @@ export function virusInSight(w: World, o: Organism, b: BloodState, sight: number
   return false;
 }
 
-/** An infected macrophage sends no cytokine: that is how Ebola delays the adaptive answer (A054). */
+/** An infected macrophage sends no cytokine: that is how macrophageVirus delays the adaptive answer (A054). */
 export function silenced(b: BloodState, o: Organism): boolean {
-  return b.adaptive.infected.get(o.id)?.kind === "ebola";
+  return b.adaptive.infected.get(o.id)?.kind === "macrophageVirus";
 }
 
 export function tickAdaptive(w: World, b: BloodState, dt: number, showing: number) {

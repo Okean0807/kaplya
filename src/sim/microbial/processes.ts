@@ -1,4 +1,5 @@
 import type { PackedGenome } from "../genetics/genome.ts";
+import { isBloodForm } from "../world/species22.ts";
 import type { ScalarField } from "../physics/diffusion.ts";
 import { clusterPatches, erodeMatrix, matrixResistance, type PatchCell } from "./biofilm.ts";
 import { metabolismScale, stepPhysio } from "./dormancy.ts";
@@ -162,7 +163,8 @@ export class MicrobialProcesses {
     let slept = 0;
     let woke = 0;
     for (const o of input.orgs) {
-      if (o.dead) continue;
+      // Phase 22D: a blood cell has its own step (blood/), and a stem blast rests as a persister until the drug is gone.
+      if (o.dead || isBloodForm(o.form)) continue;
       const result = stepPhysio(o, o.domain === "archaea" ? (input.harshNoSalt ?? input.harsh) : input.harsh, input.dt, () => input.rng.next());
       if (result === "slept") slept++;
       if (result === "woke") woke++;

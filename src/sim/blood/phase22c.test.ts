@@ -136,7 +136,7 @@ describe("Phase 22C: adaptive answer", () => {
         b.adaptive.anti = new ScalarField(16, 16, GRID_NZ, level, 9);
         assert.ok(entryFactor(b, 0.5, 0.5, 0.5) < 0.05);
       } else assert.equal(entryFactor(b, 0.5, 0.5, 0.5), 1);
-      releaseVirus(w, "hiv", 24);
+      releaseVirus(w, "helperVirus", 24);
       run(w, 20);
       return { inside: books(w).entered, blocked: books(w).blocked };
     };
@@ -149,12 +149,12 @@ describe("Phase 22C: adaptive answer", () => {
   });
 });
 
-describe("Phase 22C: HIV-1", () => {
+describe("Phase 22C: helperVirus", () => {
   it("enters only cells with CD4: no helper, no infection", () => {
-    const none = virus("hiv", 24, 60, { help: 0 });
+    const none = virus("helperVirus", 24, 60, { help: 0 });
     assert.equal(books(none).entered, 0);
     const w = plasma();
-    releaseVirus(w, "hiv", 24);
+    releaseVirus(w, "helperVirus", 24);
     let seen = 0;
     run(w, 60, () => {
       for (const id of w.blood!.adaptive.infected.keys()) {
@@ -167,7 +167,7 @@ describe("Phase 22C: HIV-1", () => {
   });
 
   it("takes the helpers, and with them the help for killers and B cells", () => {
-    const w = virus("hiv", 24, 300);
+    const w = virus("helperVirus", 24, 300);
     assert.ok(books(w).budded > 0);
     assert.ok(helpFactor(w) < 0.5 * helpFactor(plasma()));
     assertBalanced(w);
@@ -177,7 +177,7 @@ describe("Phase 22C: HIV-1", () => {
     const w = plasma({ help: 1, kill: 6, bcell: 0 });
     const host = w.orgs.find((o) => o.form === "helper")!;
     const a = w.blood!.adaptive;
-    a.infected.set(host.id, { kind: "hiv", elapsed: 100, hidden: true, budded: 0 });
+    a.infected.set(host.id, { kind: "helperVirus", elapsed: 100, hidden: true, budded: 0 });
     for (let i = 0; i < 300; i++) {
       const inf = a.infected.get(host.id);
       if (inf) inf.hidden = true;
@@ -189,10 +189,10 @@ describe("Phase 22C: HIV-1", () => {
   });
 });
 
-describe("Phase 22C: Ebola", () => {
+describe("Phase 22C: macrophageVirus", () => {
   it("kills macrophages only, delays the activation, and its bursts raise a storm", () => {
     const w = plasma({ mac: 6 });
-    releaseVirus(w, "ebola", 9);
+    releaseVirus(w, "macrophageVirus", 9);
     let peak = 0;
     run(w, 60, () => {
       peak = Math.max(peak, cytokineTotal(w.blood!));
@@ -217,7 +217,7 @@ describe("Phase 22C: Ebola", () => {
       const bact = w.orgs.find((o) => o.form === "bacterium")!;
       bact.x = mac.x + 40;
       bact.y = mac.y;
-      if (sick) w.blood!.adaptive.infected.set(mac.id, { kind: "ebola", elapsed: 0, hidden: false, budded: 0 });
+      if (sick) w.blood!.adaptive.infected.set(mac.id, { kind: "macrophageVirus", elapsed: 0, hidden: false, budded: 0 });
       assert.equal(silenced(w.blood!, mac), sick);
       run(w, 1);
       return w.blood!.books.cytokineMadeC;
@@ -235,8 +235,8 @@ describe("Phase 22C: save and records", () => {
   it("a save in the middle of an answer resumes exactly", () => {
     const a = plasma({ mac: 5 });
     infectBacteria(a, 120);
-    releaseVirus(a, "hiv", 24);
-    releaseVirus(a, "ebola", 3);
+    releaseVirus(a, "helperVirus", 24);
+    releaseVirus(a, "macrophageVirus", 3);
     a.markBooks();
     run(a, 45);
     assert.ok(a.blood!.adaptive.anti && a.blood!.adaptive.infected.size > 0);

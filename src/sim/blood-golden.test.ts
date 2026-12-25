@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BLOOD_ADAPTIVE_FINGERPRINT, BLOOD_ADAPTIVE_STEPS, BLOOD_DISEASE_FINGERPRINT, BLOOD_DISEASE_STEPS, BLOOD_FINGERPRINT, BLOOD_FINGERPRINT_DT, BLOOD_FINGERPRINT_STEPS } from "./blood/baselines.ts";
-import { adaptiveFingerprint, adaptiveScenario, bloodFingerprint, bloodScenario, diseaseFingerprint, diseaseScenario } from "./blood/scenario.ts";
+import { BLOOD_ADAPTIVE_FINGERPRINT, BLOOD_ADAPTIVE_STEPS, BLOOD_LEUKEMIA_FINGERPRINT, BLOOD_LEUKEMIA_STEPS, BLOOD_DISEASE_FINGERPRINT, BLOOD_DISEASE_STEPS, BLOOD_FINGERPRINT, BLOOD_FINGERPRINT_DT, BLOOD_FINGERPRINT_STEPS } from "./blood/baselines.ts";
+import { adaptiveFingerprint, adaptiveScenario, leukemiaFingerprint, leukemiaScenario, bloodFingerprint, bloodScenario, diseaseFingerprint, diseaseScenario } from "./blood/scenario.ts";
 import { fnv1a } from "./lab/hash.ts";
 import { World } from "./world.ts";
 import { applyCapture, capture } from "./world/persistence.ts";
@@ -62,6 +62,24 @@ describe("blood golden master", () => {
       b.step(BLOOD_FINGERPRINT_DT);
     }
     const continuous = fnv1a(JSON.stringify(capture(adaptiveScenario())));
+    assert.equal(fnv1a(JSON.stringify(capture(a))), continuous);
+    assert.equal(fnv1a(JSON.stringify(capture(b))), continuous);
+  });
+
+  it("the leukaemia scenario hashes to BLOOD_LEUKEMIA_FINGERPRINT", () => {
+    assert.equal(leukemiaFingerprint(), BLOOD_LEUKEMIA_FINGERPRINT);
+  });
+
+  it("restored equals continuous in the middle of a treatment", () => {
+    const half = BLOOD_LEUKEMIA_STEPS / 2;
+    const a = leukemiaScenario(half);
+    const b = new World(1);
+    applyCapture(b, JSON.stringify(capture(a)));
+    for (let i = 0; i < half; i++) {
+      a.step(BLOOD_FINGERPRINT_DT);
+      b.step(BLOOD_FINGERPRINT_DT);
+    }
+    const continuous = fnv1a(JSON.stringify(capture(leukemiaScenario())));
     assert.equal(fnv1a(JSON.stringify(capture(a))), continuous);
     assert.equal(fnv1a(JSON.stringify(capture(b))), continuous);
   });
