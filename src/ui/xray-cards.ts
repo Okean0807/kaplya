@@ -1,4 +1,5 @@
 import type { World } from "../sim/world.ts";
+import { energyShare } from "./cell-condition.ts";
 import type { CellDetails } from "./inspect.ts";
 import type { CellPart } from "./xray-parts.ts";
 import { readBody, type BodyState } from "./xray-rest.ts";
@@ -277,7 +278,7 @@ const CARDS: Record<CellPart, Card> = {
   thylakoids: { what: ["Складки с зелёным веществом. Ловят свет прямо внутри бактерии.", "Фотосинтетические мембраны, у бактерии без оболочки хлоропласта."], now: lightNow, broken: lightBroken, from: "model" },
   foodVacuole: {
     what: ["Мешочек, в котором переваривается пойманная еда.", "Пищеварительная вакуоль: фагоцитоз и ферменты лизосом."],
-    now: ({ sated, d }) => [sated ? "Клетка только что поела." : `Клетка ищет еду. Энергия: ${pct(Math.min(1, d.energy / 88))}.`, sated ? "Идёт пауза после приёма пищи." : `Паузы после еды нет, энергия ${d.energy.toFixed(1)}.`],
+    now: ({ sated, d }) => [sated ? "Клетка только что поела." : `Клетка ищет еду. Энергия: ${pct(energyShare(d.energy))}.`, sated ? "Идёт пауза после приёма пищи." : `Паузы после еды нет, энергия ${d.energy.toFixed(1)}.`],
     broken: ["Клетка глотает еду, но не может её использовать и голодает.", "Без переваривания добыча не даёт энергии: истощение."],
     from: "book",
   },

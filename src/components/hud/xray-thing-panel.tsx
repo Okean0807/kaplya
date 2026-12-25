@@ -16,7 +16,7 @@ export function XrayThingPanel({ facts, gone, flat, parts, part, onPart }: { fac
   const pane = (id: Tab) => (tab === id ? "" : "max-lg:hidden");
   return (
     <section aria-label="Показатели и части" className="pointer-events-auto flex flex-col gap-1.5 max-lg:mx-auto max-lg:w-full max-lg:max-w-md">
-      <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:max-h-[calc(100dvh-6.25rem)] ${pane("read")}`}>
+      <div className={`kaplya-hud-surface max-h-[30dvh] overflow-y-auto rounded-2xl p-3 lg:max-h-[calc(100dvh-6.25rem)] ${pane("read")}`}>
         <h3 className="mb-2 flex items-baseline gap-2 text-xs font-medium text-mist">
           <span className="flex-1">{gone ? "Последние данные" : "Прямо сейчас"}</span>
           <span className={`text-[11px] font-normal ${gone ? "text-coral" : "text-biolume"}`}>Из капли</span>
@@ -35,7 +35,7 @@ export function XrayThingPanel({ facts, gone, flat, parts, part, onPart }: { fac
           ))}
         </dl>
       </div>
-      <div className={`kaplya-hud-surface max-h-[36dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
+      <div className={`kaplya-hud-surface max-h-[30dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
         <XrayParts flat={flat} parts={parts} part={part} card={part && !isCellPart(part) ? thingCard(part, facts, science) : null} onPart={onPart} />
       </div>
       <div className="grid grid-cols-2 gap-1.5 lg:hidden">

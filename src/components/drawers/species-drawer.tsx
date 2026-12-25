@@ -20,7 +20,7 @@ export function SpeciesDrawer({
   const science = useScience();
   const [tab, setTab] = useState<"living" | "atlas">("living");
   return (
-    <div className="max-h-[min(60dvh,32rem)] overflow-y-auto rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
+    <div className="sm:max-h-[min(60dvh,32rem)] sm:overflow-y-auto rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
       <div className="flex items-center justify-between gap-2">
         <div className="flex gap-1" role="group" aria-label="Что показать">
           {(["living", "atlas"] as const).map((id) => (

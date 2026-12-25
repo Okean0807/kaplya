@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Orbit, RotateCcw, Wind, X } from "lucide-react";
+import { ChevronDown, Orbit, RotateCcw, Wind, X } from "lucide-react";
 import type { FieldView, SimMode, Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
 import { SEASON_LABEL, WEATHER_LABEL } from "@/sim/world/shared";
@@ -120,8 +120,19 @@ export function EnvironmentDrawer({
 
   return (
     <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-        <p className="font-display text-lg leading-tight">{TITLE[activeTab]}</p>
+      <div className="flex items-center justify-between gap-2 border-b border-line pb-2 max-sm:pb-1.5">
+        <div className="min-w-0">
+          <p className={`font-display text-lg leading-tight max-sm:text-base ${activeTab === "medium" ? "max-sm:sr-only" : ""}`}>{TITLE[activeTab]}</p>
+          {activeTab === "medium" ? (
+            <p className="text-sm">
+              Снаружи {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
+              {" · "}
+              {volumeName(droplet.volumeUl, science)}
+              {" · "}
+              {snap.species} {ru(snap.species, "вид", "вида", "видов")}
+            </p>
+          ) : null}
+        </div>
         <button
           type="button"
           onClick={onClose}
@@ -133,20 +144,8 @@ export function EnvironmentDrawer({
       </div>
 
       {activeTab === "medium" ? (
-        <div className="mt-3">
-          <p className="text-sm">
-            Снаружи {SEASON_LABEL[snap.season]}, {WEATHER_LABEL[snap.weather]}
-            {" · "}
-            {volumeName(droplet.volumeUl, science)}
-            {" · "}
-            {snap.species} {ru(snap.species, "вид", "вида", "видов")}
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-muted">
-            Если капля открыта, дождь разливает её почти в десять раз: вода пресная, жизнь редеет, потом капля снова
-            сжимается и соли густеют. В снег и мороз клетки засыпают; пыль мутит воду и приносит чужих.
-          </p>
-
-          <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-2 sm:mt-3">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               aria-pressed={snap.mode === "sandbox"}
@@ -189,7 +188,18 @@ export function EnvironmentDrawer({
             </button>
           </div>
 
-          <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-4">
+          <details className="group text-xs text-muted">
+            <summary className="flex h-10 w-fit cursor-pointer list-none items-center gap-1 text-biolume sm:h-8 [&::-webkit-details-marker]:hidden">
+              Что делает погода
+              <ChevronDown className="size-4 group-open:rotate-180" />
+            </summary>
+            <p className="leading-relaxed">
+              Если капля открыта, дождь разливает её почти в десять раз: вода пресная, жизнь редеет, потом капля снова
+              сжимается и соли густеют. В снег и мороз клетки засыпают; пыль мутит воду и приносит чужих.
+            </p>
+          </details>
+
+          <div className="mt-1 grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-4">
             <Meter label="Минералы" value={snap.mineralRich} tone="#f0d78a" />
             <Meter label="Органика" value={snap.organic} tone="#7dce6a" />
             <Meter label="Соль" value={snap.salt} tone="#d7f4ff" />

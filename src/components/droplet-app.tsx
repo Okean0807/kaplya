@@ -1699,7 +1699,7 @@ function DropletMain() {
 
         <div
           ref={botRef}
-          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[62%] sm:max-h-[72%]" : "max-h-[70%]"}`}
+          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[45%] sm:max-h-[72%]" : cellDetails && !xrayOn && !hint && !news ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
         >
           {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:max-h-[calc(100dvh-10.5rem)] lg:w-[26rem]">
@@ -2219,7 +2219,7 @@ function DropletMain() {
             </div>
           ) : null}
           {cellDetails && !(xrayOn && (xrayPart || xrayThing.open)) ? (
-            <div className={`${xrayOn ? "max-lg:hidden " : ""}pointer-events-auto min-h-0 sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
+            <div className={`${xrayOn ? "max-lg:hidden " : ""}pointer-events-auto flex min-h-0 flex-col sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
               <CellCard
                 key={cellDetails.id}
                 details={cellDetails}
