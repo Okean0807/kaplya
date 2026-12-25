@@ -5,7 +5,7 @@
  * cytokine back to DOC and ammonium): "7aead374".
  * A change of the blood model moves THIS hash and nothing else: SCIENCE_FINGERPRINT and VERDICT_BASELINE stay.
  */
-export const BLOOD_FINGERPRINT = "d85488f2";
+export const BLOOD_FINGERPRINT = "1995203d";
 export const BLOOD_FINGERPRINT_SEED = 7;
 export const BLOOD_FINGERPRINT_STEPS = 120;
 export const BLOOD_FINGERPRINT_DT = 0.1;
@@ -13,12 +13,20 @@ export const BLOOD_FINGERPRINT_DT = 0.1;
 /**
  * Phase 22B: fingerprint of the sepsis + malaria scenario (`diseaseScenario`), 1200 steps of 0.1 s.
  */
-export const BLOOD_DISEASE_FINGERPRINT = "e3513cf2";
+export const BLOOD_DISEASE_FINGERPRINT = "815f8281";
 export const BLOOD_DISEASE_STEPS = 1200;
 
 /**
  * Phase 22C: fingerprint of the adaptive scenario (`adaptiveScenario`): lymphocytes, 120 bacteria, helperVirus and macrophageVirus, 600 steps.
- * The two hashes above did not move in 22C: the phagocytes are primed by helpers, and those scenarios have none.
+ * In 22C the two hashes above did not move: the phagocytes are primed by helpers, and those scenarios have none.
+ * In 22D all three moved: a blood cell no longer goes through the pond's dormancy step (its random draws are gone),
+ * plasma no longer nitrifies, and the two virus kinds were renamed. Before 22D: "d85488f2", "e3513cf2", "4548a139".
  */
-export const BLOOD_ADAPTIVE_FINGERPRINT = "4548a139";
+export const BLOOD_ADAPTIVE_FINGERPRINT = "bfc68045";
 export const BLOOD_ADAPTIVE_STEPS = 600;
+
+/**
+ * Phase 22D: fingerprint of the leukaemia scenario (`leukemiaScenario`): blasts with stem blasts, a weak dose and CAR-T.
+ */
+export const BLOOD_LEUKEMIA_FINGERPRINT = "aa8c23ab";
+export const BLOOD_LEUKEMIA_STEPS = 900;
