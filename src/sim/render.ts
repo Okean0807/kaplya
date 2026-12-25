@@ -53,7 +53,7 @@ const glide = new Glide();
 const shown = new Map<number, Shown>();
 
 /** Shown place of a cell: the picture softens the sudden pushes of the model. */
-const placeOf = (o: Organism): { x: number; y: number } => shown.get(o.id) ?? o;
+export const placeOf = (o: Organism): { x: number; y: number } => shown.get(o.id) ?? o;
 
 function recordShown(world: World, dt: number) {
   glide.begin(world.time, dt);
