@@ -280,6 +280,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       lamp.shadow.map = null;
     }
     droplet.setSegments(q.segments);
+    organisms.setClear(q.clearCells);
     post?.setSize(width, height, renderer.getPixelRatio());
     applyEffects();
   };

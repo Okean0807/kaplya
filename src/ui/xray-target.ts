@@ -105,12 +105,28 @@ export function stepIn<T>(list: readonly T[], at: number, dir: 1 | -1): T | null
   return list[(at + dir + list.length) % list.length]!;
 }
 
+/** Place of the opened object among all of its kind, in the order of the arrows. */
+export type Rank = { at: number; of: number };
+const rank = (at: number, of: number): Rank | null => (at < 0 ? null : { at: at + 1, of });
+
+export function rankThing(world: World, t: Thing): Rank | null {
+  const list = listThings(world, groupOf(t.kind));
+  return rank(list.findIndex((x) => x.item === t.item), list.length);
+}
+
+export function rankCell(world: World, id: number | null): Rank | null {
+  const ids = cellIds(world);
+  return rank(id == null ? -1 : ids.indexOf(id), ids.length);
+}
+
+const cellIds = (world: World) => world.orgs.filter((o) => !o.dead).map((o) => o.id).sort((a, b) => a - b);
+
 export function stepThing(world: World, t: Thing, dir: 1 | -1): Thing | null {
   const list = listThings(world, groupOf(t.kind));
   return stepIn(list, list.findIndex((x) => x.item === t.item), dir);
 }
 
 export function stepCell(world: World, id: number | null, dir: 1 | -1): number | null {
-  const ids = world.orgs.filter((o) => !o.dead).map((o) => o.id).sort((a, b) => a - b);
+  const ids = cellIds(world);
   return stepIn(ids, id == null ? -1 : ids.indexOf(id), dir);
 }

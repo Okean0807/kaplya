@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useScience } from "@/components/science-context";
 import type { Domain } from "@/sim/chemistry/phase12";
@@ -5,7 +6,7 @@ import type { CellForm } from "@/sim/chemistry/phase21";
 import type { OpenThing } from "@/components/use-xray-thing";
 import { conditionOf, SYMPTOM_TEXT, type ConditionInput } from "@/ui/cell-condition";
 import { cellStatus, domainName } from "@/ui/plain-language";
-import { groupOf, lookOf, THING_GROUPS, type ThingGroup } from "@/ui/xray-target";
+import { groupOf, lookOf, THING_GROUPS, type Rank, type ThingGroup } from "@/ui/xray-target";
 import { KIND_NOTE, type CellKind } from "@/ui/xray-kind";
 import { GROUP_NAME, THING_LIFE, THING_NAME } from "@/ui/xray-things";
 
@@ -18,6 +19,7 @@ export function XrayBar({
   kind,
   thing,
   counts,
+  rank,
   onPick,
   onNext,
   onStep,
@@ -29,6 +31,8 @@ export function XrayBar({
   kind: CellKind;
   thing: OpenThing | null;
   counts: Record<ThingGroup, number>;
+  /** Place of the opened object among all of its kind. */
+  rank: Rank | null;
   onPick: (g: ThingGroup | "cell") => void;
   onNext: () => void;
   /** The next or the previous object of the same kind. */
@@ -76,18 +80,20 @@ export function XrayBar({
         </button>
       ) : null}
       {!ended && (thing ? counts[groupOf(thing.thing.kind)] > 1 : cell) ? (
-        <div className="flex shrink-0" role="group" aria-label="Другой объект того же вида">
+        <div className="flex shrink-0 items-center" role="group" aria-label="Другой объект того же вида">
           {([-1, 1] as const).map((dir) => (
-            <button
-              key={dir}
-              type="button"
-              onClick={() => onStep(dir)}
-              title={dir < 0 ? "Предыдущий" : "Следующий"}
-              aria-label={dir < 0 ? "Предыдущий" : "Следующий"}
-              className="flex h-10 w-9 items-center justify-center rounded-xl text-mist hover:bg-line"
-            >
-              {dir < 0 ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />}
-            </button>
+            <Fragment key={dir}>
+              {dir > 0 && rank ? <span className="whitespace-nowrap text-center text-[11px] tabular-nums text-muted">{`${rank.at} из ${rank.of}`}</span> : null}
+              <button
+                type="button"
+                onClick={() => onStep(dir)}
+                title={dir < 0 ? "Предыдущий" : "Следующий"}
+                aria-label={dir < 0 ? "Предыдущий" : "Следующий"}
+                className="flex h-10 w-9 items-center justify-center rounded-xl text-mist hover:bg-line"
+              >
+                {dir < 0 ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />}
+              </button>
+            </Fragment>
           ))}
         </div>
       ) : null}
