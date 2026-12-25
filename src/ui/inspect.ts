@@ -29,6 +29,7 @@ import {
   TRAITS,
   type Role,
 } from "../sim/world/shared.ts";
+import type { CellForm } from "../sim/chemistry/phase21.ts";
 import { lightLevelAt } from "../sim/world/views.ts";
 import type { World } from "../sim/world.ts";
 
@@ -150,6 +151,8 @@ export type CellDetails = {
   role: Role;
   roleLabel: string;
   domain: Domain;
+  /** Yeast only. */
+  form?: CellForm;
   domainLabel: string;
   hue: number;
   generation: number;
@@ -440,7 +443,8 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
     role,
     roleLabel: ROLE_LABEL[role],
     domain,
-    domainLabel: DOMAIN_LABEL[domain],
+    ...(o.form ? { form: o.form } : {}),
+    domainLabel: o.form === "yeast" ? "Эукариот, дрожжи" : DOMAIN_LABEL[domain],
     hue: o.hue,
     generation: o.generation,
     children: o.children,

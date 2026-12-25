@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { X } from "lucide-react";
 import { PRESETS, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
+import type { AtlasEntry } from "@/ui/atlas";
 import type { SubstrateId } from "@/sim/physics/surface";
 import { type AuditCard } from "@/components/lab-panel";
 import { dashboard, ExperimentRunner, parameterSweep, toCSV, toJSON } from "@/sim/lab/runner";
@@ -140,6 +141,7 @@ import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/com
 
 const View3DBar = lazy(() => import("@/components/view3d-bar"));
 const Bench3D = lazy(() => import("@/components/bench3d"));
+const AtlasViewer = lazy(() => import("@/components/atlas/atlas-viewer"));
 const CellLabDialog = lazy(() => import("@/components/cell-lab/cell-lab-dialog"));
 
 function clearExpQueryParam() {
@@ -285,6 +287,7 @@ function DropletMain() {
   const refreshCursorPreviewRef = useRef<() => void>(() => {});
   const escapeRef = useRef<() => void>(() => {});
   const [labCell, setLabCell] = useState<CellDetails | null>(null);
+  const [sample, setSample] = useState<AtlasEntry | null>(null);
   const uiGateRef = useRef<ThrottleGate | null>(null);
   const camGateRef = useRef<ThrottleGate | null>(null);
   const labBusy = () => runnerRef.current.tookPond || stashRef.current != null;
@@ -1940,6 +1943,21 @@ function DropletMain() {
             {activeDrawer === "species" && snap ? (
               <SpeciesDrawer
                 snap={snap}
+                atlas={
+                  worldRef.current
+                    ? {
+                        world: worldRef.current,
+                        isBusy: dropBusy,
+                        onChanged: sync,
+                        onView: setSample,
+                        onReagent: (id) => {
+                          const item = reagentById(id);
+                          if (item) chooseReagent({ id, dose: doseChips(item, pipetteMode)[1] });
+                          setActiveDrawer("reagents");
+                        },
+                      }
+                    : null
+                }
                 onClose={() => setActiveDrawer(null)}
                 onPick={(id) => {
                   const world = worldRef.current;
@@ -2285,6 +2303,12 @@ function DropletMain() {
             onDropChanged={sync}
             onClose={() => setLabCell(null)}
           />
+        </Suspense>
+      ) : null}
+
+      {sample?.model && worldRef.current ? (
+        <Suspense fallback={null}>
+          <AtlasViewer world={worldRef.current} entry={{ ...sample, model: sample.model }} isBusy={dropBusy} onDropChanged={sync} onClose={() => setSample(null)} />
         </Suspense>
       ) : null}
 

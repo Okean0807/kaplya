@@ -1,6 +1,7 @@
 import type { SubstanceId } from "../sim/chemistry/substances.ts";
 import { substanceOf } from "../sim/chemistry/substances.ts";
 import type { Domain } from "../sim/chemistry/phase12.ts";
+import type { CellForm } from "../sim/chemistry/phase21.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../sim/chemistry/phase17.ts";
 import type { PhysioState } from "../sim/microbial/types.ts";
 import { ROLE_LABEL, type FieldView, type Role } from "../sim/world/shared.ts";
@@ -136,7 +137,7 @@ const PLAIN_LOCUS: Record<CellLocusInfo["locus"], string> = {
 };
 
 export const substanceName = (id: SubstanceId, science: boolean) => (science ? (substanceOf(id)?.name ?? id) : PLAIN_SUBSTANCE[id]);
-export const domainName = (id: Domain, science: boolean) => (science ? DOMAIN_LABEL : PLAIN_DOMAIN)[id];
+export const domainName = (id: Domain, science: boolean, form?: CellForm) => (form === "yeast" ? (science ? "Эукариот, дрожжи" : "Дрожжи") : (science ? DOMAIN_LABEL : PLAIN_DOMAIN)[id]);
 export const physioName = (id: PhysioState, science: boolean) => (science ? PHYSIO_LABEL : PLAIN_PHYSIO)[id];
 export const roleName = (id: Role, science: boolean) => (science ? ROLE_LABEL : PLAIN_ROLE)[id];
 export const locusName = (id: CellLocusInfo["locus"], science: boolean) =>

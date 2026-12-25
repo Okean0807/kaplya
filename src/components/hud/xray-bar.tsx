@@ -1,9 +1,10 @@
 import { X } from "lucide-react";
 import { useScience } from "@/components/science-context";
 import type { Domain } from "@/sim/chemistry/phase12";
+import type { CellForm } from "@/sim/chemistry/phase21";
 import type { OpenThing } from "@/components/use-xray-thing";
 import { domainName } from "@/ui/plain-language";
-import { groupOf, THING_GROUPS, type ThingGroup } from "@/ui/xray-target";
+import { groupOf, lookOf, THING_GROUPS, type ThingGroup } from "@/ui/xray-target";
 import { KIND_NOTE, type CellKind } from "@/ui/xray-kind";
 import { GROUP_NAME, THING_LIFE, THING_NAME } from "@/ui/xray-things";
 
@@ -21,7 +22,7 @@ export function XrayBar({
   onStand,
   onClose,
 }: {
-  cell: { name: string; domain: Domain } | null;
+  cell: { name: string; domain: Domain; form?: CellForm } | null;
   gone: XrayGone | null;
   kind: CellKind;
   thing: OpenThing | null;
@@ -43,8 +44,8 @@ export function XrayBar({
       <div className="min-w-0 flex-1" role="status">
         {thing ? (
           <>
-            <p className="text-xs font-medium text-mist">{THING_NAME[thing.thing.kind][i]}</p>
-            <p className={`text-[11px] leading-tight ${thing.gone ? "text-coral" : "text-muted"}`}>{thing.gone?.text ?? `${THING_LIFE[thing.thing.kind][i]}`}</p>
+            <p className="text-xs font-medium text-mist">{THING_NAME[lookOf(thing.thing)][i]}</p>
+            <p className={`text-[11px] leading-tight ${thing.gone ? "text-coral" : "text-muted"}`}>{thing.gone?.text ?? `${THING_LIFE[lookOf(thing.thing)][i]}`}</p>
           </>
         ) : gone ? (
           <p className="text-xs text-mist">
@@ -54,7 +55,7 @@ export function XrayBar({
         ) : cell ? (
           <>
             <p className="truncate text-xs font-medium text-mist">
-              {cell.name} <span className="font-normal text-muted">· {domainName(cell.domain, science)}</span>
+              {cell.name} <span className="font-normal text-muted">· {domainName(cell.domain, science, cell.form)}</span>
             </p>
             <p className="text-[11px] leading-tight text-muted">{onStand ? "3D недоступен: части показаны списком" : KIND_NOTE[kind][i]}</p>
           </>

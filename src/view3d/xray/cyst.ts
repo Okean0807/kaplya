@@ -24,7 +24,7 @@ export function wrapCyst(shop: Workshop, plan: CellPlan): (open: number) => void
   }
 
   const seg = plan.detail < 0.5 ? 56 : 96;
-  const b: Body = plan.domain !== "eukaryote" ? { x: 0.98, y: 0.6, z: 0.6, rod: 0, uneven: 0.02, seed: plan.seed % 7 } : { x: 0.98, y: 0.74, z: 0.86, rod: 0, uneven: 0.025, seed: plan.seed % 7 };
+  const b: Body = plan.domain === "prokaryote" ? { x: 0.98, y: 0.6, z: 0.6, rod: 0, uneven: 0.02, seed: plan.seed % 7 } : { x: 0.98, y: 0.74, z: 0.86, rod: 0, uneven: 0.025, seed: plan.seed % 7 };
   shop.part = "cystWall";
   shop.zone(outline(b, 0.07), 0.075, { closed: true, outer: true });
   shop.zone([new THREE.Vector3(-0.15, 0, 0), new THREE.Vector3(0.15, 0, 0)], 1, { outer: true });

@@ -1,4 +1,4 @@
-import type { FreePhage, PhageGenome } from "../sim/microbial/types.ts";
+import type { FreePhage, PhageGenome, VirusKind } from "../sim/microbial/types.ts";
 import type { GeneParcel, Organism, Spore } from "../sim/world/shared.ts";
 import type { World } from "../sim/world.ts";
 
@@ -8,6 +8,9 @@ import type { World } from "../sim/world.ts";
  */
 export type Thing = { kind: "phage"; item: FreePhage } | { kind: "carrier" | "vesicle" | "dna"; item: GeneParcel } | { kind: "spore"; item: Spore };
 export type ThingKind = Thing["kind"];
+/** What is drawn: a bacteriophage and the two viruses of complex cells are different bodies of one kind of particle. */
+export type ThingLook = ThingKind | VirusKind;
+export const lookOf = (t: Thing): ThingLook => (t.kind === "phage" ? (t.item.genome.kind ?? "phage") : t.kind);
 /** Buttons of the X-ray; both kinds of virus shells are under one of them. */
 export type ThingGroup = "phage" | "spore" | "vesicle" | "dna";
 export const THING_GROUPS: readonly ThingGroup[] = ["phage", "spore", "vesicle", "dna"];
@@ -55,7 +58,7 @@ export type ThingWatch = {
   cells: ReadonlySet<Organism>;
 };
 
-const sameGenome = (a: PhageGenome, b: PhageGenome) => a.receptor === b.receptor && a.latent === b.latent && a.burst === b.burst && a.decay === b.decay && a.breadth === b.breadth && a.snippet === b.snippet;
+const sameGenome = (a: PhageGenome, b: PhageGenome) => a.receptor === b.receptor && a.latent === b.latent && a.burst === b.burst && a.decay === b.decay && a.breadth === b.breadth && a.snippet === b.snippet && a.kind === b.kind;
 const twinsOf = (world: World, t: Thing) => (t.kind === "phage" ? world.microbes.phages.filter((p) => sameGenome(p.genome, t.item.genome)).length : 0);
 
 export function watchThing(world: World, thing: Thing): ThingWatch | null {

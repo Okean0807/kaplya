@@ -24,6 +24,8 @@ const PLANS: ThingPlan[] = [
   { ...base, thing: "vesicle" },
   { ...base, thing: "spore" },
   { ...base, thing: "spore", complex: true },
+  { ...base, thing: "enveloped" },
+  { ...base, thing: "giant" },
 ];
 function weigh(shop: Workshop) {
   let triangles = 0;

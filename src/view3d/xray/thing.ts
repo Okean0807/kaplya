@@ -3,13 +3,14 @@ import { XRAY_COLOR } from "../../ui/xray-state.ts";
 import { hash01 } from "../noise.ts";
 import { COLOR } from "./organelles.ts";
 import { place, type Workshop } from "./paint.ts";
+import { buildEnveloped, buildGiant } from "./euk-virus.ts";
 import { buildPhage } from "./phage.ts";
 import { discGeometry, outline, rimGeometry, shellGeometry, bodyPoint, type Body } from "./shape.ts";
 import { buildSpore } from "./spore.ts";
 import { hueColor, type ThingParts, type ThingPlan } from "./thing-plan.ts";
 
 export function buildThing(shop: Workshop, plan: ThingPlan): ThingParts {
-  const parts = plan.thing === "phage" || plan.thing === "carrier" ? buildPhage(shop, plan) : plan.thing === "spore" ? buildSpore(shop, plan) : plan.thing === "dna" ? freeDna(shop, plan) : buildVesicle(shop, plan);
+  const parts = plan.thing === "enveloped" ? buildEnveloped(shop, plan) : plan.thing === "giant" ? buildGiant(shop, plan) : plan.thing === "phage" || plan.thing === "carrier" ? buildPhage(shop, plan) : plan.thing === "spore" ? buildSpore(shop, plan) : plan.thing === "dna" ? freeDna(shop, plan) : buildVesicle(shop, plan);
   shop.part = undefined;
   return parts;
 }

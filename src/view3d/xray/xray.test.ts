@@ -74,6 +74,16 @@ describe("cell section", () => {
     });
   }
 
+  for (const kind of ["archaeon", "yeast"] as const) {
+    it(`${kind}: no heavier than the first cells`, () => {
+      const plan = (level: "high" | "low") => planOf({ ...cell(kind === "yeast" ? "eukaryote" : "archaea", [locus("speed", 0.9)], 3), children: 9 }, level, kind);
+      const high = build(plan("high"));
+      assert.deepEqual(high, build(plan("high")));
+      assert.ok(high.triangles <= FIRST && high.calls < 160, `${high.triangles}, ${high.calls} calls`);
+      assert.ok(build(plan("low")).triangles < high.triangles * 0.8);
+    });
+  }
+
   it("the kind follows the way of life of the founders", () => {
     const of = (name: string) => {
       const g = PRESETS[name]!;

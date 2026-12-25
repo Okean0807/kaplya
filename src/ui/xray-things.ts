@@ -1,3 +1,4 @@
+import { virusEntryProbability } from "../sim/microbial/euk-virus.ts";
 import { infectionProbability, effectiveBurst, phageDefence } from "../sim/microbial/phage.ts";
 import type { Locus } from "../sim/genetics/genome.ts";
 import type { World } from "../sim/world.ts";
@@ -6,14 +7,15 @@ import { locusName } from "./plain-language.ts";
 import type { PartCard } from "./xray-cards.ts";
 import { NOT_COUNTED } from "./xray-cards.ts";
 import type { ThingPart } from "./xray-parts.ts";
-import type { Thing, ThingFate, ThingKind } from "./xray-target.ts";
+import type { VirusKind } from "../sim/microbial/types.ts";
+import type { Thing, ThingFate, ThingLook } from "./xray-target.ts";
 
 type Pair = readonly [plain: string, science: string];
 
 /** Why a spore does not sprout now; the same four conditions as in the model (`tickSpores`). */
 export type SporeBlock = "young" | "cold" | "poor" | "crowded";
 
-export type PhageFacts = { kind: "phage"; age: number; loss: number; latent: number; burst: number; receptor: number; target: { name: string; chance: number } | null };
+export type PhageFacts = { kind: "phage"; age: number; loss: number; latent: number; burst: number; receptor: number; virus?: VirusKind; target: { name: string; chance: number } | null };
 export type ParcelFacts = { kind: "carrier" | "vesicle" | "dna"; left: number; seconds: number; gene: Pair; donor: string };
 export type SporeFacts = { kind: "spore"; name: string; complex: boolean; ripe: number; left: number; seconds: number; carbon: number; banked: boolean; blocks: SporeBlock[] };
 export type ThingFacts = PhageFacts | ParcelFacts | SporeFacts;
@@ -42,10 +44,10 @@ export function readThingFacts(world: World, t: Thing): ThingFacts {
     for (const o of world.orgs) {
       if (o.dead || Math.hypot(o.x - t.item.x, o.y - t.item.y) > HOST_REACH) continue;
       const defence = phageDefence(o.armor, Boolean(o.genes?.mobile.some((m) => m.id === "crispr")));
-      const chance = infectionProbability(g, { ...o, defence }, 1);
+      const chance = g.kind ? virusEntryProbability(g, { ...o, defence, engulf: Math.max(o.graze, o.hunt, o.filter), walled: o.form === "yeast" }, 1) : infectionProbability(g, { ...o, defence }, 1);
       if (chance > 0.01 && chance > (target?.chance ?? 0)) target = { name: lineName(world, o.lineage), chance };
     }
-    return { kind: "phage", age: t.item.age, loss: 1 - Math.exp(-g.decay), latent: g.latent, burst: Math.round(effectiveBurst(g)), receptor: g.receptor, target };
+    return { kind: "phage", age: t.item.age, loss: 1 - Math.exp(-g.decay), latent: g.latent, burst: Math.round(effectiveBurst(g)), receptor: g.receptor, target, ...(g.kind ? { virus: g.kind } : {}) };
   }
   const left = Math.max(0, t.item.life);
   if (t.kind === "spore") {
@@ -66,7 +68,9 @@ const BLOCK: Record<SporeBlock, Pair> = {
 };
 const blockText = (f: SporeFacts, i: 0 | 1) => (f.blocks.length ? f.blocks.map((b) => BLOCK[b][i]).join(", ") : i ? "условия выполнены" : "ничего, вот-вот прорастёт");
 
-export const THING_NAME: Record<ThingKind, Pair> = {
+export const THING_NAME: Record<ThingLook, Pair> = {
+  enveloped: ["Вирус в жирной оболочке", "Оболочечный вирус эукариот"],
+  giant: ["Гигантский вирус", "Гигантский вирус (NCLDV)"],
   phage: ["Вирус бактерий", "Бактериофаг"],
   carrier: ["Оболочка вируса с чужим геном", "Трансдуцирующая частица"],
   spore: ["Спора", "Спора (покоящаяся стадия)"],
@@ -76,7 +80,9 @@ export const THING_NAME: Record<ThingKind, Pair> = {
 export const GROUP_NAME: Record<"cell" | "phage" | "spore" | "vesicle" | "dna", string> = { cell: "Клетка", phage: "Вирус", spore: "Спора", vesicle: "Пузырёк", dna: "ДНК" };
 
 /** Is it alive: the question a reader asks first. */
-export const THING_LIFE: Record<ThingKind, Pair> = {
+export const THING_LIFE: Record<ThingLook, Pair> = {
+  enveloped: ["не живой: сам не ест и не размножается", "неклеточная форма, без обмена веществ"],
+  giant: ["не живой, хотя больше иной бактерии", "неклеточная форма, без обмена веществ"],
   phage: ["не живой: сам не ест и не размножается", "неклеточная форма, без обмена веществ"],
   carrier: ["не живая: просто переносит ген", "неклеточная частица, без генома фага"],
   spore: ["полуживая: спит и ждёт", "покой, обмен веществ остановлен"],
@@ -96,7 +102,7 @@ export function thingReadings(f: ThingFacts, science: boolean): ThingReading[] {
       { id: "target", label: t("Лучшая цель рядом", "Подходящий хозяин"), value: f.target ? f.target.name : "нет" },
       ...(f.target ? [{ id: "chance", label: t("Заразит её при встрече за секунду", "P(инфекция) за 1 с контакта"), value: pct(f.target.chance), share: f.target.chance }] : []),
       { id: "burst", label: t("Новых вирусов из одной клетки", "Выход фага"), value: `≈ ${f.burst}` },
-      { id: "latent", label: t("Клетка лопнет через", "Латентный период"), value: secs(f.latent) },
+      { id: "latent", label: f.virus === "enveloped" ? t("Начнёт выходить из клетки через", "Латентный период") : t("Клетка лопнет через", "Латентный период"), value: secs(f.latent) },
     ];
   }
   if (f.kind === "spore") {
@@ -117,6 +123,7 @@ export function thingReadings(f: ThingFacts, science: boolean): ThingReading[] {
 
 type Card = { what: Pair; now?: (f: ThingFacts) => Pair | null; broken: Pair; from: "model" | "book" };
 const forPhage = (get: (f: PhageFacts) => Pair) => (f: ThingFacts) => (f.kind === "phage" ? get(f) : null);
+const forVirus = forPhage;
 const forSpore = (get: (f: SporeFacts) => Pair) => (f: ThingFacts) => (f.kind === "spore" ? get(f) : null);
 const forParcel = (get: (f: ParcelFacts) => Pair) => (f: ThingFacts) => (f.kind === "phage" || f.kind === "spore" ? null : get(f));
 const geneNow = forParcel((f) => [`Ген «${f.gene[0]}» от вида ${f.donor}.`, `Локус «${f.gene[1]}», донор ${f.donor}.`]);
@@ -192,6 +199,57 @@ const CARDS: Record<ThingPart, Card> = {
     broken: ["Новой клетке пришлось бы сразу искать еду.", "Проросшая клетка стартует без структурного резерва."],
     from: "model",
   },
+  spikes: {
+    what: ["Шипы торчат из оболочки. Ими вирус цепляется за подходящую клетку.", "Гликопротеины: связывают рецептор клетки и запускают слияние мембран."],
+    now: forVirus((f) => (f.target ? [`Лучше всего рядом подходит ${f.target.name}.`, `Рецептор ${f.receptor.toFixed(2)}, цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Подходящих клеток рядом нет.", `Рецептор ${f.receptor.toFixed(2)}, хозяина в радиусе ${HOST_REACH} нет.`])),
+    broken: ["Без шипов вирус не узнаёт клетку и проплывает мимо.", "Без связывания с рецептором вход невозможен."],
+    from: "model",
+  },
+  viralEnvelope: {
+    what: ["Кусок оболочки прежней клетки. Вирус надел его, когда выходил.", "Бислой, взятый у клетки при отпочковывании."],
+    now: forVirus((f) => [`Плавает уже ${secs(f.age)}. Каждую секунду может распасться.`, `Возраст ${f.age.toFixed(1)} с, распад ${(f.loss * 100).toFixed(1)} % за 1 с.`]),
+    broken: ["Мыло растворяет жир, и вирус распадается. Поэтому мы моем руки.", "Детергент разрушает оболочку, частица теряет инфекционность."],
+    from: "book",
+  },
+  coreShell: {
+    what: ["Белковая коробка под оболочкой. Бережёт инструкцию вируса.", "Белковый капсид вокруг генома."],
+    broken: ["Инструкция испортится раньше, чем попадёт в клетку.", "Геном не защищён от нуклеаз."],
+    from: "book",
+  },
+  viralGenome: {
+    what: ["Короткая инструкция, как делать новые вирусы. На ней сидят белки.", "Геном в комплексе с белком. Тип нуклеиновой кислоты модель не задаёт."],
+    now: forVirus((f) => [`Из живой клетки выйдет около ${f.burst} новых вирусов.`, `Выход ≈ ${f.burst} почкованием, латентный период ${f.latent.toFixed(1)} с.`]),
+    broken: ["Без неё это пустая коробка: клетка останется здоровой.", "Без генома репродукции нет."],
+    from: "model",
+  },
+  fibrils: {
+    what: ["Густые волоски. Вирус становится похож на еду, и клетка его глотает.", "Гликозилированные фибриллы: способствуют захвату фагоцитозом."],
+    now: forVirus((f) => (f.target ? [`Проглотить его рядом может ${f.target.name}.`, `Цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Рядом нет клеток, которые глотают еду.", `Хозяина в радиусе ${HOST_REACH} нет.`])),
+    broken: ["Клетка реже примет вирус за еду и реже проглотит.", "Снижается частота захвата."],
+    from: "book",
+  },
+  giantShell: {
+    what: ["Прочная коробка из белка. Она больше некоторых бактерий.", "Икосаэдрический капсид из тысяч капсомеров, до 0,5 мкм."],
+    now: forVirus((f) => [`Плавает уже ${secs(f.age)}. Он прочный и распадается редко.`, `Возраст ${f.age.toFixed(1)} с, распад ${(f.loss * 100).toFixed(1)} % за 1 с.`]),
+    broken: ["Вирус распадётся и уже никого не заразит.", "Частица теряет инфекционность."],
+    from: "model",
+  },
+  stargate: {
+    what: ["Один угол коробки раскрывается звездой. Отсюда выходит инструкция.", "Уникальная вершина: пять лепестков расходятся и выпускают геном."],
+    broken: ["Ворота не откроются, и вирус переварится как обычная еда.", "Геном не выходит, частица гидролизуется в фаголизосоме."],
+    from: "book",
+  },
+  innerMembrane: {
+    what: ["Плёнка под коробкой. Сливается с пузырьком, в котором вирус проглочен.", "Липидный мешок: сливается с мембраной фагосомы, образуя канал для ДНК."],
+    broken: ["Инструкция не попадёт внутрь клетки.", "Нет слияния с фагосомой и переноса генома."],
+    from: "book",
+  },
+  giantGenome: {
+    what: ["Инструкция длиной с бактериальную. Рядом уложены готовые белки.", "Двухцепочечная ДНК, порядка тысячи генов, с набором белков транскрипции."],
+    now: forVirus((f) => [`Через ${secs(f.latent)} клетка лопнет и выпустит около ${f.burst} новых.`, `Латентный период ${f.latent.toFixed(1)} с, выход ≈ ${f.burst} при лизисе.`]),
+    broken: ["Без неё это пустая коробка: клетка его просто съест.", "Без генома репродукции нет."],
+    from: "model",
+  },
   helix: {
     what: ["Две нити, скрученные лесенкой. Осталась от погибшей клетки.", "Двухцепочечная ДНК, освобождённая при лизисе."],
     now: leftNow,
@@ -225,11 +283,17 @@ export function thingCard(part: ThingPart, f: ThingFacts, science: boolean): Par
   return { what: c.what[i], now: now?.[i] ?? NOT_COUNTED, live: now != null, broken: c.broken[i], fromModel: c.from === "model" };
 }
 
+/** The same card without a particle in the drop: a sample from a textbook. */
+export function sampleThingCard(part: ThingPart, science: boolean): { what: string; broken: string } {
+  const c = CARDS[part];
+  return { what: c.what[science ? 1 : 0], broken: c.broken[science ? 1 : 0] };
+}
+
 /** What to say when the opened thing is gone. */
-export function fateText(kind: ThingKind, fate: Exclude<ThingFate, { type: "reloaded" }>, cell: string | null, science: boolean, drawn = true): string {
+export function fateText(kind: ThingLook, fate: Exclude<ThingFate, { type: "reloaded" }>, cell: string | null, science: boolean, drawn = true): string {
   switch (fate.type) {
     case "infected":
-      return `${science ? "Фаг заразил" : "Вирус заразил"} клетку ${cell ?? ""}.${drawn ? " Укол на экране — рисунок." : ""}`;
+      return `${science && kind === "phage" ? "Фаг заразил" : "Вирус заразил"} клетку ${cell ?? ""}.${drawn ? " Укол на экране — рисунок." : ""}`;
     case "hatched":
       return `Спора проросла: теперь это клетка ${cell ?? ""}.`;
     case "eaten":
@@ -237,7 +301,7 @@ export function fateText(kind: ThingKind, fate: Exclude<ThingFate, { type: "relo
     case "taken":
       return kind === "dna" ? "ДНК забрала клетка." : kind === "vesicle" ? "Пузырёк слился с клеткой." : "Частица отдала ген клетке.";
     case "decayed":
-      return kind === "phage" ? "Вирус распался в воде." : kind === "spore" ? "Спора слишком долго ждала и погибла." : kind === "vesicle" ? "Пузырёк распался." : kind === "dna" ? "ДНК распалась в воде." : "Частица распалась.";
+      return kind === "phage" || kind === "enveloped" || kind === "giant" ? "Вирус распался в воде." : kind === "spore" ? "Спора слишком долго ждала и погибла." : kind === "vesicle" ? "Пузырёк распался." : kind === "dna" ? "ДНК распалась в воде." : "Частица распалась.";
     case "crowded":
       return "Объект вытеснили новые: в капле их стало слишком много.";
     case "unknown":

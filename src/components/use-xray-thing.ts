@@ -1,7 +1,7 @@
 import { useRef, useState, type RefObject } from "react";
 import type { World } from "@/sim/world";
 import { CX, CY } from "@/sim/world/shared";
-import { countThings, groupOf, nearestThing, thingFate, watchThing, type Thing, type ThingGroup, type ThingWatch } from "@/ui/xray-target";
+import { countThings, groupOf, lookOf, nearestThing, thingFate, watchThing, type Thing, type ThingGroup, type ThingWatch } from "@/ui/xray-target";
 import { fateText, readThingFacts, type ThingFacts } from "@/ui/xray-things";
 
 export type ThingGone = { text: string; /** Cell that the thing became or got into. */ cellId: number | null };
@@ -55,8 +55,9 @@ export function useXrayThing(worldRef: RefObject<World | null>) {
       if (fate.type === "reloaded") return "reloaded";
       const cellId = "cellId" in fate ? fate.cellId : null;
       const cell = world.find(cellId);
-      show({ ...s, gone: { text: fateText(w.thing.kind, fate, cell ? (world.lineages.get(cell.lineage)?.name ?? null) : null, science, drawn), cellId } });
-      return fate.type === "infected" ? "sting" : "fade";
+      const look = lookOf(w.thing);
+      show({ ...s, gone: { text: fateText(look, fate, cell ? (world.lineages.get(cell.lineage)?.name ?? null) : null, science, drawn && look === "phage"), cellId } });
+      return fate.type === "infected" && look === "phage" ? "sting" : "fade";
     },
   };
 }
