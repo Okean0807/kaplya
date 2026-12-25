@@ -1,4 +1,5 @@
 import { CX, CY, roleOf, WORLD, type Organism, type World } from "@/sim/world";
+import { isBloodForm, type BloodForm } from "@/sim/world/species22";
 import { advancePond } from "@/sim/perf/clock";
 import { rampRgb, substanceByView } from "@/sim/chemistry/substances";
 import { paintThisFrame, visualLod } from "@/sim/perf/lod";
@@ -1459,7 +1460,9 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
     ctx.lineWidth = 0.7;
   }
 
-  if (role === "venom") {
+  if (isBloodForm(o.form) && o.form !== "bacterium") {
+    drawBloodCell(ctx, world, o, o.form, t);
+  } else if (role === "venom") {
     ctx.beginPath();
     ctx.ellipse(o.radius * 0.15, 0, o.radius * 0.95 * pulse, o.radius * 0.7 * pulse, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1596,4 +1599,119 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
   }
 
   ctx.restore();
+}
+
+/**
+ * Plasma cells of the flat view: schematic silhouettes told apart by kind. Drawing only: the parasite stage is
+ * read from the model, and the picking radius stays `o.radius`.
+ */
+function drawBloodCell(ctx: CanvasRenderingContext2D, world: World, o: Organism, form: Exclude<BloodForm, "bacterium">, t: number) {
+  const r = o.radius;
+  const disc = (x: number, y: number, radius: number, fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const nucleus = hsl(265, 45, 34, 0.95);
+
+  if (form === "erythrocyte") {
+    // biconcave disc: a thick red rim and a paler middle
+    disc(0, 0, r * 1.15, hsl(356, 72, 48, 0.96));
+    ctx.stroke();
+    disc(0, 0, r * 0.66, hsl(2, 76, 64, 0.9));
+    disc(0, 0, r * 0.34, hsl(6, 80, 74, 0.85));
+    const parasite = world.blood?.disease.parasites.get(o.id);
+    if (!parasite) return;
+    if (parasite.stage === 0) {
+      ctx.strokeStyle = hsl(268, 70, 30, 0.95);
+      ctx.lineWidth = Math.max(0.7, r * 0.14);
+      ctx.beginPath();
+      ctx.arc(r * 0.35, -r * 0.2, r * 0.26, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (parasite.stage === 1) {
+      disc(r * 0.2, -r * 0.1, r * 0.52, hsl(268, 55, 38, 0.95));
+      disc(r * 0.36, -r * 0.2, r * 0.14, "rgba(20, 8, 30, 0.9)");
+    } else {
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const d = i === 6 ? 0 : r * 0.55;
+        disc(Math.cos(a) * d, Math.sin(a) * d, r * 0.24, hsl(268, 58, 36, 0.96));
+      }
+    }
+    return;
+  }
+
+  if (form === "macrophage") {
+    // big and irregular, with long pseudopods
+    ctx.beginPath();
+    const arms = 6;
+    for (let i = 0; i <= arms * 2; i++) {
+      const a = (i / (arms * 2)) * Math.PI * 2;
+      const out = i % 2 === 0;
+      const reach = r * (out ? 2.1 + 0.25 * Math.sin(t * 1.4 + o.id + (i % (arms * 2))) : 1.15);
+      const x = Math.cos(a) * reach;
+      const y = Math.sin(a) * reach;
+      if (i === 0) ctx.moveTo(x, y);
+      else {
+        const m = ((i - 0.5) / (arms * 2)) * Math.PI * 2;
+        ctx.quadraticCurveTo(Math.cos(m) * r * 1.1, Math.sin(m) * r * 1.1, x, y);
+      }
+    }
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = nucleus;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.25, r * 0.05, r * 0.55, r * 0.38, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    disc(r * 0.45, -r * 0.3, r * 0.2, "rgba(255, 255, 255, 0.35)");
+    disc(r * 0.35, r * 0.45, r * 0.14, "rgba(255, 255, 255, 0.3)");
+    return;
+  }
+
+  if (form === "neutrophil") {
+    // compact, with a nucleus in three lobes and fine granules
+    disc(0, 0, r * 1.05, hsl(o.hue, 68, 68, 0.95));
+    ctx.stroke();
+    ctx.strokeStyle = nucleus;
+    ctx.lineWidth = Math.max(0.5, r * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.45, -r * 0.2);
+    ctx.quadraticCurveTo(0, -r * 0.6, r * 0.4, -r * 0.15);
+    ctx.quadraticCurveTo(r * 0.5, r * 0.3, r * 0.05, r * 0.42);
+    ctx.stroke();
+    disc(-r * 0.45, -r * 0.18, r * 0.27, nucleus);
+    disc(r * 0.42, -r * 0.14, r * 0.27, nucleus);
+    disc(r * 0.04, r * 0.44, r * 0.27, nucleus);
+    for (let i = 0; i < 6; i++) disc(Math.cos(i * 2.4 + o.id) * r * 0.72, Math.sin(i * 2.4 + o.id) * r * 0.72, r * 0.07, "rgba(40, 20, 60, 0.45)");
+    return;
+  }
+
+  if (form === "blast") {
+    // large and pale, almost all nucleus, with a nucleolus
+    disc(0, 0, r * 1.45, hsl(o.hue, 60, 70, 0.95));
+    ctx.stroke();
+    disc(r * 0.12, 0, r * 1.05, nucleus);
+    disc(r * 0.4, -r * 0.3, r * 0.26, hsl(280, 60, 72, 0.9));
+    return;
+  }
+
+  // lymphocytes: round, with a large nucleus and a narrow rim
+  disc(0, 0, r, hsl(o.hue, 72, 62, 0.96));
+  ctx.stroke();
+  disc(-r * 0.12, 0, r * 0.72, nucleus);
+  if (form === "killer") {
+    for (let i = -1; i <= 1; i++) disc(r * 0.74, i * r * 0.34, r * 0.14, "rgba(255, 236, 150, 0.95)");
+  } else if (form === "bcell") {
+    // the Y of an antibody on the rim
+    ctx.strokeStyle = "rgba(240, 250, 255, 0.95)";
+    ctx.lineWidth = Math.max(0.6, r * 0.13);
+    ctx.beginPath();
+    ctx.moveTo(r * 0.9, 0);
+    ctx.lineTo(r * 1.35, 0);
+    ctx.lineTo(r * 1.7, -r * 0.35);
+    ctx.moveTo(r * 1.35, 0);
+    ctx.lineTo(r * 1.7, r * 0.35);
+    ctx.stroke();
+  }
 }

@@ -112,7 +112,7 @@ export function SectionTabs({
   if (!section) return null;
   const mark = (id: string) => (id === "events" && eventCount > 0 ? ` (${eventCount})` : id === "scenarios" && scenarioActive ? " ●" : "");
   return (
-    <div role="group" aria-label={section.label} className="kaplya-hud-surface pointer-events-auto flex shrink-0 gap-1 overflow-x-auto rounded-2xl p-1">
+    <div role="group" aria-label={section.label} className="kaplya-hud-surface pointer-events-auto flex max-w-full shrink-0 gap-1 overflow-x-auto rounded-2xl p-1 max-sm:flex-wrap max-sm:justify-center">
       {section.entries.map((entry) => {
         const on = entry.tool ? entry.tool === tool : entryIsOpen(entry, activeDrawer, envTab);
         const Icon = entry.tool ? TOOLS.find((t) => t.id === entry.tool)?.icon : undefined;
@@ -122,7 +122,7 @@ export function SectionTabs({
             type="button"
             aria-pressed={on}
             onClick={() => onEntry(entry)}
-            className={`flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs ${
+            className={`flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs max-sm:px-2 ${
               on ? "bg-biolume font-medium text-biolume-ink" : "text-mist hover:bg-line/60"
             }`}
           >

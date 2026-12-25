@@ -63,7 +63,7 @@ export function XrayBar({
           </p>
         ) : cell ? (
           <>
-            <p className="truncate text-xs font-medium text-mist">
+            <p className="text-xs font-medium leading-snug text-mist">
               {cell.name}{" "}
               {status?.tone === "warn" ? <span className="text-coral">· {status.text} </span> : null}
               <span className="font-normal text-muted">· {domainName(cell.domain, science, cell.form)}</span>
