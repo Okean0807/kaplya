@@ -1,3 +1,4 @@
+import { packBlood, syncHeld, unpackBlood, type BloodPack } from "../blood/blood.ts";
 import * as particles from "./particles.ts";
 import { biomassPg } from "../physics/biomass.ts";
 import { densityOf } from "../physics/sediment.ts";
@@ -88,6 +89,8 @@ export function capture(w: World) {
       deathSum: w.deathSum,
       // Stage R: everything below is NEW. Removing this key gives the previous capture() byte for byte.
       exact: captureExact(w),
+      // Phase 22: present only in the plasma world, so a water save is byte for byte what it was.
+      ...(w.blood ? { blood: packBlood(w.blood) } : {}),
     };
 }
 
@@ -213,6 +216,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
   try {
     const data = JSON.parse(raw) as {
       v?: number;
+      blood?: Partial<BloodPack>;
       orgs?: Organism[];
       motes?: Mote[];
       detritus?: Mote[];
@@ -399,6 +403,8 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.respSum = typeof data.respSum === "number" ? data.respSum : 0;
     w.birthSum = typeof data.birthSum === "number" ? data.birthSum : 0;
     w.deathSum = typeof data.deathSum === "number" ? data.deathSum : 0;
+    w.blood = data.blood ? unpackBlood(data.blood) : null;
+    syncHeld(w);
     w.resetWaterBook();
     if (fromOld) particles.seedPlankton(w, 22);
     w.recount();
@@ -493,7 +499,7 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     phys: normalizePhys(raw.phys),
     // Phase 12 (A017): an old save has no domain; it is derived once from the founder's traits of the lineage
     domain: isDomain(raw.domain) ? raw.domain : inferDomain(w.lineages.get(raw.lineage ?? 1)?.proto ?? g),
-    ...(raw.form === "yeast" ? { form: raw.form } : {}),
+    ...(raw.form === "yeast" || raw.form === "erythrocyte" || raw.form === "macrophage" || raw.form === "neutrophil" ? { form: raw.form } : {}),
     // Phase 11: only present in worlds that had copper / a drug
     ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
     ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),

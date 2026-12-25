@@ -58,7 +58,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run build` — production Vite + Nitro build (+ optional `DATABASE_URL` migrate)
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
-- `npm run test:sim` — 392 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `phase21a`, `phase21b`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
+- `npm run test:sim` — 405 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `phase21a`, `phase21b`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
 - `npm run test:platform` — 545 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets,atlas}.test.ts`, `src/cell-lab/*.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)

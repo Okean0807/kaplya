@@ -13,6 +13,8 @@ export * from "./world/shared.ts";
 import type { Domain } from "./chemistry/phase12.ts";
 import { sameKind, type CellForm } from "./chemistry/phase21.ts";
 import { foundingKind, speciesByName } from "./world/species21.ts";
+import { isBloodForm } from "./world/species22.ts";
+import { tickBlood, type BloodState } from "./blood/blood.ts";
 import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, GENE_KEYS, HARD_CAP, MAX_MOTES, PRESETS, SAVE_KEY, SAVE_KEY_V1, TECHNICAL_CAP, VOL_MIN, bodyStores, clamp, emptyHgt, emptyHist, freshPhysio, radiusOf, roleOf } from "./world/shared.ts";
 import type { EcologyView, ExchangeMode, FieldView, GeneParcel, GeneticsView, Genome, HgtKind, HgtView, HistSample, Lineage, MediumView, Mote, Organism, ParcelKind, PedigreeNode, PhysicsView, Pilus, SeasonId, SimEvent, SimMode, SimSpeed, Snapshot, Spark, Spore, Toxin, WeatherId, WorldEvent } from "./world/shared.ts";
 import type { LabControls, LabPopulation } from "./lab/controls.ts";
@@ -151,6 +153,8 @@ export class World {
   birthCap = HARD_CAP;
   private labLog: SimEvent[] = [];
   fieldView: FieldView | null = null;
+  /** Phase 22: the plasma world. null in the water drop. */
+  blood: BloodState | null = null;
   flux = { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 };
   readonly rng: Rng;
   /** Mean of the oxygen field, 0–1. Feeds carrying capacity, not the old metabolic formulas. */
@@ -394,6 +398,10 @@ export class World {
 
   genesis() {
     bindSimRng(this.rng);
+    this.blood = null;
+    this.chemicals.heldC = 0;
+    this.chemicals.heldN = 0;
+    this.chemicals.heldO = 0;
     this.orgs = [];
     this.motes = [];
     this.detritus = [];
@@ -1241,11 +1249,12 @@ export class World {
     for (const o of this.orgs) if (!o.dead) this.headcount++;
 
     for (const o of this.orgs) {
-      if (o.dead) continue;
+      if (o.dead || isBloodForm(o.form)) continue;
       this.think(o, dt);
       this.metabolize(o, dt);
       this.contain(o);
     }
+    if (this.blood) tickBlood(this, dt);
     this.rebuildGrid();
     meter.mark("ecology");
     this.countProducers();
@@ -2260,7 +2269,7 @@ export class World {
     this.spatial.queryRadius(x, y, rad, into);
   }
 
-  private randomPoint(margin: number) {
+  randomPoint(margin: number) {
     for (let i = 0; i < 24; i++) {
       const x = CX + (simRandom() - 0.5) * 2 * BASE_R * this.volume;
       const y = CY + (simRandom() - 0.5) * 2 * BASE_R * this.volume;
