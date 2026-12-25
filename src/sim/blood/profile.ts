@@ -13,3 +13,6 @@ export const PLASMA = {
   glucose: 0.35,
   light: 0,
 } as const;
+
+/** Cytokine total above which the storm starts (L009): pool units of carbon. Lives here so every module can read it without a cycle. */
+export const STORM_THRESHOLD = 1.2e-4;
