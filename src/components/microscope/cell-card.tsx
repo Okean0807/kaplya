@@ -41,7 +41,7 @@ export function CellCard({
           <span className="size-3 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: `hsl(${details.hue} 70% 58%)` }} />
           <div className="min-w-0 flex-1">
             <h2 className="truncate font-display text-base leading-tight">{details.name}</h2>
-            <p className="truncate text-xs text-muted">
+            <p className="text-xs leading-snug text-muted">
               <span role="status" className={STATUS_COLOR[status.tone]}>
                 {status.text}
               </span>

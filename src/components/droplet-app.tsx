@@ -89,7 +89,7 @@ import { useXrayThing } from "@/components/use-xray-thing";
 import { useObjectPick } from "@/components/use-object-pick";
 import { ObjectCard, ObjectPicker } from "@/components/hud/object-picker";
 import { hitsAt, type Hit } from "@/ui/hit-list";
-import { rankCell, rankThing, stepCell, stepThing, type Thing } from "@/ui/xray-target";
+import { cellOfLines, rankCell, rankThing, stepCell, stepThing, xrayTap, type Thing } from "@/ui/xray-target";
 import { XrayPanel } from "@/components/hud/xray-panel";
 import { CX, CY } from "@/sim/world/shared";
 import { deathReason, nearestCell, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
@@ -948,7 +948,20 @@ function DropletMain() {
   openThingRef.current = openXray;
 
   const objects = useObjectPick(worldRef, { openCell: () => openXray(), openThing: openXray, changed: sync });
-  tapRef.current = objects.tap;
+  /** A tap with an empty hand: with the X-ray open it moves the section to what was touched. */
+  function tapObjects(hits: Hit[], twice: boolean) {
+    const world = worldRef.current;
+    if (!world || !xrayRef.current) return objects.tap(hits, twice);
+    const next = xrayTap(hits, xrayThing.open ? null : world.selectedId);
+    if (!next) return;
+    if (next.type === "thing") openXray(next.thing);
+    else {
+      world.selectedId = next.id;
+      openXray();
+    }
+  }
+
+  tapRef.current = tapObjects;
 
   /** Objects under a point of the flat view. */
   function hits2D(clientX: number, clientY: number): Hit[] {
@@ -1203,7 +1216,7 @@ function DropletMain() {
     panDrag.current = null;
     watchDrag.current = null;
     dragRef.current = toolRef.current;
-    if (toolRef.current === "watch") objects.tap(hits2D(e.clientX, e.clientY), false);
+    if (toolRef.current === "watch") tapObjects(hits2D(e.clientX, e.clientY), false);
     else apply(p, false);
   }
 
@@ -1274,7 +1287,7 @@ function DropletMain() {
       panDrag.current || (wasWatch && wasWatch.moved) || pinchRef.current,
     );
     if (selectIfTap && wasWatch && !wasWatch.moved) {
-      objects.tap(hits2D(e.clientX, e.clientY), false);
+      tapObjects(hits2D(e.clientX, e.clientY), false);
     }
     pointers.current.delete(e.pointerId);
     if (pointers.current.size < 2) pinchRef.current = null;
@@ -1291,7 +1304,8 @@ function DropletMain() {
 
   function onDoubleClick2D(e: React.MouseEvent<HTMLCanvasElement>) {
     if (toolRef.current !== "watch") return;
-    objects.tap(hits2D(e.clientX, e.clientY), true);
+    // over a section the first tap has already moved it
+    if (!xrayRef.current) objects.tap(hits2D(e.clientX, e.clientY), true);
   }
 
   function updateVolumeUl(nextUl: number, conserve: boolean) {
@@ -1735,9 +1749,9 @@ function DropletMain() {
             ) : null}
 
             {hint ? (
-              <div className="rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
+              <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Одна капля. Целый мир.</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
+                <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
                   Свет и минералы кормят зелёных, они роняют нектар. Планктон цветёт у луча — его
                   пьёт сито. Пастухи ходят стаями, медузы заманивают и жалят, паразиты садятся на
                   крупных. Споры уносят потомство, соседи скрещиваются, а чужой ген иногда переходит
@@ -1745,7 +1759,7 @@ function DropletMain() {
                 </p>
                 <button
                   type="button"
-                  className="mt-3 h-10 rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink"
+                  className="mt-3 h-10 shrink-0 self-start rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink"
                   onClick={() => {
                     localStorage.setItem("kaplya-hint", "1");
                     setHint(false);
@@ -1757,16 +1771,16 @@ function DropletMain() {
             ) : null}
 
             {news ? (
-              <div className="rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
+              <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
+                <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
                   Новая еда: планктон, нектар и споры. Новые жители: медузы, паразиты, стаи и те, кто
                   процеживает воду или пьёт нектар. Соседи скрещиваются, споры ложатся на дно, в мороз
                   и засуху клетка засыпает.
                 </p>
                 <button
                   type="button"
-                  className="mt-3 h-10 rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink"
+                  className="mt-3 h-10 shrink-0 self-start rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink"
                   onClick={() => {
                     localStorage.setItem("kaplya-news", "1");
                     setNews(false);
@@ -1984,6 +1998,17 @@ function DropletMain() {
                 onPick={(id) => {
                   const world = worldRef.current;
                   if (!world) return;
+                  if (xrayRef.current) {
+                    const family = bloodFamilies(world, snap.lineages, science)?.find((f) => f.ids.includes(id));
+                    const cell = cellOfLines(world, family?.ids ?? [id], world.selectedId);
+                    if (cell == null) return;
+                    world.highlightLineage = null;
+                    world.selectedId = cell;
+                    applyFollow(false);
+                    setActiveDrawer(null);
+                    openXray();
+                    return;
+                  }
                   const next = world.highlightLineage === id ? null : id;
                   world.highlightLineage = next;
                   world.selectedId = null;

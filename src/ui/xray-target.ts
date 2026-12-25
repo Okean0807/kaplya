@@ -2,6 +2,7 @@ import type { Particle } from "../sim/blood/adaptive.ts";
 import type { FreePhage, PhageGenome, VirusKind } from "../sim/microbial/types.ts";
 import type { GeneParcel, Organism, Spore } from "../sim/world/shared.ts";
 import type { World } from "../sim/world.ts";
+import type { Hit, Target } from "./hit-list.ts";
 
 /**
  * Things in the water that are not living cells. Spores and pieces of DNA have no number in the model, so the X-ray keeps
@@ -139,4 +140,22 @@ export function stepThing(world: World, t: Thing, dir: 1 | -1): Thing | null {
 export function stepCell(world: World, id: number | null, dir: 1 | -1): number | null {
   const ids = cellIds(world);
   return stepIn(ids, id == null ? -1 : ids.indexOf(id), dir);
+}
+
+/**
+ * A tap on the drop while the section is open: the best object under the finger that is not the opened cell. Specks have
+ * no section, and there is no list to choose from, so the X-ray never loses its object by a tap.
+ */
+export function xrayTap(hits: readonly Hit[], opened: number | null): Exclude<Target, { type: "speck" }> | null {
+  for (const h of hits) {
+    if (h.target.type === "speck" || (h.target.type === "cell" && h.target.id === opened)) continue;
+    return h.target;
+  }
+  return null;
+}
+
+/** The cell to open for a row of «Живые виды»: the next one of these lineages after the opened cell, in a ring. */
+export function cellOfLines(world: World, lineages: readonly number[], opened: number | null): number | null {
+  const ids = world.orgs.filter((o) => !o.dead && lineages.includes(o.lineage)).map((o) => o.id).sort((a, b) => a - b);
+  return ids.find((id) => id > (opened ?? -1)) ?? ids[0] ?? null;
 }

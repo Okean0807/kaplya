@@ -1,3 +1,4 @@
+import { cellOfLines, xrayTap } from "./xray-target.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { countForm } from "../sim/blood/blood.ts";
@@ -57,6 +58,30 @@ describe("«Капля крови» in the interface", () => {
     assert.equal(rows[0]!.count, countForm(w, "erythrocyte"));
     assert.equal(rows.reduce((s, r) => s + r.count, 0), w.orgs.filter((o) => !o.dead).length);
     assert.equal(bloodFamilies(new World(3), lines, false), null);
+  });
+
+  it("with the X-ray open, a tap or a row of «Живые виды» moves the section to another cell", () => {
+    const w = new World(3);
+    startBlood(w, "leukemia");
+    w.step(1 / 30);
+    const of = (form: string) => w.orgs.filter((o) => !o.dead && o.form === form);
+    const red = of("erythrocyte")[0]!;
+    const cell = (id: number) => ({ target: { type: "cell" as const, id }, off: 0, r: 5 });
+    const speck = { target: { type: "speck" as const, speck: { kind: "mineral" as const, item: {} as never } }, off: 0, r: 1 };
+    const big = of("macrophage")[0]!;
+    assert.deepEqual(xrayTap([speck, cell(red.id), cell(big.id)], red.id), { type: "cell", id: big.id });
+    assert.equal(xrayTap([speck, cell(red.id)], red.id), null);
+    const before = state(w);
+    const rows = bloodFamilies(w, w.snapshot().lineages, false)!;
+    for (const form of ["macrophage", "blast"] as const) {
+      const row = rows.find((r) => r.name === BLOOD_NAME[form][0])!;
+      const got = cellOfLines(w, row.ids, red.id)!;
+      assert.equal(w.find(got)!.form, form);
+      const next = cellOfLines(w, row.ids, got)!;
+      assert.ok(of(form).length === 1 ? next === got : next !== got);
+    }
+    assert.equal(cellOfLines(w, [], red.id), null);
+    assert.equal(state(w), before);
   });
 
   it("a treatment is set at one of three strengths, by the model's own functions", () => {

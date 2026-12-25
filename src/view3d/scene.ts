@@ -487,7 +487,10 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (pointers.size === 0) dragging = false;
     tap = null;
     if (was && count === 1 && !panSpace && xrayOn && performance.now() - was.t < 600) {
-      opts.onPickPart?.(pickPart(e.clientX, e.clientY, e.pointerType === "touch" ? 14 : 6));
+      const part = pickPart(e.clientX, e.clientY, e.pointerType === "touch" ? 14 : 6);
+      opts.onPickPart?.(part);
+      // past every part: the tap may mean another object of the drop
+      if (!part) opts.onTap?.(hitsUnder(e.clientX, e.clientY).filter((h) => !(h.target.type === "cell" && h.target.id === xrayCell)), false);
     } else if (was && count === 1 && !panSpace && !xrayOn && performance.now() - was.t < 600) {
       opts.onTap?.(hitsUnder(e.clientX, e.clientY), false);
     }
@@ -498,10 +501,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     dragging = false;
   };
   const onDoubleClick = (e: MouseEvent) => {
-    if (opts.getTool() !== "watch") return;
-    // two quick taps on the section choose a part, not a cell hidden behind it
-    if (xrayOn && pickPart(e.clientX, e.clientY, 6)) return;
-    opts.onTap?.(hitsUnder(e.clientX, e.clientY).filter((h) => !(xrayOn && h.target.type === "cell" && h.target.id === xrayCell)), true);
+    // over a section a single tap has already done everything
+    if (opts.getTool() !== "watch" || xrayOn) return;
+    opts.onTap?.(hitsUnder(e.clientX, e.clientY), true);
   };
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   canvas.addEventListener("pointerdown", onDown);
