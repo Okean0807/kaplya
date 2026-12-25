@@ -10,6 +10,7 @@ import {
   MIN_ZOOM_2D,
   umPerPixel2D,
 } from "@/ui/camera-math";
+import { Glide, type Shown } from "@/view3d/glide";
 import { MODES, type MicroscopeMode } from "@/view3d/microscope";
 import {
   resolve2DSubstrateStyle,
@@ -30,6 +31,16 @@ const lens = {
   targetX: CX,
   targetY: CY,
   follow: false,
+  /** What is followed, and how far the look still is from it: only the way to a new target takes time. */
+  followKey: null as string | null,
+  leadX: 0,
+  leadY: 0,
+  /** The followed cell is gone: the look stays where it is until the person moves it. */
+  hold: false,
+  /** Free part of the screen, moved smoothly when a panel opens. */
+  top: -1,
+  bottom: -1,
+  insetKey: "",
   span: WORLD,
   mode: "sky" as MicroscopeMode,
   reticle: false,
@@ -38,6 +49,22 @@ const lens = {
 };
 
 const order: Organism[] = [];
+const glide = new Glide();
+const shown = new Map<number, Shown>();
+
+/** Shown place of a cell: the picture softens the sudden pushes of the model. */
+const placeOf = (o: Organism): { x: number; y: number } => shown.get(o.id) ?? o;
+
+function recordShown(world: World, dt: number) {
+  glide.begin(world.time, dt);
+  if (shown.size > world.orgs.length * 2 + 64) shown.clear();
+  for (const o of world.orgs) {
+    if (o.dead) continue;
+    let p = shown.get(o.id);
+    if (!p) shown.set(o.id, (p = { x: 0, y: 0, z: 0 }));
+    glide.show(o.id, o.x, o.y, 0, o.radius, p);
+  }
+}
 const bubbles: { a: number; s: number; p: number; r: number }[] = Array.from({ length: 7 }, (_, i) => ({
   a: (i / 7) * Math.PI * 2,
   s: 0.25 + (i % 3) * 0.12,
@@ -72,6 +99,7 @@ export function getCamera() {
 
 export function setFollowEnabled(on: boolean) {
   lens.follow = on;
+  lens.followKey = null;
   if (on && lens.targetZoom < 2.2) {
     lens.targetZoom = 2.6;
     if (reduceMotion) lens.zoom = lens.targetZoom;
@@ -83,6 +111,7 @@ export function resetCamera() {
   lens.targetX = CX;
   lens.targetY = CY;
   lens.follow = false;
+  lens.hold = false;
   if (reduceMotion) {
     lens.zoom = lens.targetZoom;
     lens.focusX = CX;
@@ -102,6 +131,8 @@ export function focusOnWorld(
   lens.targetX = clamped.x;
   lens.targetY = clamped.y;
   lens.follow = follow;
+  lens.followKey = null;
+  lens.hold = false;
   if (reduceMotion) {
     lens.zoom = z;
     lens.focusX = clamped.x;
@@ -121,16 +152,24 @@ export function setCursorPreview2D(preview: CursorPreview2D | null) {
   lens.cursor = preview;
 }
 
-function clampFocus() {
-  const clamped = clampFocus2D(lens.focusX, lens.focusY, CX, CY, lens.span, lens.zoom);
-  lens.focusX = clamped.x;
-  lens.focusY = clamped.y;
-  const clampedTarget = clampFocus2D(lens.targetX, lens.targetY, CX, CY, lens.span, lens.targetZoom);
-  lens.targetX = clampedTarget.x;
-  lens.targetY = clampedTarget.y;
+/** Only the goal is kept near the drop: the look comes back to it smoothly. */
+function clampTarget() {
+  const c = clampFocus2D(lens.targetX, lens.targetY, CX, CY, lens.span, lens.targetZoom);
+  lens.targetX = c.x;
+  lens.targetY = c.y;
 }
 
-function layout(canvas: HTMLCanvasElement, insets: Insets) {
+function easeInsets(canvas: HTMLCanvasElement, insets: Insets, dt: number) {
+  const key = `${canvas.clientWidth}x${canvas.clientHeight}`;
+  const at = (now: number, want: number) => (reduceMotion || Math.abs(want - now) < 0.5 ? want : damp(now, want, 10, dt));
+  const first = key !== lens.insetKey;
+  lens.insetKey = key;
+  lens.top = first ? insets.top : at(lens.top, insets.top);
+  lens.bottom = first ? insets.bottom : at(lens.bottom, insets.bottom);
+}
+
+function layout(canvas: HTMLCanvasElement, wanted: Insets) {
+  const insets = lens.insetKey === "" ? wanted : lens;
   const cssW = canvas.clientWidth;
   const cssH = canvas.clientHeight;
   if (cssW < 2 || cssH < 2) return null;
@@ -170,11 +209,13 @@ export function zoomAt(
 
   const beforeScale = box.fit * lens.targetZoom;
   const beforeOx = box.cssW / 2 - lens.targetX * beforeScale;
-  const beforeOy = insets.top + box.availH / 2 - lens.targetY * beforeScale;
+  const top = lens.insetKey === "" ? insets.top : lens.top;
+  const beforeOy = top + box.availH / 2 - lens.targetY * beforeScale;
   const beforeX = (relX - beforeOx) / beforeScale;
   const beforeY = (relY - beforeOy) / beforeScale;
 
   const next = clampZoom2D(lens.targetZoom * factor);
+  lens.hold = false;
   if (next <= 1.002) {
     lens.targetZoom = MIN_ZOOM_2D;
     lens.targetX = CX;
@@ -185,7 +226,7 @@ export function zoomAt(
     if (!lens.follow) {
       const nextScale = box.fit * next;
       const nextOx = box.cssW / 2 - lens.targetX * nextScale;
-      const nextOy = insets.top + box.availH / 2 - lens.targetY * nextScale;
+      const nextOy = top + box.availH / 2 - lens.targetY * nextScale;
       const afterX = (relX - nextOx) / nextScale;
       const afterY = (relY - nextOy) / nextScale;
       const clamped = clampFocus2D(
@@ -216,6 +257,7 @@ export function zoomCenter(canvas: HTMLCanvasElement, factor: number, insets: In
 export function panByScreen(canvas: HTMLCanvasElement, dxClient: number, dyClient: number) {
   if ((lens.zoom <= 1.005 && lens.targetZoom <= 1.005) || view.scale <= 0) return;
   lens.follow = false;
+  lens.hold = false;
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
   const dxWorld = ((dxClient / rect.width) * canvas.width) / view.scale;
@@ -224,12 +266,13 @@ export function panByScreen(canvas: HTMLCanvasElement, dxClient: number, dyClien
   lens.focusY -= dyWorld;
   lens.targetX = lens.focusX;
   lens.targetY = lens.focusY;
-  clampFocus();
+  clampTarget();
 }
 
 export function panByScreenSmooth(canvas: HTMLCanvasElement, dxClient: number, dyClient: number) {
   if ((lens.zoom <= 1.005 && lens.targetZoom <= 1.005) || view.scale <= 0) return;
   lens.follow = false;
+  lens.hold = false;
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
   const dxWorld = ((dxClient / rect.width) * canvas.width) / view.scale;
@@ -250,11 +293,12 @@ export function panByScreenSmooth(canvas: HTMLCanvasElement, dxClient: number, d
   }
 }
 
-function followTarget(world: World) {
+function followTarget(world: World): { x: number; y: number; key: string } | null {
   if (world.selectedId != null) {
     for (const o of world.orgs) {
-      if (o.id === world.selectedId && !o.dead) return { x: o.x, y: o.y };
+      if (o.id === world.selectedId && !o.dead) return { ...placeOf(o), key: `c${o.id}` };
     }
+    return null;
   }
   if (world.highlightLineage != null) {
     let x = 0;
@@ -262,11 +306,12 @@ function followTarget(world: World) {
     let n = 0;
     for (const o of world.orgs) {
       if (o.dead || o.lineage !== world.highlightLineage) continue;
-      x += o.x;
-      y += o.y;
+      x += placeOf(o).x;
+      y += placeOf(o).y;
       n++;
     }
-    if (n > 0) return { x: x / n, y: y / n };
+    // every birth and death moves the middle of a species: a new middle is a new target
+    if (n > 0) return { x: x / n, y: y / n, key: `l${world.highlightLineage}:${n}` };
   }
   return null;
 }
@@ -275,27 +320,32 @@ function easeCamera(world: World, dt: number) {
   const targetSpan = Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
   lens.span = reduceMotion ? targetSpan : damp(lens.span, targetSpan, 2.5, dt);
 
-  if (lens.follow) {
-    const target = followTarget(world);
-    if (!target) {
-      lens.follow = false;
-    } else {
-      lens.targetX = target.x;
-      lens.targetY = target.y;
+  lens.zoom = reduceMotion || Math.abs(lens.zoom - lens.targetZoom) < 1e-4 ? lens.targetZoom : damp(lens.zoom, lens.targetZoom, 14, dt);
+  const target = lens.follow ? followTarget(world) : null;
+  if (target) {
+    if (target.key !== lens.followKey) {
+      lens.followKey = target.key;
+      lens.leadX = lens.focusX - target.x;
+      lens.leadY = lens.focusY - target.y;
     }
+    const left = reduceMotion ? 0 : Math.exp(-9 * dt);
+    lens.leadX *= left;
+    lens.leadY *= left;
+    lens.targetX = target.x;
+    lens.targetY = target.y;
+    lens.focusX = target.x + lens.leadX;
+    lens.focusY = target.y + lens.leadY;
+    return;
   }
-
-  if (reduceMotion) {
-    lens.zoom = lens.targetZoom;
-    lens.focusX = lens.targetX;
-    lens.focusY = lens.targetY;
-  } else {
-    lens.zoom = Math.abs(lens.zoom - lens.targetZoom) < 1e-4 ? lens.targetZoom : damp(lens.zoom, lens.targetZoom, 14, dt);
-    const followSpeed = lens.follow ? 12 : 18;
-    lens.focusX = damp(lens.focusX, lens.targetX, followSpeed, dt);
-    lens.focusY = damp(lens.focusY, lens.targetY, followSpeed, dt);
+  if (lens.follow) {
+    lens.follow = false;
+    lens.hold = true;
+    lens.targetX = lens.focusX;
+    lens.targetY = lens.focusY;
   }
-  clampFocus();
+  if (!lens.hold) clampTarget();
+  lens.focusX = reduceMotion ? lens.targetX : damp(lens.focusX, lens.targetX, 18, dt);
+  lens.focusY = reduceMotion ? lens.targetY : damp(lens.focusY, lens.targetY, 18, dt);
 }
 
 export function bindCanvas(
@@ -312,6 +362,10 @@ export function bindCanvas(
     reduceMotion = ev.matches;
   };
   motionQuery?.addEventListener?.("change", onMotionChange);
+
+  // the model went on without this picture: nothing glides from the old places
+  glide.reset();
+  shown.clear();
 
   let raf = 0;
   let last = performance.now();
@@ -500,6 +554,8 @@ function drawReticle(ctx: CanvasRenderingContext2D, bw: number, bh: number) {
 }
 
 function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 / 60) {
+  recordShown(world, dt);
+  easeInsets(canvas, insets, dt);
   easeCamera(world, dt);
   const box = layout(canvas, insets);
   if (!box) return;
@@ -608,7 +664,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
 
   const pushOn = (o: Organism, text: string, primary: boolean) => {
     if (!text) return;
-    marks.push({ x: o.x, y: o.y, text, hue: o.hue, primary });
+    marks.push({ ...placeOf(o), text, hue: o.hue, primary });
   };
 
   for (const o of world.orgs) {
@@ -630,8 +686,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
     let best = Infinity;
     for (const o of world.orgs) {
       if (o.dead || o.lineage !== world.highlightLineage) continue;
-      sx += o.x;
-      sy += o.y;
+      sx += placeOf(o).x;
+      sy += placeOf(o).y;
       n++;
     }
     if (n > 0) {
@@ -639,7 +695,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
       const cy = sy / n;
       for (const o of world.orgs) {
         if (o.dead || o.lineage !== world.highlightLineage) continue;
-        const d = (o.x - cx) ** 2 + (o.y - cy) ** 2;
+        const at = placeOf(o);
+        const d = (at.x - cx) ** 2 + (at.y - cy) ** 2;
         if (d < best) {
           best = d;
           anchor = o;
@@ -648,8 +705,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
       const name = named(world.highlightLineage);
       if (anchor && name) {
         marks.push({
-          x: anchor.x,
-          y: anchor.y,
+          ...placeOf(anchor),
           text: n > 1 ? `${name} · ${n}` : name,
           hue: anchor.hue,
           primary: true,
@@ -665,11 +721,12 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
   for (const o of world.orgs) {
     if (o.dead || skip.has(o.lineage)) continue;
     const g = acc.get(o.lineage);
+    const at = placeOf(o);
     if (g) {
-      g.x += o.x;
-      g.y += o.y;
+      g.x += at.x;
+      g.y += at.y;
       g.n++;
-    } else acc.set(o.lineage, { x: o.x, y: o.y, n: 1, hue: o.hue });
+    } else acc.set(o.lineage, { x: at.x, y: at.y, n: 1, hue: o.hue });
   }
   for (const [id, g] of acc) {
     if (g.n < (zoomed ? 2 : 4)) continue;
@@ -682,11 +739,12 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
     let best = Infinity;
     for (const o of world.orgs) {
       if (o.dead || o.lineage !== id) continue;
-      const d = (o.x - cx) ** 2 + (o.y - cy) ** 2;
+      const at = placeOf(o);
+      const d = (at.x - cx) ** 2 + (at.y - cy) ** 2;
       if (d < best) {
         best = d;
-        ax = o.x;
-        ay = o.y;
+        ax = at.x;
+        ay = at.y;
       }
     }
     groups.push({ x: ax, y: ay, hue: g.hue, text: name, n: g.n });
@@ -1119,7 +1177,7 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
       if (o.dead) continue;
       ctx.fillStyle = hsl(o.hue, 70, 62, 0.9);
       ctx.beginPath();
-      ctx.arc(o.x, o.y, Math.max(1.2, o.radius * 0.55), 0, Math.PI * 2);
+      ctx.arc(placeOf(o).x, placeOf(o).y, Math.max(1.2, o.radius * 0.55), 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
@@ -1316,6 +1374,7 @@ function drawLight(ctx: CanvasRenderingContext2D, world: World) {
 
 function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: number) {
   const role = roleOf(o);
+  const at = placeOf(o);
   const pulse = 1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035);
   const body = o.dormant ? 0.78 : 1;
 
@@ -1323,13 +1382,13 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
     ctx.strokeStyle = hsl(o.hue, 55, 76, 0.4);
     ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.moveTo(o.x, o.y);
+    ctx.moveTo(at.x, at.y);
     ctx.lineTo(o.hostX, o.hostY);
     ctx.stroke();
   }
 
   ctx.save();
-  ctx.translate(o.x, o.y);
+  ctx.translate(at.x, at.y);
 
   ctx.fillStyle = hsl(o.hue, 75, 62, o.dormant ? 0.08 : 0.16);
   ctx.beginPath();

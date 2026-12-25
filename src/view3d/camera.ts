@@ -26,6 +26,15 @@ export class CameraRig {
   follow = false;
   private homeDistance = 14;
   private wanted: { x: number; y: number; z: number } | null = null;
+  /** What is followed. Another one is approached smoothly, the same one stays exactly in the middle. */
+  private wantedKey: string | null = null;
+  private leadKey: string | null = null;
+  private readonly lead = new THREE.Vector3();
+  private lastDistance = 0;
+  /** The person chose the distance: panels must not change it. */
+  private zoomed = false;
+  /** The whole drop is in view and nobody moved the camera since: keep it fitted when the drop grows. */
+  private framed = false;
   private followDistance: number | null = null;
   /** Angle from the vertical the camera moves to while it approaches a cell. */
   private followTilt: number | null = null;
@@ -41,6 +50,7 @@ export class CameraRig {
     this.anim = null;
     this.followDistance = null;
     this.followTilt = null;
+    this.framed = false;
   };
 
   constructor(dom: HTMLElement) {
@@ -108,6 +118,7 @@ export class CameraRig {
   /** Top matches 2D, iso gives a 45° overview, side looks along the substrate. */
   setPreset(preset: CameraPreset3D, distance?: number, immediate = false) {
     this.preset = preset;
+    this.framed = false;
     if (distance) this.homeDistance = distance;
     const d = distance ?? this.camera.position.distanceTo(this.controls.target);
     const pose = presetPose3D(preset, d);
@@ -117,6 +128,7 @@ export class CameraRig {
       this.controls.target.set(pose.target.x, pose.target.y, pose.target.z);
       this.camera.position.set(pose.position.x, pose.position.y, pose.position.z);
       this.controls.update();
+      this.lastDistance = d;
       return;
     }
     this.anim = {
@@ -131,11 +143,29 @@ export class CameraRig {
     const nextPreset: CameraPreset3D =
       this.preset === "side" || this.preset === "iso" ? this.preset : "top";
     this.setPreset(nextPreset, this.homeDistance, immediate);
+    this.framed = true;
+  }
+
+  /** Follow with the present direction of the look, not farther than `max`. */
+  startFollow(max: number) {
+    this.anim = null;
+    this.framed = false;
+    this.follow = true;
+    this.followDistance = Math.min(max, this.camera.position.distanceTo(this.controls.target));
+  }
+
+  /** The free part of the screen changed: keep the section fitted unless the person chose the distance. */
+  refit(distance: number) {
+    if (!this.follow || this.zoomed) return;
+    this.followDistance = distance;
   }
 
   /** Zoom by a factor (>1 closer). */
   zoomBy(factor: number) {
     this.anim = null;
+    this.framed = false;
+    this.zoomed = true;
+    this.followDistance = null;
     const target = this.controls.target;
     const offset = this.camera.position.clone().sub(target);
     const dist = Math.min(
@@ -149,7 +179,10 @@ export class CameraRig {
   /** Smoothly lock onto a scene point at close microscope range. */
   focusPoint(p: { x: number; y: number; z: number }, distance = MICROSCOPE_DISTANCE_3D) {
     this.wanted = { x: p.x, y: p.y, z: p.z };
+    this.leadKey = null;
     this.follow = true;
+    this.zoomed = false;
+    this.framed = false;
     this.followDistance = Math.max(this.controls.minDistance, Math.min(MAX_DISTANCE_3D, distance));
     this.anim = null;
     if (this.reducedMotion) {
@@ -158,6 +191,7 @@ export class CameraRig {
       offset.setLength(this.followDistance);
       this.controls.target.set(p.x, p.y, p.z);
       this.camera.position.copy(this.controls.target).add(offset);
+      this.lastDistance = this.followDistance;
       this.followDistance = null;
       this.controls.update();
     }
@@ -192,6 +226,7 @@ export class CameraRig {
     this.follow = false;
     this.followDistance = null;
     this.anim = null;
+    this.framed = false;
     const dist = this.camera.position.distanceTo(this.controls.target);
     const fovRad = (this.camera.fov * Math.PI) / 180;
     const scenePerPx = (2 * dist * Math.tan(fovRad / 2)) / Math.max(1, viewportHeightPx);
@@ -219,17 +254,27 @@ export class CameraRig {
     }
   }
 
-  /** Where to look while following (scene coordinates), or null. */
-  setFollowTarget(p: { x: number; y: number; z: number } | null) {
+  /** Where to look while following (scene coordinates), or null: then the camera stays. `key` names the target. */
+  setFollowTarget(p: { x: number; y: number; z: number } | null, key: string) {
     this.wanted = p;
+    this.wantedKey = key;
   }
 
-  /** Fit the drop width to the viewport (top view). */
-  fit(footprintScene: number, aspect: number) {
+  /** Fit the drop width to the free part of the viewport (top view). */
+  fit(footprintScene: number, aspect: number, freeShare = 1) {
     const fov = (this.camera.fov * Math.PI) / 180;
-    const need = (footprintScene * 1.25) / Math.tan(fov / 2) / Math.min(1, aspect);
+    const need = (footprintScene * 1.25) / Math.tan(fov / 2) / Math.max(0.15, Math.min(1, aspect, freeShare));
     this.homeDistance = Math.max(4, Math.min(MAX_DISTANCE_3D, need));
     this.controls.maxDistance = Math.max(MAX_DISTANCE_3D, this.homeDistance * 1.25);
+  }
+
+  /** The drop or the free part of the screen changed: the overview follows, a view chosen by hand stays. */
+  keepFramed(footprintScene: number, aspect: number, freeShare: number, immediate = false) {
+    if (!this.framed) return;
+    const was = this.homeDistance;
+    this.fit(footprintScene, aspect, freeShare);
+    if (!immediate && Math.abs(this.homeDistance / was - 1) < 0.02) this.homeDistance = was;
+    else this.home(immediate);
   }
 
   getHomeDistance(): number {
@@ -243,9 +288,12 @@ export class CameraRig {
 
   update(dt = 1 / 60) {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
+    const t = this.controls.target;
+    const p = this.camera.position;
+    // the wheel and the pinch move the camera between two frames
+    if (Math.abs(p.distanceTo(t) / Math.max(1e-6, this.lastDistance) - 1) > 0.002 && !this.anim) this.zoomed = true;
+    const following = this.follow && this.wanted != null && !this.anim;
     if (this.anim) {
-      const t = this.controls.target;
-      const p = this.camera.position;
       t.set(
         damp(t.x, this.anim.target.x, 9, stepDt),
         damp(t.y, this.anim.target.y, 9, stepDt),
@@ -264,37 +312,38 @@ export class CameraRig {
         p.copy(this.anim.pos);
         this.anim = null;
       }
-    } else if (this.follow && this.wanted) {
-      const t = this.controls.target;
-      const dx = this.reducedMotion ? this.wanted.x - t.x : damp(0, this.wanted.x - t.x, 9, stepDt);
-      const dy = this.reducedMotion ? this.wanted.y - t.y : damp(0, this.wanted.y - t.y, 9, stepDt);
-      const dz = this.reducedMotion ? this.wanted.z - t.z : damp(0, this.wanted.z - t.z, 9, stepDt);
-      t.x += dx;
-      t.y += dy;
-      t.z += dz;
-      this.camera.position.x += dx;
-      this.camera.position.y += dy;
-      this.camera.position.z += dz;
+    } else if (following) {
       this.tilt(damp(0, 1, 5, stepDt));
-      const currentDist = this.camera.position.distanceTo(t);
       if (this.followDistance != null) {
-        const nextDist = damp(currentDist, this.followDistance, 8, stepDt);
-        const offset = this.camera.position.clone().sub(t);
-        if (offset.lengthSq() > 1e-6) {
-          offset.setLength(nextDist);
-          this.camera.position.copy(t).add(offset);
-        }
-        if (Math.abs(nextDist - this.followDistance) < Math.min(0.02, this.followDistance * 0.01)) {
-          this.followDistance = null;
-        }
-      } else if (currentDist > 4.2) {
-        const nextDist = damp(currentDist, 4.2, 4, stepDt);
-        const offset = this.camera.position.clone().sub(t);
-        offset.setLength(nextDist);
-        this.camera.position.copy(t).add(offset);
+        const nextDist = this.reducedMotion ? this.followDistance : damp(p.distanceTo(t), this.followDistance, 8, stepDt);
+        const offset = p.clone().sub(t);
+        if (offset.lengthSq() > 1e-6) p.copy(t).add(offset.setLength(nextDist));
+        if (Math.abs(nextDist - this.followDistance) < Math.min(0.02, this.followDistance * 0.01)) this.followDistance = null;
       }
     }
     this.controls.update();
+    // after the controls, so that nothing of their inertia is left between the target and the middle of the screen
+    if (following) this.holdTarget(stepDt);
+    else this.leadKey = null;
+    this.lastDistance = p.distanceTo(t);
+  }
+
+  /** The camera is fixed to the shown place of its target; only the way to a new target takes time. */
+  private holdTarget(dt: number) {
+    const w = this.wanted!;
+    const t = this.controls.target;
+    if (this.leadKey !== this.wantedKey) {
+      this.leadKey = this.wantedKey;
+      this.lead.set(t.x - w.x, t.y - w.y, t.z - w.z);
+    }
+    if (this.reducedMotion || this.lead.lengthSq() < 1e-10) this.lead.set(0, 0, 0);
+    else this.lead.multiplyScalar(Math.exp(-9 * dt));
+    const dx = w.x + this.lead.x - t.x;
+    const dy = w.y + this.lead.y - t.y;
+    const dz = w.z + this.lead.z - t.z;
+    t.set(t.x + dx, t.y + dy, t.z + dz);
+    const p = this.camera.position;
+    p.set(p.x + dx, p.y + dy, p.z + dz);
   }
 
   dispose() {
