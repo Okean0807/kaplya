@@ -34,7 +34,7 @@ npm run lint
 npm run test:sim          # scientific tests, 392 pass expected (362 после Phase 20 + 14 в phase21a.test.ts + 16 в phase21b.test.ts)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
-npm run test:platform     # platform/shell tests (543 pass expected, incl. phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab and atlas tests)
+npm run test:platform     # platform/shell tests (545 pass expected, incl. phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab and atlas tests)
 ```
 
 ## Execution loop
