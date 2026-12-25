@@ -87,7 +87,7 @@ export class Workshop {
     const opacity = p.opacity ?? 1;
     const m = new THREE.MeshStandardMaterial({
       color: p.color,
-      roughness: p.rough ?? 0.45,
+      roughness: p.rough ?? 0.55,
       metalness: 0,
       transparent: opacity < 1,
       opacity,
@@ -146,12 +146,18 @@ export class Workshop {
             transformed.z += cos(turn) * bend * 0.4;`,
           );
       }
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vOrg;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvOrg = position;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform float uLevel;\nuniform float uDim;\nuniform float uPick;\nuniform float uPulse;\n" + FRAGMENT_HEAD)
+        .replace("#include <common>", "#include <common>\nvarying vec3 vOrg;\nuniform float uFade;\nuniform float uLevel;\nuniform float uDim;\nuniform float uPick;\nuniform float uPulse;\n" + FRAGMENT_HEAD)
         .replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
-          float edge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6);
+          float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+          float edge = pow(1.0 - facing, 2.6);
+          // soft living matter: uneven colour, and light that gets through the thin edges
+          float mottle = sin(vOrg.x * 9.0 + 2.0 * sin(vOrg.y * 7.0 + vOrg.z * 5.0)) * sin(vOrg.y * 8.0 + 2.0 * sin(vOrg.x * 6.0 - vOrg.z * 9.0));
+          diffuseColor.rgb *= 1.0 + 0.2 * mottle;
+          totalEmissiveRadiance += diffuseColor.rgb * (1.0 - facing) * 0.24 + diffuseColor.rgb * max(mottle, 0.0) * 0.08;
           totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(1.0), 0.35) * edge * ${rim.toFixed(3)};
           ${LEVEL[channel === "slime" ? "slime" : channel ? "organelle" : "none"]}`,
         )

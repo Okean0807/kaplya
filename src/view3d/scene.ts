@@ -281,6 +281,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     }
     droplet.setSegments(q.segments);
     organisms.setClear(q.clearCells);
+    droplet.specks.points.visible = q.clearCells;
     post?.setSize(width, height, renderer.getPixelRatio());
     applyEffects();
   };

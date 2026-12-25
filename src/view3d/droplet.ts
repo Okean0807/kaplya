@@ -3,6 +3,7 @@ import type { SubstrateId } from "../sim/physics/surface.ts";
 import { capOf, capProfile, SCENE_PER_UM, type Cap } from "./units.ts";
 import type { DropletGeometry } from "../sim/physics/droplet.ts";
 import type { MicroscopeMode } from "./microscope.ts";
+import { Specks, waterMaterial } from "./water.ts";
 import { SLIDE_SPAN_3D, resolveSlideMaterial } from "./substrate-visuals.ts";
 
 /**
@@ -14,24 +15,16 @@ export class DropletMesh {
   readonly shell: THREE.Mesh;
   readonly rim: THREE.LineLoop;
   readonly slide: THREE.Mesh;
+  readonly specks = new Specks();
+  private readonly water: THREE.ShaderMaterial;
   cap: Cap;
   private key = "";
   private substrateKey = "";
   private segments = 64;
 
   constructor(geometry: DropletGeometry) {
-    const water = new THREE.MeshPhysicalMaterial({
-      color: 0x9fe3ff,
-      roughness: 0.08,
-      metalness: 0,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      clearcoat: 1,
-      clearcoatRoughness: 0.05,
-    });
-    this.shell = new THREE.Mesh(new THREE.BufferGeometry(), water);
+    this.water = waterMaterial();
+    this.shell = new THREE.Mesh(new THREE.BufferGeometry(), this.water);
     this.shell.renderOrder = 5;
     this.rim = new THREE.LineLoop(
       new THREE.BufferGeometry(),
@@ -43,7 +36,7 @@ export class DropletMesh {
     );
     this.slide.position.y = -0.15;
     this.slide.receiveShadow = true;
-    this.group.add(this.slide, this.shell, this.rim);
+    this.group.add(this.slide, this.shell, this.rim, this.specks.points);
     this.cap = capOf(geometry);
     this.setSubstrate("glass", "sky");
     this.update(geometry, true);
@@ -83,6 +76,8 @@ export class DropletMesh {
     const lathe = new THREE.LatheGeometry(pts, this.segments * 2);
     this.shell.geometry.dispose();
     this.shell.geometry = lathe;
+    this.water.uniforms.uCy!.value = cap.c * SCENE_PER_UM;
+    this.specks.fill(cap.R * SCENE_PER_UM, cap.h * SCENE_PER_UM, cap.a * SCENE_PER_UM);
     const ring: number[] = [];
     const a = cap.a * SCENE_PER_UM;
     const n = this.segments * 2;
@@ -94,7 +89,8 @@ export class DropletMesh {
 
   dispose() {
     this.shell.geometry.dispose();
-    (this.shell.material as THREE.Material).dispose();
+    this.water.dispose();
+    this.specks.dispose();
     this.rim.geometry.dispose();
     (this.rim.material as THREE.Material).dispose();
     this.slide.geometry.dispose();
