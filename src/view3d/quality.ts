@@ -10,12 +10,14 @@ export type QualityParams = {
   particleScale: number;
   /** Lathe / sphere segment count. */
   segments: number;
+  /** Cells let light through; a solid body with the same bright edge is cheaper. */
+  clearCells: boolean;
 };
 
 export const QUALITY: Record<QualityLevel, QualityParams> = {
-  low: { pixelRatio: 1, shadows: false, shadowMapSize: 0, particleScale: 0.35, segments: 40 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMapSize: 512, particleScale: 0.7, segments: 64 },
-  high: { pixelRatio: 2, shadows: true, shadowMapSize: 1024, particleScale: 1, segments: 96 },
+  low: { pixelRatio: 1, shadows: false, shadowMapSize: 0, particleScale: 0.35, segments: 40, clearCells: false },
+  medium: { pixelRatio: 1.5, shadows: true, shadowMapSize: 512, particleScale: 0.7, segments: 64, clearCells: true },
+  high: { pixelRatio: 2, shadows: true, shadowMapSize: 1024, particleScale: 1, segments: 96, clearCells: true },
 };
 
 const ORDER: QualityLevel[] = ["low", "medium", "high"];

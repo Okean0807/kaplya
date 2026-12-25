@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cellShape, INNER, INNER_MAX, shadowShape } from "./cell-shapes.ts";
 import {
   DEAD_BUCKET,
   FLAG_ATTACHED,
@@ -8,80 +9,93 @@ import {
   FLAG_MATE,
   FLAG_SELECTED,
   ORG_BUCKETS,
+  type OrgBucket,
   type OrgFrame,
 } from "./data.ts";
 import { FLAGELLA_MAX } from "./effects.ts";
 import { shimmer } from "./noise.ts";
 
-/** One simple silhouette per leading role. All point along local +x, scaled by the cell radius. */
-function shapeFor(bucket: string, segments: number): THREE.BufferGeometry {
-  const seg = Math.max(8, Math.round(segments / 6));
-  switch (bucket) {
-    case "photo":
-      return new THREE.SphereGeometry(1, seg, Math.max(6, seg - 2));
-    case "graze": {
-      const g = new THREE.CapsuleGeometry(0.62, 1.1, 4, seg);
-      g.rotateZ(Math.PI / 2);
-      return g;
-    }
-    case "hunt": {
-      const g = new THREE.ConeGeometry(0.8, 2.4, Math.max(6, seg - 2));
-      g.rotateZ(-Math.PI / 2);
-      return g;
-    }
-    case "scavenge":
-      return new THREE.DodecahedronGeometry(1.05, 0);
-    case "filter": {
-      const g = new THREE.CylinderGeometry(1.35, 1.35, 0.45, seg);
-      return g;
-    }
-    case "sip": {
-      const g = new THREE.TorusGeometry(0.85, 0.34, 8, seg);
-      g.rotateX(Math.PI / 2);
-      return g;
-    }
-    case "latch":
-      return new THREE.BoxGeometry(1.7, 1.1, 1.1);
-    case "venom": {
-      const g = new THREE.TetrahedronGeometry(1.4, 0);
-      g.rotateZ(Math.PI / 4);
-      return g;
-    }
-    default:
-      return new THREE.SphereGeometry(0.8, seg, Math.max(6, seg - 2));
-  }
-}
-
 const HALO_CAPACITY = 256;
 /** Cells closer than this to the camera (scene units) use the detailed geometry. */
 export const NEAR_DISTANCE = 5.5;
-const SEG_FAR = 8;
-const SEG_NEAR = 36;
+/** Most cells drawn with the detailed geometry at once; the closest ones get it. */
+export const NEAR_MAX = 48;
+/** The same for solid bodies, that is for the Low level. */
+const NEAR_MAX_SOLID = 12;
 
 /** Shared uniforms of the cell materials: animation time for flicker and flagella. */
 export type CellUniforms = { uTime: { value: number }; uGain: { value: number } };
 
-function patchCellMaterial(mat: THREE.MeshStandardMaterial, u: CellUniforms) {
+/** Soft body with a bright edge; what lies inside is found along the view ray, so it needs no geometry and no second pass. */
+function patchCellMaterial(mat: THREE.MeshStandardMaterial, u: CellUniforms, bucket: OrgBucket) {
+  const inner = Array.from({ length: INNER_MAX }, (_, i) => INNER[bucket][i]);
+  const at = { value: inner.map((x) => new THREE.Vector4(...(x?.at ?? [0, 0, 0, 0]))) };
+  const tint = { value: inner.map((x) => new THREE.Vector4(...(x?.tint ?? [0, 0, 0, 0]))) };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = u.uTime;
     sh.uniforms.uGain = u.uGain;
+    sh.uniforms.uInner = at;
+    sh.uniforms.uTint = tint;
+    sh.uniforms.uRibs = { value: bucket === "filter" ? 1 : 0 };
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec2 aFx;\nvarying vec2 vFx;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFx = aFx;");
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float uTime;\nattribute vec3 aFx;\nattribute float aSway;\nattribute vec3 aDart;\nattribute vec3 aDartNormal;\nvarying vec3 vFx;\nvarying vec3 vAt;\nvarying vec3 vEye;\nvarying float vSway;",
+      )
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mix(objectNormal, aDartNormal, aFx.z);")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        transformed = mix(transformed, aDart, aFx.z);
+        vFx = aFx;
+        vSway = aSway;
+        float beat = uTime * 5.0 + position.x * 3.0 + position.z * 4.0 + instanceMatrix[3].x * 9.0;
+        transformed += aSway * (1.0 - aFx.z) * 0.2 * vec3(0.4 * sin(beat), 0.6 * cos(beat * 0.9), sin(beat + 0.6));
+        vAt = transformed;
+        vec3 off = cameraPosition - instanceMatrix[3].xyz;
+        vEye = vec3(dot(instanceMatrix[0].xyz, off), dot(instanceMatrix[1].xyz, off), dot(instanceMatrix[2].xyz, off)) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);`,
+      );
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform float uGain;\nvarying vec2 vFx;")
+      .replace(
+        "#include <common>",
+        `#include <common>\nuniform float uTime;\nuniform float uGain;\nuniform float uRibs;\nuniform vec4 uInner[${INNER_MAX}];\nuniform vec4 uTint[${INNER_MAX}];\nvarying vec3 vFx;\nvarying vec3 vAt;\nvarying vec3 vEye;\nvarying float vSway;`,
+      )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * vFx.x * uGain;
-        float rim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.2);
-        totalEmissiveRadiance += diffuseColor.rgb * rim * 0.5;
+        vec3 own = diffuseColor.rgb;
+        float edge = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        float rim = pow(edge, 2.2);
+        float hair = step(0.005, vSway);
+        float solid = 0.0;
+        diffuseColor.rgb *= mix(0.82, 1.15, rim);
+        vec3 ray = normalize(vAt - vEye);
+        for (int i = 0; i < ${INNER_MAX}; i++) {
+          if (hair > 0.5 || uInner[i].w == 0.0) continue;
+          vec3 to = uInner[i].xyz - vAt;
+          float along = dot(to, ray);
+          float d = length(to - ray * along) / max(uInner[i].w, 0.001);
+          float a = (1.0 - smoothstep(0.8, 1.0, d)) * step(0.0, along);
+          // a dart is too thin for anything but the nucleus
+          if (i < 2) a *= 1.0 - vFx.z;
+          vec3 c = mix(uTint[i].rgb, own * uTint[i].rgb, uTint[i].w) * (1.15 - 0.45 * d * d);
+          diffuseColor.rgb = mix(diffuseColor.rgb, c, a * 0.88);
+          solid = max(solid, a);
+        }
+        float rib = vAt.z / max(vAt.x + 0.35, 0.05) / 0.24;
+        float line = uRibs * step(-0.2, vAt.x) * step(abs(rib), 2.5) * (1.0 - smoothstep(0.07, 0.13, abs(fract(rib + 0.5) - 0.5)));
+        diffuseColor.rgb *= 1.0 - 0.5 * line;
+        diffuseColor.a *= max(max(mix(0.82, 1.0, rim), solid * 0.92), hair * 0.8);
+        totalEmissiveRadiance += own * vFx.x * uGain * (1.0 - 0.5 * solid);
+        totalEmissiveRadiance += own * (0.1 + rim * 0.7);
         float flick = 0.55 + 0.45 * sin(uTime * 15.0);
         totalEmissiveRadiance += vec3(1.0, 0.18, 0.1) * (vFx.y * 0.7 * flick + pow(vFx.y, 8.0) * 3.0);`,
       );
   };
   mat.customProgramCacheKey = () => "kaplya-cell";
 }
+
+const bucketIsGraze = (b: number) => ORG_BUCKETS[b] === "graze";
 
 const FLAG_SEGMENTS = 14;
 
@@ -119,6 +133,11 @@ export class OrganismLayer {
   private meshes: THREE.InstancedMesh[] = [];
   private fx: THREE.InstancedBufferAttribute[] = [];
   private halo: THREE.InstancedMesh;
+  private shadow: THREE.InstancedMesh;
+  /** Order of drawing: far to near for a clear body, near to far for a solid one. */
+  private order: number[] = [];
+  private far: Float32Array;
+  private clear = true;
   private flag: THREE.InstancedMesh;
   private flagAttrs: { color: THREE.InstancedBufferAttribute; motile: THREE.InstancedBufferAttribute; phase: THREE.InstancedBufferAttribute };
   private flagUniforms = { uTime: this.uniforms.uTime };
@@ -136,26 +155,28 @@ export class OrganismLayer {
 
   constructor(capacity: number, _segments: number, shadows: boolean) {
     void _segments;
+    this.far = new Float32Array(capacity);
     for (const bucket of ORG_BUCKETS) {
       const dead = bucket === "dead";
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         roughness: dead ? 0.9 : 0.42,
         metalness: 0.0,
-        transparent: dead,
+        transparent: true,
         opacity: dead ? 0.55 : 1,
       });
-      patchCellMaterial(mat, this.uniforms);
+      patchCellMaterial(mat, this.uniforms, bucket);
       for (let lod = 0; lod < 2; lod++) {
-        const geom = shapeFor(bucket, lod === 1 ? SEG_NEAR * 6 : SEG_FAR * 6);
+        const geom = cellShape(bucket, lod === 1 ? "near" : "far");
         const mesh = new THREE.InstancedMesh(geom, mat, capacity);
         mesh.count = 0;
         mesh.frustumCulled = false;
-        mesh.castShadow = shadows && !dead;
+        // over the ground of the lens (1), under the hairs (2), the particles and the surface
+        mesh.renderOrder = 1.5;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
         mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-        const fx = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
+        const fx = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
         fx.setUsage(THREE.DynamicDrawUsage);
         geom.setAttribute("aFx", fx);
         this.meshes.push(mesh);
@@ -164,6 +185,13 @@ export class OrganismLayer {
         this.group.add(mesh);
       }
     }
+    this.shadow = new THREE.InstancedMesh(shadowShape(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), capacity);
+    this.shadow.count = 0;
+    this.shadow.frustumCulled = false;
+    this.shadow.castShadow = true;
+    this.shadow.visible = shadows;
+    this.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.group.add(this.shadow);
     // Thin selection ring: the tube is 2.5% of its radius, so it stays a line at every zoom.
     const ringGeom = new THREE.TorusGeometry(1, 0.02, 6, 72);
     ringGeom.rotateX(Math.PI / 2);
@@ -220,7 +248,18 @@ export class OrganismLayer {
   }
 
   setShadows(on: boolean) {
-    this.meshes.forEach((m, i) => (m.castShadow = on && Math.floor(i / 2) !== DEAD_BUCKET));
+    this.shadow.visible = on;
+  }
+
+  /** Clear bodies cost blending; the Low level draws the same look solid. */
+  setClear(on: boolean) {
+    if (this.clear === on) return;
+    this.clear = on;
+    for (const m of this.meshes) {
+      const mat = m.material as THREE.Material;
+      mat.transparent = on;
+      mat.needsUpdate = true;
+    }
   }
 
   setGlow(gain: number) {
@@ -238,17 +277,25 @@ export class OrganismLayer {
     let halos = 0;
     let near = 0;
     let flags = 0;
+    let shadows = 0;
     const nearSq = NEAR_DISTANCE * NEAR_DISTANCE;
+    const { order, far } = this;
+    order.length = 0;
     for (let i = 0; i < frame.count; i++) {
       if (frame.radius[i] === 0) continue; // shown as a section instead
+      far[i] = (frame.x[i]! - cam.x) ** 2 + (frame.y[i]! - cam.y) ** 2 + (frame.z[i]! - cam.z) ** 2;
+      order.push(i);
+    }
+    order.sort((a, b) => far[a]! - far[b]!);
+    const nearMax = this.clear ? NEAR_MAX : NEAR_MAX_SOLID;
+    const nearEnd = order.length > nearMax ? Math.min(nearSq, far[order[nearMax]!]!) : nearSq;
+    if (this.clear) order.reverse();
+    for (const i of order) {
       const b = frame.bucket[i]!;
       const f = frame.flags[i]!;
       const dormant = (f & FLAG_DORMANT) !== 0;
       const dead = b === DEAD_BUCKET;
-      const dx = frame.x[i]! - cam.x;
-      const dy = frame.y[i]! - cam.y;
-      const dz = frame.z[i]! - cam.z;
-      const isNear = dx * dx + dy * dy + dz * dz < nearSq;
+      const isNear = far[i]! < nearEnd;
       const mi = b * 2 + (isNear ? 1 : 0);
       const mesh = this.meshes[mi]!;
       const slot = counts[mi]!++;
@@ -262,13 +309,14 @@ export class OrganismLayer {
       this.scl.set(r, r, r);
       this.matrix.compose(this.pos, this.quat, this.scl);
       mesh.setMatrixAt(slot, this.matrix);
+      if (this.shadow.visible && !dead) this.shadow.setMatrixAt(shadows++, this.matrix);
       const vigor = frame.vigor[i]!;
       if (dead) this.color.setHSL(0, 0, 0.32);
       else if (dormant) this.color.setHSL(frame.hue[i]! / 360, 0.22, 0.3);
       else this.color.setHSL(frame.hue[i]! / 360, 0.72, 0.42 + vigor * 0.16 + ((f & FLAG_ATTACHED) !== 0 ? 0.06 : 0));
       mesh.setColorAt(slot, this.color);
       const fx = this.fx[mi]!;
-      fx.setXY(slot, frame.glow[i]!, frame.infect[i]!);
+      fx.setXYZ(slot, frame.glow[i]!, frame.infect[i]!, frame.school[i]! * (bucketIsGraze(b) ? 1 : 0));
 
       if (this.flagellaOn && isNear && flags < FLAGELLA_MAX && frame.motile[i]! > 0.05 && !dead) {
         this.flag.setMatrixAt(flags, this.matrix);
@@ -299,6 +347,8 @@ export class OrganismLayer {
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
       this.fx[i]!.needsUpdate = true;
     });
+    this.shadow.count = shadows;
+    this.shadow.instanceMatrix.needsUpdate = true;
     this.halo.count = halos;
     this.halo.instanceMatrix.needsUpdate = true;
     if (this.halo.instanceColor) this.halo.instanceColor.needsUpdate = true;
@@ -315,7 +365,7 @@ export class OrganismLayer {
 
   /** Number of draw calls this layer adds at most. */
   get drawCalls() {
-    return this.meshes.filter((m) => m.count > 0).length + (this.halo.count > 0 ? 1 : 0) + (this.flag.count > 0 ? 1 : 0);
+    return this.meshes.filter((m) => m.count > 0).length + (this.halo.count > 0 ? 1 : 0) + (this.flag.count > 0 ? 1 : 0) + (this.shadow.visible && this.shadow.count > 0 ? 1 : 0);
   }
 
   dispose() {
@@ -323,6 +373,9 @@ export class OrganismLayer {
     for (const m of this.meshes) mats.add(m.material as THREE.Material);
     mats.forEach((m) => m.dispose());
     for (const g of this.geoms) g.dispose();
+    this.shadow.geometry.dispose();
+    (this.shadow.material as THREE.Material).dispose();
+    this.shadow.dispose();
     this.halo.geometry.dispose();
     (this.halo.material as THREE.Material).dispose();
     this.flag.geometry.dispose();

@@ -44,6 +44,8 @@ export type OrgFrame = {
   glow: Float32Array;
   /** 0..1 how fast the cell swims (zero for dormant, attached or dead cells); drives the flagella. */
   motile: Float32Array;
+  /** 1 for a grazer that keeps to a school: the flat view draws it as a dart. */
+  school: Float32Array;
   /** Division pulse: 1 right after birth, decays to 0. */
   born: Float32Array;
   /** 0..1 phage infection progress (flicker, lysis flash). */
@@ -65,6 +67,7 @@ export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
     vigor: new Float32Array(capacity),
     glow: new Float32Array(capacity),
     motile: new Float32Array(capacity),
+    school: new Float32Array(capacity),
     born: new Float32Array(capacity),
     infect: new Float32Array(capacity),
   };
@@ -117,6 +120,7 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
       (o.id === selected ? FLAG_SELECTED : 0) |
       (o.id === mate ? FLAG_MATE : 0) |
       (lineage != null && o.lineage === lineage ? FLAG_LINEAGE : 0);
+    frame.school[n] = o.school > 0.55 ? 1 : 0;
     frame.vigor[n] = Math.min(1, Math.max(0, o.energy / 60));
     const alive = !o.dead && !o.dormant;
     frame.glow[n] = alive && o.photo > 0.2 ? Math.min(1, o.photo) * Math.min(1.4, lightLevelAt(world, o.x, o.y)) : 0;

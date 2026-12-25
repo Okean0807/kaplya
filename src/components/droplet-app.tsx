@@ -89,7 +89,7 @@ import { useXrayThing } from "@/components/use-xray-thing";
 import { useObjectPick } from "@/components/use-object-pick";
 import { ObjectCard, ObjectPicker } from "@/components/hud/object-picker";
 import { hitsAt, type Hit } from "@/ui/hit-list";
-import { stepCell, stepThing, type Thing } from "@/ui/xray-target";
+import { rankCell, rankThing, stepCell, stepThing, type Thing } from "@/ui/xray-target";
 import { XrayPanel } from "@/components/hud/xray-panel";
 import { CX, CY } from "@/sim/world/shared";
 import { deathReason, nearestCell, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
@@ -1492,6 +1492,7 @@ function DropletMain() {
     return info ? `${info.label}: ${info.hint}` : "";
   })();
 
+  const objectsOpen = objects.busy && !cellDetails && tool === "watch" && !xrayOn && activeDrawer == null;
   return (
     <ScienceContext.Provider value={science}>
     <main
@@ -1609,6 +1610,7 @@ function DropletMain() {
                 kind={v3?.xrayKind ?? "rod"}
                 thing={xrayThing.open}
                 counts={xrayThing.counts}
+                rank={worldRef.current ? (xrayThing.open ? rankThing(worldRef.current, xrayThing.open.thing) : rankCell(worldRef.current, cellDetails?.id ?? null)) : null}
                 onPick={(g) => (g === "cell" ? openXray() : openXray(xrayThing.find(g)))}
                 onNext={nextInXray}
                 onStep={stepXray}
@@ -1648,7 +1650,7 @@ function DropletMain() {
           />
         </div>
 
-        <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails || xrayThing.open ? "sm:pr-[24rem]" : ""}`}>
+        <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails || xrayThing.open || objectsOpen ? "sm:pr-[24rem]" : ""}`}>
           <CameraHud
             show3d={show3d}
             section={xrayOn}
@@ -2219,7 +2221,7 @@ function DropletMain() {
               <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} flat={!glOk} parts={xrayParts} part={xrayPart} isBusy={dropBusy} onPart={setXrayPart} onChanged={sync} />
             </div>
           ) : null}
-          {objects.busy && !cellDetails && tool === "watch" && !xrayOn && activeDrawer == null && worldRef.current ? (
+          {objectsOpen && worldRef.current ? (
             <div className="flex min-h-0 flex-col sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem]">
               {objects.card ? (
                 <ObjectCard world={worldRef.current} target={objects.card} onOpen={() => objects.open(objects.card)} onClose={objects.clear} />
