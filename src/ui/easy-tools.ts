@@ -1,5 +1,6 @@
 import type { IconId } from "../components/easy/icons.tsx";
 import type { World } from "../sim/world.ts";
+import type { DropFx, Rgb, SplashLook } from "./drop-fx.ts";
 import { speciesByName } from "../sim/world/species21.ts";
 import { applyReagent, doseChips, reagentById } from "./reagents.ts";
 import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
@@ -14,8 +15,6 @@ export type EasyTool = { kind: "feed" } | { kind: "flask"; id: FlaskId } | { kin
 export type ElementId = "light" | "heat" | "frost" | "rain" | "shake";
 
 type Item<T extends string> = { id: T; name: string; icon: IconId; tone: string };
-
-export const FEED = { name: "Еда", tone: "#d99a1c" } as const;
 
 export const FLASKS: readonly (Item<FlaskId> & { reagent?: string })[] = [
   { id: "salt", name: "Соль", icon: "salt", tone: "#8fb4c4", reagent: "dissolvedSolids" },
@@ -39,14 +38,34 @@ export const RESIDENTS: readonly Item<ResidentId>[] = [
   { id: "school", name: "Стайка", icon: "school", tone: "#c9a227" },
 ];
 
-/** Tone of the cloud or the ring that a tool leaves in the water. */
-export function toolTone(tool: EasyTool): string {
-  if (tool.kind === "feed") return FEED.tone;
-  return (tool.kind === "flask" ? FLASKS.find((f) => f.id === tool.id) : RESIDENTS.find((r) => r.id === tool.id))?.tone ?? "#ffffff";
+/** Colour and kind of the cloud that a reagent leaves in the water, by the id of the reagent rack. */
+const SPLASHES: Record<string, readonly [SplashLook, Rgb]> = {
+  doc: ["cloud", [255, 200, 60]],
+  dissolvedSolids: ["cloud", [240, 248, 255]],
+  acid: ["cloud", [255, 142, 40]],
+  base: ["cloud", [176, 108, 255]],
+  uv: ["flash", [160, 120, 255]],
+  antibiotic: ["cloud", [255, 120, 140]],
+  peroxide: ["fizz", [235, 248, 255]],
+  copper: ["cloud", [52, 224, 206]],
+  phage: ["cloud", [255, 120, 180]],
+  chemo: ["cloud", [190, 120, 255]],
+  seed: ["seed", [190, 255, 150]],
+};
+
+export function splashAt(fx: DropFx, id: string, x: number, y: number, now: number, big: boolean) {
+  const [look, tone] = SPLASHES[id] ?? ["cloud", [190, 240, 255] as const];
+  fx.splash(look, tone, x, y, now, big);
+}
+
+/** Name of the splash of a held tool. */
+export function splashOf(tool: EasyTool): string {
+  if (tool.kind === "feed") return "doc";
+  return tool.kind === "resident" ? "seed" : (FLASKS.find((f) => f.id === tool.id)?.reagent ?? "uv");
 }
 
 export function toolName(tool: EasyTool): string {
-  if (tool.kind === "feed") return FEED.name;
+  if (tool.kind === "feed") return "Еда";
   return (tool.kind === "flask" ? FLASKS.find((f) => f.id === tool.id) : RESIDENTS.find((r) => r.id === tool.id))?.name ?? "";
 }
 

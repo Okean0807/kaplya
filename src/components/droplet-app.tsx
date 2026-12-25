@@ -150,7 +150,9 @@ import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
 import { TopArc } from "@/components/easy/top-arc";
 import { WorldChoice } from "@/components/easy/world-choice";
 import { easyCell, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
-import { actWithTool, applyElement, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
+import { EmoteDirector } from "@/ui/cell-emotes";
+import { dropFx } from "@/ui/drop-fx";
+import { actWithTool, applyElement, splashAt, splashOf, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
 import { CellCard } from "@/components/microscope/cell-card";
@@ -330,6 +332,7 @@ function DropletMain() {
     recordsOpen: activeDrawer === "records",
   });
   const livingTick = living.tick;
+  const emotesRef = useRef(new EmoteDirector());
 
   easyRef.current = easy;
   easyToolRef.current = easyTool;
@@ -484,6 +487,7 @@ function DropletMain() {
       }
       syncWorldLocal(true);
       livingTick.current();
+      if (easyRef.current && !xrayRef.current) for (const e of emotesRef.current.look(world, performance.now())) dropFx.emote(e.cell, e.kind, performance.now());
       xrayTickRef.current();
       readCam(true);
       const v = view3dRef.current;
@@ -804,6 +808,7 @@ function DropletMain() {
       y: at?.y ?? 0,
       zUm: view === "3d" ? world.geometry.heightUm * 0.8 : undefined,
     });
+    if (got > 0 && at && mode === "spread") splashAt(dropFx, item.kind.type === "cells" ? "seed" : item.id, at.x, at.y, performance.now(), true);
     setRackNote(
       got > 0
         ? `Внесено: ${reagentName(item, science)}, ${reagentDose(item, mode, got, science)}`
@@ -901,6 +906,7 @@ function DropletMain() {
     if (!held || (stroke && !strokeDue(strokeRef.current, p.x, p.y, now))) return;
     strokeRef.current = { x: p.x, y: p.y, at: now };
     if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) return;
+    splashAt(dropFx, splashOf(held), p.x, p.y, now, !stroke);
     sync(!stroke);
   }
 
@@ -908,6 +914,8 @@ function DropletMain() {
     const world = worldRef.current;
     if (!world) return;
     applyElement(world, id);
+    if (id === "rain") dropFx.rain(performance.now());
+    if (id === "shake") dropFx.shake(performance.now());
     sync();
   }
 
@@ -1522,6 +1530,7 @@ function DropletMain() {
         setActiveProfileId(kept.profileId as EnvironmentProfileId | null);
       } else applyEnvironmentProfile(world, kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
     }
+    dropFx.clear();
     world.setPerformanceMode(performanceMode);
     world.setSpeed(speed);
     world.selectedId = null;
@@ -2622,6 +2631,7 @@ function DropletMain() {
                   onScenario={handleBloodScenario}
                   onTreat={(id, level) => {
                     if (worldRef.current) applyTreatment(worldRef.current, id, level);
+                    if (level > 0) splashAt(dropFx, id === "antimalarial" ? "acid" : id === "carT" ? "copper" : id, CX, CY, performance.now(), true);
                     sync();
                   }}
                 />
