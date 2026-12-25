@@ -133,6 +133,7 @@ export function BloodDock({ fan, onFan, hint, peek, onClick, levelOf, onScenario
     ),
     care: (
       <Fan
+        step={96}
         key="care"
         label="Лечение"
         items={CARE.map((c) => {

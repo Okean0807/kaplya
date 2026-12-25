@@ -186,7 +186,11 @@ const ART = {
   ),
   shake: (
     <>
-      <path d="M5 8c6-3 18-3 22 0M7.5 13c5-2 13-2 17 0M10.5 18c4-1.5 8-1.5 11 0M13.5 23c2-.8 4-.8 5 0M16 28v-1" fill="none" stroke="#fff" strokeWidth="3" />
+      <g transform="rotate(14 16 17)">
+        <path d="M16 5c3.6 5 6.5 8.2 6.5 12.4a6.5 6.5 0 0 1-13 0C9.5 13.2 12.4 10 16 5Z" fill="#6fd6f5" />
+        <path d="M12.6 17.5c0-2 .9-3.6 2-5" fill="none" stroke="#fff" strokeWidth="2" />
+      </g>
+      <path d="M6.2 10.5l-2.2 3 2.6 3-2.6 3 2.2 3M25.8 10.5l2.2 3-2.6 3 2.6 3-2.2 3" fill="none" stroke="#fff" strokeWidth="2.4" />
     </>
   ),
   salt: (

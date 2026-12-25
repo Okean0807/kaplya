@@ -4,7 +4,17 @@ import { World } from "../sim/world.ts";
 import { CX, CY } from "../sim/world/shared.ts";
 import { startBlood } from "./blood.ts";
 import { FAN_ITEM, fanLayout } from "./easy-fan.ts";
-import { actWithTool, applyElement, FLASKS, RESIDENTS, strokeDue, STROKE_GAP_MS, STROKE_STEP, weatherOf, type EasyTool } from "./easy-tools.ts";
+import {
+  actWithTool,
+  applyElement,
+  FLASKS,
+  RESIDENTS,
+  strokeDue,
+  STROKE_GAP_MS,
+  STROKE_STEP,
+  weatherOf,
+  type EasyTool,
+} from "./easy-tools.ts";
 
 const pond = () => {
   const w = new World(11);
@@ -17,16 +27,34 @@ describe("fan of bubbles", () => {
   it("never leaves the screen and never overlaps", () => {
     for (const viewport of [320, 360, 375, 390, 768, 1280]) {
       for (const count of [2, 4, 5, 6, 8]) {
-        const { spots, width, height } = fanLayout(count, viewport);
-        assert.equal(spots.length, count);
-        assert.ok(width <= viewport);
-        for (const [i, s] of spots.entries()) {
-          assert.ok(Math.abs(s.x) + FAN_ITEM.width / 2 <= viewport / 2, `${count} on ${viewport}`);
-          assert.ok(s.y >= 0 && s.y + FAN_ITEM.height <= height);
-          for (const o of spots.slice(i + 1)) assert.ok(Math.abs(s.x - o.x) >= FAN_ITEM.width / 2 || Math.abs(s.y - o.y) >= FAN_ITEM.height / 2);
+        for (const step of [undefined, 96]) {
+          const { spots, width, height } = fanLayout(count, viewport, undefined, step);
+          assert.equal(spots.length, count);
+          assert.ok(width <= viewport);
+          for (const [i, s] of spots.entries()) {
+            assert.ok(
+              Math.abs(s.x) + FAN_ITEM.width / 2 <= viewport / 2,
+              `${count} on ${viewport}`,
+            );
+            assert.ok(s.y >= 0 && s.y + FAN_ITEM.height <= height);
+            for (const o of spots.slice(i + 1))
+              assert.ok(
+                Math.abs(s.x - o.x) >= FAN_ITEM.width / 2 ||
+                  Math.abs(s.y - o.y) >= FAN_ITEM.height / 2,
+              );
+          }
         }
       }
     }
+  });
+
+  it("gives long names more room where the screen has it", () => {
+    const gap = (viewport: number, step?: number) =>
+      fanLayout(4, viewport, undefined, step)
+        .spots.map((s) => s.x)
+        .reduce((a, x, i, all) => (i > 0 ? Math.min(a, x - all[i - 1]!) : a), Infinity);
+    assert.equal(gap(1280, 96), 96);
+    assert.ok(gap(375, 96) > gap(375) + 6);
   });
 
   it("puts eight flasks in two rows on a phone and in one on a desktop", () => {
@@ -37,7 +65,11 @@ describe("fan of bubbles", () => {
 
 describe("tools of the dock", () => {
   it("every flask, the food and every resident change the drop", () => {
-    const tools: EasyTool[] = [{ kind: "feed" }, ...FLASKS.map((f) => ({ kind: "flask" as const, id: f.id })), ...RESIDENTS.map((r) => ({ kind: "resident" as const, id: r.id }))];
+    const tools: EasyTool[] = [
+      { kind: "feed" },
+      ...FLASKS.map((f) => ({ kind: "flask" as const, id: f.id })),
+      ...RESIDENTS.map((r) => ({ kind: "resident" as const, id: r.id })),
+    ];
     for (const tool of tools) {
       const w = pond();
       const before = JSON.stringify(w.capture());
