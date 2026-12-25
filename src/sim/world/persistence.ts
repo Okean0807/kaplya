@@ -499,7 +499,7 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     phys: normalizePhys(raw.phys),
     // Phase 12 (A017): an old save has no domain; it is derived once from the founder's traits of the lineage
     domain: isDomain(raw.domain) ? raw.domain : inferDomain(w.lineages.get(raw.lineage ?? 1)?.proto ?? g),
-    ...(raw.form === "yeast" || raw.form === "erythrocyte" || raw.form === "macrophage" || raw.form === "neutrophil" ? { form: raw.form } : {}),
+    ...(raw.form === "yeast" || raw.form === "erythrocyte" || raw.form === "macrophage" || raw.form === "neutrophil" || raw.form === "bacterium" ? { form: raw.form } : {}),
     // Phase 11: only present in worlds that had copper / a drug
     ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
     ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),

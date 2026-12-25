@@ -1,3 +1,4 @@
+import { PLASMA } from "../blood/profile.ts";
 import { matrixResistance } from "../microbial/biofilm.ts";
 import { decompMultiplier } from "../ecology/disturbance.ts";
 import { effectiveColumnHeightUm } from "../physics/droplet.ts";
@@ -24,7 +25,7 @@ export function tickChemistry(w: World, dt: number) {
   const spacing = (w.geometry.footprintRadiusUm * 2) / w.chemicals.nx;
   const dz = Math.max(1, effectiveColumnHeightUm(w.geometry) / w.chemicals.nz);
   const vol = Math.max(1e-6, w.geometry.volumeUl);
-  w.chemicals.alkalinity = Math.max(0.2, 1 - w.chemistry * 0.15 + w.alkalinityBias);
+  w.chemicals.alkalinity = w.blood ? PLASMA.alkalinity : Math.max(0.2, 1 - w.chemistry * 0.15 + w.alkalinityBias);
   w.alkalinityBias *= Math.exp(-dt * 0.12);
   let decompPg = 0;
   for (const o of w.orgs) if (!o.dead && o.scavenge > 0.35) decompPg += o.biomass || 0;

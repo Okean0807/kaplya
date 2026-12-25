@@ -59,7 +59,10 @@ describe("Phase 22A: plasma world", () => {
     assert.equal(w.temperature.celsius, 37);
     assert.equal(w.lightPower, 0);
     assert.equal(w.exchange, "closed");
-    assert.ok(Math.abs(w.chemicals.pHMean() - 7.4) < 0.35, `pH ${w.chemicals.pHMean()}`);
+    assert.ok(Math.abs(w.chemicals.pHMean() - 7.4) < 0.01, `pH ${w.chemicals.pHMean()}`);
+    run(w, 120);
+    assert.ok(Math.abs(w.chemicals.pHMean() - 7.4) < 0.05, `pH after 120 s ${w.chemicals.pHMean()}`);
+    assert.ok(Math.abs(w.temperature.celsius - 37) < 0.5);
     assert.ok((w.chemicals.lazy?.fields.glucose?.mean() ?? 0) > 0.1);
   });
 
@@ -68,6 +71,18 @@ describe("Phase 22A: plasma world", () => {
     run(w, 300);
     assert.equal(countForm(w, "erythrocyte"), 12);
     assert.equal(live(w).length, 12);
+  });
+
+  it("a hypotonic solution bursts the erythrocytes, an isotonic one does not", () => {
+    const w = new World(7);
+    enableBlood(w, undefined, 0.05);
+    for (let i = 0; i < 12; i++) addBloodCell(w, "erythrocyte");
+    w.markBooks();
+    run(w, 60);
+    assert.equal(countForm(w, "erythrocyte"), 0);
+    assert.equal(w.blood!.bound.size, 0);
+    const r = residuals(w);
+    assert.ok(Object.values(r).every((x) => Math.abs(x) < 1e-9), JSON.stringify(r));
   });
 
   it("erythrocytes carry oxygen: held O₂ is positive and the O₂ book closes", () => {
@@ -109,6 +124,7 @@ describe("Phase 22A: plasma world", () => {
     const made = w.blood?.books.cytokineMadeC ?? 0;
     const left = cytokineTotal(w.blood!);
     assert.ok(left < made);
+    assert.ok(Math.abs(made - (w.blood?.books.cytokineDecayedC ?? 0) - left) < 1e-12);
   });
 
   it("phagocytes climb a cytokine gradient", () => {

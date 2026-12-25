@@ -4,25 +4,29 @@ import { simGauss, simRandom } from "../physics/rng.ts";
 import { CX, CY, type Organism } from "../world/shared.ts";
 import { BLOOD_SPECIES, isBloodForm, type BloodForm } from "../world/species22.ts";
 import { kill } from "../world/reproduction.ts";
+import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
 import type { World } from "../world.ts";
+import { PLASMA } from "./profile.ts";
 
 /**
  * Phase 22A: plasma world. Everything here runs only when `World.blood` exists, so the water drop is untouched.
  * Cells are representative: one model cell stands for `BLOOD_WEIGHT[form]` real ones (A036).
  */
-export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500 };
+export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000 };
 /** Nitrogen share of the cytokine carbon (protein-like, same ratio as the cell body). */
 export const CYTOKINE_N = 0.16;
 export const CYTOKINE_DECAY = 0.06;
 /** Model seconds of life (A037: time is compressed, each figure is labelled in the mode card). */
-export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120 };
+export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400 };
 const CYTOKINE_DIFFUSION = 18;
 const GLUCOSE_NEED = 0.00022;
 const O2_HALF = 0.2;
+/** One lactate (three carbons) comes with one proton. */
+const LACTATE_ACID = 1 / 3;
 const CELLS = 16 * 16 * GRID_NZ;
 
 export type BloodBooks = {
-  supplied: Record<BloodForm, number>;
+  supplied: Partial<Record<BloodForm, number>>;
   engulfed: number;
   cytokineMadeC: number;
   cytokineDecayedC: number;
@@ -33,6 +37,7 @@ export type BloodState = {
   bound: Map<number, number>;
   supplyClock: number;
   books: BloodBooks;
+  disease: Disease;
 };
 
 export type BloodPack = {
@@ -40,6 +45,7 @@ export type BloodPack = {
   bound: [number, number][];
   supplyClock: number;
   books: BloodBooks;
+  disease?: DiseasePack;
 };
 
 export function newBlood(): BloodState {
@@ -48,11 +54,12 @@ export function newBlood(): BloodState {
     bound: new Map(),
     supplyClock: 0,
     books: { supplied: { erythrocyte: 0, macrophage: 0, neutrophil: 0 }, engulfed: 0, cytokineMadeC: 0, cytokineDecayedC: 0 },
+    disease: newDisease(),
   };
 }
 
 export function packBlood(b: BloodState): BloodPack {
-  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], supplyClock: b.supplyClock, books: structuredClone(b.books) };
+  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}) };
 }
 
 export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
@@ -62,6 +69,7 @@ export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
   if (Array.isArray(raw.bound)) for (const [id, v] of raw.bound) b.bound.set(id, Number(v) || 0);
   if (typeof raw.supplyClock === "number") b.supplyClock = raw.supplyClock;
   if (raw.books && typeof raw.books === "object") b.books = { ...b.books, ...raw.books, supplied: { ...b.books.supplied, ...raw.books.supplied } };
+  if (raw.disease) b.disease = unpackDisease(raw.disease);
   return b;
 }
 
@@ -84,15 +92,15 @@ export function syncHeld(w: World) {
   const c = cytokineTotal(b);
   let o = 0;
   for (const v of b.bound.values()) o += v;
-  env.heldC = c;
-  env.heldN = c * CYTOKINE_N;
+  const par = parasiteMatter(b.disease);
+  env.heldC = c + par.c;
+  env.heldN = c * CYTOKINE_N + par.n;
   env.heldO = o;
 }
 
 /** Switch a fresh world to plasma: 37 °C, no light, a closed drop with glucose. Cells are added by the caller. */
-export function enableBlood(w: World, glucose = 0.35) {
+export function enableBlood(w: World, glucose: number = PLASMA.glucose, salt: number = PLASMA.salt) {
   w.genesis();
-  for (const o of w.orgs) w.chemicals.bury(o.structuralC + o.reduced, o.structuralN + o.reducedN, o.structuralP + o.reducedP);
   w.orgs = [];
   w.motes = [];
   w.detritus = [];
@@ -105,15 +113,21 @@ export function enableBlood(w: World, glucose = 0.35) {
   w.microbes.clear();
   w.setMode("laboratory");
   w.setProtocolLock(true);
-  w.lightPower = 0;
-  w.temperature.celsius = 37;
-  w.temperature.surfaceC = 37;
-  w.temperature.substrateC = 37;
-  w.temperature.airC = 37;
-  w.salt = 0.18;
+  w.lightPower = PLASMA.light;
+  w.temperature.celsius = PLASMA.temperatureC;
+  w.temperature.surfaceC = PLASMA.temperatureC;
+  w.temperature.substrateC = PLASMA.temperatureC;
+  w.temperature.airC = PLASMA.temperatureC;
+  w.salt = salt;
+  // The pond that genesis made is gone with its dead matter; the books start after this, at markBooks.
+  w.chemicals.detritusC = 0;
+  w.chemicals.detritusN = 0;
+  w.chemicals.detritusP = 0;
+  w.chemicals.carbonDioxide.scaleToMean(PLASMA.carbonDioxide);
   w.blood = newBlood();
   w.chemicals.addSubstanceUniform("glucose", glucose, w.geometry.volumeUl);
   w.chemicals.syncSolids(w.salt);
+  w.chemicals.refreshPH(PLASMA.alkalinity);
   syncHeld(w);
   w.resetWaterBook();
   w.markBooks();
@@ -137,7 +151,7 @@ export function addBloodCell(w: World, form: BloodForm, x?: number, y?: number):
   books.carbonIn += o.structuralC + o.reduced;
   books.nitrogenIn += o.structuralN + o.reducedN;
   books.phosphorusIn += o.structuralP + o.reducedP;
-  w.blood.books.supplied[form]++;
+  w.blood.books.supplied[form] = (w.blood.books.supplied[form] ?? 0) + 1;
   return o;
 }
 
@@ -147,12 +161,23 @@ export function countForm(w: World, form: BloodForm): number {
   return n;
 }
 
+/** Take at most half of what the grid cell holds (concentration units). Never drives a cell negative. */
+export function takeAt(field: ScalarField, u: number, v: number, w: number, want: number): number {
+  if (want <= 0) return 0;
+  const i = Math.min(field.nx - 1, Math.max(0, Math.floor(u * field.nx)));
+  const j = Math.min(field.ny - 1, Math.max(0, Math.floor(v * field.ny)));
+  const k = Math.min(field.nz - 1, Math.max(0, Math.floor(w * field.nz)));
+  const got = Math.min(want, field.get(i, j, k) * 0.5);
+  if (got > 0) field.addAt(u, v, w, -got);
+  return got;
+}
+
 function cellMass(w: World) {
   return w.geometry.volumeUl / CELLS;
 }
 
 function move(w: World, o: Organism, b: BloodState, dt: number) {
-  const phagocyte = o.form !== "erythrocyte";
+  const phagocyte = o.form === "macrophage" || o.form === "neutrophil";
   let vx = 0;
   let vy = 0;
   if (phagocyte) {
@@ -183,17 +208,24 @@ function move(w: World, o: Organism, b: BloodState, dt: number) {
   w.contain(o);
 }
 
-/** Glycolysis: glucose carbon returns to the solution as lactate carbon (DOC), the cell gets energy. Without glucose the cell starves. */
+/** A cell gives acid to its grid cell (concentration units); the reagent book counts it as input, like a pipette dose. */
+export function releaseAcid(w: World, uv: { u: number; v: number; w: number }, amount: number) {
+  if (amount <= 0) return;
+  const env = w.chemicals;
+  env.ensureLazy("acid").addAt(uv.u, uv.v, uv.w, amount);
+  env.lazy!.reagentBooks.acidIn += amount * cellMass(w);
+}
+
+/** Glycolysis: glucose carbon returns to the solution as lactate carbon (DOC) with its proton (acid field), the cell gets energy. Without glucose the cell starves. */
 function glycolysis(w: World, o: Organism, dt: number) {
   const env = w.chemicals;
   const glucose = env.ensureLazy("glucose");
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
-  const have = glucose.sample(uv.u, uv.v, uv.w);
   const want = GLUCOSE_NEED * dt * (o.form === "erythrocyte" ? 1 : 2);
-  const got = Math.min(want, have * 0.5);
+  const got = takeAt(glucose, uv.u, uv.v, uv.w, want);
   if (got > 0) {
-    glucose.addAt(uv.u, uv.v, uv.w, -got);
     env.doc.addAt(uv.u, uv.v, uv.w, got);
+    releaseAcid(w, uv, got * LACTATE_ACID);
   }
   const fed = want > 0 ? got / want : 1;
   const upkeep = o.form === "neutrophil" ? 0.9 : 0.7;
@@ -206,17 +238,36 @@ function carryOxygen(w: World, o: Organism, b: BloodState, dt: number) {
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const free = env.oxygen.sample(uv.u, uv.v, uv.w);
   const cell = cellMass(w);
-  const target = (1.5 * cell * free) / (free + O2_HALF);
+  const target = (1.5 * cell * free * oxygenFactor(b, o.id)) / (free + O2_HALF);
   const cur = b.bound.get(o.id) ?? 0;
   const delta = (target - cur) * Math.min(1, 0.9 * dt);
   if (delta > 0) {
-    const take = Math.min(delta, free * 0.5 * cell);
-    env.oxygen.addAt(uv.u, uv.v, uv.w, -take / cell);
+    const take = takeAt(env.oxygen, uv.u, uv.v, uv.w, delta / cell) * cell;
     b.bound.set(o.id, cur + take);
   } else if (delta < 0) {
     env.oxygen.addAt(uv.u, uv.v, uv.w, -delta / cell);
     b.bound.set(o.id, cur + delta);
   }
+}
+
+/** A cell killed outside this module (UV, a lab tool) must not keep oxygen that nobody can use. */
+function releaseOrphans(w: World, b: BloodState) {
+  if (b.bound.size === 0) return;
+  const alive = new Set<number>();
+  for (const o of w.orgs) if (!o.dead) alive.add(o.id);
+  for (const [id, held] of b.bound) {
+    if (alive.has(id)) continue;
+    b.bound.delete(id);
+    if (held > 0) w.chemicals.oxygen.addUniform(held / Math.max(1e-6, w.geometry.volumeUl));
+  }
+}
+
+/** In a hypotonic solution an erythrocyte swells and bursts (A038). It has no wall and no pump in the model. */
+function swell(w: World, o: Organism, dt: number) {
+  const env = w.chemicals;
+  const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
+  const lack = 1 - env.dissolvedSolids.sample(uv.u, uv.v, uv.w) / PLASMA.hypotonic;
+  o.osmoticHurt = Math.max(0, o.osmoticHurt + (lack > 0 ? lack * 0.12 : -0.05) * dt);
 }
 
 function releaseOxygen(w: World, o: Organism, b: BloodState) {
@@ -291,17 +342,22 @@ function emitCytokine(w: World, o: Organism, b: BloodState, dt: number) {
 function decayCytokine(w: World, b: BloodState, dt: number) {
   const k = 1 - Math.exp(-CYTOKINE_DECAY * dt);
   const v = b.cyto.values;
+  const { doc, ammonium } = w.chemicals;
+  const cell = cellMass(w);
   let lost = 0;
   for (let i = 0; i < v.length; i++) {
     const x = v[i] ?? 0;
     if (x <= 0) continue;
     const d = x * k;
     v[i] = x - d;
+    doc.values[i] = (doc.values[i] ?? 0) + d / cell;
+    ammonium.values[i] = (ammonium.values[i] ?? 0) + (d * CYTOKINE_N) / cell;
     lost += d;
   }
   if (lost > 0) {
     b.cyto.touch();
-    w.chemicals.bury(lost, lost * CYTOKINE_N, 0);
+    doc.touch();
+    ammonium.touch();
     b.books.cytokineDecayedC += lost;
   }
 }
@@ -324,12 +380,16 @@ export function tickBlood(w: World, dt: number) {
   for (const o of w.orgs) {
     if (o.dead || !isBloodForm(o.form)) continue;
     move(w, o, b, dt);
-    glycolysis(w, o, dt);
-    if (o.form === "erythrocyte") carryOxygen(w, o, b, dt);
-    else phagocytose(w, o, b, dt);
-    if (o.energy <= 0 || o.age > BLOOD_LIFESPAN[o.form as BloodForm]) {
+    if (o.form === "bacterium") stepBacterium(w, o, b, dt);
+    else glycolysis(w, o, dt);
+    if (o.form === "erythrocyte") {
+      carryOxygen(w, o, b, dt);
+      swell(w, o, dt);
+    } else if (o.form !== "bacterium") phagocytose(w, o, b, dt);
+    const burst = o.osmoticHurt > 1;
+    if (burst || o.energy <= 0 || o.age > BLOOD_LIFESPAN[o.form]) {
       releaseOxygen(w, o, b);
-      kill(w, o, false, o.energy <= 0 ? "starvation" : "age");
+      kill(w, o, burst, burst ? "osmoticStress" : o.energy <= 0 ? "starvation" : "age");
     }
   }
   if (cytokineTotal(b) > 0) {
@@ -337,6 +397,9 @@ export function tickBlood(w: World, dt: number) {
     const spacing = (w.geometry.footprintRadiusUm * 2) / w.chemicals.nx;
     b.cyto.diffuse(dt, spacing, undefined, Math.max(1, w.geometry.heightUm / GRID_NZ));
   }
+  stepParasites(w, b, dt);
+  stormDrain(w, b, dt);
   supply(w, b, dt);
+  releaseOrphans(w, b);
   syncHeld(w);
 }
