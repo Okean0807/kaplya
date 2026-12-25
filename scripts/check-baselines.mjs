@@ -11,6 +11,7 @@ const EXPECTED = [
   { file: "src/sim/validate/baselines.ts", name: "VERDICT_BASELINE", value: "0694e5b4" },
   { file: "src/sim/blood/baselines.ts", name: "BLOOD_FINGERPRINT", value: "d85488f2" },
   { file: "src/sim/blood/baselines.ts", name: "BLOOD_DISEASE_FINGERPRINT", value: "e3513cf2" },
+  { file: "src/sim/blood/baselines.ts", name: "BLOOD_ADAPTIVE_FINGERPRINT", value: "4548a139" },
 ];
 
 let failed = false;
