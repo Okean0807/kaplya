@@ -6,11 +6,11 @@ import { finishGenome, type Genome } from "./shared.ts";
  * Phase 22A: representative cells of the plasma world. These genomes are not in PRESETS: the water drop never meets them.
  * hunt/graze stay 0 on purpose: the generic predation code must not touch blood cells; phagocytosis is the blood module's own step.
  */
-export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil";
-export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil"];
+export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium";
+export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium"];
 
 export function isBloodForm(form: CellForm | undefined): form is BloodForm {
-  return form === "erythrocyte" || form === "macrophage" || form === "neutrophil";
+  return form === "erythrocyte" || form === "macrophage" || form === "neutrophil" || form === "bacterium";
 }
 
 export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; form: BloodForm }> = {
@@ -28,6 +28,12 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     genome: finishGenome({ photo: 0, speed: 0.34, sense: 0.6, size: 0.5, armor: 0.05, life: 0.3, mutate: 0, hue: 200 }),
     domain: "eukaryote",
     form: "neutrophil",
+  },
+  /** Phase 22B (A043): a generic plasma bacterium. Its growth is the blood module's own step, not the water metabolism. */
+  bacterium: {
+    genome: finishGenome({ photo: 0, speed: 0.12, sense: 0.1, size: 0.12, armor: 0.05, life: 0.5, mutate: 0, hue: 120 }),
+    domain: "prokaryote",
+    form: "bacterium",
   },
 };
 
