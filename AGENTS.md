@@ -31,7 +31,7 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim          # scientific tests, 427 pass expected (362 после Phase 20 + 14 в phase21a.test.ts + 16 в phase21b.test.ts + 14 в phase22a.test.ts + 17 в phase22b.test.ts + 4 в blood-golden.test.ts)
+npm run test:sim          # scientific tests, 444 pass expected (362 после Phase 20 + 14 в phase21a.test.ts + 16 в phase21b.test.ts + 14 в phase22a.test.ts + 17 в phase22b.test.ts + 15 в phase22c.test.ts + 6 в blood-golden.test.ts)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
 npm run test:platform     # platform/shell tests (545 pass expected, incl. phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab and atlas tests)

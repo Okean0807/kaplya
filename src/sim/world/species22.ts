@@ -6,11 +6,18 @@ import { finishGenome, type Genome } from "./shared.ts";
  * Phase 22A: representative cells of the plasma world. These genomes are not in PRESETS: the water drop never meets them.
  * hunt/graze stay 0 on purpose: the generic predation code must not touch blood cells; phagocytosis is the blood module's own step.
  */
-export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium";
-export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium"];
+export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell";
+export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell"];
+/** Phase 22C: cells of the adaptive answer. */
+export const LYMPH_FORMS = ["helper", "killer", "bcell"] as const;
+export type LymphForm = (typeof LYMPH_FORMS)[number];
 
 export function isBloodForm(form: CellForm | undefined): form is BloodForm {
-  return form === "erythrocyte" || form === "macrophage" || form === "neutrophil" || form === "bacterium";
+  return (BLOOD_FORMS as readonly (string | undefined)[]).includes(form);
+}
+
+export function isLymphForm(form: CellForm | undefined): form is LymphForm {
+  return form === "helper" || form === "killer" || form === "bcell";
 }
 
 export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; form: BloodForm }> = {
@@ -34,6 +41,22 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     genome: finishGenome({ photo: 0, speed: 0.12, sense: 0.1, size: 0.12, armor: 0.05, life: 0.5, mutate: 0, hue: 120 }),
     domain: "prokaryote",
     form: "bacterium",
+  },
+  /** T helper (CD4+): the cell that lets the killers and the B cells work. The only gate HIV-1 enters by (A053). */
+  helper: {
+    genome: finishGenome({ photo: 0, speed: 0.2, sense: 0.5, size: 0.33, armor: 0.05, life: 1, mutate: 0, hue: 268 }),
+    domain: "eukaryote",
+    form: "helper",
+  },
+  killer: {
+    genome: finishGenome({ photo: 0, speed: 0.26, sense: 0.55, size: 0.34, armor: 0.05, life: 1, mutate: 0, hue: 308 }),
+    domain: "eukaryote",
+    form: "killer",
+  },
+  bcell: {
+    genome: finishGenome({ photo: 0, speed: 0.14, sense: 0.4, size: 0.36, armor: 0.05, life: 1, mutate: 0, hue: 176 }),
+    domain: "eukaryote",
+    form: "bcell",
   },
 };
 

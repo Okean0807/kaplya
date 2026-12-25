@@ -4,7 +4,7 @@ import type { Domain } from "./phase12.ts";
  * Phase 21B: tolerance of archaea (A034) and yeast (A035). Pure constants; every number is assigned, not measured, and was
  * set before the first survival curve. A cell without a tolerance is computed exactly as before.
  */
-export type CellForm = "yeast" | "erythrocyte" | "macrophage" | "neutrophil" | "bacterium";
+export type CellForm = "yeast" | "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell";
 
 export type Tolerance = {
   /** Share of the salt stress that the cell does not feel, 0..1. */

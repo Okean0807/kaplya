@@ -1,6 +1,6 @@
 import { simGauss, simRandom } from "../physics/rng.ts";
 import { CX, CY, type Organism } from "../world/shared.ts";
-import { BLOOD_SPECIES } from "../world/species22.ts";
+import { BLOOD_SPECIES, isBloodForm } from "../world/species22.ts";
 import { kill } from "../world/reproduction.ts";
 import type { World } from "../world.ts";
 import { addBloodCell, countForm, cytokineTotal, releaseAcid, takeAt, type BloodState } from "./blood.ts";
@@ -72,8 +72,8 @@ function clampLevel(v: number): TreatLevel {
 /** Share of its own body carbon that a well-fed bacterium takes per second: a doubling in a little over a minute (A043). */
 const BACTERIUM_GROWTH = 0.02;
 const GLUCOSE_HALF = 0.1;
-/** Cytokine total above which the storm starts (L009): pool units of carbon. */
-export const STORM_THRESHOLD = 1.2e-4;
+export { STORM_THRESHOLD } from "./profile.ts";
+import { STORM_THRESHOLD } from "./profile.ts";
 const STORM_DRAIN = 14;
 /** Malaria stage lengths (model seconds, A045) and uptake. */
 export const STAGE_SECONDS: [number, number, number] = [30, 55, 15];
@@ -131,7 +131,7 @@ type Uv = { u: number; v: number; w: number };
  * Glucose carbon with its nitrogen (and phosphorus) from one grid cell. Everything is taken first, the carbon actually built is the
  * scarcest of them, and the surplus goes back to the cell, so nothing is created or lost.
  */
-function takeNutrients(env: World["chemicals"], uv: Uv, wantC: number, needP = true): number {
+export function takeNutrients(env: World["chemicals"], uv: Uv, wantC: number, needP = true): number {
   if (wantC <= 0) return 0;
   const glucose = env.ensureLazy("glucose");
   const c0 = takeAt(glucose, uv.u, uv.v, uv.w, wantC);
@@ -160,12 +160,13 @@ export function stepBacterium(w: World, o: Organism, b: BloodState, dt: number) 
   }
   const fed = wantC > 0 ? Math.min(1, amount / wantC) : 0;
   o.energy = Math.min(60, o.energy + (fed * 1.2 - 0.7 * (b.disease.antibiotic > 0 ? 0.6 : 1)) * dt * 2);
-  if (o.reduced >= o.structuralC && o.energy > 8) divide(w, o, b);
+  if (o.reduced >= o.structuralC && o.energy > 8 && splitCell(w, o)) b.disease.books.bacteriaBorn++;
 }
 
-function divide(w: World, o: Organism, b: BloodState) {
-  if (w.living() >= w.birthCap) return;
-  const sp = w.inoculate(BLOOD_SPECIES.bacterium.genome, 0);
+/** The parent hands half of its built matter to a child of the same form. Nothing enters or leaves the books. */
+export function splitCell(w: World, o: Organism): Organism | null {
+  if (!isBloodForm(o.form) || w.living() >= w.birthCap) return null;
+  const sp = w.inoculate(BLOOD_SPECIES[o.form].genome, 0);
   const child = w.makeOrg(sp.traits, o.lineage, o.generation + 1, sp.genes, sp.domain, sp.form);
   child.x = o.x + simGauss() * 4;
   child.y = o.y + simGauss() * 4;
@@ -183,7 +184,7 @@ function divide(w: World, o: Organism, b: BloodState) {
   o.energy *= 0.5;
   w.contain(child);
   w.orgs.push(child);
-  b.disease.books.bacteriaBorn++;
+  return child;
 }
 
 /** Parasites inside erythrocytes: stages ring -> growth -> division -> synchronous burst, and merozoites that find new cells. */

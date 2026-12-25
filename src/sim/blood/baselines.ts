@@ -15,3 +15,10 @@ export const BLOOD_FINGERPRINT_DT = 0.1;
  */
 export const BLOOD_DISEASE_FINGERPRINT = "e3513cf2";
 export const BLOOD_DISEASE_STEPS = 1200;
+
+/**
+ * Phase 22C: fingerprint of the adaptive scenario (`adaptiveScenario`): lymphocytes, 120 bacteria, HIV-1 and Ebola, 600 steps.
+ * The two hashes above did not move in 22C: the phagocytes are primed by helpers, and those scenarios have none.
+ */
+export const BLOOD_ADAPTIVE_FINGERPRINT = "4548a139";
+export const BLOOD_ADAPTIVE_STEPS = 600;

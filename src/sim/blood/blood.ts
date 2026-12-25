@@ -2,8 +2,9 @@ import { ScalarField } from "../physics/diffusion.ts";
 import { GRID_NZ } from "../chemistry/environment.ts";
 import { simGauss, simRandom } from "../physics/rng.ts";
 import { CX, CY, type Organism } from "../world/shared.ts";
-import { BLOOD_SPECIES, isBloodForm, type BloodForm } from "../world/species22.ts";
+import { BLOOD_SPECIES, isBloodForm, isLymphForm, type BloodForm } from "../world/species22.ts";
 import { kill } from "../world/reproduction.ts";
+import { adaptiveMatter, coating, VIRUS_SIGNAL, newAdaptive, packAdaptive, phagocyteVigor, silenced, virusInSight, tickAdaptive, unpackAdaptive, type Adaptive, type AdaptivePack } from "./adaptive.ts";
 import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
 import type { World } from "../world.ts";
 import { PLASMA } from "./profile.ts";
@@ -12,12 +13,24 @@ import { PLASMA } from "./profile.ts";
  * Phase 22A: plasma world. Everything here runs only when `World.blood` exists, so the water drop is untouched.
  * Cells are representative: one model cell stands for `BLOOD_WEIGHT[form]` real ones (A036).
  */
-export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000 };
+export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000, helper: 300, killer: 300, bcell: 300 };
 /** Nitrogen share of the cytokine carbon (protein-like, same ratio as the cell body). */
 export const CYTOKINE_N = 0.16;
 export const CYTOKINE_DECAY = 0.06;
 /** Model seconds of life (A037: time is compressed, each figure is labelled in the mode card). */
-export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400 };
+export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900 };
+/**
+ * Phase 22C (A055). T helpers prime the phagocytes. `vigor` 0..1 follows the able helpers (adaptive.ts). At 0 (no helpers: the
+ * depleted blood of 22B, or late HIV-1) a phagocyte crawls by the cytokine gradient and meets its prey by chance, exactly as in 22B.
+ * At 1 it goes straight at a foreign cell it can see and swallows it at the rate below. A full phagocyte does not swallow more.
+ */
+export const PHAGOCYTE_SIGHT: Record<Phagocyte, number> = { macrophage: 130, neutrophil: 200 };
+export const ENGULF_RATE: Record<Phagocyte, number> = { macrophage: 4, neutrophil: 7 };
+const ENGULF_RATE_UNPRIMED: Record<Phagocyte, number> = { macrophage: 0.9, neutrophil: 1.6 };
+export const ENGULF_LOAD = 6;
+type Phagocyte = "macrophage" | "neutrophil";
+/** Seconds to digest one swallowed cell. */
+export const DIGEST_SECONDS = 12;
 const CYTOKINE_DIFFUSION = 18;
 const GLUCOSE_NEED = 0.00022;
 const O2_HALF = 0.2;
@@ -35,31 +48,38 @@ export type BloodBooks = {
 export type BloodState = {
   cyto: ScalarField;
   bound: Map<number, number>;
+  /** Phase 22C: how many foreign cells a phagocyte is digesting now, by cell id. */
+  load: Map<number, number>;
   supplyClock: number;
   books: BloodBooks;
   disease: Disease;
+  adaptive: Adaptive;
 };
 
 export type BloodPack = {
   cyto: number[];
   bound: [number, number][];
+  load?: [number, number][];
   supplyClock: number;
   books: BloodBooks;
   disease?: DiseasePack;
+  adaptive?: AdaptivePack;
 };
 
 export function newBlood(): BloodState {
   return {
     cyto: new ScalarField(16, 16, GRID_NZ, 0, CYTOKINE_DIFFUSION),
     bound: new Map(),
+    load: new Map(),
     supplyClock: 0,
     books: { supplied: { erythrocyte: 0, macrophage: 0, neutrophil: 0 }, engulfed: 0, cytokineMadeC: 0, cytokineDecayedC: 0 },
     disease: newDisease(),
+    adaptive: newAdaptive(),
   };
 }
 
 export function packBlood(b: BloodState): BloodPack {
-  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}) };
+  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}) };
 }
 
 export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
@@ -67,9 +87,11 @@ export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
   if (!raw || typeof raw !== "object") return b;
   if (Array.isArray(raw.cyto) && raw.cyto.length === b.cyto.values.length) for (let i = 0; i < raw.cyto.length; i++) b.cyto.values[i] = Number(raw.cyto[i]) || 0;
   if (Array.isArray(raw.bound)) for (const [id, v] of raw.bound) b.bound.set(id, Number(v) || 0);
+  if (Array.isArray(raw.load)) for (const [id, v] of raw.load) b.load.set(id, Number(v) || 0);
   if (typeof raw.supplyClock === "number") b.supplyClock = raw.supplyClock;
   if (raw.books && typeof raw.books === "object") b.books = { ...b.books, ...raw.books, supplied: { ...b.books.supplied, ...raw.books.supplied } };
   if (raw.disease) b.disease = unpackDisease(raw.disease);
+  if (raw.adaptive) b.adaptive = unpackAdaptive(raw.adaptive);
   return b;
 }
 
@@ -93,8 +115,9 @@ export function syncHeld(w: World) {
   let o = 0;
   for (const v of b.bound.values()) o += v;
   const par = parasiteMatter(b.disease);
-  env.heldC = c + par.c;
-  env.heldN = c * CYTOKINE_N + par.n;
+  const ab = adaptiveMatter(b.adaptive);
+  env.heldC = c + par.c + ab.c;
+  env.heldN = c * CYTOKINE_N + par.n + ab.n;
   env.heldO = o;
 }
 
@@ -176,11 +199,41 @@ function cellMass(w: World) {
   return w.geometry.volumeUl / CELLS;
 }
 
-function move(w: World, o: Organism, b: BloodState, dt: number) {
-  const phagocyte = o.form === "macrophage" || o.form === "neutrophil";
+/** The closest foreign cell a phagocyte can see, or null. Uses the spatial index, never a pass over all cells. */
+function nearestForeign(w: World, o: Organism, sight: number): Organism | null {
+  w.collect(o.x, o.y, sight, w.near);
+  let best: Organism | null = null;
+  let bestD = Infinity;
+  for (const n of w.near) {
+    if (!isForeign(n)) continue;
+    const d = Math.hypot(n.x - o.x, n.y - o.y);
+    if (d < bestD) {
+      bestD = d;
+      best = n;
+    }
+  }
+  return best;
+}
+
+function move(w: World, o: Organism, b: BloodState, dt: number, vigor: number) {
+  const crawls = o.form === "macrophage" || o.form === "neutrophil" || isLymphForm(o.form);
   let vx = 0;
   let vy = 0;
-  if (phagocyte) {
+  if (crawls) {
+    const prey = vigor > 0 && !isLymphForm(o.form) ? nearestForeign(w, o, PHAGOCYTE_SIGHT[o.form as Phagocyte] * vigor) : null;
+    if (prey) {
+      const dx = prey.x - o.x;
+      const dy = prey.y - o.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const push = (34 + 46 * o.speed) * ((b.load.get(o.id) ?? 0) >= ENGULF_LOAD ? 0.35 : 1);
+      o.vx += ((dx / d) * push - o.vx) * Math.min(1, dt * 4);
+      o.vy += ((dy / d) * push - o.vy) * Math.min(1, dt * 4);
+      o.x += o.vx * dt;
+      o.y += o.vy * dt;
+      o.age += dt;
+      w.contain(o);
+      return;
+    }
     const foot = w.geometry.footprintRadiusWorld;
     const height = w.geometry.heightUm;
     const step = 14 + o.sense * 10;
@@ -252,9 +305,10 @@ function carryOxygen(w: World, o: Organism, b: BloodState, dt: number) {
 
 /** A cell killed outside this module (UV, a lab tool) must not keep oxygen that nobody can use. */
 function releaseOrphans(w: World, b: BloodState) {
-  if (b.bound.size === 0) return;
+  if (b.bound.size === 0 && b.load.size === 0) return;
   const alive = new Set<number>();
   for (const o of w.orgs) if (!o.dead) alive.add(o.id);
+  for (const id of b.load.keys()) if (!alive.has(id)) b.load.delete(id);
   for (const [id, held] of b.bound) {
     if (alive.has(id)) continue;
     b.bound.delete(id);
@@ -280,22 +334,27 @@ function releaseOxygen(w: World, o: Organism, b: BloodState) {
   env.oxygen.addAt(uv.u, uv.v, uv.w, held / cellMass(w));
 }
 
-const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil"]);
+const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell"]);
 /** A041: any cell without a blood form is foreign. */
 export function isForeign(o: Organism): boolean {
   return !o.dead && !(o.form && SELF_FORMS.has(o.form));
 }
 
-function phagocytose(w: World, o: Organism, b: BloodState, dt: number) {
-  const reach = o.radius + 14 + o.sense * 18;
+/** Returns true when a macrophage has an antigen in sight and can show it to the lymphocytes (A047). */
+function phagocytose(w: World, o: Organism, b: BloodState, dt: number, vigor: number): boolean {
+  const kind = o.form as Phagocyte;
+  const crawl = o.radius + 14 + o.sense * 18;
+  const sight = Math.max(crawl, PHAGOCYTE_SIGHT[kind] * vigor);
+  let load = Math.max(0, (b.load.get(o.id) ?? 0) - dt / DIGEST_SECONDS);
   let seen = 0;
-  w.collect(o.x, o.y, reach, w.near);
-  const rate = o.form === "neutrophil" ? 1.6 : 0.9;
+  w.collect(o.x, o.y, sight, w.near);
+  const rate = ENGULF_RATE_UNPRIMED[kind] + (ENGULF_RATE[kind] - ENGULF_RATE_UNPRIMED[kind]) * vigor;
+  const coated = coating(w, b, o);
   for (const n of w.near) {
     if (!isForeign(n)) continue;
     seen++;
     if (Math.hypot(n.x - o.x, n.y - o.y) > o.radius + n.radius) continue;
-    if (simRandom() > Math.min(1, rate * dt)) continue;
+    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * dt)) continue;
     const c = Math.max(0, n.structuralC) + Math.max(0, n.reduced);
     const nn = Math.max(0, n.structuralN) + Math.max(0, n.reducedN);
     const p = Math.max(0, n.structuralP) + Math.max(0, n.reducedP);
@@ -312,10 +371,18 @@ function phagocytose(w: World, o: Organism, b: BloodState, dt: number) {
     n.reducedP = 0;
     n.energy = 0;
     kill(w, n, false, "predation");
+    if (vigor > 0) load++;
     o.energy = Math.min(60, o.energy + 6);
     b.books.engulfed++;
   }
-  if (seen > 0 && o.form === "macrophage") emitCytokine(w, o, b, dt);
+  if (load > 0) b.load.set(o.id, load);
+  else b.load.delete(o.id);
+  let shows = false;
+  if (o.form === "macrophage" && !silenced(b, o)) {
+    const virus = seen === 0 && virusInSight(w, o, b, sight);
+    shows = seen > 0 || virus;
+    if (shows) emitCytokine(w, o, b, virus ? dt * VIRUS_SIGNAL : dt);
+  }
   const spill = Math.max(0, o.reduced - (o.structuralC * 0.6));
   if (spill > 0) {
     const share = spill / o.reduced;
@@ -326,11 +393,17 @@ function phagocytose(w: World, o: Organism, b: BloodState, dt: number) {
     o.reducedP -= p;
     w.chemicals.bury(spill, n, p);
   }
+  return shows;
 }
 
 /** The sender pays the carbon and nitrogen of the signal from its own reserve (A040); it is returned when the signal decays. */
 function emitCytokine(w: World, o: Organism, b: BloodState, dt: number) {
-  const c = Math.min(o.reduced * 0.04 * dt, o.reducedN / CYTOKINE_N);
+  releaseCytokine(w, o, b, o.reduced * 0.04 * dt);
+}
+
+/** Move `amount` of carbon (with its nitrogen) from the reserve of the cell into the cytokine field. */
+export function releaseCytokine(w: World, o: Organism, b: BloodState, amount: number) {
+  const c = Math.min(amount, o.reduced, o.reducedN / CYTOKINE_N);
   if (c <= 1e-15) return;
   o.reduced -= c;
   o.reducedN -= c * CYTOKINE_N;
@@ -377,15 +450,19 @@ function supply(w: World, b: BloodState, dt: number) {
 export function tickBlood(w: World, dt: number) {
   const b = w.blood;
   if (!b) return;
+  const vigor = phagocyteVigor(w, b);
+  let showing = 0;
   for (const o of w.orgs) {
     if (o.dead || !isBloodForm(o.form)) continue;
-    move(w, o, b, dt);
+    move(w, o, b, dt, vigor);
     if (o.form === "bacterium") stepBacterium(w, o, b, dt);
     else glycolysis(w, o, dt);
     if (o.form === "erythrocyte") {
       carryOxygen(w, o, b, dt);
       swell(w, o, dt);
-    } else if (o.form !== "bacterium") phagocytose(w, o, b, dt);
+    } else if (o.form === "macrophage" || o.form === "neutrophil") {
+      if (phagocytose(w, o, b, dt, vigor)) showing++;
+    }
     const burst = o.osmoticHurt > 1;
     if (burst || o.energy <= 0 || o.age > BLOOD_LIFESPAN[o.form]) {
       releaseOxygen(w, o, b);
@@ -397,6 +474,7 @@ export function tickBlood(w: World, dt: number) {
     const spacing = (w.geometry.footprintRadiusUm * 2) / w.chemicals.nx;
     b.cyto.diffuse(dt, spacing, undefined, Math.max(1, w.geometry.heightUm / GRID_NZ));
   }
+  tickAdaptive(w, b, dt, showing);
   stepParasites(w, b, dt);
   stormDrain(w, b, dt);
   supply(w, b, dt);
