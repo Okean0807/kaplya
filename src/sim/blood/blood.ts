@@ -5,6 +5,7 @@ import { CX, CY, type Organism } from "../world/shared.ts";
 import { BLOOD_SPECIES, isBloodForm, isLymphForm, type BloodForm } from "../world/species22.ts";
 import { kill } from "../world/reproduction.ts";
 import { adaptiveMatter, coating, VIRUS_SIGNAL, newAdaptive, packAdaptive, phagocyteVigor, silenced, virusInSight, tickAdaptive, unpackAdaptive, type Adaptive, type AdaptivePack } from "./adaptive.ts";
+import { newLeukemia, packLeukemia, supplyBrake, tickLeukemia, unpackLeukemia, type Leukemia, type LeukemiaPack } from "./leukemia.ts";
 import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
 import type { World } from "../world.ts";
 import { PLASMA } from "./profile.ts";
@@ -13,12 +14,12 @@ import { PLASMA } from "./profile.ts";
  * Phase 22A: plasma world. Everything here runs only when `World.blood` exists, so the water drop is untouched.
  * Cells are representative: one model cell stands for `BLOOD_WEIGHT[form]` real ones (A036).
  */
-export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000, helper: 300, killer: 300, bcell: 300 };
+export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000, helper: 300, killer: 300, bcell: 300, blast: 600 };
 /** Nitrogen share of the cytokine carbon (protein-like, same ratio as the cell body). */
 export const CYTOKINE_N = 0.16;
 export const CYTOKINE_DECAY = 0.06;
 /** Model seconds of life (A037: time is compressed, each figure is labelled in the mode card). */
-export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900 };
+export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900, blast: 1500 };
 /**
  * Phase 22C (A055). T helpers prime the phagocytes. `vigor` 0..1 follows the able helpers (adaptive.ts). At 0 (no helpers: the
  * depleted blood of 22B, or late helperVirus) a phagocyte crawls by the cytokine gradient and meets its prey by chance, exactly as in 22B.
@@ -54,6 +55,7 @@ export type BloodState = {
   books: BloodBooks;
   disease: Disease;
   adaptive: Adaptive;
+  leukemia: Leukemia;
 };
 
 export type BloodPack = {
@@ -64,6 +66,7 @@ export type BloodPack = {
   books: BloodBooks;
   disease?: DiseasePack;
   adaptive?: AdaptivePack;
+  leukemia?: LeukemiaPack;
 };
 
 export function newBlood(): BloodState {
@@ -75,11 +78,12 @@ export function newBlood(): BloodState {
     books: { supplied: { erythrocyte: 0, macrophage: 0, neutrophil: 0 }, engulfed: 0, cytokineMadeC: 0, cytokineDecayedC: 0 },
     disease: newDisease(),
     adaptive: newAdaptive(),
+    leukemia: newLeukemia(),
   };
 }
 
 export function packBlood(b: BloodState): BloodPack {
-  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}) };
+  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}), ...(b.leukemia.active ? { leukemia: packLeukemia(b.leukemia) } : {}) };
 }
 
 export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
@@ -92,6 +96,7 @@ export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
   if (raw.books && typeof raw.books === "object") b.books = { ...b.books, ...raw.books, supplied: { ...b.books.supplied, ...raw.books.supplied } };
   if (raw.disease) b.disease = unpackDisease(raw.disease);
   if (raw.adaptive) b.adaptive = unpackAdaptive(raw.adaptive);
+  if (raw.leukemia) b.leukemia = unpackLeukemia(raw.leukemia);
   return b;
 }
 
@@ -334,7 +339,7 @@ function releaseOxygen(w: World, o: Organism, b: BloodState) {
   env.oxygen.addAt(uv.u, uv.v, uv.w, held / cellMass(w));
 }
 
-const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell"]);
+const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast"]);
 /** A041: any cell without a blood form is foreign. */
 export function isForeign(o: Organism): boolean {
   return !o.dead && !(o.form && SELF_FORMS.has(o.form));
@@ -444,7 +449,7 @@ function supply(w: World, b: BloodState, dt: number) {
   const cyto = cytokineTotal(b);
   if (countForm(w, "erythrocyte") < 12) addBloodCell(w, "erythrocyte");
   if (countForm(w, "macrophage") < 2) addBloodCell(w, "macrophage");
-  if (countForm(w, "neutrophil") < 2 + Math.min(10, Math.floor(cyto / 4e-6))) addBloodCell(w, "neutrophil");
+  if (countForm(w, "neutrophil") < 2 + Math.min(10, Math.floor((cyto / 4e-6) * supplyBrake(b.leukemia)))) addBloodCell(w, "neutrophil");
 }
 
 export function tickBlood(w: World, dt: number) {
@@ -456,7 +461,7 @@ export function tickBlood(w: World, dt: number) {
     if (o.dead || !isBloodForm(o.form)) continue;
     move(w, o, b, dt, vigor);
     if (o.form === "bacterium") stepBacterium(w, o, b, dt);
-    else glycolysis(w, o, dt);
+    else if (o.form !== "blast") glycolysis(w, o, dt);
     if (o.form === "erythrocyte") {
       carryOxygen(w, o, b, dt);
       swell(w, o, dt);
@@ -475,6 +480,7 @@ export function tickBlood(w: World, dt: number) {
     b.cyto.diffuse(dt, spacing, undefined, Math.max(1, w.geometry.heightUm / GRID_NZ));
   }
   tickAdaptive(w, b, dt, showing);
+  tickLeukemia(w, b, dt);
   stepParasites(w, b, dt);
   stormDrain(w, b, dt);
   supply(w, b, dt);

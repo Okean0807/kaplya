@@ -32,7 +32,8 @@ export function tickChemistry(w: World, dt: number) {
   w.decompSum += w.chemicals.decompose(dt, w.temperatureC, vol, decompMultiplier(decompPg));
   w.chemicals.relaxEps(dt);
   w.chemicals.relaxSignals(dt);
-  w.chemicals.nitrify(dt, w.temperatureC, vol);
+  // Plasma has no nitrifying bacteria: its ammonium stays for the cells (Phase 22D).
+  if (!w.blood) w.chemicals.nitrify(dt, w.temperatureC, vol);
   const open = w.exchange === "open" && w.flux.gasExchange;
   w.chemicals.exchangeGases(dt, {
     temperatureC: w.temperatureC,
