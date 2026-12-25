@@ -3,6 +3,10 @@
  * with the default effects, and the frame times are summarised. It never touches the user's save: it makes its own
  * `World`, never calls `restore()` or `persist()`, and the page that runs it does not mount the normal app.
  */
+import { addLymph, releaseVirus } from "../sim/blood/adaptive.ts";
+import { addBloodCell, enableBlood } from "../sim/blood/blood.ts";
+import { infectMalaria } from "../sim/blood/disease.ts";
+import { seedBlasts } from "../sim/blood/leukemia.ts";
 import { CX, CY, PRESETS, World } from "../sim/world.ts";
 import { pickSubject, type Subject } from "./bench-subject.ts";
 import { defaultToggles, DEFAULT_CELL_SCALE, type Settings } from "./effects.ts";
@@ -30,6 +34,8 @@ export type BenchResult = {
   pixelRatio: number;
   userAgent: string;
   seed: number;
+  /** "blood" for the plasma scene; absent for the pond. */
+  scene?: "blood";
   rows: BenchRow[];
 };
 
@@ -63,7 +69,28 @@ export function makeBenchWorld(cells = BENCH_CELLS): World {
   return w;
 }
 
+/** The mix of the plasma scene: 300 cells of every kind of the blood mode (`?bench=1&blood=1`). */
+const BLOOD_MIX = { erythrocyte: 165, macrophage: 20, neutrophil: 35, helper: 20, killer: 20, bcell: 20, blast: 20 } as const;
+
+/** A closed drop of plasma with about 300 cells, a few of them infected. Only used for the benchmark. */
+export function makeBloodBenchWorld(): World {
+  const w = new World(BENCH_SEED);
+  enableBlood(w);
+  // as in the interface: the drop is watched, so the frame clock steps it
+  w.experimentHold = false;
+  for (const form of ["erythrocyte", "macrophage", "neutrophil"] as const) for (let i = 0; i < BLOOD_MIX[form]; i++) addBloodCell(w, form);
+  for (const form of ["helper", "killer", "bcell"] as const) for (let i = 0; i < BLOOD_MIX[form]; i++) addLymph(w, form);
+  seedBlasts(w, BLOOD_MIX.blast, 4);
+  infectMalaria(w, 12);
+  releaseVirus(w, "helperVirus", 24);
+  w.markBooks();
+  for (let k = 0; k < 20; k++) w.step(1 / 30);
+  return w;
+}
+
 export type BenchOptions = {
+  /** Show the plasma scene instead of the pond. */
+  blood?: boolean;
   /** Measure with the X-ray open. */
   xray?: Subject | null;
   seconds?: number;
@@ -76,9 +103,9 @@ export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Prom
   const seconds = opts.seconds ?? 10;
   const warmup = opts.warmup ?? 1.5;
   const { mountView3D } = await import("./scene.ts");
-  const world = makeBenchWorld();
+  const world = opts.blood ? makeBloodBenchWorld() : makeBenchWorld();
   const settings = (): Settings => ({ toggles: defaultToggles(), cellScale: DEFAULT_CELL_SCALE, fieldMode: "slice", microscope: "sky" });
-  const result: BenchResult = { gpu: "неизвестно", resolution: "", pixelRatio: window.devicePixelRatio || 1, userAgent: navigator.userAgent, seed: BENCH_SEED, rows: [] };
+  const result: BenchResult = { ...(opts.blood ? { scene: "blood" as const } : {}), gpu: "неизвестно", resolution: "", pixelRatio: window.devicePixelRatio || 1, userAgent: navigator.userAgent, seed: BENCH_SEED, rows: [] };
   for (const level of BENCH_LEVELS) {
     if (opts.signal?.cancelled) break;
     const dts: number[] = [];
@@ -131,7 +158,7 @@ export function formatBench(r: BenchResult): string {
   const lines = [
     `Капля, тест FPS (3D). GPU: ${r.gpu}`,
     `Разрешение: ${r.resolution}, devicePixelRatio ${r.pixelRatio}`,
-    `Мир: seed ${r.seed}, ~${BENCH_CELLS} клеток; эффекты по умолчанию`,
+    `Мир: seed ${r.seed}, ~${BENCH_CELLS} клеток${r.scene === "blood" ? " крови (плазма)" : ""}; эффекты по умолчанию`,
     "качество | клеток | FPS ср. | FPS 5% | draw calls | треугольники",
   ];
   for (const row of r.rows) {

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { BloodLook } from "../../ui/blood-look.ts";
 import { XRAY_COLOR, type MrnaPool } from "../../ui/xray-state.ts";
 import { hash01 } from "../noise.ts";
 import type { Workshop } from "./paint.ts";
@@ -18,6 +19,8 @@ export type Anatomy = {
   rim: (a: number, out: THREE.Vector3) => THREE.Vector3;
   /** Water pump of the cell; `phase` counts its strokes. */
   pump?: (phase: number) => void;
+  /** Plasma cells: moves the parts that follow their own state (stage, marker, acid). */
+  blood?: (look: BloodLook) => void;
   /** Shows this many neighbours in the common slime. */
   mates?: (count: number) => void;
 };

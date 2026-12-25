@@ -99,6 +99,8 @@ import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
 import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
+import { startBlood, type BloodScenarioId } from "@/ui/blood";
+import { bloodFamilies, bloodLineageName } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
@@ -1068,7 +1070,7 @@ function DropletMain() {
   useEffect(() => {
     view3dRef.current?.setXrayPart(xrayPart);
   }, [xrayPart]);
-  const listed = useXrayList(xrayOn && !glOk, cellDetails, xrayThing.open?.thing ?? null);
+  const listed = useXrayList(xrayOn && !glOk, cellDetails, xrayThing.open?.thing ?? null, worldRef.current);
   const xrayParts = glOk ? (v3?.xrayParts ?? []) : listed;
   useEffect(() => setXrayPart(null), [xrayOn, cellDetails?.id, xrayThing.open?.thing]);
 
@@ -1147,6 +1149,8 @@ function DropletMain() {
     const world = worldRef.current;
     if (!world) return;
     const current = toolRef.current;
+    // the water tools do not act in a drop of plasma: nothing is poured, sown or lit there
+    if (world.blood) return;
     if (current === "light") world.moveLight(p.x, p.y);
     else if (current === "nutrient") world.dropNutrients(p.x, p.y);
     else if (current === "toxin") world.dropToxin(p.x, p.y);
@@ -1292,7 +1296,7 @@ function DropletMain() {
 
   function updateVolumeUl(nextUl: number, conserve: boolean) {
     const world = worldRef.current;
-    if (!world) return;
+    if (!world || world.blood) return;
     const scale = radiusScaleForVolumeUl(nextUl, world.droplet.contactAngle);
     world.adoptVolume(scale, conserve);
     world.holdSky("vol");
@@ -1301,14 +1305,14 @@ function DropletMain() {
 
   function handleChangeSubstrate(nextId: SubstrateId) {
     const world = worldRef.current;
-    if (!world) return;
+    if (!world || world.blood) return;
     applySubstrate(world, nextId);
     sync(true);
   }
 
   function handleToggleVolumeHold(hold: boolean) {
     const world = worldRef.current;
-    if (!world) return;
+    if (!world || world.blood) return;
     setVolumeHold(world, hold);
     sync(true);
   }
@@ -1402,6 +1406,15 @@ function DropletMain() {
     sync(true);
   }
 
+  function handleBloodScenario(id: BloodScenarioId) {
+    const world = worldRef.current;
+    if (!world) return;
+    handleStopScenario();
+    startBlood(world, id);
+    setActiveProfileId("plasma");
+    sync(true);
+  }
+
   function handleModeChange(nextMode: "sandbox" | "laboratory") {
     const pond = worldRef.current;
     if (!pond) return;
@@ -1437,13 +1450,13 @@ function DropletMain() {
         resetCommunity: true,
         pondSubmode: payload.pondSubmode,
       });
-      if (payload.substrate && payload.substrate !== world.substrate) {
+      if (!world.blood && payload.substrate && payload.substrate !== world.substrate) {
         applySubstrate(world, payload.substrate);
       }
       if (typeof payload.volumeUl === "number") {
         updateVolumeUl(payload.volumeUl, true);
       }
-      if (typeof payload.volumeHeld === "boolean") {
+      if (!world.blood && typeof payload.volumeHeld === "boolean") {
         setVolumeHold(world, payload.volumeHeld);
       }
     } else if (payload.kind === "scenario") {
@@ -1863,7 +1876,11 @@ function DropletMain() {
               />
             ) : null}
 
-            {activeDrawer === "droplet" && dropletGeom ? (
+            {activeDrawer === "droplet" && dropletGeom && worldRef.current?.blood ? (
+              <p className="rounded-2xl border border-line bg-ink-2/90 p-3 text-xs text-muted">Размер и подложка капли крови не меняются. Выберите водную среду, чтобы менять их.</p>
+            ) : null}
+
+            {activeDrawer === "droplet" && dropletGeom && !worldRef.current?.blood ? (
               <DropletSizePanel
                 droplet={dropletGeom}
                 substrate={snap?.physics.substrate ?? "glass"}
@@ -1945,6 +1962,8 @@ function DropletMain() {
 
             {activeDrawer === "species" && snap ? (
               <SpeciesDrawer
+                nameOf={(id) => (worldRef.current ? bloodLineageName(worldRef.current, id, science) : null)}
+                families={worldRef.current ? bloodFamilies(worldRef.current, snap.lineages, science) : null}
                 snap={snap}
                 atlas={
                   worldRef.current
@@ -1986,6 +2005,9 @@ function DropletMain() {
                 activeProfileId={activeProfileId}
                 pondSubmode={pondSubmode}
                 volumeHeld={volumeHeld}
+                world={worldRef.current}
+                onBloodScenario={handleBloodScenario}
+                onBloodChanged={sync}
                 onModeChange={handleModeChange}
                 onApplyProfile={handleApplyProfile}
                 onPondSubmode={handlePondSubmode}

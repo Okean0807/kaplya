@@ -123,12 +123,56 @@ function withSecond(g: THREE.BufferGeometry, other: THREE.BufferGeometry) {
   return g;
 }
 
+/** A red cell: a disc that is thin in the middle, seen from above (the poles lie on the up axis). */
+function biconcave(t: number, a: number): Point {
+  const phi = t * Math.PI;
+  const r = Math.sin(phi);
+  const up = Math.cos(phi);
+  const half = (0.16 + 0.5 * r ** 2 - 0.42 * r ** 6) * (0.62 + 0.38 * r);
+  return [Math.cos(a) * r * 1.12, up >= 0 ? Math.abs(up) ** 0.45 * half : -(Math.abs(up) ** 0.45) * half, -Math.sin(a) * r * 1.12];
+}
+
+/** A phagocyte with short outgrowths (pseudopods). */
+function ruffled(bumps: number, grow: number) {
+  return (t: number, a: number): Point => {
+    const [x, y, z] = egg(0, 1, 1, 1)(t, a);
+    const k = 1 + grow * (1 - y * y) * Math.max(0, Math.sin(Math.atan2(z, x) * bumps)) ** 2;
+    return [x * k, y * 0.68 * k, z * k];
+  };
+}
+
+/** A big round cell with a slightly uneven edge. */
+function swollen(t: number, a: number): Point {
+  const [x, y, z] = egg(0, 1, 1, 1)(t, a);
+  const k = 1.1 + 0.05 * Math.sin(x * 6 + 2) * Math.sin(z * 5);
+  return [x * k, y * 0.9 * k, z * k];
+}
+
 export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeometry {
   const near = detail === "near";
   const rows = near ? 21 : 8;
   const sides = near ? 28 : 10;
   const m = new Mold();
   switch (bucket) {
+    // plasma cells have one body for near and far: 300 of them with their shadows must fit the budget
+    case "erythrocyte":
+      m.skin(8, 14, biconcave);
+      break;
+    case "macrophage":
+      m.skin(7, 17, ruffled(5, 0.32));
+      break;
+    case "neutrophil":
+      m.skin(7, 16, ruffled(7, 0.14));
+      break;
+    case "lymphocyte":
+      m.skin(8, 14, egg(0, 0.95, 0.95, 0.95));
+      break;
+    case "blast":
+      m.skin(7, 16, swollen);
+      break;
+    case "germ":
+      m.skin(6, 12, egg(0, 1.35, 0.55, 0.55));
+      break;
     case "graze": {
       m.skin(rows, sides, egg(0, 1.2, 0.74, 0.74));
       const school = new Mold();
@@ -231,6 +275,23 @@ export const INNER: Record<OrgBucket, readonly Inner[]> = {
     { at: [0.5, 0.05, 0, 0.22], tint: NUCLEUS },
   ],
   dead: [{ at: [0.1, 0, 0.1, 0.35], tint: DARK }],
+  erythrocyte: [{ at: [0, 0, 0, 0.45], tint: [0.55, 0.3, 0.3, 0.55] }],
+  macrophage: [
+    { at: [0.3, 0, 0.3, 0.2], tint: DARK },
+    { at: [-0.35, 0, 0.2, 0.17], tint: PALE },
+    { at: [-0.05, 0, -0.2, 0.38], tint: NUCLEUS },
+  ],
+  neutrophil: [
+    { at: [-0.35, 0, 0, 0.27], tint: NUCLEUS },
+    { at: [0, 0, 0.32, 0.27], tint: NUCLEUS },
+    { at: [0.35, 0, -0.05, 0.25], tint: NUCLEUS },
+  ],
+  lymphocyte: [{ at: [0.05, 0, 0, 0.72], tint: NUCLEUS }],
+  blast: [
+    { at: [0, 0, 0, 0.72], tint: NUCLEUS },
+    { at: [0.15, 0, 0.1, 0.2], tint: PALE },
+  ],
+  germ: [{ at: [0, 0, 0, 0.3], tint: DARK }],
 };
 
 /** One low body for the shadows of all cells: the lamp draws the scene six more times. */

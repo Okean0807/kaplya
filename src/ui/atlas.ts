@@ -7,7 +7,7 @@ import { CX, CY } from "../sim/world/shared.ts";
 import { speciesByName } from "../sim/world/species21.ts";
 import { reagentName, reagentRole } from "./plain-language.ts";
 import { REAGENTS, spiral } from "./reagents.ts";
-import type { CellKind } from "./xray-kind.ts";
+import type { BloodKind, CellKind } from "./xray-kind.ts";
 import type { ThingLook } from "./xray-target.ts";
 
 export type AtlasGroupId = "alive" | "asleep" | "half" | "lifeless" | "substance";
@@ -23,7 +23,7 @@ export const ATLAS_GROUPS: readonly { id: AtlasGroupId; label: string; note: str
 
 /** What is drawn when the entry is opened in 3D. A sample from a textbook, never a cell of this drop. */
 export type AtlasModel =
-  | { type: "cell"; kind: CellKind; domain: Domain; form?: CellForm; cyst?: boolean; green?: boolean; tail?: boolean; wall?: boolean }
+  | { type: "cell"; kind: CellKind; domain: Domain; form?: CellForm; cyst?: boolean; green?: boolean; tail?: boolean; wall?: boolean; /** Erythrocyte sample with a malaria parasite inside. */ parasite?: boolean }
   | { type: "thing"; look: ThingLook; complex?: boolean };
 
 export type AtlasSowing = { type: "cells"; preset: string } | { type: "virus"; kind: "phage" | VirusKind };
@@ -66,6 +66,33 @@ const LIVING: readonly AtlasEntry[] = [
   alive("jelly", "stinger", "eukaryote", ["Клетка с ядом", "Протист с экструсомами"], ["Стреляет ядовитыми капсулами и отпугивает соседей.", "Роль «яд»: выбрасывает токсин."]),
 ];
 
+/** Plasma cells (PR 22E). They live only in the «Капля крови» mode, so nothing is sown from here. */
+const BLOOD_ORIGIN: Pair = ["Живёт в режиме «Капля крови» (раздел «Капля»): выберите «Плазма крови».", "Только в режиме плазмы крови (вкладка «Капля», профиль «Плазма крови»)."];
+const bloodCell = (id: string, kind: BloodKind, name: Pair, text: Pair, look: { parasite?: boolean } = {}): AtlasEntry => ({
+  id: `blood-${id}`, group: "alive", name, text, model: { type: "cell", kind, domain: "eukaryote", form: kind, ...look }, origin: BLOOD_ORIGIN,
+});
+
+const BLOOD: readonly AtlasEntry[] = [
+  bloodCell("erythrocyte", "erythrocyte", ["Красная клетка крови", "Эритроцит"], ["Вогнутый диск без ядра. Носит кислород по всей капле.", "Двояковогнутый безъядерный эритроцит с гемоглобином."]),
+  bloodCell("infected", "erythrocyte", ["Красная клетка с паразитом", "Эритроцит с плазмодием"], ["Паразит растёт внутри, потом клетка лопается и он ищет новые.", "Стадии: кольцо, трофозоит, шизонт; разрыв клетки и выход мерозоитов."], { parasite: true }),
+  bloodCell("macrophage", "macrophage", ["Большой пожиратель", "Макрофаг"], ["Крупная клетка с отростками. Глотает чужих и показывает их защитникам.", "Фагоцит, представляет антиген лимфоцитам."]),
+  bloodCell("neutrophil", "neutrophil", ["Быстрый пожиратель", "Нейтрофил"], ["Быстро приходит на тревогу и съедает бактерий. Живёт недолго.", "Фагоцит с сегментированным ядром и гранулами."]),
+  bloodCell("helper", "helper", ["Защитник-помощник", "Т-хелпер"], ["Помогает остальным защитникам работать.", "CD4⁺ Т-лимфоцит; поражается вирусом-моделью helperVirus."]),
+  bloodCell("killer", "killer", ["Защитник-убийца", "Т-киллер"], ["Находит заражённые клетки и убивает их.", "CD8⁺ Т-лимфоцит; CAR-T и BiTE направляют его на бласты."]),
+  bloodCell("bcell", "bcell", ["Защитник, делающий метки", "В-лимфоцит"], ["Выпускает метки против врага.", "Производит антитела, блокирующие вход вируса."]),
+  bloodCell("blast", "blast", ["Незрелая клетка (бласт)", "Бласт"], ["Растёт и делится без остановки, закисляет воду вокруг.", "Лейкозный бласт: быстрое деление, гликолиз даже при кислороде."]),
+];
+
+/**
+ * Parts of real blood that the model does not work out. Kept in a list of their own, shown in the same panel,
+ * so the water atlas stays as it was; each one says `absent` and has no 3D and no sowing.
+ */
+export const BLOOD_ABSENT: readonly AtlasEntry[] = [
+  { id: "platelets", group: "lifeless", absent: true, name: ["Тромбоциты", "Тромбоциты"], text: ["Мелкие кусочки клеток. В настоящей крови закрывают раны.", "Безъядерные фрагменты мегакариоцитов, участвуют в гемостазе."], origin: ["В капле их нет: модель их не считает.", "Тромбоциты в модели отсутствуют (см. L009)."] },
+  { id: "clotting", group: "lifeless", absent: true, name: ["Свёртывание крови", "Свёртывание (коагуляция)"], text: ["Белки крови складываются в сеть и закрывают рану.", "Каскад коагуляции с образованием фибрина."], origin: ["В капле крови ничего не свёртывается: модель этого не считает.", "Коагуляция в модели отсутствует (L009)."] },
+  { id: "complement", group: "lifeless", absent: true, name: ["Комплемент", "Система комплемента"], text: ["Белки в крови, которые помогают метить и пробивать чужих.", "Каскад белков плазмы: опсонизация и лизис."], origin: ["В капле крови его нет: модель его не считает.", "Комплемент в модели отсутствует (L009)."] },
+];
+
 const OTHERS: readonly AtlasEntry[] = [
   { id: "cyst-bacterium", group: "asleep", name: ["Спящая бактерия", "Бактерия в покое"], text: ["Свернулась в броню и почти не тратит запас.", "Обратимый покой: обмен снижен, деления нет."], model: { type: "cell", kind: "rod", domain: "prokaryote", cyst: true, wall: true }, origin: ["Появится сама, когда клеткам станет холодно, голодно или солоно.", "Переход в покой при холоде, голоде и осмотическом стрессе."] },
   { id: "cyst-cell", group: "asleep", name: ["Спящая сложная клетка", "Циста эукариота"], text: ["То же самое у клетки с ядром: ядро цело, всё остальное замерло.", "Покой эукариота: ядро сохранено, обмен снижен."], model: { type: "cell", kind: "flagellate", domain: "eukaryote", cyst: true }, origin: ["Появится сама, когда условия станут плохими.", "Те же причины покоя, что и у бактерий."] },
@@ -74,6 +101,7 @@ const OTHERS: readonly AtlasEntry[] = [
   { id: "carrier", group: "half", name: ["Вирус-почтальон", "Трансдуцирующая частица"], text: ["По ошибке унёс кусок ДНК бактерии и отдаст его другой.", "Обобщённая трансдукция: в капсиде ДНК прежнего хозяина."], model: { type: "thing", look: "carrier" }, origin: ["Появляется сама, когда бактерия лопается от вируса.", "Побочный продукт лизиса заражённой клетки."] },
   { id: "enveloped", group: "half", name: ["Вирус в жирной оболочке", "Оболочечный вирус эукариот (A032)"], text: ["Заражает сложные клетки. Выходит по одному и уносит кусок их оболочки.", "Отпочковывается от живой клетки; фаги и он не делят хозяев."], model: { type: "thing", look: "enveloped" }, sow: { type: "virus", kind: "enveloped" } },
   { id: "giant", group: "half", name: ["Гигантский вирус", "Гигантский вирус (A033)"], text: ["Больше иной бактерии. Амёба глотает его, приняв за еду.", "Попадает в клетку при фагоцитозе, выходит лизисом."], model: { type: "thing", look: "giant" }, sow: { type: "virus", kind: "giant" } },
+  { id: "blood-virus", group: "half", name: ["Вирус в крови", "Вирусная частица (модель тропизма)"], text: ["Заходит только в свою клетку крови. Метки из крови мешают ему войти.", "helperVirus входит в Т-хелперы, macrophageVirus в макрофаги; антитела блокируют вход."], model: { type: "thing", look: "particle" }, origin: ["Есть только в режиме «Капля крови», в сценариях с вирусом.", "Режим плазмы крови: заражение вирусом-моделью."] },
   { id: "dna", group: "lifeless", name: ["Обрывок ДНК", "Внеклеточная ДНК"], text: ["Плавает после гибели клетки. Другая может взять его себе.", "Источник генов при трансформации; распадается в воде."], model: { type: "thing", look: "dna" }, origin: ["Остаётся, когда клетка погибает или сама выпускает ДНК.", "Выделяется при лизисе и активно живыми клетками."] },
   { id: "vesicle", group: "lifeless", name: ["Пузырёк с грузом", "Мембранная везикула"], text: ["Капелька в плёнке. Несёт кусочек ДНК и сливается с клеткой.", "Перенос генов везикулами."], model: { type: "thing", look: "vesicle" }, origin: ["Клетки отщипывают такие пузырьки от себя.", "Отпочковывается от живых клеток."] },
   { id: "prion", group: "lifeless", absent: true, name: ["Прион", "Прион"], text: ["Белок, сложенный неправильно. Рядом с ним такие же белки тоже портятся. Ни ДНК, ни оболочки у него нет.", "Инфекционная конформация белка: передаёт свою укладку нормальной форме, нуклеиновой кислоты не содержит."], origin: ["В капле нет: посеять или открыть в 3D нельзя.", "Модель не считает укладку белков, поэтому объекта в капле нет."] },
@@ -83,7 +111,7 @@ const SUBSTANCES: readonly AtlasEntry[] = REAGENTS.filter((r) => r.kind.type ===
   id: `substance-${r.id}`, group: "substance", name: [reagentName(r, false), `${r.label}, ${r.formula}`], text: [reagentRole(r, false), r.role], reagent: r.id,
 }));
 
-export const ATLAS: readonly AtlasEntry[] = [...LIVING, ...OTHERS, ...SUBSTANCES];
+export const ATLAS: readonly AtlasEntry[] = [...LIVING, ...BLOOD, ...OTHERS, ...SUBSTANCES];
 
 /** Null when the entry can be put into the drop now, otherwise the reason. Reads only. */
 export function sowRefusal(world: World, e: AtlasEntry, busy: boolean): string | null {

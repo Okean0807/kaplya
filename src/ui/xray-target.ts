@@ -1,3 +1,4 @@
+import type { Particle } from "../sim/blood/adaptive.ts";
 import type { FreePhage, PhageGenome, VirusKind } from "../sim/microbial/types.ts";
 import type { GeneParcel, Organism, Spore } from "../sim/world/shared.ts";
 import type { World } from "../sim/world.ts";
@@ -6,25 +7,28 @@ import type { World } from "../sim/world.ts";
  * Things in the water that are not living cells. Spores and pieces of DNA have no number in the model, so the X-ray keeps
  * the object itself and never writes to it. The choice lives in the interface, not in the World.
  */
-export type Thing = { kind: "phage"; item: FreePhage } | { kind: "carrier" | "vesicle" | "dna"; item: GeneParcel } | { kind: "spore"; item: Spore };
+export type Thing = { kind: "particle"; item: Particle } | { kind: "phage"; item: FreePhage } | { kind: "carrier" | "vesicle" | "dna"; item: GeneParcel } | { kind: "spore"; item: Spore };
 export type ThingKind = Thing["kind"];
 /** What is drawn: a bacteriophage and the two viruses of complex cells are different bodies of one kind of particle. */
 export type ThingLook = ThingKind | VirusKind;
-export const lookOf = (t: Thing): ThingLook => (t.kind === "phage" ? (t.item.genome.kind ?? "phage") : t.kind);
+export const lookOf = (t: Thing): ThingLook => (t.kind === "particle" ? "particle" : t.kind === "phage" ? (t.item.genome.kind ?? "phage") : t.kind);
 /** Buttons of the X-ray; both kinds of virus shells are under one of them. */
 export type ThingGroup = "phage" | "spore" | "vesicle" | "dna";
 export const THING_GROUPS: readonly ThingGroup[] = ["phage", "spore", "vesicle", "dna"];
-export const groupOf = (kind: ThingKind): ThingGroup => (kind === "carrier" ? "phage" : kind);
+export const groupOf = (kind: ThingKind): ThingGroup => (kind === "carrier" || kind === "particle" ? "phage" : kind);
 
 export function listThings(world: World, group: ThingGroup): Thing[] {
   if (group === "spore") return world.spores.filter((s) => s.life > 0).map((item) => ({ kind: "spore", item }));
   const parcels = world.parcels.filter((p) => p.kind === group && p.life > 0);
   if (group !== "phage") return parcels.map((item) => ({ kind: group, item }));
-  return [...world.microbes.phages.map((item): Thing => ({ kind: "phage", item })), ...parcels.map((item): Thing => ({ kind: "carrier", item }))];
+  return [...world.microbes.phages.map((item): Thing => ({ kind: "phage", item })), ...parcels.map((item): Thing => ({ kind: "carrier", item })), ...particlesOf(world).map((item): Thing => ({ kind: "particle", item }))];
 }
 
+/** Virus particles of the blood (phase 22C); read only. */
+const particlesOf = (world: World): readonly Particle[] => world.blood?.adaptive.particles ?? [];
+
 export function countThings(world: World): Record<ThingGroup, number> {
-  const n = { phage: world.microbes.phages.length, spore: world.spores.length, vesicle: 0, dna: 0 };
+  const n = { phage: world.microbes.phages.length + particlesOf(world).length, spore: world.spores.length, vesicle: 0, dna: 0 };
   for (const p of world.parcels) n[p.kind]++;
   return n;
 }
@@ -43,6 +47,7 @@ export function nearestThing(world: World, group: ThingGroup, x: number, y: numb
 }
 
 export function isPresent(world: World, t: Thing): boolean {
+  if (t.kind === "particle") return particlesOf(world).includes(t.item);
   if (t.kind === "phage") return world.microbes.phages.includes(t.item);
   if (t.kind === "spore") return t.item.life > 0 && world.spores.includes(t.item);
   return t.item.life > 0 && world.parcels.includes(t.item);
@@ -81,6 +86,11 @@ export function thingFate(world: World, w: ThingWatch): ThingFate {
   if (world.time < w.seen || (w.cells.size > 0 && world.orgs.length > 0 && !world.orgs.some((o) => w.cells.has(o)))) return { type: "reloaded" };
   const past = world.time - w.seen + 0.05;
   const near = (o: Organism) => !o.dead && Math.hypot(o.x - thing.item.x, o.y - thing.item.y) < NEAR;
+  if (thing.kind === "particle") {
+    const b = world.blood;
+    const hosts = b ? world.orgs.filter((o) => near(o) && b.adaptive.infected.get(o.id)?.kind === thing.item.kind && b.adaptive.infected.get(o.id)!.elapsed <= past) : [];
+    return hosts.length === 1 ? { type: "infected", cellId: hosts[0]!.id } : { type: hosts.length === 0 ? "decayed" : "unknown" };
+  }
   if (thing.kind === "phage") {
     const hosts = world.orgs.filter((o) => near(o) && o.infection != null && o.infection.elapsed <= past && sameGenome(o.infection.genome, thing.item.genome));
     const gone = w.twins - twinsOf(world, thing);

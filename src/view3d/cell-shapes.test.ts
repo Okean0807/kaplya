@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 import * as THREE from "three";
 import { World } from "../sim/world.ts";
 import { rankCell, rankThing, listThings, stepCell } from "../ui/xray-target.ts";
-import { makeBenchWorld } from "./bench.ts";
+import { makeBenchWorld, makeBloodBenchWorld } from "./bench.ts";
 import { cellShape, INNER, INNER_MAX, shadowShape, trianglesOf } from "./cell-shapes.ts";
-import { collectOrganisms, createOrgFrame, ORG_BUCKETS, recordPoses } from "./data.ts";
+import { collectOrganisms, createOrgFrame, isBloodBucket, ORG_BUCKETS, recordPoses } from "./data.ts";
 import { PoseBuffer } from "./interp.ts";
 import { NEAR_MAX, OrganismLayer } from "./organisms.ts";
 import { QUALITY } from "./quality.ts";
@@ -62,6 +62,29 @@ describe("bodies of the cells in the drop", () => {
       assert.ok(layer.nearCount <= NEAR_MAX);
       assert.ok(drawn(layer) + lamp <= 250_000, `${drawn(layer) + lamp}`);
     }
+    layer.dispose();
+  });
+
+  it("300 plasma cells fit in 250 000 triangles, near or far, and add no draw group to the pond", () => {
+    const w = makeBloodBenchWorld();
+    assert.ok(w.living() >= 290, `${w.living()}`);
+    const poses = new PoseBuffer();
+    recordPoses(w, poses, 0);
+    const frame = createOrgFrame();
+    collectOrganisms(w, poses, 0, frame, 2);
+    const layer = new OrganismLayer(1024, 48, true);
+    const lamp = 6 * frame.count * trianglesOf(shadowShape());
+    for (const eye of [new THREE.Vector3(0, 40, 0), new THREE.Vector3(0, 1, 0)]) {
+      layer.update(frame, 0, eye);
+      assert.ok(drawn(layer) + lamp <= 250_000, `${drawn(layer) + lamp}`);
+    }
+    // at most the six blood groups and the shadows: empty groups cost no call
+    assert.ok(layer.drawCalls <= 6 + 1, `${layer.drawCalls}`);
+    const water = new World(5);
+    recordPoses(water, poses, 0);
+    const pond = createOrgFrame();
+    collectOrganisms(water, poses, 0, pond, 2);
+    for (let i = 0; i < pond.count; i++) assert.ok(!isBloodBucket(pond.bucket[i]!), "a pond cell takes no blood group");
     layer.dispose();
   });
 

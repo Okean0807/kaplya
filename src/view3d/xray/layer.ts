@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { BloodLook } from "../../ui/blood-look.ts";
+import { bloodVisual } from "./blood.ts";
 import { buildCell } from "./cells.ts";
 import type { BodyState } from "../../ui/xray-rest.ts";
 import { wrapCyst } from "./cyst.ts";
@@ -45,6 +47,8 @@ export class XrayLayer {
   private pump: ((phase: number) => void) | null = null;
   private strokes = 0;
   private mates: ((count: number) => void) | null = null;
+  private bloodParts: ((look: BloodLook) => void) | null = null;
+  private blood: BloodLook | null = null;
   private thing: ThingParts | null = null;
   private look: ThingVisual | null = null;
   /** The drawn sting of a virus: null, or its progress 0..1. */
@@ -111,6 +115,7 @@ export class XrayLayer {
       this.live = new LiveParts(shop, at, plan.seed);
       this.pump = at.pump ?? null;
       this.mates = at.mates ?? null;
+      this.bloodParts = at.blood ?? null;
       this.opened = 0;
       this.opening = plan.cyst ? wrapCyst(shop, plan) : null;
     });
@@ -176,8 +181,9 @@ export class XrayLayer {
   }
 
   /** State of the cell to show from now on. */
-  setVisual(v: Visual, body: BodyState) {
-    this.visual = v;
+  setVisual(v: Visual, body: BodyState, blood: BloodLook | null = null) {
+    this.blood = blood;
+    this.visual = blood ? bloodVisual(v, blood) : v;
     this.body = body;
   }
 
@@ -203,6 +209,7 @@ export class XrayLayer {
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
     if (this.body && !dead) this.mates?.(this.body.mates);
+    if (this.blood && !dead) this.bloodParts?.(this.blood);
     if (this.pump && this.body && this.visual && !dead) {
       if (!this.still && !paused) this.strokes += dt * this.visual.pace * pumpRate(this.body.osmotic);
       this.pump(this.still ? 0.4 : this.strokes);

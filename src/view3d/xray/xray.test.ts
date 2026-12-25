@@ -74,6 +74,16 @@ describe("cell section", () => {
     });
   }
 
+  for (const kind of ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast"] as const) {
+    it(`${kind} (plasma): no heavier than the first cells`, () => {
+      const plan = (level: "high" | "low") => planOf(cell("eukaryote", []), level, kind);
+      const high = build(plan("high"));
+      assert.deepEqual(high, build(plan("high")));
+      assert.ok(high.triangles <= FIRST && high.calls < 160, `${high.triangles}, ${high.calls} calls`);
+      assert.ok(build(plan("low")).triangles <= high.triangles);
+    });
+  }
+
   for (const kind of ["archaeon", "yeast"] as const) {
     it(`${kind}: no heavier than the first cells`, () => {
       const plan = (level: "high" | "low") => planOf({ ...cell(kind === "yeast" ? "eukaryote" : "archaea", [locus("speed", 0.9)], 3), children: 9 }, level, kind);

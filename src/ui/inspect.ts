@@ -30,6 +30,7 @@ import {
   type Role,
 } from "../sim/world/shared.ts";
 import type { CellForm } from "../sim/chemistry/phase21.ts";
+import { BLOOD_NAME } from "./blood-look.ts";
 import { lightLevelAt } from "../sim/world/views.ts";
 import type { World } from "../sim/world.ts";
 
@@ -151,7 +152,7 @@ export type CellDetails = {
   role: Role;
   roleLabel: string;
   domain: Domain;
-  /** Yeast only. */
+  /** Yeast and plasma cells. */
   form?: CellForm;
   domainLabel: string;
   hue: number;
@@ -444,7 +445,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
     roleLabel: ROLE_LABEL[role],
     domain,
     ...(o.form ? { form: o.form } : {}),
-    domainLabel: o.form === "yeast" ? "Эукариот, дрожжи" : DOMAIN_LABEL[domain],
+    domainLabel: o.form === "yeast" ? "Эукариот, дрожжи" : o.form && o.form in BLOOD_NAME ? BLOOD_NAME[o.form as keyof typeof BLOOD_NAME][1] : DOMAIN_LABEL[domain],
     hue: o.hue,
     generation: o.generation,
     children: o.children,

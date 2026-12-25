@@ -1,14 +1,16 @@
 import type { World } from "../sim/world.ts";
 import { energyShare } from "./cell-condition.ts";
 import type { CellDetails } from "./inspect.ts";
-import type { CellPart } from "./xray-parts.ts";
+import type { BloodPart, CellPart } from "./xray-parts.ts";
+import { readBloodLook, type BloodLook } from "./blood-look.ts";
+import { BLOOD_CARDS, BLOOD_NOT_COUNTED } from "./blood-cards.ts";
 import { readBody, type BodyState } from "./xray-rest.ts";
 import { readXrayState, type XrayState } from "./xray-state.ts";
 
 type Pair = readonly [plain: string, science: string];
 
 /** Live numbers of one cell for its cards. */
-export type CellFacts = { s: XrayState; d: CellDetails; body: BodyState; sated: boolean };
+export type CellFacts = { s: XrayState; d: CellDetails; body: BodyState; sated: boolean; blood?: BloodLook };
 
 type Card = {
   what: Pair;
@@ -48,7 +50,7 @@ const wallNow = ({ d }: CellFacts): Pair => {
 };
 const hurtNow = ({ s, d }: CellFacts): Pair => [s.damage < 0.01 ? "Ран нет." : `Клетка ранена на ${pct(s.damage)}.`, `Окислительное повреждение ${d.physiology.damage.toFixed(2)}, это ${pct(s.damage)} от летального.`];
 
-const CARDS: Record<CellPart, Card> = {
+const CARDS: Record<Exclude<CellPart, BloodPart>, Card> = {
   biofilm: {
     what: ["Слизь, которую клетки на стекле делают вместе. Она держит и защищает всех.", "Матрикс биоплёнки: полисахариды, белки и внеклеточная ДНК."],
     now: ({ d }) => [d.attached ? `Клетка сидит на стекле. ${d.quorumOn ? "Соседей хватает: слизи делают больше." : "Соседей мало: слизи делают меньше."}` : "Клетка уже отцепилась.", `Прикреплена: ${d.attached ? "да" : "нет"}, кворум: ${d.quorumOn ? "есть" : "нет"}, ЭПС в среде ${d.medium.eps.toFixed(3)}.`],
@@ -310,20 +312,29 @@ const CARDS: Record<CellPart, Card> = {
 export function readCellFacts(world: World, d: CellDetails): CellFacts | null {
   const s = readXrayState(world, d);
   const o = world.find(d.id);
-  return s && o ? { s, d, body: readBody(o), sated: o.sated > 0 } : null;
+  if (!s || !o) return null;
+  const blood = readBloodLook(world, d.id);
+  return { s, d, body: readBody(o), sated: o.sated > 0, ...(blood ? { blood } : {}) };
 }
 
 export const NOT_COUNTED = "Модель отдельно не считает эту часть.";
 
 /** Card of a part: what it is, what it does in this very cell, what happens without it. */
 export function cellCard(part: CellPart, f: CellFacts, science: boolean): PartCard {
-  const c = CARDS[part];
   const i = science ? 1 : 0;
+  if (f.blood || !(part in CARDS)) {
+    const b = BLOOD_CARDS[part];
+    // parts that no plasma cell draws keep the textbook text of the water card, without its live line
+    const text = b ?? CARDS[part as keyof typeof CARDS];
+    const live = b?.now && f.blood ? b.now(f.blood)[i] : null;
+    return { what: text.what[i], now: live ?? BLOOD_NOT_COUNTED[i], live: live != null, broken: text.broken[i], fromModel: b ? live != null && b.from === "model" : false };
+  }
+  const c = CARDS[part as keyof typeof CARDS];
   return { what: c.what[i], now: c.now?.(f)[i] ?? NOT_COUNTED, live: c.now != null, broken: c.broken[i], fromModel: c.from === "model" };
 }
 
 /** The same card without a living cell: a sample from a textbook. */
-export function sampleCellCard(part: CellPart, science: boolean): { what: string; broken: string } {
-  const c = CARDS[part];
+export function sampleCellCard(part: CellPart, science: boolean, blood = false): { what: string; broken: string } {
+  const c = (blood ? BLOOD_CARDS[part] : undefined) ?? (part in CARDS ? CARDS[part as keyof typeof CARDS] : BLOOD_CARDS[part]!);
   return { what: c.what[science ? 1 : 0], broken: c.broken[science ? 1 : 0] };
 }

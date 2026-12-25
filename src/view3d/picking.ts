@@ -1,4 +1,4 @@
-import { DEAD_BUCKET, type OrgFrame } from "./data.ts";
+import { isDeadAt, type OrgFrame } from "./data.ts";
 import type { Vec3 } from "./units.ts";
 
 /**
@@ -10,7 +10,7 @@ export function pickOrganism(frame: OrgFrame, o: Vec3, d: Vec3, minRadius: numbe
   let best = -1;
   let bestT = Infinity;
   for (let i = 0; i < frame.count; i++) {
-    if (!includeDead && frame.bucket[i] === DEAD_BUCKET) continue;
+    if (!includeDead && isDeadAt(frame, i)) continue;
     const r = Math.max(frame.radius[i]! * 1.35, minRadius);
     const lx = frame.x[i]! - o.x;
     const ly = frame.y[i]! - o.y;

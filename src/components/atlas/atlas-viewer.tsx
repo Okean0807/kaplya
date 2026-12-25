@@ -5,6 +5,7 @@ import { useScience } from "@/components/science-context";
 import type { World } from "@/sim/world";
 import type { AtlasEntry, AtlasModel } from "@/ui/atlas";
 import { sampleCellCard } from "@/ui/xray-cards";
+import { isBloodKind } from "@/ui/xray-kind";
 import { isCellPart, partName, type PartId, type ThingPart } from "@/ui/xray-parts";
 import { sampleThingCard } from "@/ui/xray-things";
 import { openSample, type SampleView } from "@/view3d/sample-view";
@@ -71,7 +72,7 @@ export default function AtlasViewer({ world, entry, isBusy, onDropChanged, onClo
 
   useEffect(() => viewRef.current?.setPart(part), [part]);
 
-  const card = part ? (isCellPart(part) ? sampleCellCard(part, science) : sampleThingCard(part as ThingPart, science)) : null;
+  const card = part ? (isCellPart(part) ? sampleCellCard(part, science, entry.model.type === "cell" && isBloodKind(entry.model.kind)) : sampleThingCard(part as ThingPart, science)) : null;
   const i = science ? 1 : 0;
   return (
     <dialog
@@ -87,7 +88,7 @@ export default function AtlasViewer({ world, entry, isBusy, onDropChanged, onClo
         <header className="flex shrink-0 items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 id="atlas-title" className="font-display text-lg leading-tight">
-              {entry.name[i]} <span className="ml-1 rounded-full border border-dashed border-mist/50 px-2 py-0.5 align-middle font-sans text-[11px]">Из учебника</span>
+              {entry.name[i]} <span className="ml-1 rounded-full border border-dashed border-mist/50 px-2 py-0.5 align-middle font-sans text-[11px] whitespace-nowrap">Из учебника</span>
             </h2>
             <p className="text-xs text-muted">Рисунок-образец, а не клетка из вашей капли. Капля на паузе.</p>
           </div>
