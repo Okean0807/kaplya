@@ -6,6 +6,7 @@ import { LiveParts } from "./live.ts";
 import { partsIn, pickZone } from "./parts.ts";
 import type { PartId } from "../../ui/xray-parts.ts";
 import { Workshop } from "./paint.ts";
+import { isWalled, zonesNow } from "./symptoms.ts";
 import { planKey, type CellPlan } from "./plan.ts";
 import { buildThing } from "./thing.ts";
 import type { ThingParts, ThingPlan, ThingVisual } from "./thing-plan.ts";
@@ -14,8 +15,8 @@ import type { Visual } from "./visual.ts";
 const BEHIND_SCALE = 0.4;
 const BEHIND_EVERY = 4;
 const SHADOW_EVERY = 6;
-/** Strokes of the water pump in a second: the more water presses in, the more often. */
-export const pumpRate = (osmotic: number) => 0.12 + osmotic * 0.6;
+/** Strokes of the water pump in a second. Salty water draws the water out of the cell, so there is less to pump. */
+export const pumpRate = (salt: number) => 0.4 - 0.33 * salt;
 const STING_SECONDS = 5;
 /** Moment of the sting that says most in one still picture. */
 const STILL_STING = 0.7;
@@ -137,6 +138,7 @@ export class XrayLayer {
     this.built = key;
     this.shop = new Workshop();
     build(this.shop);
+    this.shop.walled = isWalled(this.shop.zones);
     this.scene.add(this.shop.group);
   }
 
@@ -170,7 +172,7 @@ export class XrayLayer {
     this.shop.group.updateMatrixWorld();
     const slack = touch * 2 * c.ray.origin.length() * Math.tan((this.camera.fov * Math.PI) / 360);
     c.ray.applyMatrix4(this.inverse.copy(this.shop.group.matrixWorld).invert());
-    return pickZone(this.shop.zones, c.ray.origin, c.ray.direction.normalize(), slack);
+    return pickZone(zonesNow(this.shop.zones, this.shop.uniforms.signs), c.ray.origin, c.ray.direction.normalize(), slack);
   }
 
   /** State of the cell to show from now on. */
@@ -197,6 +199,7 @@ export class XrayLayer {
     const turn = Math.atan2(Math.sin(pose.yaw - this.yaw), Math.cos(pose.yaw - this.yaw));
     this.yaw += turn * Math.min(1, dt * 1.6);
     shop.group.rotation.y = this.yaw;
+    shop.uniforms.uYaw.value = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
     if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
     if (this.body && !dead) this.mates?.(this.body.mates);

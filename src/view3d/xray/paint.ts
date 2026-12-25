@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { PartId } from "../../ui/xray-parts.ts";
 import type { Zone } from "./parts.ts";
+import { FRAGMENT_HEAD, healthy, lookFragment, roleOf, STORE_VERTEX, TEAR_FRAGMENT, VERTEX_HEAD, vertexBody, type SymptomUniforms } from "./symptoms.ts";
 import type { Channel } from "./visual.ts";
 
 /** Uniforms shared by every material of one section. */
-export type XrayUniforms = { uTime: { value: number }; uFade: { value: number }; uDim: { value: number }; uPulse: { value: number }; levels: Record<Channel | "life", { value: number }> };
+export type XrayUniforms = { uTime: { value: number }; uFade: { value: number }; uDim: { value: number }; uPulse: { value: number }; uYaw: { value: number }; signs: SymptomUniforms; levels: Record<Channel | "life", { value: number }> };
 
 export type Paint = {
   color: number;
@@ -38,11 +39,15 @@ export class Workshop {
   /** Everything made from now on belongs to this part. */
   part: PartId | undefined;
   readonly zones: Zone[] = [];
+  /** The body has a firm coat; known when the section is built, before its first frame. */
+  walled = false;
   readonly uniforms: XrayUniforms = {
     uTime: { value: 0 },
     uFade: { value: 0 },
     uDim: { value: 0 },
     uPulse: { value: 0 },
+    uYaw: { value: 0 },
+    signs: healthy(),
     levels: { power: { value: 1 }, leaf: { value: 1 }, ribosome: { value: 1 }, peroxisome: { value: 1 }, slime: { value: 1 }, life: { value: 1 } },
   };
   private readonly picks = new Map<PartId, { value: number }>();
@@ -98,6 +103,8 @@ export class Workshop {
     const beat = p.beat ?? 0;
     const channel = p.channel;
     const pick = this.pickOf(p.part);
+    const role = roleOf(p.part);
+    const none = { value: 0 };
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = this.uniforms.uTime;
       sh.uniforms.uFade = this.uniforms.uFade;
@@ -105,9 +112,20 @@ export class Workshop {
       sh.uniforms.uPulse = this.uniforms.uPulse;
       sh.uniforms.uPick = pick;
       sh.uniforms.uLevel = channel ? this.uniforms.levels[channel] : { value: 1 };
+      const { signs } = this.uniforms;
+      sh.uniforms.uYaw = this.uniforms.uYaw;
+      sh.uniforms.uSqueeze = role.coat && this.walled ? none : signs.squeeze;
+      sh.uniforms.uStrain = signs.strain;
+      sh.uniforms.uStores = signs.stores;
+      sh.uniforms.uHunger = signs.hunger;
+      sh.uniforms.uCold = signs.cold;
+      sh.uniforms.uMurk = signs.murk;
+      sh.uniforms.uTear = signs.tear;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`).replace("#include <project_vertex>", vertexBody(role));
+      if (role.store) sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>\n${STORE_VERTEX}`);
+      if (role.skin) sh.fragmentShader = sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\n${TEAR_FRAGMENT}`);
       if (wave > 0) {
         sh.vertexShader = sh.vertexShader
-          .replace("#include <common>", "#include <common>\nuniform float uTime;")
           .replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
@@ -119,7 +137,6 @@ export class Workshop {
       if (beat > 0) {
         // neighbours beat a little later: a wave runs over the cell
         sh.vertexShader = sh.vertexShader
-          .replace("#include <common>", "#include <common>\nuniform float uTime;")
           .replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
@@ -130,7 +147,7 @@ export class Workshop {
           );
       }
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform float uLevel;\nuniform float uDim;\nuniform float uPick;\nuniform float uPulse;")
+        .replace("#include <common>", "#include <common>\nuniform float uFade;\nuniform float uLevel;\nuniform float uDim;\nuniform float uPick;\nuniform float uPulse;\n" + FRAGMENT_HEAD)
         .replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
@@ -141,12 +158,13 @@ export class Workshop {
         .replace(
           "#include <dithering_fragment>",
           `#include <dithering_fragment>
+          ${lookFragment(role)}
           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))) * 0.55, uFade);
           gl_FragColor.rgb *= 1.0 - 0.66 * uDim * (1.0 - uPick);
           gl_FragColor.rgb += uDim * uPick * ${p.part ? "1.0" : "0.0"} * (gl_FragColor.rgb * 0.18 + vec3(0.03, 0.05, 0.045) + edge * 0.25) * (1.0 + 0.5 * sin(uPulse * 3.5));`,
         );
     };
-    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}|${beat}|${channel === "slime" ? "slime" : channel ? "organelle" : "none"}|${p.part ? 1 : 0}`;
+    m.customProgramCacheKey = () => `kaplya-xray|${rim}|${wave}|${beat}|${channel === "slime" ? "slime" : channel ? "organelle" : "none"}|${p.part ? 1 : 0}|${Object.values(role).map(Number).join("")}`;
     this.paints.set(key, m);
     return m;
   }
