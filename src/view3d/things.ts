@@ -1,7 +1,9 @@
 import type { World } from "../sim/world.ts";
+import { listSpecks, sortHits, type Hit, type Target } from "../ui/hit-list.ts";
 import { listThings, THING_GROUPS, type Thing } from "../ui/xray-target.ts";
-import { placeParticle } from "./data.ts";
-import { capOf, type Vec3 } from "./units.ts";
+import { DEAD_BUCKET, placeParticle, type OrgFrame } from "./data.ts";
+import { UM_PER_WORLD } from "../sim/physics/units.ts";
+import { capOf, umToScene, type Vec3 } from "./units.ts";
 
 /** Size of the drawing in the drop: a virus is far smaller than a cell, so the drawing has no common scale with it. */
 export const THING_RADIUS = 0.12;
@@ -28,4 +30,34 @@ export function pickThing(world: World, o: Vec3, d: Vec3, px: number, reachPx: n
     }
   }
   return best;
+}
+
+/** Everything near a ray, measured on the screen; the cells are taken where the picture shows them. */
+export function hitsAlong(world: World, frame: OrgFrame, o: Vec3, d: Vec3, px: number): Hit[] {
+  const all: Hit[] = [];
+  const p: Vec3 = { x: 0, y: 0, z: 0 };
+  const cap = capOf(world.droplet);
+  const add = (target: Target, x: number, y: number, z: number, r: number) => {
+    const lx = x - o.x;
+    const ly = y - o.y;
+    const lz = z - o.z;
+    const t = lx * d.x + ly * d.y + lz * d.z;
+    if (t > 0) all.push({ target, off: Math.sqrt(Math.max(0, lx * lx + ly * ly + lz * lz - t * t)) / (t * px), r: r / (t * px) });
+  };
+  for (let i = 0; i < frame.count; i++) {
+    if (frame.bucket[i] !== DEAD_BUCKET) add({ type: "cell", id: frame.id[i]! }, frame.x[i]!, frame.y[i]!, frame.z[i]!, frame.radius[i]!);
+  }
+  for (const g of THING_GROUPS) {
+    for (const thing of listThings(world, g)) {
+      placeThing(world, thing, p);
+      add({ type: "thing", thing }, p.x, p.y, p.z, 0);
+    }
+  }
+  for (const speck of listSpecks(world)) {
+    const { item, kind } = speck;
+    const cloud = kind === "toxin" || kind === "puff";
+    placeParticle(cap, cloud ? "mineral" : kind, item.x, item.y, p);
+    add({ type: "speck", speck }, p.x, p.y, p.z, cloud && "r" in item ? umToScene(item.r * UM_PER_WORLD) : 0);
+  }
+  return sortHits(all);
 }

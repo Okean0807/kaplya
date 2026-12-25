@@ -46,11 +46,12 @@ import { planOf } from "./xray/plan.ts";
 import { kindOf, type CellKind } from "../ui/xray-kind.ts";
 import { visualOf } from "./xray/visual.ts";
 import { readXrayState } from "../ui/xray-state.ts";
-import { pickOrganism, pixelWorldSize } from "./picking.ts";
+import { pixelWorldSize } from "./picking.ts";
 import { isPresent, type Thing } from "../ui/xray-target.ts";
 import { readBody } from "../ui/xray-rest.ts";
 import { readThingFacts } from "../ui/xray-things.ts";
-import { pickThing, placeThing, THING_RADIUS } from "./things.ts";
+import type { Hit } from "../ui/hit-list.ts";
+import { hitsAlong, placeThing, THING_RADIUS } from "./things.ts";
 import { thingPlanOf, thingVisualOf } from "./xray/thing-plan.ts";
 import type { PartId } from "../ui/xray-parts.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
@@ -64,10 +65,8 @@ export type View3DOptions = {
   onPoint: (p: { x: number; y: number }, fromMove: boolean) => void;
   /** Dosing zone to draw under the cursor, or null. Asked once per rendered frame. */
   getDosePreview?: () => DosePreview3D | null;
-  /** Optional double-click on a cell (selects and focuses in microscope close-up). */
-  onDoubleClickCell?: (p: { x: number; y: number }) => void;
-  /** Double click on a virus, a spore or a piece of DNA. */
-  onDoubleClickThing?: (t: Thing) => void;
+  /** A tap or a double click with an empty hand: the objects near it, the best first. */
+  onTap?: (hits: Hit[], twice: boolean) => void;
   /** A tap in the X-ray: the part under it, or null beside all parts. */
   onPickPart?: (part: PartId | null) => void;
   /** Free pixels taken by the host's top and bottom panels. */
@@ -429,33 +428,25 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     return { x: w.x, y: w.y };
   };
 
-  const pickCellHit = (
-    clientX: number,
-    clientY: number,
-  ): { world: { x: number; y: number }; scene: { x: number; y: number; z: number } } | null => {
+  /** Objects near a point of the screen, the one under the finger first. */
+  const hitsUnder = (clientX: number, clientY: number): Hit[] => {
     const ray = rayAt(clientX, clientY);
-    const dist = rig.camera.position.distanceTo(rig.controls.target);
-    const minR = pixelWorldSize(dist, (rig.camera.fov * Math.PI) / 180, height) * 14;
-    const slot = pickOrganism(orgFrame, ray.origin, ray.direction, minR);
-    if (slot < 0) return null;
-    const sx = orgFrame.x[slot]!;
-    const sy = orgFrame.y[slot]!;
-    const sz = orgFrame.z[slot]!;
-    // the picture may lag behind the model for a moment, so the model is asked with its own coordinates
-    const w = world.find(orgFrame.id[slot]!) ?? sceneToWorld(sx, sy, sz);
-    return { world: { x: w.x, y: w.y }, scene: { x: sx, y: sy, z: sz } };
+    return hitsAlong(world, orgFrame, ray.origin, ray.direction, pixelWorldSize(1, (rig.camera.fov * Math.PI) / 180, height));
   };
 
+  /** The picture may lag behind the model for a moment, so the tool gets the place that the model knows. */
   const pickCell = (clientX: number, clientY: number): { x: number; y: number } | null => {
-    return pickCellHit(clientX, clientY)?.world ?? null;
+    for (const h of hitsUnder(clientX, clientY)) {
+      const cell = h.target.type === "cell" ? world.find(h.target.id) : null;
+      if (cell) return { x: cell.x, y: cell.y };
+    }
+    return null;
   };
 
   const pickPart = (clientX: number, clientY: number, touchPx: number): PartId | null => {
     rayAt(clientX, clientY);
     return xray && xrayCell != null ? xray.pick(ndc, touchPx / height) : null;
   };
-
-  const FAR = { x: -1e5, y: -1e5 };
 
   const onDown = (e: PointerEvent) => {
     pointers.add(e.pointerId);
@@ -495,8 +486,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (was && count === 1 && !panSpace && xrayOn && performance.now() - was.t < 600) {
       opts.onPickPart?.(pickPart(e.clientX, e.clientY, e.pointerType === "touch" ? 14 : 6));
     } else if (was && count === 1 && !panSpace && !xrayOn && performance.now() - was.t < 600) {
-      const p = pickCell(e.clientX, e.clientY) ?? worldFromRay(e.clientX, e.clientY);
-      opts.onPoint(p ?? FAR, false);
+      opts.onTap?.(hitsUnder(e.clientX, e.clientY), false);
     }
   };
   const onCancel = (e: PointerEvent) => {
@@ -508,17 +498,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (opts.getTool() !== "watch") return;
     // two quick taps on the section choose a part, not a cell hidden behind it
     if (xrayOn && pickPart(e.clientX, e.clientY, 6)) return;
-    const hit = pickCellHit(e.clientX, e.clientY);
-    // a cell is chosen first; a thing beside it needs an exact click
-    const ray = rayAt(e.clientX, e.clientY);
-    const near = pickThing(world, ray.origin, ray.direction, pixelWorldSize(1, (rig.camera.fov * Math.PI) / 180, height), hit ? 5 : 14);
-    if (near && opts.onDoubleClickThing) {
-      opts.onDoubleClickThing(near.thing);
-      return;
-    }
-    if (!hit) return;
-    opts.onDoubleClickCell?.(hit.world);
-    if (!xrayOn) rig.focusPoint(hit.scene, MICROSCOPE_DISTANCE_3D);
+    opts.onTap?.(hitsUnder(e.clientX, e.clientY).filter((h) => !(xrayOn && h.target.type === "cell" && h.target.id === xrayCell)), true);
   };
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   canvas.addEventListener("pointerdown", onDown);

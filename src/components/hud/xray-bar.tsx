@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useScience } from "@/components/science-context";
 import type { Domain } from "@/sim/chemistry/phase12";
 import type { CellForm } from "@/sim/chemistry/phase21";
@@ -20,6 +20,7 @@ export function XrayBar({
   counts,
   onPick,
   onNext,
+  onStep,
   onStand,
   onClose,
 }: {
@@ -30,6 +31,8 @@ export function XrayBar({
   counts: Record<ThingGroup, number>;
   onPick: (g: ThingGroup | "cell") => void;
   onNext: () => void;
+  /** The next or the previous object of the same kind. */
+  onStep: (dir: 1 | -1) => void;
   /** Only without WebGL2: opens the flat drawing of a cell. */
   onStand?: () => void;
   onClose: () => void;
@@ -71,6 +74,22 @@ export function XrayBar({
         <button type="button" onClick={onNext} className="h-10 shrink-0 rounded-xl bg-biolume px-3 text-xs font-medium text-biolume-ink">
           {next}
         </button>
+      ) : null}
+      {!ended && (thing ? counts[groupOf(thing.thing.kind)] > 1 : cell) ? (
+        <div className="flex shrink-0" role="group" aria-label="Другой объект того же вида">
+          {([-1, 1] as const).map((dir) => (
+            <button
+              key={dir}
+              type="button"
+              onClick={() => onStep(dir)}
+              title={dir < 0 ? "Предыдущий" : "Следующий"}
+              aria-label={dir < 0 ? "Предыдущий" : "Следующий"}
+              className="flex h-10 w-9 items-center justify-center rounded-xl text-mist hover:bg-line"
+            >
+              {dir < 0 ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />}
+            </button>
+          ))}
+        </div>
       ) : null}
       {onStand && !ended && !thing ? (
         <button type="button" onClick={onStand} className="h-10 shrink-0 rounded-xl border border-line/70 px-3 text-xs text-mist hover:bg-line">

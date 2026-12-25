@@ -97,3 +97,20 @@ export function thingFate(world: World, w: ThingWatch): ThingFate {
   const young = world.orgs.filter((o) => near(o) && !w.cells.has(o) && o.bornAt >= w.seen && o.generation === s.generation && o.domain === s.domain && o.photo === s.genome.photo && o.armor === s.genome.armor);
   return young.length === 1 ? { type: "hatched", cellId: young[0]!.id } : { type: "unknown" };
 }
+
+/** The next (1) or the previous (-1) one of a list that closes into a ring; the list may change between two steps. */
+export function stepIn<T>(list: readonly T[], at: number, dir: 1 | -1): T | null {
+  if (list.length === 0) return null;
+  if (at < 0) return list[dir === 1 ? 0 : list.length - 1]!;
+  return list[(at + dir + list.length) % list.length]!;
+}
+
+export function stepThing(world: World, t: Thing, dir: 1 | -1): Thing | null {
+  const list = listThings(world, groupOf(t.kind));
+  return stepIn(list, list.findIndex((x) => x.item === t.item), dir);
+}
+
+export function stepCell(world: World, id: number | null, dir: 1 | -1): number | null {
+  const ids = world.orgs.filter((o) => !o.dead).map((o) => o.id).sort((a, b) => a - b);
+  return stepIn(ids, id == null ? -1 : ids.indexOf(id), dir);
+}
