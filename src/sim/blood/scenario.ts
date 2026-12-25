@@ -43,7 +43,7 @@ export function diseaseFingerprint(steps?: number): string {
   return fnv1a(JSON.stringify(capture(diseaseScenario(steps))));
 }
 
-/** Phase 22C: 12 erythrocytes, 5 macrophages, 3 neutrophils, 13 lymphocytes, 120 bacteria, HIV-1 and Ebola particles. */
+/** Phase 22C: 12 erythrocytes, 5 macrophages, 3 neutrophils, 13 lymphocytes, 120 bacteria, helperVirus and macrophageVirus particles. */
 export function adaptiveScenario(steps: number = BLOOD_ADAPTIVE_STEPS): World {
   const w = new World(BLOOD_FINGERPRINT_SEED);
   enableBlood(w);
@@ -54,8 +54,8 @@ export function adaptiveScenario(steps: number = BLOOD_ADAPTIVE_STEPS): World {
   for (let i = 0; i < 4; i++) addLymph(w, "killer");
   for (let i = 0; i < 4; i++) addLymph(w, "bcell");
   infectBacteria(w, 120);
-  releaseVirus(w, "hiv", 24);
-  releaseVirus(w, "ebola", 3);
+  releaseVirus(w, "helperVirus", 24);
+  releaseVirus(w, "macrophageVirus", 3);
   w.markBooks();
   for (let i = 0; i < steps; i++) w.step(BLOOD_FINGERPRINT_DT);
   return w;

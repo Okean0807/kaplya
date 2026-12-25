@@ -42,7 +42,7 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     domain: "prokaryote",
     form: "bacterium",
   },
-  /** T helper (CD4+): the cell that lets the killers and the B cells work. The only gate HIV-1 enters by (A053). */
+  /** T helper (CD4+): the cell that lets the killers and the B cells work. The only gate helperVirus enters by (A053). */
   helper: {
     genome: finishGenome({ photo: 0, speed: 0.2, sense: 0.5, size: 0.33, armor: 0.05, life: 1, mutate: 0, hue: 268 }),
     domain: "eukaryote",

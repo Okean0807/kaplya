@@ -21,7 +21,7 @@ export const CYTOKINE_DECAY = 0.06;
 export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900 };
 /**
  * Phase 22C (A055). T helpers prime the phagocytes. `vigor` 0..1 follows the able helpers (adaptive.ts). At 0 (no helpers: the
- * depleted blood of 22B, or late HIV-1) a phagocyte crawls by the cytokine gradient and meets its prey by chance, exactly as in 22B.
+ * depleted blood of 22B, or late helperVirus) a phagocyte crawls by the cytokine gradient and meets its prey by chance, exactly as in 22B.
  * At 1 it goes straight at a foreign cell it can see and swallows it at the rate below. A full phagocyte does not swallow more.
  */
 export const PHAGOCYTE_SIGHT: Record<Phagocyte, number> = { macrophage: 130, neutrophil: 200 };
