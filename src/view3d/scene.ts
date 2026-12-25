@@ -5,6 +5,7 @@ import { fieldVolume, type FieldVolume } from "../sim/world/views.ts";
 import type { World } from "../sim/world.ts";
 import { CameraRig, type ViewPreset } from "./camera.ts";
 import {
+  damp,
   magnification3D,
   MICROSCOPE_DISTANCE_3D,
   umPerPixel3D,
@@ -27,6 +28,7 @@ import {
 import { DropletMesh } from "./droplet.ts";
 import { FieldSlice } from "./fields.ts";
 import { Capture } from "./capture.ts";
+import { Glide } from "./glide.ts";
 import { PoseBuffer } from "./interp.ts";
 import { effectActive, effectAvailable, EFFECTS, loadSettings, saveSettings, TRACERS, VOLUME_STEPS, type CellScale, type EffectId, type Settings } from "./effects.ts";
 import { isMode, MODES, type MicroscopeMode } from "./microscope.ts";
@@ -218,6 +220,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let xrayThing: Thing | null = null;
   /** Chosen when the cell is opened; it stays even if the genes change under the eyes of the reader. */
   let xrayKind: CellKind | null = null;
+  /** Detail of the open section; the automatic quality must not rebuild it under the eyes of the reader. */
+  let xrayLevel: QualityLevel = "medium";
   let xrayPart: PartId | null = null;
   const xrayPose: XrayPose = { x: 0, y: 0, z: 0, yaw: 0, radius: 0 };
   const thingAt = { x: 0, y: 0, z: 0 };
@@ -242,6 +246,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let cut = false;
 
   const poses = new PoseBuffer();
+  const glide = new Glide();
+  const shownAt = { x: 0, y: 0, z: 0 };
   const orgFrame = createOrgFrame();
   const partFrame = createParticleFrame();
   const lightFrame: LightFrame = { x: 0, y: 0, z: 0, power: 1, weather: "clear", season: "spring" };
@@ -348,6 +354,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
 
   const sectionDistance = () => xrayPose.radius * xrayDistance((rig.camera.fov * Math.PI) / 180, width, height, opts.getInsets());
   let insetKey = "";
+  /** Shift of the picture into the free part of the screen, px; it moves smoothly when a panel opens. */
+  let shift = 0;
+  const freeShare = () => {
+    const ins = opts.getInsets();
+    return Math.max(0.2, (height - ins.top - ins.bottom) / Math.max(1, height));
+  };
+  const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let laidOut = false;
   const resize = () => {
     const r = host.getBoundingClientRect();
     width = Math.max(1, Math.round(r.width));
@@ -356,22 +370,27 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     rig.resize(width, height);
     applyQuality();
     insetKey = "";
+    // the host is hidden while the scene is built: its first real size is the one to fit the drop into
+    rig.keepFramed(droplet.cap.a * SCENE_PER_UM, width / height, freeShare(), !laidOut);
+    if (width > 1 && height > 1) laidOut = true;
   };
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   resize();
-  rig.fit(droplet.cap.a * SCENE_PER_UM, width / height);
+  rig.fit(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
   rig.home(true);
 
   const applyInsets = () => {
     const ins = opts.getInsets();
+    const want = (ins.top - ins.bottom) / 2;
     const key = `${width}x${height}:${ins.top}:${ins.bottom}`;
-    if (key === insetKey) return;
-    insetKey = key;
-    const shift = (ins.top - ins.bottom) / 2;
-    rig.camera.setViewOffset(width, height, 0, -shift, width, height);
+    if (key === insetKey && shift === want) return;
     // a card opened or closed over the section: fit it into the free part again
-    if (xrayOn && xrayCell != null) rig.focusPoint(xrayPose, sectionDistance());
+    if (key !== insetKey && xrayOn && xrayCell != null) rig.refit(sectionDistance());
+    const first = insetKey === "";
+    insetKey = key;
+    shift = first || still || Math.abs(want - shift) < 0.5 ? want : damp(shift, want, 10, lastDt);
+    rig.camera.setViewOffset(width, height, 0, -shift, width, height);
   };
 
   // --- pointer handling for tools and selection ---------------------------------------------
@@ -422,7 +441,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const sx = orgFrame.x[slot]!;
     const sy = orgFrame.y[slot]!;
     const sz = orgFrame.z[slot]!;
-    const w = sceneToWorld(sx, sy, sz);
+    // the picture may lag behind the model for a moment, so the model is asked with its own coordinates
+    const w = world.find(orgFrame.id[slot]!) ?? sceneToWorld(sx, sy, sz);
     return { world: { x: w.x, y: w.y }, scene: { x: sx, y: sy, z: sz } };
   };
 
@@ -573,6 +593,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       xrayPart = null;
       xrayPlanAt = -1;
       xrayKind = null;
+      xrayLevel = level;
       xrayStateAt = -1;
       xray.reset();
       rig.focusSection(xrayPose, sectionDistance());
@@ -584,7 +605,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       if (details && (xrayPlanAt < 0 || t - xrayPlanAt > 1)) {
         xrayPlanAt = t;
         xrayKind ??= kindOf(details);
-        xray.setPlan(planOf(details, level, xrayKind));
+        xray.setPlan(planOf(details, xrayLevel, xrayKind));
       }
       if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!, details!.position.neighbors42));
     }
@@ -597,6 +618,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       xrayCell = THING_SLOT;
       xrayPart = null;
       xrayStateAt = -1;
+      xrayLevel = level;
       xrayDead = false;
       xray.reset();
       placeThing(world, thing, xrayPose);
@@ -611,7 +633,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     xrayPose.z += (thingAt.z - xrayPose.z) * k;
     if (xrayStateAt < 0 || t - xrayStateAt > 0.2) {
       xrayStateAt = t;
-      xray.setThing(thingPlanOf(thing, thingSeed, level), thingVisualOf(readThingFacts(world, thing)));
+      xray.setThing(thingPlanOf(thing, thingSeed, xrayLevel), thingVisualOf(readThingFacts(world, thing)));
     }
   };
 
@@ -621,6 +643,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     applySubstrateVisuals();
     recordPoses(world, poses, t);
     collectOrganisms(world, poses, t, orgFrame, settings.cellScale);
+    glide.begin(world.time, lastDt);
+    for (let i = 0; i < orgFrame.count; i++) {
+      glide.show(orgFrame.id[i]!, orgFrame.x[i]!, orgFrame.y[i]!, orgFrame.z[i]!, orgFrame.radius[i]!, shownAt);
+      orgFrame.x[i] = shownAt.x;
+      orgFrame.y[i] = shownAt.y;
+      orgFrame.z[i] = shownAt.z;
+    }
+    rig.keepFramed(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);
     if (xrayOn && xrayThing) trackThing(t, xrayThing);
@@ -706,8 +736,10 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         fn++;
       }
     }
-    if (xrayOn && xrayThing) rig.setFollowTarget({ x: xrayPose.x, y: xrayPose.y, z: xrayPose.z + xrayAimZ });
-    else rig.setFollowTarget(fn > 0 ? { x: fx / fn, y: fy / fn, z: fz / fn } : null);
+    if (xrayOn && xrayCell != null) rig.setFollowTarget({ x: xrayPose.x, y: xrayPose.y, z: xrayPose.z + xrayAimZ }, `x${xrayCell}`);
+    else if (selected) rig.setFollowTarget({ x: fx, y: fy, z: fz }, `c${world.selectedId}`);
+    // a chosen cell that is gone leaves the camera where it is; a species has a new middle with every birth and death
+    else rig.setFollowTarget(fn > 0 && world.selectedId == null ? { x: fx / fn, y: fy / fn, z: fz / fn } : null, `l${world.highlightLineage}:${fn}`);
     rig.update(lastDt);
     renderer.clippingPlanes = cut ? [cutPlane] : [];
     const focusOn = on("dof") && selected;
@@ -739,7 +771,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     home() {
       droplet.update(world.droplet);
       applySubstrateVisuals(true);
-      rig.fit(droplet.cap.a * SCENE_PER_UM, width / height);
+      rig.fit(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
       rig.home();
     },
     zoomBy(f) {
@@ -781,8 +813,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       }
     },
     setFollow(on) {
-      rig.follow = on;
-      if (on) rig.zoomBy(Math.max(1, rig.camera.position.distanceTo(rig.controls.target) / 4.5));
+      if (on) rig.startFollow(4.5);
+      else rig.follow = false;
     },
     setCut(on) {
       cut = on;
