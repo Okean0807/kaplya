@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { AtlasPanel, type AtlasLinks } from "@/components/atlas/atlas-panel";
 import { useScience } from "@/components/science-context";
 import type { Snapshot } from "@/sim/world";
+import type { BloodFamily } from "@/ui/blood-look";
 import { roleName } from "@/ui/plain-language";
 
 /** Living species with the family tree of the chosen one, and the atlas of everything that can be met in the drop. */
@@ -12,6 +13,7 @@ export function SpeciesDrawer({
   onPick,
   onClose,
   nameOf,
+  families,
 }: {
   snap: Snapshot;
   atlas: AtlasLinks | null;
@@ -19,6 +21,8 @@ export function SpeciesDrawer({
   onClose: () => void;
   /** In the plasma drop a family is called by the kind of its cells instead of a pond role. */
   nameOf?: (lineage: number) => string | null;
+  /** In the plasma drop: one row for each kind of cell instead of one for each lineage. */
+  families?: BloodFamily[] | null;
 }) {
   const science = useScience();
   const [tab, setTab] = useState<"living" | "atlas">("living");
@@ -57,7 +61,25 @@ export function SpeciesDrawer({
             <p className="mt-2 text-sm text-muted">Пока никого.</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-1">
-              {snap.lineages.map((line) => (
+              {families?.map((family) => {
+                const on = snap.highlightLineage != null && family.ids.includes(snap.highlightLineage);
+                return (
+                  <li key={family.id}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      // one cell of the family is marked: the drop can highlight a single lineage
+                      onClick={() => onPick(on ? snap.highlightLineage! : family.id)}
+                      className={`flex h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm ${on ? "bg-line" : ""}`}
+                    >
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: `hsl(${family.hue} 70% 58%)` }} />
+                      <span className="min-w-0 flex-1 truncate">{family.name}</span>
+                      <span className="tabular-nums text-muted">{family.count}</span>
+                    </button>
+                  </li>
+                );
+              })}
+              {(families ? [] : snap.lineages).map((line) => (
                 <li key={line.id}>
                   <button
                     type="button"

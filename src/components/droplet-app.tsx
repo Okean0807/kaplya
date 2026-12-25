@@ -100,7 +100,7 @@ import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { startBlood, type BloodScenarioId } from "@/ui/blood";
-import { bloodLineageName } from "@/ui/blood-look";
+import { bloodFamilies, bloodLineageName } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
@@ -1963,6 +1963,7 @@ function DropletMain() {
             {activeDrawer === "species" && snap ? (
               <SpeciesDrawer
                 nameOf={(id) => (worldRef.current ? bloodLineageName(worldRef.current, id, science) : null)}
+                families={worldRef.current ? bloodFamilies(worldRef.current, snap.lineages, science) : null}
                 snap={snap}
                 atlas={
                   worldRef.current

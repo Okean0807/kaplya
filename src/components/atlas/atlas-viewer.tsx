@@ -88,7 +88,7 @@ export default function AtlasViewer({ world, entry, isBusy, onDropChanged, onClo
         <header className="flex shrink-0 items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 id="atlas-title" className="font-display text-lg leading-tight">
-              {entry.name[i]} <span className="ml-1 rounded-full border border-dashed border-mist/50 px-2 py-0.5 align-middle font-sans text-[11px]">Из учебника</span>
+              {entry.name[i]} <span className="ml-1 rounded-full border border-dashed border-mist/50 px-2 py-0.5 align-middle font-sans text-[11px] whitespace-nowrap">Из учебника</span>
             </h2>
             <p className="text-xs text-muted">Рисунок-образец, а не клетка из вашей капли. Капля на паузе.</p>
           </div>

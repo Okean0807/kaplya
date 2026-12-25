@@ -128,6 +128,29 @@ export function bloodLineageName(world: World, lineageId: number, science: boole
   return form && isBloodForm(form) ? bloodName(form, science) : null;
 }
 
+export type BloodFamily = { id: number; ids: number[]; name: string; hue: number; count: number };
+
+/**
+ * «Живые виды» of the plasma drop. The model founds a lineage for every cell that arrives, so the families are
+ * put together here by the kind of their cells, for showing only. Null in a drop of water.
+ */
+export function bloodFamilies(world: World, lines: readonly { id: number; hue: number; count: number }[], science: boolean): BloodFamily[] | null {
+  if (!world.blood) return null;
+  const forms = new Map<number, BloodForm>();
+  for (const o of world.orgs) if (!o.dead && isBloodForm(o.form)) forms.set(o.lineage, o.form);
+  const families = new Map<BloodForm, BloodFamily>();
+  for (const line of lines) {
+    const form = forms.get(line.id);
+    if (!form) continue;
+    const family = families.get(form);
+    if (family) {
+      family.ids.push(line.id);
+      family.count += line.count;
+    } else families.set(form, { id: line.id, ids: [line.id], name: bloodName(form, science), hue: line.hue, count: line.count });
+  }
+  return [...families.values()].sort((a, b) => b.count - a.count);
+}
+
 export const bloodName = (form: BloodForm, science: boolean) => BLOOD_NAME[form][science ? 1 : 0];
 export const bloodNote = (form: BloodForm, science: boolean) => BLOOD_NOTE[form][science ? 1 : 0];
 

@@ -7,7 +7,7 @@ import { advancePond } from "../sim/perf/clock.ts";
 import { World } from "../sim/world.ts";
 import { ATLAS, BLOOD_ABSENT } from "./atlas.ts";
 import { applyTreatment, BLOOD_CARD, BLOOD_SCENARIOS, bloodReadings, startBlood, STRENGTHS, treatmentLevel, TREATMENTS } from "./blood.ts";
-import { BLOOD_NAME, BLOOD_NOTE, bloodLineageName, bloodRows, readBloodLook } from "./blood-look.ts";
+import { BLOOD_NAME, BLOOD_NOTE, bloodFamilies, bloodLineageName, bloodRows, readBloodLook } from "./blood-look.ts";
 
 const state = (w: World) => JSON.stringify(w.capture());
 const BANNED = /научно точно|биологически реалистично|полностью валидировано|физически (точн|реалистичн)|как в природе/i;
@@ -43,6 +43,20 @@ describe("«Капля крови» in the interface", () => {
     const red = w.orgs.find((o) => o.form === "erythrocyte")!;
     assert.equal(bloodLineageName(w, red.lineage, false), "Красная клетка крови");
     assert.equal(bloodLineageName(new World(3), 1, false), null);
+  });
+
+  it("«Живые виды» shows one row for each kind of plasma cell, with all its cells", () => {
+    const w = new World(3);
+    startBlood(w, "healthy");
+    w.step(1 / 30);
+    const lines = w.snapshot().lineages;
+    const before = state(w);
+    const rows = bloodFamilies(w, lines, false)!;
+    assert.equal(state(w), before);
+    assert.deepEqual(rows.map((r) => r.name).sort(), ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell"].map((f) => BLOOD_NAME[f as "helper"][0]).sort());
+    assert.equal(rows[0]!.count, countForm(w, "erythrocyte"));
+    assert.equal(rows.reduce((s, r) => s + r.count, 0), w.orgs.filter((o) => !o.dead).length);
+    assert.equal(bloodFamilies(new World(3), lines, false), null);
   });
 
   it("a treatment is set at one of three strengths, by the model's own functions", () => {
