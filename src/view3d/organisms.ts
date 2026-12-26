@@ -97,6 +97,7 @@ function patchCellMaterial(mat: THREE.MeshStandardMaterial, u: CellUniforms, buc
   mat.customProgramCacheKey = () => "kaplya-cell";
 }
 
+const RED_CELL = ORG_BUCKETS.indexOf("erythrocyte");
 const bucketIsGraze = (b: number) => ORG_BUCKETS[b] === "graze";
 
 const FLAG_SEGMENTS = 14;
@@ -323,6 +324,8 @@ export class OrganismLayer {
       const vigor = frame.vigor[i]!;
       if (dead) this.color.setHSL(0, 0, 0.32);
       else if (dormant) this.color.setHSL(frame.hue[i]! / 360, 0.22, 0.3);
+      // red cells stand against ruby water, so their red is pure
+      else if (b === RED_CELL) this.color.setHSL(0.995, 0.96, 0.48 + vigor * 0.1);
       else this.color.setHSL(frame.hue[i]! / 360, 0.72, 0.42 + vigor * 0.16 + ((f & FLAG_ATTACHED) !== 0 ? 0.06 : 0));
       mesh.setColorAt(slot, this.color);
       const fx = this.fx[mi]!;

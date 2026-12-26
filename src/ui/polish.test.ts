@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { World } from "../sim/world.ts";
-import { ATLAS } from "./atlas.ts";
+import { ATLAS, originOf, sowRefusal } from "./atlas.ts";
+import { startBlood } from "./blood.ts";
+import { lensDistance, MICROSCOPE_DISTANCE_3D } from "./camera-math.ts";
 import { introOf } from "./easy.ts";
 import { commas, num } from "./num.ts";
 import { plainText } from "./plain-text.ts";
+import { entriesOf, SECTIONS } from "./sections.ts";
+import { TOUR_STEPS, tourBody } from "./tour.ts";
 import { versionLabel } from "./version.ts";
 import { cellToOpen } from "./xray.ts";
 
@@ -88,7 +92,30 @@ describe("words and numbers", () => {
     assert.equal(versionLabel(version), `v${version}`);
     assert.equal(versionLabel(undefined), "");
     assert.match(read("../../vite.config.ts"), /__APP_VERSION__: JSON\.stringify\(version\)/);
-    for (const f of ["easy/world-choice", "hud/shortcuts-modal"]) assert.match(read(`../components/${f}.tsx`), /\{VERSION\}/);
+    for (const f of ["easy/world-choice", "hud/shortcuts-modal"]) assert.match(read(`../components/${f}.tsx`), /\{`Капля \$\{VERSION\}`\}/);
+  });
+
+  it("in a drop of blood nothing speaks of water: tour, tools, atlas", () => {
+    const water = /вод[ауые]|водоросл|дожд|погод|посев|скрещив/i;
+    for (const step of TOUR_STEPS) assert.doesNotMatch(tourBody(step, true), water, step.id);
+    assert.match(tourBody(TOUR_STEPS[2]!, false), /воду/);
+    for (const s of SECTIONS) assert.ok(entriesOf(s, true).length > 0 && entriesOf(s, true).every((e) => !e.tool));
+    const w = new World(3);
+    startBlood(w, "malaria");
+    for (const e of ATLAS) {
+      if (e.id.startsWith("blood-")) assert.doesNotMatch(originOf(e, true)?.join(" ") ?? "", /переключитесь/);
+      else if (e.sow) assert.match(sowRefusal(w, e, false)!, /житель воды/);
+    }
+    assert.ok(ATLAS.some((e) => originOf(e, false)?.[0].includes("переключитесь")));
+  });
+
+  it("the lens shows a whole cell: a big one is seen from farther", () => {
+    const fov = Math.PI / 4;
+    for (const [r, aspect] of [[0.4, 375 / 812], [0.4, 1.6], [0.9, 0.5]] as const) {
+      const share = r / (lensDistance(r, fov, aspect) * Math.tan(fov / 2) * Math.min(1, aspect));
+      assert.ok(share > 0.1 && share <= 0.301, String(share));
+    }
+    assert.equal(lensDistance(0.01, fov, 1), MICROSCOPE_DISTANCE_3D);
   });
 
   it("the atlas sends to the switch of the top bar for the cells of blood", () => {

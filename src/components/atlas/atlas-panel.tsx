@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useScience } from "@/components/science-context";
 import type { World } from "@/sim/world";
-import { ATLAS, ATLAS_GROUPS, BLOOD_ABSENT, sowEntry, sowRefusal, type AtlasEntry, type AtlasGroupId, type SowResult } from "@/ui/atlas";
+import { ATLAS, ATLAS_GROUPS, BLOOD_ABSENT, originOf, sowEntry, sowRefusal, type AtlasEntry, type AtlasGroupId, type SowResult } from "@/ui/atlas";
 
 export type AtlasLinks = {
   world: World;
@@ -19,6 +19,11 @@ export function AtlasPanel({ world, isBusy, onChanged, onView, onReagent }: Atla
   const i = science ? 1 : 0;
   const [group, setGroup] = useState<AtlasGroupId>("alive");
   const [result, setResult] = useState<SowResult | null>(null);
+  const blood = world.blood !== null;
+  const all = [...ATLAS, ...BLOOD_ABSENT];
+  const ofBlood = (e: AtlasEntry) => e.absent || e.id.startsWith("blood-");
+  // in plasma its own cells come first
+  const entries = blood ? [...all.filter(ofBlood), ...all.filter((e) => !ofBlood(e))] : all;
   return (
     <div className="mt-2">
       <div className="flex flex-wrap gap-1" role="group" aria-label="Группы атласа">
@@ -33,7 +38,8 @@ export function AtlasPanel({ world, isBusy, onChanged, onView, onReagent }: Atla
         {result?.text ?? ""}
       </p>
       <ul className="mt-1 grid gap-2">
-        {[...ATLAS, ...BLOOD_ABSENT].filter((e) => e.group === group).map((e) => {
+        {entries.filter((e) => e.group === group).map((e) => {
+          const origin = originOf(e, blood);
           const refusal = e.sow ? sowRefusal(world, e, isBusy()) : null;
           return (
             <li key={e.id} className="rounded-xl border border-line/70 p-2.5">
@@ -42,9 +48,9 @@ export function AtlasPanel({ world, isBusy, onChanged, onView, onReagent }: Atla
                 {e.absent ? <span className="ml-2 rounded-full border border-dashed border-mist/50 px-2 py-0.5 text-[11px] font-normal">Из учебника · в капле нет</span> : null}
               </h3>
               <p className="mt-0.5 text-xs text-mist">{e.text[i]}</p>
-              {e.origin ? <p className="mt-1 text-xs text-muted">{e.origin[i]}</p> : null}
+              {origin ? <p className="mt-1 text-xs text-muted">{origin[i]}</p> : null}
               {refusal ? <p id={`atlas-no-${e.id}`} className="mt-1 text-xs text-muted">{refusal}</p> : null}
-              {e.model || e.sow || e.reagent ? (
+              {e.model || e.sow || (e.reagent && !blood) ? (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {e.model ? (
                     <button type="button" aria-label={`Открыть в 3D: ${e.name[i]}`} onClick={() => onView(e)} className={`${BUTTON} bg-line/70 text-mist hover:bg-line`}>
@@ -66,7 +72,7 @@ export function AtlasPanel({ world, isBusy, onChanged, onView, onReagent }: Atla
                       {e.sow.type === "cells" ? "Посеять в каплю" : "Выпустить в каплю"}
                     </button>
                   ) : null}
-                  {e.reagent ? (
+                  {e.reagent && !blood ? (
                     <button type="button" aria-label={`Открыть среди реагентов: ${e.name[i]}`} onClick={() => onReagent(e.reagent!)} className={`${BUTTON} bg-line/70 text-mist hover:bg-line`}>
                       Открыть среди реагентов
                     </button>

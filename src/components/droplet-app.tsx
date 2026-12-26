@@ -80,6 +80,7 @@ import {
   reagentTone,
   type Cocktail,
 } from "@/ui/reagents";
+import { BloodSubstances } from "@/components/drawers/blood-panel";
 import { ReagentRack, type RackChoice } from "@/components/drawers/reagent-rack";
 import { GeneStudy } from "@/components/drawers/gene-study";
 import { XrayBar, type XrayGone } from "@/components/hud/xray-bar";
@@ -93,7 +94,7 @@ import { hitsAt, type Hit } from "@/ui/hit-list";
 import { cellOfLines, rankCell, rankThing, stepCell, stepThing, xrayTap, type Thing } from "@/ui/xray-target";
 import { XrayPanel } from "@/components/hud/xray-panel";
 import { CX, CY } from "@/sim/world/shared";
-import { cellToOpen, deathReason, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
+import { cellToOpen, nearestCell, deathReason, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
 import { SpeciesDrawer } from "@/components/drawers/species-drawer";
 import { RecordsPanel } from "@/components/drawers/records-panel";
 import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
@@ -110,7 +111,7 @@ import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
 import { SettingsPanel } from "@/components/hud/settings-panel";
 import { LifePill } from "@/components/hud/life-pill";
 import { loadMeter, saveMeter } from "@/ui/fps-meter";
-import { cellHand } from "@/ui/cell-hand";
+import { carryHintDone, carryHintDue, cellHand, cellUnder } from "@/ui/cell-hand";
 import { ScienceContext } from "@/components/science-context";
 import {
   acidityName,
@@ -204,9 +205,10 @@ function DropletMain() {
   const topRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<HTMLDivElement>(null);
   const xrayBarRef = useRef<HTMLDivElement>(null);
+  const lensBarRef = useRef<HTMLDivElement | null>(null);
   const insetsRef = useRef<Insets>({ top: 108, bottom: 168 });
   const easyRef = useRef(true);
-  const viewInsets = () => ({ ...insetsRef.current, top: insetsRef.current.top + (xrayRef.current ? (xrayBarRef.current?.offsetHeight ?? 0) : 0), tight: easyRef.current });
+  const viewInsets = () => ({ ...insetsRef.current, top: insetsRef.current.top + (xrayRef.current ? (xrayBarRef.current?.offsetHeight ?? 0) : microscopeRef.current ? (lensBarRef.current?.offsetHeight ?? 0) : 0), tight: easyRef.current });
   const toolRef = useRef<Tool>("watch");
   const presetRef = useRef<Genome>(PRESETS.algae);
   const dragRef = useRef<Tool | null>(null);
@@ -989,16 +991,22 @@ function DropletMain() {
   function focusMicroscopeTarget() {
     const world = worldRef.current;
     if (!world) return;
+    // nothing chosen: the living cell nearest to the middle of the view, so that the lens never opens on empty water
+    const chosen = world.find(world.selectedId);
+    if (!chosen || chosen.dead) {
+      const canvas = view3dRef.current ? null : canvasRef.current;
+      const box = canvas?.getBoundingClientRect();
+      const middle = canvas && box ? clientToWorld(canvas, box.left + box.width / 2, box.top + box.height / 2) : { x: CX, y: CY };
+      // a sleeping cell is pale, so one that is awake is better
+      world.selectedId = nearestCell({ orgs: world.orgs.filter((o) => !o.dormant) }, middle.x, middle.y) ?? nearestCell(world, middle.x, middle.y);
+      sync();
+    }
     if (view3dRef.current) {
-      if (world.selectedId != null) {
-        view3dRef.current.focusSelected(true);
-      } else if (view3dRef.current.state().distance > 5) {
-        view3dRef.current.zoomBy(2.2);
-      }
+      view3dRef.current.focusSelected(true);
       setV3(view3dRef.current.state());
       return;
     }
-    const cell = world.selectedId != null ? world.find(world.selectedId) : null;
+    const cell = world.find(world.selectedId);
     if (cell && !cell.dead) {
       focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, MICROSCOPE_ZOOM_2D), true);
       syncCam();
@@ -1313,6 +1321,8 @@ function DropletMain() {
     if (cellHand.id !== id) {
       if (!cellHand.take(world, id)) return;
       if (follow) applyFollow(false);
+      // an open card shows the cell that is in the hand
+      if (world.selectedId !== null) world.selectedId = id;
       living.cue("click");
       const keep = () => {
         // the drop goes on around the hand, so the cell is put back under the finger on every frame
@@ -1328,6 +1338,7 @@ function DropletMain() {
   function letGo() {
     const world = worldRef.current;
     if (!world || cellHand.drop(world) === null) return;
+    carryHintDone(window.localStorage);
     living.cue("drip");
     sync();
   }
@@ -1364,10 +1375,9 @@ function DropletMain() {
     }
     if (e.button !== 0) return;
     const camNow = getCamera();
-    const under = mayGrab() ? hits2D(e.clientX, e.clientY)[0] : undefined;
-    const cell = under?.target.type === "cell" ? worldRef.current?.find(under.target.id) : null;
     // on the body itself or beside a small one; the rest of the view still moves the picture
-    if (cell && under!.off <= Math.max(under!.r, 14)) {
+    const cell = mayGrab() ? worldRef.current?.find(cellUnder(hits2D(e.clientX, e.clientY))) : null;
+    if (cell) {
       const shown = placeOf(cell);
       grabDrag.current = { id: cell.id, x: e.clientX, y: e.clientY, dx: shown.x - p.x, dy: shown.y - p.y, moved: false };
       panDrag.current = null;
@@ -2002,6 +2012,8 @@ function DropletMain() {
             onToggleFollow={() => applyFollow(!follow)}
             onFocusTarget={focusMicroscopeTarget}
             onClose={() => setMicroscopeActive(false)}
+            barRef={lensBarRef}
+            insets={viewInsets()}
           />
         </div>
 
@@ -2082,6 +2094,7 @@ function DropletMain() {
               envTab={envTab}
               eventCount={eventFeed.length}
               scenarioActive={scenarioRun != null}
+              blood={kind === "blood"}
               onEntry={openEntry}
             />
           <div className="pointer-events-auto flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain empty:hidden">
@@ -2203,7 +2216,11 @@ function DropletMain() {
               </EventFeedDrawer>
             ) : null}
 
-            {activeDrawer === "reagents" && snap ? (
+            {activeDrawer === "reagents" && worldRef.current?.blood ? (
+              <BloodSubstances world={worldRef.current} onChanged={sync} onClose={() => setActiveDrawer(null)} />
+            ) : null}
+
+            {activeDrawer === "reagents" && snap && !worldRef.current?.blood ? (
               <ReagentRack
                 choice={rack}
                 mode={pipetteMode}
@@ -2632,6 +2649,7 @@ function DropletMain() {
                 dials={worldRef.current.cellDials(cellDetails.id)}
                 follow={follow}
                 full={worldRef.current.living() >= worldRef.current.birthCap}
+                tip={mayGrab() && carryHintDue(window.localStorage) ? "Потяни клетку, чтобы перенести" : null}
                 onDial={(dial, share) => {
                   worldRef.current?.setCellDial(cellDetails.id, dial, share);
                   sync();
@@ -2807,6 +2825,7 @@ function DropletMain() {
       />
       <TourOverlay
         open={tourOpen}
+        blood={kind === "blood"}
         onFinish={() => {
           saveTourRecord(window.localStorage, "done");
           setTourOpen(false);

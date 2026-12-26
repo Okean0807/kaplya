@@ -98,6 +98,7 @@ export function CellCard({
           </button>
         </div>
       </div>
+      {open ? null : <p className="px-3 pb-2 text-[11px] leading-snug text-muted">Перенести или изменить клетку можно в режиме «Чайник».</p>}
       {open ? <CellInspector details={details} {...actions} /> : null}
     </section>
   );

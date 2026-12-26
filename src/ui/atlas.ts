@@ -72,6 +72,9 @@ const bloodCell = (id: string, kind: BloodKind, name: Pair, text: Pair, look: { 
   id: `blood-${id}`, group: "alive", name, text, model: { type: "cell", kind, domain: "eukaryote", form: kind, ...look }, origin: BLOOD_ORIGIN,
 });
 
+/** Where to look for it. The way to the drop of blood is not told to a person who is already in it. */
+export const originOf = (e: AtlasEntry, inBlood: boolean): Pair | null => (inBlood && e.origin === BLOOD_ORIGIN ? null : (e.origin ?? null));
+
 const BLOOD: readonly AtlasEntry[] = [
   bloodCell("erythrocyte", "erythrocyte", ["Красная клетка крови", "Эритроцит"], ["Вогнутый диск без ядра. Носит кислород по всей капле.", "Двояковогнутый безъядерный эритроцит с гемоглобином."]),
   bloodCell("infected", "erythrocyte", ["Красная клетка с паразитом", "Эритроцит с плазмодием"], ["Паразит растёт внутри, потом клетка лопается и он ищет новые.", "Стадии: кольцо, трофозоит, шизонт; разрыв клетки и выход мерозоитов."], { parasite: true }),
@@ -116,6 +119,7 @@ export const ATLAS: readonly AtlasEntry[] = [...LIVING, ...BLOOD, ...OTHERS, ...
 /** Null when the entry can be put into the drop now, otherwise the reason. Reads only. */
 export function sowRefusal(world: World, e: AtlasEntry, busy: boolean): string | null {
   if (!e.sow) return "Это в каплю не сеют.";
+  if (world.blood) return "Это житель воды: в каплю крови его не сеют.";
   if (world.mode !== "sandbox" || world.protocolLock) return "Идёт лабораторный протокол: каплю менять нельзя.";
   if (busy) return "Идёт опыт или сценарий: каплю менять нельзя.";
   if (e.sow.type === "cells") return world.living() >= world.birthCap ? "Капля полна: новым клеткам нет места." : null;

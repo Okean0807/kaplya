@@ -8,6 +8,7 @@ import {
   damp,
   magnification3D,
   MICROSCOPE_DISTANCE_3D,
+  lensDistance,
   umPerPixel3D,
   type CameraPreset3D,
 } from "../ui/camera-math.ts";
@@ -51,6 +52,7 @@ import { pixelWorldSize } from "./picking.ts";
 import { isPresent, type Thing } from "../ui/xray-target.ts";
 import { readBody } from "../ui/xray-rest.ts";
 import { readThingFacts } from "../ui/xray-things.ts";
+import { cellUnder } from "../ui/cell-hand.ts";
 import type { Hit } from "../ui/hit-list.ts";
 import { hitsAlong, placeThing, THING_RADIUS } from "./things.ts";
 import { thingPlanOf, thingVisualOf } from "./xray/thing-plan.ts";
@@ -485,9 +487,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const grabSpot = { x: 0, y: 0, z: 0 };
   const startGrab = (e: PointerEvent) => {
     if (e.button !== 0 || xrayOn || !opts.mayGrab?.()) return;
-    const hit = hitsUnder(e.clientX, e.clientY)[0];
-    if (!hit || hit.target.type !== "cell" || hit.off > Math.max(hit.r, 14)) return;
-    const cell = world.find(hit.target.id);
+    const cell = world.find(cellUnder(hitsUnder(e.clientX, e.clientY)));
     if (!cell) return;
     worldToScene(cell.x, cell.y, cell.z, grabSpot);
     grabAt.set(grabSpot.x, grabSpot.y, grabSpot.z);
@@ -773,7 +773,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (lens) {
       const u = lens.uniforms;
       u.uLight.value.copy(lamp.position);
-      u.uPower.value = p;
+      // under the lens the glint of the lamp would lie on the cell as a white veil
+      u.uPower.value = md.bg ? p * 0.2 : p;
       u.uTime.value = t;
       u.uCy.value = droplet.cap.c * SCENE_PER_UM;
       u.uA.value = droplet.cap.a * SCENE_PER_UM;
@@ -884,10 +885,11 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       let fn = 0;
       for (let i = 0; i < orgFrame.count; i++) {
         const f = orgFrame.flags[i]!;
-        if (f & FLAG_SELECTED) {
+        // by the id: a cell chosen a moment ago has no flag before the next frame
+        if (orgFrame.id[i] === world.selectedId) {
           rig.focusPoint(
             { x: orgFrame.x[i]!, y: orgFrame.y[i]!, z: orgFrame.z[i]! },
-            closeUp ? MICROSCOPE_DISTANCE_3D : 3.2,
+            closeUp ? lensDistance(orgFrame.radius[i]!, (rig.camera.fov * Math.PI) / 180, rig.camera.aspect) : 3.2,
           );
           return;
         }

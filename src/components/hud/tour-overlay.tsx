@@ -7,6 +7,7 @@ import {
   nextStep,
   prevStep,
   reducedMotionPreferred,
+  tourBody,
   type TourRect,
 } from "@/ui/tour";
 
@@ -16,10 +17,13 @@ import {
  */
 export function TourOverlay({
   open,
+  blood,
   onFinish,
   onSkip,
 }: {
   open: boolean;
+  /** The drop on the screen is plasma. */
+  blood: boolean;
   onFinish: () => void;
   onSkip: () => void;
 }) {
@@ -126,7 +130,7 @@ export function TourOverlay({
           </button>
         </div>
         <p id="kaplya-tour-body" className="text-sm leading-relaxed text-muted" aria-live="polite">
-          {step.body}
+          {tourBody(step, blood)}
         </p>
         <div className="mt-1 flex items-center justify-between gap-2">
           <button

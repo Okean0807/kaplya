@@ -1,4 +1,5 @@
 import { type CSSProperties, useState } from "react";
+import { Hand } from "lucide-react";
 import { Bubble } from "@/components/easy/bubble";
 import { Icon, type IconId } from "@/components/easy/icons";
 import type { CellDial, CellDials } from "@/sim/world/sandbox";
@@ -21,6 +22,7 @@ export function EasyCellCard({
   dials,
   follow,
   full,
+  tip,
   onDial,
   onClone,
   onRemove,
@@ -34,6 +36,8 @@ export function EasyCellCard({
   follow: boolean;
   /** The drop has no room for one more cell. */
   full: boolean;
+  /** Said until the person has carried a cell once. */
+  tip: string | null;
   onDial: (dial: CellDial, share: number) => void;
   onClone: () => void;
   onRemove: () => void;
@@ -55,6 +59,12 @@ export function EasyCellCard({
         </div>
         <Bubble size="sm" tone="#24515f" icon="close" label="Закрыть карточку" onClick={onClose} />
       </div>
+      {tip ? (
+        <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 py-1.5 text-center text-xs font-medium text-white">
+          <Hand className="size-4 shrink-0" aria-hidden="true" />
+          {tip}
+        </p>
+      ) : null}
       {dials ? (
         <div role="group" aria-label="Изменить клетку" className="mt-1">
           {DIALS.map((d) => (dials[d.id] === null ? null : <Dial key={d.id} {...d} share={dials[d.id]!} onChange={(v) => onDial(d.id, v)} />))}

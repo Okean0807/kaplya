@@ -63,6 +63,9 @@ export function entryIsOpen(entry: SectionEntry, drawer: string | null, envTab: 
   return entry.drawer != null && entry.drawer === drawer && (entry.envTab === undefined || entry.envTab === envTab);
 }
 
+/** The tools in hand (food, light, poison, sowing) do nothing in plasma, so they are not offered there. */
+export const entriesOf = (section: Section, blood: boolean): readonly SectionEntry[] => (blood ? section.entries.filter((e) => !e.tool) : section.entries);
+
 /** Section of the open panel. */
 export function sectionOfDrawer(drawer: string | null, envTab: string): Section | undefined {
   return SECTIONS.find((s) => s.entries.some((e) => entryIsOpen(e, drawer, envTab)));
