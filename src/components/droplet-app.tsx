@@ -1,5 +1,5 @@
 import { num } from "@/ui/num";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { PRESETS, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
@@ -108,6 +108,9 @@ import { EventFeedDrawer } from "@/components/hud/event-feed";
 import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
 import { SettingsPanel } from "@/components/hud/settings-panel";
+import { LifePill } from "@/components/hud/life-pill";
+import { loadMeter, saveMeter } from "@/ui/fps-meter";
+import { cellHand } from "@/ui/cell-hand";
 import { ScienceContext } from "@/components/science-context";
 import {
   acidityName,
@@ -336,6 +339,14 @@ function DropletMain() {
   });
   const livingTick = living.tick;
   const emotesRef = useRef(new EmoteDirector());
+  const [meterOn, setMeterOn] = useState(true);
+  useEffect(() => setMeterOn(loadMeter()), []);
+  const getWorld = useCallback(() => worldRef.current, []);
+  /** A finger on a cell: it is a tap until it moves. `dx`, `dy`: from the finger to the middle of the cell. */
+  const grabDrag = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null);
+  const mayGrabRef = useRef<() => boolean>(() => false);
+  const grabRef = useRef<(id: number, x: number, y: number, zUm?: number) => void>(() => undefined);
+  const letGoRef = useRef<() => void>(() => undefined);
 
   easyRef.current = easy;
   easyToolRef.current = easyTool;
@@ -489,7 +500,7 @@ function DropletMain() {
       }
       syncWorldLocal(true);
       livingTick.current();
-      if (easyRef.current && !xrayRef.current) for (const e of emotesRef.current.look(world, performance.now())) dropFx.emote(e.cell, e.kind, performance.now());
+      if (easyRef.current && !xrayRef.current && !world.paused) for (const e of emotesRef.current.look(world, performance.now())) dropFx.emote(e.cell, e.kind, performance.now());
       xrayTickRef.current();
       readCam(true);
       const v = view3dRef.current;
@@ -746,6 +757,9 @@ function DropletMain() {
             };
           },
           onPickPart: setXrayPart,
+          onGrab: (id, x, y, zUm) => grabRef.current(id, x, y, zUm),
+          onRelease: () => letGoRef.current(),
+          mayGrab: () => mayGrabRef.current(),
           getInsets: viewInsets,
           quality: loadQualityChoice() as "auto" | "low" | "medium" | "high",
         });
@@ -1288,10 +1302,43 @@ function DropletMain() {
   }
   applyRef.current = apply;
 
+  /** With an empty hand in «Чайник» a cell can be picked up and carried. Never during a laboratory run or over a section. */
+  const mayGrab = () => easy && toolRef.current === "watch" && fan !== "peek" && !xrayRef.current && !labBusy();
+  mayGrabRef.current = mayGrab;
+
+  /** Picks the cell up on the first call and carries it on the next ones. */
+  function carry(id: number, x: number, y: number, zUm?: number) {
+    const world = worldRef.current;
+    if (!world) return;
+    if (cellHand.id !== id) {
+      if (!cellHand.take(world, id)) return;
+      if (follow) applyFollow(false);
+      living.cue("click");
+      const keep = () => {
+        // the drop goes on around the hand, so the cell is put back under the finger on every frame
+        if (cellHand.id !== null && worldRef.current === world && cellHand.hold(world)) requestAnimationFrame(keep);
+      };
+      requestAnimationFrame(keep);
+    }
+    cellHand.to(x, y, zUm);
+    cellHand.hold(world);
+  }
+  grabRef.current = carry;
+
+  function letGo() {
+    const world = worldRef.current;
+    if (!world || cellHand.drop(world) === null) return;
+    living.cue("drip");
+    sync();
+  }
+  letGoRef.current = letGo;
+
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     e.currentTarget.setPointerCapture(e.pointerId);
     if (pointers.current.size >= 2) {
+      letGo();
+      grabDrag.current = null;
       dragRef.current = null;
       watchDrag.current = null;
       panDrag.current = null;
@@ -1317,6 +1364,17 @@ function DropletMain() {
     }
     if (e.button !== 0) return;
     const camNow = getCamera();
+    const under = mayGrab() ? hits2D(e.clientX, e.clientY)[0] : undefined;
+    const cell = under?.target.type === "cell" ? worldRef.current?.find(under.target.id) : null;
+    // on the body itself or beside a small one; the rest of the view still moves the picture
+    if (cell && under!.off <= Math.max(under!.r, 14)) {
+      const shown = placeOf(cell);
+      grabDrag.current = { id: cell.id, x: e.clientX, y: e.clientY, dx: shown.x - p.x, dy: shown.y - p.y, moved: false };
+      panDrag.current = null;
+      watchDrag.current = null;
+      dragRef.current = "watch";
+      return;
+    }
     if (toolRef.current === "watch" && (camNow.zoom > 1.005 || camNow.targetZoom > 1.005)) {
       watchDrag.current = { x: e.clientX, y: e.clientY, moved: false };
       panDrag.current = null;
@@ -1371,6 +1429,14 @@ function DropletMain() {
       syncCam(false);
       return;
     }
+    const held = grabDrag.current;
+    if (held) {
+      if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) < 6) return;
+      held.moved = true;
+      const p = point(e);
+      if (p) carry(held.id, p.x + held.dx, p.y + held.dy);
+      return;
+    }
     if (watchDrag.current && canvas) {
       const dx = e.clientX - watchDrag.current.x;
       const dy = e.clientY - watchDrag.current.y;
@@ -1396,6 +1462,10 @@ function DropletMain() {
     const hadCamGesture = Boolean(
       panDrag.current || (wasWatch && wasWatch.moved) || pinchRef.current,
     );
+    const held = grabDrag.current;
+    grabDrag.current = null;
+    if (held?.moved) letGo();
+    else if (held && selectIfTap) tapObjects(hits2D(e.clientX, e.clientY), false);
     if (selectIfTap && wasWatch && !wasWatch.moved) {
       tapObjects(hits2D(e.clientX, e.clientY), false);
     }
@@ -1877,6 +1947,11 @@ function DropletMain() {
         )}
 
         <div className="relative min-h-0 flex-1">
+          {meterOn && !xrayOn ? (
+            <div className="pointer-events-none absolute inset-x-0 top-1.5 z-10 flex justify-center">
+              <LifePill getWorld={getWorld} />
+            </div>
+          ) : null}
           {xrayOn && xrayTitle ? (
             <div ref={xrayBarRef} className="px-1.5 pt-1.5 sm:px-3">
               <EasyXrayBar {...xrayTitle} onNext={nextInXray} onStep={stepXray} onClose={closeXray} />
@@ -2554,15 +2629,23 @@ function DropletMain() {
                 key={cellDetails.id}
                 name={kind === "blood" ? (bloodLineageName(worldRef.current, cellDetails.lineageId, false) ?? cellDetails.name) : cellDetails.name}
                 cell={easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id))}
+                dials={worldRef.current.cellDials(cellDetails.id)}
                 follow={follow}
-                onFeed={
-                  kind === "blood"
-                    ? undefined
-                    : () => {
-                        worldRef.current?.feedSelected();
-                        sync();
-                      }
-                }
+                full={worldRef.current.living() >= worldRef.current.birthCap}
+                onDial={(dial, share) => {
+                  worldRef.current?.setCellDial(cellDetails.id, dial, share);
+                  sync();
+                }}
+                onClone={() => {
+                  if (!worldRef.current?.cloneCell(cellDetails.id)) return;
+                  living.cue("pop");
+                  sync();
+                }}
+                onRemove={() => {
+                  worldRef.current?.removeCell(cellDetails.id);
+                  living.cue("drip");
+                  sync();
+                }}
                 onFollow={() => applyFollow(!follow)}
                 onInside={() => openXray()}
                 onClose={() => {
@@ -2701,6 +2784,11 @@ function DropletMain() {
             }}
             soundOn={living.soundOn}
             onToggleSound={living.toggleSound}
+            meterOn={meterOn}
+            onToggleMeter={() => {
+              saveMeter(!meterOn);
+              setMeterOn(!meterOn);
+            }}
             snap={snap}
             onSetPerfMode={(mode) => {
               worldRef.current?.setPerformanceMode(mode);

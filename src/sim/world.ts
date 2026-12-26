@@ -9,6 +9,7 @@ import * as particles from "./world/particles.ts";
 import * as climate from "./world/climate.ts";
 import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
+import * as sandbox from "./world/sandbox.ts";
 export * from "./world/shared.ts";
 import type { Domain } from "./chemistry/phase12.ts";
 import { sameKind, type CellForm } from "./chemistry/phase21.ts";
@@ -811,6 +812,30 @@ export class World {
     this.compact();
     this.recount();
     this.selectedId = null;
+  }
+
+  // --- the hand of the person on one cell («Чайник»); `step` never calls these ---
+  /** Carry a cell to a place inside the drop. It is left there at rest. */
+  placeCell(id: number, x: number, y: number, zUm?: number): boolean {
+    return sandbox.placeCell(this, id, x, y, zUm);
+  }
+
+  /** Size, energy, health and speed of a cell as shares of their safe ranges. Reads only. */
+  cellDials(id: number): sandbox.CellDials | null {
+    return sandbox.cellDials(this, id);
+  }
+
+  setCellDial(id: number, dial: sandbox.CellDial, share: number): boolean {
+    return sandbox.setCellDial(this, id, dial, share);
+  }
+
+  /** A twin beside the cell; null when the drop is full. */
+  cloneCell(id: number): Organism | null {
+    return sandbox.cloneCell(this, id);
+  }
+
+  removeCell(id: number): boolean {
+    return sandbox.removeCell(this, id);
   }
 
   holdSky(key: "light" | "temp" | "chem" | "vol") {

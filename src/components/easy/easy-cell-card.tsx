@@ -1,71 +1,105 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, useState } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import { Icon, type IconId } from "@/components/easy/icons";
-import type { EasyCell, Face, Level } from "@/ui/easy";
+import type { CellDial, CellDials } from "@/sim/world/sandbox";
+import type { EasyCell, Face } from "@/ui/easy";
+import { dialWord } from "@/ui/easy-dials";
 
 const MOOD_TONE: Record<Face, string> = { happy: "#5b9b2f", calm: "#2b8f7a", sad: "#c9772a", sick: "#b8404f", sleepy: "#5a6bc4" };
 
-/** Name, three bubbles and three big buttons: no numbers, no genes. */
+const DIALS: readonly { id: CellDial; title: string; icon: IconId; tone: string }[] = [
+  { id: "size", title: "Размер", icon: "ruler", tone: "#3fa9d0" },
+  { id: "energy", title: "Сытость", icon: "bolt", tone: "#d99a1c" },
+  { id: "health", title: "Здоровье", icon: "heart", tone: "#e0485c" },
+  { id: "speed", title: "Скорость", icon: "dash", tone: "#e8843b" },
+];
+
+/** The workshop of one cell: its mood, four dials and big buttons. No numbers, no genes. */
 export function EasyCellCard({
   name,
   cell,
+  dials,
   follow,
-  onFeed,
+  full,
+  onDial,
+  onClone,
+  onRemove,
   onFollow,
   onInside,
   onClose,
 }: {
   name: string;
   cell: EasyCell;
+  dials: CellDials | null;
   follow: boolean;
-  /** Absent in the blood drop: plasma cells are not fed by hand. */
-  onFeed?: () => void;
+  /** The drop has no room for one more cell. */
+  full: boolean;
+  onDial: (dial: CellDial, share: number) => void;
+  onClone: () => void;
+  onRemove: () => void;
   onFollow: () => void;
   onInside: () => void;
   onClose: () => void;
 }) {
   return (
-    <section aria-label={name} className="kaplya-panel kaplya-pop pointer-events-auto mx-auto w-full max-w-sm p-3">
+    <section aria-label={name} className="kaplya-panel kaplya-pop pointer-events-auto mx-auto w-full max-w-sm p-2.5">
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate pl-1 font-display text-xl leading-tight text-white">{name}</h2>
+        <span className="kaplya-bubble size-10 shrink-0" style={{ "--tone": MOOD_TONE[cell.mood.face] } as CSSProperties}>
+          <Icon id={cell.mood.face} className="size-7" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-display text-lg leading-tight text-white">{name}</h2>
+          <p role="status" className="truncate text-xs font-medium leading-snug text-mist">
+            {cell.mood.text}
+          </p>
+        </div>
         <Bubble size="sm" tone="#24515f" icon="close" label="Закрыть карточку" onClick={onClose} />
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-center">
-        <Gauge icon="heart" title="Здоровье" tone="#e0485c" level={cell.health} />
-        <Gauge icon="bolt" title="Силы" tone="#d99a1c" level={cell.power} />
-        <div className="flex flex-col items-center gap-1">
-          <span className="kaplya-bubble size-13" style={{ "--tone": MOOD_TONE[cell.mood.face] } as CSSProperties}>
-            <Icon id={cell.mood.face} className="size-9" />
-          </span>
-          <span className="text-[11px] leading-none text-muted">Настроение</span>
+      {dials ? (
+        <div role="group" aria-label="Изменить клетку" className="mt-1">
+          {DIALS.map((d) => (dials[d.id] === null ? null : <Dial key={d.id} {...d} share={dials[d.id]!} onChange={(v) => onDial(d.id, v)} />))}
         </div>
-      </div>
-      <p role="status" className="mt-2 text-center text-sm font-medium leading-snug text-white">
-        {cell.mood.text}
-      </p>
-      <div className="mt-3 flex justify-center gap-4">
-        {onFeed ? <Bubble tone="#d99a1c" icon="feed" label="Покормить" caption="Покормить" onClick={onFeed} /> : null}
-        <Bubble tone={follow ? "#7fae1f" : "#2b7f97"} icon="whole" label="Следить" caption="Следить" pressed={follow} onClick={onFollow} />
-        <Bubble tone="#8a5bd0" icon="peek" label="Внутрь (3D)" caption="Внутрь (3D)" onClick={onInside} />
+      ) : null}
+      <div className="mt-1.5 flex justify-around gap-1">
+        <Bubble size="sm" tone="#4f9a2f" icon="split" label={full ? "Поделить: в капле нет места" : "Поделить"} caption="Поделить" disabled={full} onClick={onClone} />
+        <Bubble size="sm" tone="#b8404f" icon="trash" label="Убрать" caption="Убрать" onClick={onRemove} />
+        <Bubble size="sm" tone={follow ? "#7fae1f" : "#2b7f97"} icon="whole" label="Следить" caption="Следить" pressed={follow} onClick={onFollow} />
+        <Bubble size="sm" tone="#8a5bd0" icon="peek" label="Внутрь (3D)" caption="Внутрь (3D)" onClick={onInside} />
       </div>
     </section>
   );
 }
 
-/** A bubble filled like a flask. The word under it says the same for those who do not see the colour. */
-function Gauge({ icon, title, tone, level }: { icon: IconId; title: string; tone: string; level: Level }) {
+/** While the finger holds the dial, it shows what the finger asks for; then what the cell really has. */
+function Dial({ id, title, icon, tone, share, onChange }: { id: CellDial; title: string; icon: IconId; tone: string; share: number; onChange: (share: number) => void }) {
+  const [held, setHeld] = useState<number | null>(null);
+  const value = held ?? share;
+  const word = dialWord(id, value);
+  const free = () => setHeld(null);
   return (
-    <div className="flex flex-col items-center gap-1">
-      <span className="kaplya-bubble size-13" style={{ "--tone": "#17404e" } as CSSProperties}>
-        <span
-          aria-hidden="true"
-          className="!absolute inset-x-0 bottom-0 transition-[height] duration-500"
-          style={{ height: `${Math.round(8 + level.share * 92)}%`, background: `linear-gradient(180deg, color-mix(in oklab, ${tone} 65%, #fff), ${tone})`, opacity: level.low ? 0.65 : 0.95 }}
-        />
-        <Icon id={icon} className="size-8" />
-      </span>
-      <span className="text-[11px] leading-none text-muted">{title}</span>
-      <span className={`text-xs font-semibold leading-none ${level.low ? "text-coral" : "text-white"}`}>{level.word}</span>
-    </div>
+    <label className="flex h-10 items-center gap-2">
+      <Icon id={icon} className="size-6 shrink-0" />
+      <span className="w-[4.25rem] shrink-0 text-xs font-semibold text-white">{title}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={Math.round(value * 100)}
+        aria-valuetext={word}
+        className="kaplya-dial min-w-0 flex-1"
+        style={{ "--tone": tone, "--share": `${Math.round(value * 100)}%` } as CSSProperties}
+        onChange={(e) => {
+          const next = Number(e.target.value) / 100;
+          setHeld(next);
+          onChange(next);
+        }}
+        onPointerUp={free}
+        onPointerCancel={free}
+        onKeyUp={free}
+        onBlur={free}
+      />
+      <span className="w-[4.5rem] shrink-0 text-right text-xs text-mist">{word}</span>
+    </label>
   );
 }
