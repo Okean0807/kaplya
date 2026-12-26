@@ -19,15 +19,17 @@ import {
 import { dropFx, type Ambience } from "@/ui/drop-fx";
 import { lightLevelAt } from "@/sim/world/views";
 import { paintFx } from "@/ui/fx-paint";
-import { BODY_EXTENT, bodyOf, paintBeing, paintSpike } from "@/ui/bodies";
+import { BODY_EXTENT, bodyOf, paintBeing } from "@/ui/bodies";
 import { ACT_MS, cellActs } from "@/ui/cell-acts";
 import { paintOver, paintUnder, type Spot } from "@/ui/acts-paint";
 import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
 import { LiveClock } from "@/ui/live-clock";
 import { softSave } from "@/ui/soft-save";
 import { cellHand } from "@/ui/cell-hand";
-import { closeup, type CloseShot, type Near } from "@/ui/closeup";
-import { codeIsSlow, fpsMeter } from "@/ui/fps-meter";
+import { clampTarget, easeLens, wholeDrop } from "@/ui/lens-2d";
+import { paintLive, traceLive } from "@/ui/live-body";
+import { heldAt, HELD_SIZE, liveBorder, liveScenes, LIVE_FROM, liveShare, paintScenes, type LiveCell, type Mood } from "@/ui/live-scenes";
+import { fpsMeter } from "@/ui/fps-meter";
 import type { CursorPreview2D } from "@/ui/tool-preview";
 
 /** `tight`: the drop fills the free part of the screen, without the wide margin of the science view. */
@@ -64,6 +66,8 @@ const lens = {
   stride: 1,
   /** Clock of the bonds between cells; it stands with the drop. */
   clock: 0,
+  /** Radius in CSS pixels from which cells are painted alive; it rises softly in a crowd. */
+  border: LIVE_FROM,
 };
 
 const order: Organism[] = [];
@@ -146,17 +150,9 @@ export function setFollowEnabled(on: boolean) {
   }
 }
 
+/** «Вся капля». The chosen cell stays chosen, the look just lets it go. */
 export function resetCamera() {
-  lens.targetZoom = MIN_ZOOM_2D;
-  lens.targetX = CX;
-  lens.targetY = CY;
-  lens.follow = false;
-  lens.hold = false;
-  if (reduceMotion) {
-    lens.zoom = lens.targetZoom;
-    lens.focusX = CX;
-    lens.focusY = CY;
-  }
+  wholeDrop(lens, reduceMotion);
 }
 
 export function focusOnWorld(
@@ -190,13 +186,6 @@ export function setReticle2D(on: boolean) {
 
 export function setCursorPreview2D(preview: CursorPreview2D | null) {
   lens.cursor = preview;
-}
-
-/** Only the goal is kept near the drop: the look comes back to it smoothly. */
-function clampTarget() {
-  const c = clampFocus2D(lens.targetX, lens.targetY, CX, CY, lens.span, lens.targetZoom);
-  lens.targetX = c.x;
-  lens.targetY = c.y;
 }
 
 function easeInsets(canvas: HTMLCanvasElement, insets: Insets, dt: number) {
@@ -308,7 +297,7 @@ export function panByScreen(canvas: HTMLCanvasElement, dxClient: number, dyClien
   lens.focusY -= dyWorld;
   lens.targetX = lens.focusX;
   lens.targetY = lens.focusY;
-  clampTarget();
+  clampTarget(lens);
 }
 
 export function panByScreenSmooth(canvas: HTMLCanvasElement, dxClient: number, dyClient: number) {
@@ -368,32 +357,7 @@ function easeCamera(world: World, dt: number) {
   const targetSpan = lens.tight ? tightSpan(world) : Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
   lens.span = reduceMotion ? targetSpan : damp(lens.span, targetSpan, 2.5, dt);
 
-  lens.zoom = reduceMotion || Math.abs(lens.zoom - lens.targetZoom) < 1e-4 ? lens.targetZoom : damp(lens.zoom, lens.targetZoom, 14, dt);
-  const target = lens.follow ? followTarget(world) : null;
-  if (target) {
-    if (target.key !== lens.followKey) {
-      lens.followKey = target.key;
-      lens.leadX = lens.focusX - target.x;
-      lens.leadY = lens.focusY - target.y;
-    }
-    const left = reduceMotion ? 0 : Math.exp(-9 * dt);
-    lens.leadX *= left;
-    lens.leadY *= left;
-    lens.targetX = target.x;
-    lens.targetY = target.y;
-    lens.focusX = target.x + lens.leadX;
-    lens.focusY = target.y + lens.leadY;
-    return;
-  }
-  if (lens.follow) {
-    lens.follow = false;
-    lens.hold = true;
-    lens.targetX = lens.focusX;
-    lens.targetY = lens.focusY;
-  }
-  if (!lens.hold) clampTarget();
-  lens.focusX = reduceMotion ? lens.targetX : damp(lens.focusX, lens.targetX, 18, dt);
-  lens.focusY = reduceMotion ? lens.targetY : damp(lens.focusY, lens.targetY, 18, dt);
+  easeLens(lens, () => followTarget(world), dt, reduceMotion);
 }
 
 export function bindCanvas(
@@ -416,6 +380,7 @@ export function bindCanvas(
   shown.clear();
 
   cellActs.clear();
+  liveScenes.clear();
 
   let raf = 0;
   let last = performance.now();
@@ -442,7 +407,7 @@ export function bindCanvas(
     const insets = getInsets();
     dropFx.still = still;
     easeView(canvas, world, insets, dt);
-    if (still && !rest.needs(stillKey(canvas, world), now, dropFx.busy(now) || cellActs.busy(now) || closeup.busy() || cellHand.id !== null)) return;
+    if (still && !rest.needs(stillKey(canvas, world), now, dropFx.busy(now) || cellActs.busy(now) || liveScenes.busy(now) || cellHand.id !== null)) return;
     clock.show(world, cellHand.id, () => paint(canvas, world, insets, dt, clock.ahead));
     fpsMeter.work(clock.cost, performance.now() - began, clock.given);
   };
@@ -456,7 +421,7 @@ export function bindCanvas(
     canvas.style.filter = "";
     dropFx.still = false;
     cellActs.clear();
-    closeup.close();
+    liveScenes.clear();
   };
 }
 
@@ -1294,9 +1259,11 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
     drawCrowd(ctx, world, t, now);
   }
 
-  for (const s of world.sparks) {
+  // close up the scenes themselves are seen, and the rings of the overview would only hide them
+  const rings = 1 - Math.min(1, Math.max(0, (lens.zoom - 1.6) / 1.2));
+  for (const s of rings > 0 ? world.sparks : []) {
     const k = s.life / s.max;
-    ctx.strokeStyle = hsl(s.hue, 80, 72, 0.35 + k * 0.5);
+    ctx.strokeStyle = hsl(s.hue, 80, 72, (0.35 + k * 0.5) * rings);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(s.x, s.y, (1 - k) * 16 + 3, 0, Math.PI * 2);
@@ -1479,9 +1446,7 @@ type Shape = Pick<Organism, "id" | "radius" | "hue" | "dormant" | "form" | "spor
 type Body = ReturnType<typeof bodyOf>;
 
 /** Halo and rings around a cell, in its own scale but not turned with it. */
-function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, halo: number, close: boolean) {
-  // close up the outline follows the body itself and the viruses are seen inside
-  if (close && o.id !== cellHand.id) return;
+function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, halo: number, alive: boolean) {
   // plasma cells are told apart by their outline, so they have no halo
   if (halo > 0.02 && !isBloodForm(o.form)) {
     ctx.fillStyle = hsl(o.hue, 75, 62, (o.dormant ? 0.08 : 0.16) * halo);
@@ -1491,14 +1456,15 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
   }
 
   // a glass house shines in the light
-  if (!o.dormant && o.photo > 0.6 && bodyOf(o) === "diatom") {
+  if (!alive && !o.dormant && o.photo > 0.6 && bodyOf(o) === "diatom") {
     const lit = Math.min(1, lightLevelAt(world, o.x, o.y));
     ctx.fillStyle = `rgba(190, 255, 226, ${0.36 * lit})`;
     ctx.beginPath();
     ctx.arc(0, 0, o.radius * 1.9, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (o.lineage === world.highlightLineage || o.favored || o.id === world.selectedId || o.id === world.mateId) {
+  // close up the line follows the body itself, see `drawOutline`
+  if (!alive && (o.lineage === world.highlightLineage || o.favored || o.id === world.selectedId || o.id === world.mateId)) {
     ctx.strokeStyle =
       o.id === world.mateId
         ? "rgba(255, 142, 199, 0.95)"
@@ -1546,7 +1512,7 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
     ctx.fill();
     ctx.stroke();
   }
-  if (o.dash > 0) {
+  if (o.dash > 0 && !alive) {
     ctx.save();
     ctx.rotate(o.angle);
     ctx.strokeStyle = hsl(o.hue, 80, 76, 0.55);
@@ -1559,47 +1525,11 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
   }
 }
 
-/** The cell with its organelles, as in its section, over the simple body while it fades in. */
-function drawClose(ctx: CanvasRenderingContext2D, o: Organism, shot: CloseShot) {
-  const half = shot.reach * o.radius;
-  ctx.save();
-  // the picture was taken with the turn of that moment
-  ctx.rotate(-shot.angle);
-  ctx.globalAlpha *= shot.alpha;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(shot.canvas, -half, -half, half * 2, half * 2);
-  ctx.restore();
-}
-
-/** A thin even line around the body of a chosen cell. `px`: one CSS pixel in the units of the drawing. */
-function drawOutline(ctx: CanvasRenderingContext2D, world: World, o: Organism, shot: CloseShot, px: number) {
+/** A thin even line around the living body of a chosen cell. `px`: one CSS pixel in the units of the drawing. */
+function drawOutline(ctx: CanvasRenderingContext2D, world: World, o: Organism, m: Mood, px: number) {
   const tone = o.id === world.mateId ? "rgba(255, 142, 199, 0.95)" : o.id === world.selectedId ? "rgba(233, 250, 255, 0.98)" : o.favored ? "rgba(214, 242, 90, 0.9)" : o.lineage === world.highlightLineage ? hsl(o.hue, 70, 75, 0.7) : null;
   if (!tone) return;
-  const gap = 5 * px;
-  ctx.save();
-  ctx.globalAlpha *= shot.alpha;
-  ctx.beginPath();
-  const c = shot.contour;
-  if (c) {
-    // moved out by an even gap, across the line itself, and rounded between its points
-    const n = c.length / 2;
-    const at = (i: number): [number, number] => {
-      const j = ((i % n) + n) % n;
-      const before = (j + n - 1) % n;
-      const after = (j + 1) % n;
-      const dx = c[after * 2]! - c[before * 2]!;
-      const dy = c[after * 2 + 1]! - c[before * 2 + 1]!;
-      const d = Math.hypot(dx, dy) || 1;
-      return [c[j * 2]! * o.radius + (dy / d) * gap, c[j * 2 + 1]! * o.radius - (dx / d) * gap];
-    };
-    for (let i = 0; i <= n; i++) {
-      const [ax, ay] = at(i);
-      const [bx, by] = at(i + 1);
-      if (i === 0) ctx.moveTo((ax + bx) / 2, (ay + by) / 2);
-      else ctx.quadraticCurveTo(ax, ay, (ax + bx) / 2, (ay + by) / 2);
-    }
-    ctx.closePath();
-  } else ctx.arc(0, 0, o.radius + gap, 0, Math.PI * 2);
+  traceLive(ctx, m.kind, o, m, 7 * px);
   ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(3, 22, 32, 0.55)";
   ctx.lineWidth = 4 * px;
@@ -1607,7 +1537,6 @@ function drawOutline(ctx: CanvasRenderingContext2D, world: World, o: Organism, s
   ctx.strokeStyle = tone;
   ctx.lineWidth = 1.8 * px;
   ctx.stroke();
-  ctx.restore();
 }
 
 /** A cell that is about to divide gets a waist; a yeast grows a bud on its side. `k` runs 0..1, `draw` paints one body. */
@@ -1723,10 +1652,18 @@ function drawBody(ctx: CanvasRenderingContext2D, o: Shape, role: ReturnType<type
     ctx.fill();
   } else if (role === "graze" && o.school > 0.55) {
     ctx.beginPath();
-    ctx.moveTo(o.radius * 1.5, 0);
-    ctx.lineTo(-o.radius * 0.95, o.radius * 0.58);
-    ctx.lineTo(-o.radius * 0.35, 0);
-    ctx.lineTo(-o.radius * 0.95, -o.radius * 0.58);
+    // a drop with a tail, the same shape as close up
+    ctx.moveTo(-o.radius * 0.7, 0);
+    ctx.quadraticCurveTo(-o.radius * 1.05, o.radius * 0.3, -o.radius * 1.5, 0);
+    ctx.lineWidth = o.radius * 0.16;
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.stroke();
+    ctx.strokeStyle = hsl(o.hue, 40, 18, 0.35);
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(-o.radius * 0.95, 0);
+    ctx.bezierCurveTo(-o.radius * 0.2, o.radius * 0.7, o.radius * 1.15, o.radius * 0.85, o.radius * 1.15, 0);
+    ctx.bezierCurveTo(o.radius * 1.15, -o.radius * 0.85, -o.radius * 0.2, -o.radius * 0.7, -o.radius * 0.95, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -1836,9 +1773,10 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
   const big = bodyScale();
   const crowd = lens.stride >= 2;
   const halo = Math.min(1, Math.max(0, (300 - order.length) / 150));
+  const beat = reduceMotion || dropFx.still ? 0 : Math.min(0.1, Math.max(0, (now - lens.clock) / 1000));
   if (!dropFx.still) lens.clock = now;
   const clock = reduceMotion ? 0 : lens.clock;
-  const spots = new Map<number, Spot>();
+  const spots = new Map<number, Spot & { held?: boolean }>();
   if (cellActs.acts.length + cellActs.bonds.length > 0) for (const o of order) spots.set(o.id, { ...placeOf(o), r: o.radius * big });
   const at = (id: number) => spots.get(id) ?? null;
   const px = view.dpr / view.scale;
@@ -1848,36 +1786,54 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
   const x1 = (ctx.canvas.width - view.ox) / view.scale;
   const y1 = (ctx.canvas.height - view.oy) / view.scale;
 
-  // only a few large cells on the screen are opened: the crowd keeps its ready pictures
-  const near: Near[] = [];
+  // close up the cells come alive; the crowd of the overview keeps its simple bodies
   const cssScale = view.scale / view.dpr;
-  if (lens.zoom > 1.5) {
+  const near: LiveCell[] = [];
+  const shares = new Map<number, number>();
+  const zoomed = Math.min(1, Math.max(0, (lens.zoom - 1.35) / 0.35));
+  if (zoomed > 0) {
     for (const o of order) {
       const p = placeOf(o);
       const r = o.radius * big;
-      if (p.x < x0 - r || p.x > x1 + r || p.y < y0 - r || p.y > y1 + r) continue;
-      near.push({ o, r: r * cssScale });
+      if (r * cssScale < LIVE_FROM || p.x < x0 - r || p.x > x1 + r || p.y < y0 - r || p.y > y1 + r) continue;
+      near.push({ o, x: p.x, y: p.y, r });
+    }
+    const border = liveBorder(near.map((c) => c.r * cssScale));
+    lens.border = reduceMotion || dropFx.still ? border : damp(lens.border, border, 3, beat);
+    for (const c of near) {
+      const k = liveShare(c.r * cssScale, lens.border) * zoomed;
+      if (k > 0.01) shares.set(c.o.id, k);
     }
   }
-  closeup.reduced = reduceMotion;
-  if (near.length > 0) closeup.level = codeIsSlow() ? "low" : "medium";
-  closeup.frame(world, near, view.dpr, now, dropFx.still);
+  const alive = (id: number) => shares.get(id) ?? 0;
+  liveScenes.frame(world, near.filter((c) => shares.has(c.o.id)), at, cellActs.acts, cellActs.bonds, cellActs.ripe, beat, now);
+  // prey in a living mouth is already on its way in
+  for (const b of cellActs.bonds) {
+    if (b.kind !== "eat" || alive(b.a) <= 0) continue;
+    const prey = spots.get(b.b);
+    const eater = spots.get(b.a);
+    if (prey && eater) spots.set(b.b, { ...heldAt(prey, eater), held: true });
+  }
 
-  paintUnder(ctx, cellActs.acts, cellActs.bonds, at, now, clock);
+  paintUnder(ctx, cellActs.acts, cellActs.bonds, at, now, clock, alive);
   const one = (o: Organism) => {
-    const p = placeOf(o);
+    const held = spots.get(o.id);
+    const p = held?.held ? held : placeOf(o);
     const reach = o.radius * big * 2.8 + 10;
     if (p.x < x0 - reach || p.x > x1 + reach || p.y < y0 - reach || p.y > y1 + reach) return;
     const own = o.id === world.selectedId || o.id === cellHand.id;
     const r = o.radius * big * view.scale;
     const k = cellActs.ripe.get(o.id) ?? 0;
-    const shot = closeup.shot(o.id, now);
+    const k1 = alive(o.id);
+    const mood = k1 > 0 ? liveScenes.moods.get(o.id) : undefined;
+    const live = mood ? k1 : 0;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(big, big);
-    drawMarks(ctx, world, o, halo, shot !== null);
+    if (held?.held) ctx.scale(HELD_SIZE, HELD_SIZE);
+    drawMarks(ctx, world, o, halo * (1 - live), live > 0.5);
     ctx.rotate(o.angle);
-    if (crowd && !own && !shot && r <= STAMP_MAX_PX) {
+    if (crowd && !own && live === 0 && r <= STAMP_MAX_PX) {
       const extent = extentOf(o, roleOf(o));
       const stamp = stampOf(world, o, r, extent);
       const scale = o.radius * (1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035));
@@ -1887,28 +1843,37 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
     } else {
       const role = roleOf(o);
       const stage = stageOf(world, o);
-      drawDividing(ctx, o, k, () => {
-        if (!shot || shot.alpha < 1) {
+      if (live < 0.85) {
+        ctx.save();
+        ctx.globalAlpha *= 1 - live;
+        drawDividing(ctx, o, k, () => {
           ctx.save();
           drawBody(ctx, o, role, stage, t, bodyOf(o));
           ctx.restore();
-        }
-        if (shot) {
-          drawClose(ctx, o, shot);
-          // the textbook cell under the skin has no spike of its own
-          if (bodyOf(o) === "harpoon") paintSpike(ctx, o, shot.alpha);
-        }
-      });
-      if (shot && k === 0) drawOutline(ctx, world, o, shot, 1 / (cssScale * big));
+        });
+        ctx.restore();
+      }
+      if (mood) {
+        ctx.save();
+        ctx.globalAlpha *= live;
+        ctx.rotate(mood.turn);
+        const unit = 1 / (cssScale * big);
+        paintLive(ctx, mood.kind, o, mood, unit, o.angle + mood.turn);
+        if (live > 0.5) drawOutline(ctx, world, o, mood, unit);
+        ctx.restore();
+      }
     }
     ctx.restore();
   };
   let held: Organism | null = null;
+  // prey goes first: the body that closes round it lies over it
+  for (const o of order) if (o.id !== cellHand.id && spots.get(o.id)?.held) one(o);
   for (const o of order) {
     if (o.id === cellHand.id) held = o;
-    else one(o);
+    else if (!spots.get(o.id)?.held) one(o);
   }
-  paintOver(ctx, cellActs.acts, cellActs.bonds, at, now, clock, px);
+  paintOver(ctx, cellActs.acts, cellActs.bonds, at, now, clock, px, alive);
+  paintScenes(ctx, liveScenes, cellActs.acts, cellActs.bonds, at, alive, now, clock, px);
   if (held) one(held);
 }
 

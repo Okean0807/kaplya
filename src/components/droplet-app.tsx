@@ -159,6 +159,7 @@ import { WorldChoice } from "@/components/easy/world-choice";
 import { easyCell, introOf, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
 import { EmoteDirector } from "@/ui/cell-emotes";
 import { dropFx } from "@/ui/drop-fx";
+import { isAway } from "@/ui/lens-2d";
 import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, ToyHand, touchWithToy, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
 import { cloneBar, cutDeath, cutState, operate, withLost, type Cut } from "@/ui/surgery";
@@ -1925,6 +1926,21 @@ function DropletMain() {
     onClick: () => living.cue("click"),
   };
   const objectsOpen = objects.busy && !cellDetails && tool === "watch" && !xrayOn && activeDrawer == null;
+  const wholeButton =
+    easy && !xrayOn && isAway({ follow, zoom: zoomValue }) ? (
+      <Bubble
+        tone="#2b7f97"
+        icon="whole"
+        label="Вся капля"
+        caption="Вся капля"
+        onClick={() => {
+          toyHand.current.release();
+          applyFollow(false);
+          resetZoom();
+        }}
+      />
+    ) : null;
+
   return (
     <ScienceContext.Provider value={science}>
     <main
@@ -2064,6 +2080,8 @@ function DropletMain() {
           }
         />
         )}
+        {/* an open fan covers the corner over the dock, so the way back waits under the top panel */}
+        {fan !== null && wholeButton ? <div className="pointer-events-none relative z-10 h-0"><div className="absolute right-3 top-2">{wholeButton}</div></div> : null}
 
         <div className="relative min-h-0 flex-1">
           {meterOn && !xrayOn ? (
@@ -2128,18 +2146,7 @@ function DropletMain() {
 
         <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails || xrayThing.open || objectsOpen ? "sm:pr-[24rem]" : ""}`}>
           {easy ? (
-            !xrayOn && (follow || zoomValue > 1.25) ? (
-              <Bubble
-                tone="#2b7f97"
-                icon="whole"
-                label="Вся капля"
-                caption="Вся капля"
-                onClick={() => {
-                  applyFollow(false);
-                  resetZoom();
-                }}
-              />
-            ) : null
+            fan === null ? wholeButton : null
           ) : (
           <CameraHud
             show3d={show3d}

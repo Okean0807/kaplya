@@ -26,13 +26,6 @@ export function bodyOf(o: Traits): BeingBody | null {
   return role === "scavenge" && o.armor > 0.62 && o.spore > 0.5 ? "armadillo" : null;
 }
 
-const NO_TWIN: readonly (BeingBody | null)[] = ["whale", "chain", "armadillo"];
-/**
- * True when no textbook cell looks like this body: close up the silhouette stays, otherwise a whale would turn into a small
- * ciliate. A cell without some of its parts is opened all the same, so that the operation is seen.
- */
-export const keepsBody = (o: Traits & Pick<Organism, "lost">): boolean => !o.lost && NO_TWIN.includes(bodyOf(o));
-
 /** Half width and half height of a body in its radii. */
 export const BODY_EXTENT: Record<BeingBody, readonly [number, number]> = {
   amoeba: [1.6, 1.45],

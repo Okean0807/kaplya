@@ -10,22 +10,25 @@ import type { World } from "../sim/world.ts";
  * that last. All of it is read from the state of the drop by comparing two looks. Nothing here writes to World and no
  * random numbers are used; the clock is the one of the page.
  */
-export type ActKind = "birth" | "bite" | "hit" | "burst";
+export type ActKind = "birth" | "bite" | "hit" | "burst" | "swallow";
 /** `a` acts, `b` is acted on; the places are kept too, because one of the two may be gone. */
-export type Act = { kind: ActKind; a: number; b: number; ax: number; ay: number; x: number; y: number; r: number; hue: number; at: number };
-/** `reach`: a process toward the prey; `drain`: a parasite on its host; `share`: exchange of food or genes; `attack`: a killer holds its target. */
-export type BondKind = "attack" | "drain" | "share" | "reach";
+export type Act = { kind: ActKind; a: number; b: number; ax: number; ay: number; x: number; y: number; r: number; hue: number; at: number; /** The swallowed cell as it was; its look only. */ who?: Organism };
+/** `reach`: a process toward the prey; `eat`: the prey is in the mouth; `drain`: a parasite on its host; `share`: exchange of food or genes; `attack`: a killer holds its target. */
+export type BondKind = "attack" | "drain" | "share" | "reach" | "eat";
 /** `ends`: fixed places instead of cells, for a bridge of genes that the model keeps by its ends. */
 export type Bond = { kind: BondKind; a: number; b: number; hue: number; ends?: readonly [{ x: number; y: number; r: number }, { x: number; y: number; r: number }] };
 
 /** Everything on the screen at once, events and bonds together. */
 export const MAX_ACTS = 40;
-export const ACT_MS: Record<ActKind, number> = { birth: 1100, bite: 620, hit: 520, burst: 1000 };
+export const ACT_MS: Record<ActKind, number> = { birth: 1100, bite: 620, hit: 520, burst: 1000, swallow: 2800 };
 export const LOOK_MS = 100;
 /** In a crowd everybody bites: more flashes than this would hide the births and the bonds. */
 export const MAX_BITES = 14;
 
-type Trace = { x: number; y: number; r: number; hue: number; wound: number; ill: boolean; load: number };
+type Trace = { x: number; y: number; r: number; hue: number; wound: number; ill: boolean; load: number; energy: number; who: Organism };
+
+/** A cell that dies in a mouth has nothing left; one that the person takes away or bursts still has. */
+const SPENT = 16;
 
 const isIll = (w: World, o: Organism): boolean => (o.infection !== null && !o.lysogenic) || (w.blood !== null && (w.blood.adaptive.infected.has(o.id) || w.blood.disease.parasites.has(o.id)));
 const eats = (o: Organism) => o.form === "macrophage" || o.form === "neutrophil";
@@ -97,6 +100,8 @@ export class CellActs {
   /** Cells on the way to a division, 0..1. */
   readonly ripe = new Map<number, number>();
   private traces = new Map<number, Trace>();
+  /** Who eats whom: prey, then eater. */
+  private readonly mouths = new Map<number, number>();
   private lastId = -1;
   private time = Number.NEGATIVE_INFINITY;
   private blood = false;
@@ -107,6 +112,7 @@ export class CellActs {
     this.bonds = [];
     this.ripe.clear();
     this.traces.clear();
+    this.mouths.clear();
     this.lastId = -1;
     this.time = Number.NEGATIVE_INFINITY;
     this.lookedAt = Number.NEGATIVE_INFINITY;
@@ -123,20 +129,26 @@ export class CellActs {
     this.lookedAt = now;
     this.acts = this.acts.filter((e) => now - e.at < ACT_MS[e.kind] && now >= e.at);
     const known = this.lastId >= 0 && w.time >= this.time && this.blood === (w.blood !== null);
-    if (!known) this.acts = [];
+    if (!known) {
+      this.acts = [];
+      this.mouths.clear();
+    }
     const squares = new Squares(w.orgs);
     const next = new Map<number, Trace>();
     let lastId = -1;
     this.ripe.clear();
     const full = w.living() >= w.birthCap;
-    const bonds: Record<BondKind, Bond[]> = { attack: [], drain: [], share: [], reach: [] };
+    const bonds: Record<BondKind, Bond[]> = { attack: [], drain: [], share: [], reach: [], eat: [] };
 
     for (const o of w.orgs) {
       if (o.dead) continue;
       lastId = Math.max(lastId, o.id);
       const load = w.blood?.load.get(o.id) ?? 0;
-      next.set(o.id, { x: o.x, y: o.y, r: o.radius, hue: o.hue, wound: o.wound, ill: isIll(w, o), load });
+      next.set(o.id, { x: o.x, y: o.y, r: o.radius, hue: o.hue, wound: o.wound, ill: isIll(w, o), load, energy: o.energy, who: o });
       if (known) this.events(w, o, load, squares, now);
+      const eater = this.mouths.has(o.id) ? w.find(this.mouths.get(o.id)!) : undefined;
+      if (eater && !eater.dead && o.wound > 0 && gap(eater, o) < (eater.radius + o.radius) * 1.3) bonds.eat.push({ kind: "eat", a: eater.id, b: o.id, hue: eater.hue });
+      else if (this.mouths.has(o.id)) this.mouths.delete(o.id);
       this.bondsOf(w, o, squares, bonds);
       if (full) continue;
       let near = -1;
@@ -151,7 +163,7 @@ export class CellActs {
     this.time = w.time;
     this.blood = w.blood !== null;
     // the events come first, then the bonds, the rare kinds before the usual ones
-    this.bonds = [...bonds.attack, ...bonds.drain, ...bonds.share, ...bonds.reach].slice(0, Math.max(0, MAX_ACTS - this.acts.length));
+    this.bonds = [...bonds.attack, ...bonds.eat, ...bonds.drain, ...bonds.share, ...bonds.reach.filter((b) => !bonds.eat.some((e) => e.a === b.a))].slice(0, Math.max(0, MAX_ACTS - this.acts.length));
   }
 
   private add(act: Act) {
@@ -176,11 +188,13 @@ export class CellActs {
     // every mouthful sets the wound of the prey anew
     if (o.wound > before.wound + 0.03 && o.wound > 1) {
       const eater = squares.nearest(o, o.radius + 40, (n, d) => n.id !== o.id && d < (n.radius + o.radius) * 1.25 && (n.focus === o.id || n.sated > 0.2 || n.venom > 0.6));
+      if (eater) this.mouths.set(o.id, eater.id);
       if (eater) this.add({ kind: "bite", a: eater.id, b: o.id, ax: eater.x, ay: eater.y, x: o.x, y: o.y, r: o.radius, hue: o.hue, at: now });
     }
     if (load > before.load + 0.5) {
       const prey = this.eaten(o, w);
       this.add({ kind: "bite", a: o.id, b: prey?.id ?? -1, ax: o.x, ay: o.y, x: prey?.x ?? o.x, y: prey?.y ?? o.y, r: prey?.r ?? o.radius, hue: prey?.hue ?? o.hue, at: now });
+      if (prey) this.add({ kind: "swallow", a: o.id, b: prey.id, ax: o.x, ay: o.y, x: prey.x, y: prey.y, r: prey.r, hue: prey.hue, at: now, who: prey.who });
     }
   }
 
@@ -201,6 +215,10 @@ export class CellActs {
 
   private gone(w: World, id: number, t: Trace, squares: Squares, now: number) {
     if (this.acts.some((e) => e.kind === "bite" && e.b === id && e.at === now)) return;
+    const mouth = this.mouths.get(id);
+    this.mouths.delete(id);
+    const eater = mouth === undefined ? undefined : w.find(mouth);
+    if (eater && !eater.dead && t.energy < SPENT) this.add({ kind: "swallow", a: eater.id, b: id, ax: eater.x, ay: eater.y, x: t.x, y: t.y, r: t.r, hue: t.hue, at: now, who: t.who });
     const killer = w.blood ? squares.nearest(t, t.r + 40, (n, d) => n.form === "killer" && d < n.radius + t.r + 14) : null;
     if (!t.ill && !killer) return;
     if (killer) this.add({ kind: "hit", a: killer.id, b: id, ax: killer.x, ay: killer.y, x: t.x, y: t.y, r: t.r, hue: t.hue, at: now });

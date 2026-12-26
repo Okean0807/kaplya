@@ -5,8 +5,7 @@ import { CX, CY, PRESETS, type Organism } from "../sim/world/shared.ts";
 import { speciesByName } from "../sim/world/species21.ts";
 import { MAX_BUBBLES } from "../sim/world/toys.ts";
 import { startBlood } from "./blood.ts";
-import { bodyOf, BODY_EXTENT, BEING_BODIES, keepsBody } from "./bodies.ts";
-import { pickNear } from "./closeup.ts";
+import { bodyOf, BODY_EXTENT, BEING_BODIES } from "./bodies.ts";
 import { ambienceOf, DropFx, MAX_SPRITES } from "./drop-fx.ts";
 import { FAN_ITEM, fanLayout } from "./easy-fan.ts";
 import { actWithTool, RESIDENTS, streamOf, toolHint, TOYS, touchWithToy, ToyHand, type ToyTool } from "./easy-tools.ts";
@@ -232,17 +231,6 @@ describe("residents", () => {
       for (let i = 0; i < 30; i++) w.step(DT);
       closed(w, `${r.id} after steps`);
     }
-  });
-
-  it("close up a whale stays a whale, but an operated one shows its inside", () => {
-    const w = empty();
-    const whale = put(w, "whale", CX, CY);
-    const hunter = put(w, "harpoon", CX + 90, CY);
-    const near = [whale, hunter].map((o) => ({ o, r: 60 }));
-    assert.deepEqual(pickNear(near, () => false, null).map((n) => n.o.id), [hunter.id]);
-    assert.equal(w.removePart(whale.id, "mitochondria"), true);
-    assert.equal(keepsBody(whale), false);
-    assert.equal(pickNear(near, () => false, null).length, 2);
   });
 
   it("the usual founders keep their old look, and every body has its size on the screen", () => {
