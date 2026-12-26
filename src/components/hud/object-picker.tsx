@@ -4,7 +4,7 @@ import type { World } from "@/sim/world";
 import { targetText, type Target } from "@/ui/hit-list";
 import { isPresent } from "@/ui/xray-target";
 
-const SURFACE = "pointer-events-auto flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-2xl border border-line bg-ink-2/90 p-2 text-mist backdrop-blur-md";
+const SURFACE = "pointer-events-auto flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-2xl border border-line bg-ink-2/95 p-2 text-mist";
 
 /** Several objects lie under one finger: the reader says which one is meant. */
 export function ObjectPicker({ world, targets, onPick, onClose }: { world: World; targets: readonly Target[]; onPick: (t: Target) => void; onClose: () => void }) {

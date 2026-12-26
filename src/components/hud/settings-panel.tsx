@@ -18,6 +18,8 @@ export function SettingsPanel({
   onToggleSound,
   meterOn,
   onToggleMeter,
+  detailOn,
+  onToggleDetail,
   snap,
   onSetPerfMode,
 }: {
@@ -30,6 +32,9 @@ export function SettingsPanel({
   /** The small counter of cells and frames over the drop. */
   meterOn: boolean;
   onToggleMeter: () => void;
+  /** Milliseconds of the model and of the picture next to the counter. */
+  detailOn: boolean;
+  onToggleDetail: () => void;
   snap: Snapshot | null;
   onSetPerfMode: (mode: PerfMode) => void;
 }) {
@@ -45,6 +50,7 @@ export function SettingsPanel({
       )}
       <Switch label="Звук капли" hint="Тихие звуки событий в воде" on={soundOn} onToggle={onToggleSound} />
       <Switch label="Счётчик клеток и кадров" hint="Маленькая строка над каплей" on={meterOn} onToggle={onToggleMeter} />
+      <Switch label="Подробный FPS" hint="Сколько миллисекунд кадра берут модель и рисование" on={detailOn} onToggle={onToggleDetail} />
       {snap && snap.mode !== "laboratory" ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm text-mist">Плавность</span>

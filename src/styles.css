@@ -61,10 +61,16 @@
   }
 }
 
+/* No `backdrop-filter` here or anywhere over the drop: the drop changes on every frame, so the browser would blur the
+   ground of each panel again 60 times a second. A denser colour reads as well and costs nothing. */
 .kaplya-hud-surface {
-  background: rgb(7 20 28 / 0.84);
+  background: rgb(7 20 28 / 0.93);
   border: 1px solid rgb(28 66 82 / 0.82);
-  backdrop-filter: blur(12px);
+}
+
+/* A part that repaints by itself: its new text never makes the browser look at the panels around it. */
+.kaplya-layer {
+  contain: content;
 }
 
 [data-optics="bright"] .kaplya-hud-surface,
@@ -178,7 +184,7 @@
   border-radius: 0 0 1.9rem 1.9rem;
   box-shadow:
     inset 0 -3px 6px rgb(160 235 255 / 0.16),
-    0 6px 20px rgb(0 0 0 / 0.38);
+    0 4px 12px rgb(0 0 0 / 0.36);
 }
 
 .kaplya-panel {
@@ -187,7 +193,7 @@
   border-radius: 1.6rem;
   box-shadow:
     inset 0 2px 3px rgb(190 242 255 / 0.28),
-    0 8px 24px rgb(0 0 0 / 0.42);
+    0 4px 12px rgb(0 0 0 / 0.4);
 }
 
 .kaplya-bubble {
@@ -249,8 +255,7 @@
   line-height: 1.05;
   color: #fff;
   text-shadow:
-    0 1px 2px rgb(0 0 0 / 0.9),
-    0 0 6px rgb(0 0 0 / 0.75);
+    0 1px 3px rgb(0 0 0 / 0.95);
 }
 
 .kaplya-switch {
@@ -291,7 +296,7 @@
   box-shadow:
     inset 0 0 0 2px rgb(255 255 255 / 0.28),
     inset 0 5px 12px rgb(255 255 255 / 0.28),
-    0 14px 34px rgb(0 0 0 / 0.5);
+    0 6px 14px rgb(0 0 0 / 0.45);
   transition: transform 0.45s cubic-bezier(0.34, 1.8, 0.5, 1);
 }
 

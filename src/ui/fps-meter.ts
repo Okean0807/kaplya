@@ -1,3 +1,6 @@
+/** Work of the page in one frame, and the share of the asked speed that it gives. The graphics chip is not in it. */
+export type Work = { step: number; draw: number; given: number };
+
 /** Frames that both views have shown, for the small counter. Page time only. */
 export class FpsMeter {
   private shown = 0;
@@ -15,6 +18,32 @@ export class FpsMeter {
       return;
     }
     this.shown++;
+  }
+
+  private stepSum = 0;
+  private steps = 0;
+  private drawSum = 0;
+  private draws = 0;
+  private given = 1;
+
+  /** Milliseconds that the model and the picture took of one frame; 0 when they did nothing. */
+  work(stepMs: number, drawMs: number, given: number) {
+    if (stepMs > 0) {
+      this.stepSum += stepMs;
+      this.steps++;
+    }
+    if (drawMs > 0) {
+      this.drawSum += drawMs;
+      this.draws++;
+    }
+    this.given = given;
+  }
+
+  /** Averages since the last call: of the frames with a step, and of the painted frames. */
+  readWork(): Work {
+    const work = { step: this.steps > 0 ? this.stepSum / this.steps : 0, draw: this.draws > 0 ? this.drawSum / this.draws : 0, given: this.given };
+    this.stepSum = this.steps = this.drawSum = this.draws = 0;
+    return work;
   }
 
   /** Average since the last reading, softened; null on a pause. */
@@ -35,7 +64,30 @@ export const fpsMeter = new FpsMeter();
 /** «312 · 60 FPS»; «пауза» in place of the frames while the drop stands. */
 export const meterText = (cells: number, fps: number | null, still: boolean): string => `${cells} · ${still ? "пауза" : fps === null ? "…" : `${Math.round(fps)} FPS`}`;
 
+const ms = (v: number) => (v < 9.95 ? v.toFixed(1) : v.toFixed(0)).replace(".", ",");
+
+/** «мод: 9,4 мс · ренд: 3,1 мс»; with the real speed when the device cannot give the whole asked one. */
+export const workText = (work: Work, speed: number): string =>
+  `мод: ${ms(work.step)} мс · ренд: ${ms(work.draw)} мс${work.given < 0.85 ? ` · время ×${ms(Math.max(0.1, work.given * speed))}` : ""}`;
+
 const METER_KEY = "kaplya-meter";
+const DETAIL_KEY = "kaplya-meter-detail";
+/** The detailed counter is off until it is asked for. */
+export function loadMeterDetail(): boolean {
+  try {
+    return window.localStorage.getItem(DETAIL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function saveMeterDetail(on: boolean) {
+  try {
+    window.localStorage.setItem(DETAIL_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode: the choice lasts until the page is closed */
+  }
+}
+
 export function loadMeter(): boolean {
   try {
     return window.localStorage.getItem(METER_KEY) !== "0";

@@ -131,7 +131,7 @@ export function EnvironmentDrawer({
   const blood = world?.blood != null;
 
   return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
+    <div className="rounded-2xl border border-line bg-ink-2/95 p-3">
       <div className="flex items-center justify-between gap-2 border-b border-line pb-2 max-sm:pb-1.5">
         <div className="min-w-0">
           <p className={`font-display text-lg leading-tight max-sm:text-base ${activeTab === "medium" ? "max-sm:sr-only" : ""}`}>{activeTab === "medium" && blood ? "Капля крови" : TITLE[activeTab]}</p>

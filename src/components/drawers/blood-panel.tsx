@@ -102,7 +102,7 @@ export function Treatments({ world, onChanged }: { world: World; onChanged: () =
 /** «Вещества» of a drop of blood: food, poisons and mixtures of the water drop have no place here. */
 export function BloodSubstances({ world, onChanged, onClose }: { world: World; onChanged: () => void; onClose: () => void }) {
   return (
-    <section aria-label="Лекарства" className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
+    <section aria-label="Лекарства" className="rounded-2xl border border-line bg-ink-2/95 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-display text-lg leading-tight">Добавить в кровь</p>

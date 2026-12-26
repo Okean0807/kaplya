@@ -21,7 +21,7 @@ export function ShortcutsModal({
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-6"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-6"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -31,7 +31,7 @@ export function ShortcutsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="kaplya-shortcuts-title"
-        className="max-h-[85vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-line bg-ink/95 p-4 text-mist shadow-2xl backdrop-blur-md sm:p-5"
+        className="max-h-[85vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-2xl border border-line bg-ink/95 p-4 text-mist shadow-lg sm:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

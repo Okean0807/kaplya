@@ -15,7 +15,7 @@ export function RecordsPanel({
   return (
     <section
       aria-label="Рекордсмены капли"
-      className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md"
+      className="rounded-2xl border border-line bg-ink-2/95 p-3"
     >
       <div className="flex items-center justify-between gap-2">
         <p className="flex items-center gap-2 font-display text-lg leading-tight">

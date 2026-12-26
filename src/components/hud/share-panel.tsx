@@ -121,7 +121,7 @@ export function SharePanel({
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
+    <div className="rounded-2xl border border-line bg-ink-2/95 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
         <div className="flex items-center gap-2">
           <Share2 className="size-4 text-biolume" />
@@ -297,7 +297,7 @@ export function ImportConfirmModal({
 
   return (
     <div
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-6"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-6"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) onCancel();
@@ -307,7 +307,7 @@ export function ImportConfirmModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="kaplya-import-title"
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line bg-ink/95 p-4 text-mist shadow-2xl backdrop-blur-md"
+        className="max-h-[85vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-line bg-ink/95 p-4 text-mist shadow-lg"
       >
         <div className="flex items-start justify-between gap-3">
           <div>

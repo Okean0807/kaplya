@@ -80,7 +80,7 @@ export default function Bench3D() {
   return (
     <main className="fixed inset-0 overflow-hidden bg-ink text-mist">
       <div ref={host} className="absolute inset-0" />
-      <div className="absolute left-3 top-3 max-w-md rounded-2xl border border-line bg-ink-2/90 p-4 backdrop-blur-md">
+      <div className="absolute left-3 top-3 max-w-md rounded-2xl border border-line bg-ink-2/95 p-4">
         <h1 className="font-display text-2xl leading-tight">Тест FPS: 3D, {blood ? "капля крови" : "водная капля"}</h1>
         <p className="mt-1 text-sm text-muted">
           Отдельный мир (~300 клеток, одно и то же зерно), по 10 с на каждом уровне качества с эффектами по умолчанию. Ваше сохранение не читается и не меняется.

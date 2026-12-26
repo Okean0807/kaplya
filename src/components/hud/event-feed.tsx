@@ -35,7 +35,7 @@ export function EventFeedDrawer({
 }) {
   const plain = usePlainText();
   return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
+    <div className="rounded-2xl border border-line bg-ink-2/95 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <p className="font-display text-lg leading-tight">Хроника</p>

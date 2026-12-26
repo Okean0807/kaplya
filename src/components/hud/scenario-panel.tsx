@@ -52,7 +52,7 @@ export function ScenarioBanner({
   const pctAlive = Math.round(progress.aliveFraction * 100);
 
   return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 px-3 py-2 text-xs text-mist backdrop-blur-md">
+    <div className="rounded-2xl border border-line bg-ink-2/95 px-3 py-2 text-xs text-mist">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Flag className="size-3.5 shrink-0 text-biolume" />
@@ -135,7 +135,7 @@ export function ScenarioPanel({
   const filtered = filter === "all" ? SCENARIOS : SCENARIOS.filter((s) => s.mode === filter);
 
   return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
+    <div className="rounded-2xl border border-line bg-ink-2/95 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
         <div className="flex items-center gap-2">
           <Flag className="size-4 text-biolume" />
