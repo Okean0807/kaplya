@@ -110,7 +110,7 @@ import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
 import { SettingsPanel } from "@/components/hud/settings-panel";
 import { LifePill } from "@/components/hud/life-pill";
-import { loadMeter, saveMeter } from "@/ui/fps-meter";
+import { loadMeter, loadMeterDetail, saveMeter, saveMeterDetail } from "@/ui/fps-meter";
 import { carryHintDone, carryHintDue, cellHand, cellUnder } from "@/ui/cell-hand";
 import { ScienceContext } from "@/components/science-context";
 import {
@@ -124,6 +124,8 @@ import {
 } from "@/ui/plain-language";
 import { plainText } from "@/ui/plain-text";
 import type { SectionEntry } from "@/ui/sections";
+import { SAVE_KEY } from "@/sim/world/shared";
+import { softSave } from "@/ui/soft-save";
 import { ShortcutsModal } from "@/components/hud/shortcuts-modal";
 import { TourOverlay } from "@/components/hud/tour-overlay";
 import { buildExperimentCardData } from "@/ui/experiment-card";
@@ -179,6 +181,11 @@ function clearExpQueryParam() {
 }
 
 /** `?bench=1` shows the benchmark page instead of the app, so the user's save is never read or written. */
+/** The drop is also saved whenever the page is hidden, so this only matters when the browser dies. */
+const SAVE_MS = 10_000;
+/** Polls between two drawings of the page while nothing on it changes. */
+const CALM_POLLS = 5;
+
 export function DropletApp() {
   const [bench] = useState(
     () =>
@@ -342,7 +349,11 @@ function DropletMain() {
   const livingTick = living.tick;
   const emotesRef = useRef(new EmoteDirector());
   const [meterOn, setMeterOn] = useState(true);
-  useEffect(() => setMeterOn(loadMeter()), []);
+  const [detailOn, setDetailOn] = useState(false);
+  useEffect(() => {
+    setMeterOn(loadMeter());
+    setDetailOn(loadMeterDetail());
+  }, []);
   const getWorld = useCallback(() => worldRef.current, []);
   /** A finger on a cell: it is a tap until it moves. `dx`, `dy`: from the finger to the middle of the cell. */
   const grabDrag = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null);
@@ -482,6 +493,8 @@ function DropletMain() {
     syncWorldLocal(true);
     readCam(true);
 
+    let shownKey = "";
+    let calmPolls = 0;
     const poll = window.setInterval(() => {
       if (runner.status === "running") runner.advance(world, runner.stepsPerFrame);
       if (scenarioRunRef.current && !world.paused) {
@@ -500,7 +513,15 @@ function DropletMain() {
           }
         }
       }
-      syncWorldLocal(true);
+      // «Чайник» without an open cell shows nothing of the drop but the buttons, and each of those asks for its own
+      // `sync`: the whole page is drawn anew about once a second, and at once when one of these changes
+      const quiet = easyRef.current && world.selectedId === null && !xrayRef.current && !scenarioRunRef.current && runner.status !== "running";
+      const seen = `${world.paused}|${world.speed}|${world.mateId}|${world.highlightLineage}|${world.weather}|${world.blood !== null}|${world.living() >= world.birthCap}`;
+      if (!quiet || seen !== shownKey || ++calmPolls >= CALM_POLLS) {
+        shownKey = seen;
+        calmPolls = 0;
+        syncWorldLocal(true);
+      }
       livingTick.current();
       if (easyRef.current && !xrayRef.current && !world.paused) for (const e of emotesRef.current.look(world, performance.now())) dropFx.emote(e.cell, e.kind, performance.now());
       xrayTickRef.current();
@@ -528,8 +549,28 @@ function DropletMain() {
 
     const save = window.setInterval(() => {
       if (stashRef.current) return;
+      // the picture that is running writes it piece by piece, so the save does not stop the drop
+      softSave.begin(world, (text) => {
+        if (stashRef.current) return;
+        try {
+          localStorage.setItem(SAVE_KEY, text);
+        } catch {
+          /* quota or private mode */
+        }
+      });
+    }, SAVE_MS);
+    const onHide = () => {
+      if (document.visibilityState !== "hidden" || stashRef.current) return;
+      softSave.cancel();
       world.persist();
-    }, 4000);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    // buttons and sliders may write into the drop directly: they must meet it between two steps, not inside one
+    const wholeStep = (e: Event) => {
+      if (!(e as KeyboardEvent).repeat) world.finishStep();
+    };
+    const touches = ["click", "input", "change", "keydown"] as const;
+    for (const kind of touches) window.addEventListener(kind, wholeStep, true);
 
     let lastPanTime = 0;
     const stepKeyPan = (now: number) => {
@@ -721,6 +762,9 @@ function DropletMain() {
       if (panRafRef.current) cancelAnimationFrame(panRafRef.current);
       window.clearInterval(poll);
       window.clearInterval(save);
+      document.removeEventListener("visibilitychange", onHide);
+      for (const kind of touches) window.removeEventListener(kind, wholeStep, true);
+      softSave.cancel();
       world.persist();
       canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKeyDown);
@@ -1621,6 +1665,7 @@ function DropletMain() {
     world.selectedId = null;
     if (easy) settleForEasy(world);
     // the timer saves every few seconds: a reload right after the switch must find this drop, not the one that was left
+    softSave.cancel();
     if (!stashRef.current) world.persist();
     resetZoom();
     sync(true);
@@ -1959,7 +2004,7 @@ function DropletMain() {
         <div className="relative min-h-0 flex-1">
           {meterOn && !xrayOn ? (
             <div className="pointer-events-none absolute inset-x-0 top-1.5 z-10 flex justify-center">
-              <LifePill getWorld={getWorld} />
+              <LifePill getWorld={getWorld} detail={detailOn} />
             </div>
           ) : null}
           {xrayOn && xrayTitle ? (
@@ -2099,13 +2144,13 @@ function DropletMain() {
             />
           <div className="pointer-events-auto flex min-h-0 flex-col gap-1.5 overflow-y-auto overscroll-contain empty:hidden">
             {counts && counts.total === 0 ? (
-              <p className="rounded-2xl border border-line bg-ink-2/85 px-3 py-2 text-sm text-mist backdrop-blur-md">
+              <p className="rounded-2xl border border-line bg-ink-2/95 px-3 py-2 text-sm text-mist">
                 Капля пуста. Посейте жизнь или начните заново.
               </p>
             ) : null}
 
             {intro === "hint" && activeDrawer == null ? (
-              <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
+              <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/95 p-4">
                 <p className="font-display text-xl leading-tight">Одна капля. Целый мир.</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
                   Свет и минералы кормят зелёных, они роняют нектар. Планктон цветёт у луча — его
@@ -2127,7 +2172,7 @@ function DropletMain() {
             ) : null}
 
             {intro === "news" && activeDrawer == null ? (
-              <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
+              <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/95 p-4">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
                   Новая еда: планктон, нектар и споры. Новые жители: медузы, паразиты, стаи и те, кто
@@ -2150,7 +2195,7 @@ function DropletMain() {
             {importNotice ? (
               <div
                 role="status"
-                className="flex items-center justify-between gap-2 rounded-2xl border border-coral/45 bg-ink-2/90 px-3 py-2 text-xs text-coral backdrop-blur-md"
+                className="flex items-center justify-between gap-2 rounded-2xl border border-coral/45 bg-ink-2/95 px-3 py-2 text-xs text-coral"
               >
                 <span>{plainText(importNotice, science)}</span>
                 <button
@@ -2251,7 +2296,7 @@ function DropletMain() {
             ) : null}
 
             {activeDrawer === "droplet" && dropletGeom && worldRef.current?.blood ? (
-              <p className="rounded-2xl border border-line bg-ink-2/90 p-3 text-xs text-muted">Размер и подложка капли крови не меняются. Выберите водную среду, чтобы менять их.</p>
+              <p className="rounded-2xl border border-line bg-ink-2/95 p-3 text-xs text-muted">Размер и подложка капли крови не меняются. Выберите водную среду, чтобы менять их.</p>
             ) : null}
 
             {activeDrawer === "droplet" && dropletGeom && !worldRef.current?.blood ? (
@@ -2806,6 +2851,16 @@ function DropletMain() {
             onToggleMeter={() => {
               saveMeter(!meterOn);
               setMeterOn(!meterOn);
+            }}
+            detailOn={detailOn}
+            onToggleDetail={() => {
+              saveMeterDetail(!detailOn);
+              setDetailOn(!detailOn);
+              // the milliseconds stand next to the counter, so it comes with them
+              if (!detailOn && !meterOn) {
+                saveMeter(true);
+                setMeterOn(true);
+              }
             }}
             snap={snap}
             onSetPerfMode={(mode) => {

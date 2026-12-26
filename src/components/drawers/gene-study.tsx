@@ -33,7 +33,7 @@ export function GeneStudy({ hgt, onClose }: { hgt: Snapshot["hgt"]; onClose: () 
     },
   ];
   return (
-    <div className="rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md">
+    <div className="rounded-2xl border border-line bg-ink-2/95 p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="font-display text-lg leading-tight">Обмен генами</p>
         <button

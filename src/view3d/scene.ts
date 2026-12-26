@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { advancePond } from "../sim/perf/clock.ts";
 import { paintThisFrame } from "../sim/perf/lod.ts";
 import { fieldVolume, type FieldVolume } from "../sim/world/views.ts";
 import type { World } from "../sim/world.ts";
@@ -64,6 +63,9 @@ import { DropFxLayer } from "./drop-fx-layer.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld, worldToScene } from "./units.ts";
 import { cellHand } from "../ui/cell-hand.ts";
 import { fpsMeter } from "../ui/fps-meter.ts";
+import { crowdStride, FramePace } from "../ui/frame-pace.ts";
+import { LiveClock } from "../ui/live-clock.ts";
+import { softSave } from "../ui/soft-save.ts";
 
 export type View3DOptions = {
   /** Current tool id of the host ("watch", "light", "nutrient", "toxin", "seed", "favor", "cross"). */
@@ -595,7 +597,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let raf = 0;
   let last = performance.now();
   let lastDt = 1 / 60;
-  let acc = 0;
+  let calm = 1;
+  const clock = new LiveClock();
+  const pace = new FramePace();
   let frameN = 0;
   let fps = 60;
   let skyKey = "";
@@ -606,16 +610,20 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let tool = opts.getTool();
 
   const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    if (!pace.ready(now)) return;
     opts.onFrame?.(now - last);
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
     lastDt = dt;
-    const began = performance.now();
-    const tick = advancePond(world, dt, acc, world.performanceMode);
+    const hold = softSave.waits;
+    softSave.piece(world);
+    // the poses are drawn between the last two steps, so a crowd does not need a step on every frame
+    calm = crowdStride(world.orgs.length, calm);
+    clock.frame(world, dt, calm, hold);
     const stepped = performance.now();
-    acc = tick.acc;
     frameN++;
-    world.noteFrame(dt * 1000, tick.steps);
+    world.noteFrame(dt * 1000, clock.steps);
     fpsMeter.frame(now, world.paused || world.experimentHold);
     if (dt > 0) fps += (1 / dt - fps) * 0.08;
     const next = choice === "auto" ? auto.frame(dt) : null;
@@ -628,9 +636,10 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       tool = nowTool;
       rig.setToolMode(tool === "watch");
     }
-    if (paintThisFrame(world.performanceMode, frameN)) render(now / 1000);
-    opts.onWork?.(stepped - began, performance.now() - stepped);
-    raf = requestAnimationFrame(frame);
+    if (paintThisFrame(world.performanceMode, frameN)) clock.show(world, cellHand.id, () => render(now / 1000));
+    const drawn = performance.now() - stepped;
+    fpsMeter.work(clock.cost, drawn, clock.given);
+    opts.onWork?.(clock.ms, drawn);
   };
 
   /** Take the pose of the selected cell and hide its plain body; the last pose stays when the cell is gone. */

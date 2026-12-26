@@ -35,7 +35,7 @@ export function CellCard({
     <section
       data-cell-card
       aria-label={`Клетка ${details.name}`}
-      className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-line bg-ink-2/90 text-mist backdrop-blur-md sm:max-h-[calc(100dvh-10.5rem)]"
+      className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-line bg-ink-2/95 text-mist sm:max-h-[calc(100dvh-10.5rem)]"
     >
       <div className="flex shrink-0 flex-col gap-1.5 p-2 pl-3">
         <div className="flex items-center gap-2">

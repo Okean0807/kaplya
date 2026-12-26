@@ -101,7 +101,14 @@ export function think(w: World, o: Organism, dt: number) {
   }
 
   const sense = 52 + o.sense * 180;
-  w.collect(o.x, o.y, sense, w.near);
+  const fleeR = 36 + o.radius * 2.2;
+  // `edibility` is a pure score: it is asked, and a distance is measured, only where the answer can change the outcome.
+  // Fear acts only inside `fleeR` (the pull and the lure below both ask for that), so nobody farther has to be judged;
+  // a prey counts only when even the best bite of this mouth would beat the best one so far. The margins keep rounding out.
+  const hungry = (o.venom > 0.65 && o.filter > 0.22 ? o.energy < 26 : o.energy < 55) && o.latch < 0.55;
+  const farSight = hungry || o.latch > 0.42 || (o.school > 0.4 && o.latch < 0.4) || (o.sip > 0.42 && o.photo < 0.5 && o.energy < 64);
+  // danger and lure end nearer than the senses: a smaller circle gives the same cells in the same order
+  w.collect(o.x, o.y, farSight ? sense : Math.min(sense, Math.max(fleeR, sense * 0.62) * 1.001), w.near);
   let fx = 0;
   let fy = 0;
   let threatD = Infinity;
@@ -112,19 +119,21 @@ export function think(w: World, o: Organism, dt: number) {
   let preyDist = Infinity;
   let px = 0;
   let py = 0;
-  const fleeR = 36 + o.radius * 2.2;
-  // `edibility` is a pure score: it is asked, and a distance is measured, only where the answer can change the outcome
-  const hungry = (o.venom > 0.65 && o.filter > 0.22 ? o.energy < 26 : o.energy < 55) && o.latch < 0.55;
-
-  for (const n of w.near) {
+  const fleeR2 = fleeR * fleeR * 1.0001;
+  const mouth = Math.max(o.graze * 0.95, o.hunt, o.venom * (0.35 + o.hunt) * 0.72) * 90.01;
+  const near = w.near;
+  for (let i = 0; i < near.length; i++) {
+    const n = near[i]!;
     if (n.id === o.id || n.dead) continue;
-    const eat = hungry ? edibility(o, n) : 0;
-    let fear = edibility(n, o);
+    const dx = n.x - o.x;
+    const dy = n.y - o.y;
+    const d2 = dx * dx + dy * dy;
+    const better = hungry && (n.id === o.focus || mouth > (bestScore + (o.focus === -1 ? 0 : 0.4)) * (Math.sqrt(d2) * 0.9999 + 8));
+    const eat = better ? edibility(o, n) : 0;
+    let fear = d2 < fleeR2 ? edibility(n, o) : 0;
     if (n.venom > 0.6 && n.speed < 0.42) fear *= 0.28;
     const lure = n.venom > 0.62 && n.speed < 0.42 && o.radius < n.radius * 1.05 && o.hunt < 0.55;
     if (!(eat > 0.3 || fear > 0.32 || lure)) continue;
-    const dx = n.x - o.x;
-    const dy = n.y - o.y;
     const d = Math.hypot(dx, dy) || 1;
     if (eat > 0.3) {
       const score = (eat * 90) / (d + 8);
@@ -279,6 +288,7 @@ export function think(w: World, o: Organism, dt: number) {
       if (n.dead || n.photo < 0.45) continue;
       const dx = n.x - o.x;
       const dy = n.y - o.y;
+      if (dx * dx + dy * dy > bestD * bestD * 1.01) continue;
       const d = Math.hypot(dx, dy) || 1;
       if (d < bestD) {
         bestD = d;
@@ -410,12 +420,14 @@ export function metabolize(w: World, o: Organism, dt: number) {
   const site = copperHere > 0 && lazy?.fields.hardness ? copperSiteShare(lazy.fields.hardness.sample(uv.u, uv.v, uv.w)) : 1;
   const copperFree = ions && copperHere > 0 ? copperHere * copperAvailability(sample.pH, phFromCo2(sample.co2, w.chemicals.alkalinity)) : copperHere;
   const copperToxic = copperFree * site;
+  // clouds and cell stay where they are until the end of this function
+  const toxinHere = w.toxinConcentration(o);
   w.paintPhenotype(o, {
     oxygen: sample.oxygen,
     salt: sample.solids,
     light,
     temperatureC: localT,
-    toxin: Math.min(1, w.toxinConcentration(o)),
+    toxin: Math.min(1, toxinHere),
     nutrient: Math.min(sample.nitrogen, sample.phosphorus, sample.doc + 0.15),
     density: Math.min(1, w.headcount / 200),
     pH: sample.pH,
@@ -589,7 +601,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   }
   o.phys = plan.phys;
   plan.energyDelta -= stepMolecular(o, plan.damageAdded, dt);
-  const harm = toxinHarm(w.toxinConcentration(o), o.armor);
+  const harm = toxinHarm(toxinHere, o.armor);
   const damageLossFrac = Math.min(0.05, Math.max(0, plan.damageAdded) * 0.05);
   const damageC = Math.min(Math.max(0, o.structuralC), Math.max(0, o.structuralC) * damageLossFrac);
   const damageN = Math.min(Math.max(0, o.structuralN), Math.max(0, o.structuralN) * damageLossFrac);
@@ -705,7 +717,11 @@ export function toxinLoad(w: World, o: Organism) {
 }
 
 export function cloudCost(w: World, o: Organism, tox: Toxin) {
-  const d = Math.hypot(o.x - tox.x, o.y - tox.y);
+  const dx = o.x - tox.x;
+  const dy = o.y - tox.y;
+  // outside by a safe margin: the exact distance is slow
+  if (dx * dx + dy * dy > tox.r * tox.r * 1.01) return 0;
+  const d = Math.hypot(dx, dy);
   if (d >= tox.r) return 0;
   return (1 - d / tox.r) * tox.power * (1 - o.armor * 0.72);
 }

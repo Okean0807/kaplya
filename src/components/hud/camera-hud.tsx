@@ -66,7 +66,7 @@ export function CameraHud({
           <div
             role="group"
             aria-label="Ракурс 3D"
-            className="flex h-10 overflow-hidden rounded-xl border border-line/70 bg-ink-2/85 text-xs backdrop-blur-sm"
+            className="flex h-10 overflow-hidden rounded-xl border border-line/70 bg-ink-2/95 text-xs"
           >
             {PRESETS.map((item) => (
               <button
@@ -86,7 +86,7 @@ export function CameraHud({
           </div>
         ) : null}
 
-        <div className="flex items-center gap-1 rounded-xl border border-line/70 bg-ink-2/85 p-0.5 backdrop-blur-sm">
+        <div className="flex items-center gap-1 rounded-xl border border-line/70 bg-ink-2/95 p-0.5">
           <button
             type="button"
             aria-label="Дальше"

@@ -49,6 +49,17 @@ export class StepMeter {
     this.markAt = performance.now();
   }
 
+  /** The step rests between two frames: that time is not its own. */
+  rest() {
+    const now = performance.now();
+    this.sections[this.current] += now - this.markAt;
+    this.markAt = now;
+  }
+
+  resume() {
+    this.markAt = performance.now();
+  }
+
   mark(section: PaceSection) {
     const now = performance.now();
     this.sections[this.current] += now - this.markAt;

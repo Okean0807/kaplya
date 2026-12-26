@@ -1,6 +1,5 @@
-import { CX, CY, REAL_PACE, roleOf, WORLD, type Organism, type World } from "@/sim/world";
+import { CX, CY, roleOf, WORLD, type Organism, type World } from "@/sim/world";
 import { isBloodForm, type BloodForm } from "@/sim/world/species22";
-import { advancePond, SIM_QUANTUM } from "@/sim/perf/clock";
 import { rampRgb, substanceByView } from "@/sim/chemistry/substances";
 import { paintThisFrame, visualLod } from "@/sim/perf/lod";
 import { UM_PER_WORLD } from "@/sim/physics/units";
@@ -22,6 +21,8 @@ import { paintFx } from "@/ui/fx-paint";
 import { ACT_MS, cellActs } from "@/ui/cell-acts";
 import { paintOver, paintUnder, type Spot } from "@/ui/acts-paint";
 import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
+import { LiveClock } from "@/ui/live-clock";
+import { softSave } from "@/ui/soft-save";
 import { cellHand } from "@/ui/cell-hand";
 import { fpsMeter } from "@/ui/fps-meter";
 import type { CursorPreview2D } from "@/ui/tool-preview";
@@ -415,11 +416,8 @@ export function bindCanvas(
 
   let raf = 0;
   let last = performance.now();
-  let acc = 0;
   let frameN = 0;
-  /** Time of the frames that wait for the next step of a crowd. */
-  let waiting = 0;
-  let waited = 0;
+  const clock = new LiveClock();
   const pace = new FramePace();
   const rest = new StillWatch();
 
@@ -430,25 +428,20 @@ export function bindCanvas(
     last = now;
     const still = world.paused || world.experimentHold;
     lens.stride = crowdStride(world.orgs.length, lens.stride);
-    waiting = still ? 0 : waiting + dt;
-    waited++;
-    const pending = waiting * world.speed * REAL_PACE;
-    // the longer step never goes above the usual quantum, so a fast drop is stepped on every frame
-    if (!still && (waited >= lens.stride || pending + dt * world.speed * REAL_PACE > SIM_QUANTUM || world.performanceMode !== "full")) {
-      const tick = advancePond(world, waiting, acc, world.performanceMode);
-      acc = tick.acc;
-      world.noteFrame(dt * 1000, tick.steps);
-      waiting = 0;
-      waited = 0;
-    }
+    const hold = softSave.waits;
+    softSave.piece(world);
+    clock.frame(world, dt, lens.stride, hold);
+    if (!still) world.noteFrame(dt * 1000, clock.steps);
     frameN++;
     fpsMeter.frame(now, still);
-    if (!paintThisFrame(world.performanceMode, frameN)) return;
+    if (!paintThisFrame(world.performanceMode, frameN)) return fpsMeter.work(clock.cost, 0, clock.given);
+    const began = performance.now();
     const insets = getInsets();
     dropFx.still = still;
     easeView(canvas, world, insets, dt);
     if (still && !rest.needs(stillKey(canvas, world), now, dropFx.busy(now) || cellActs.busy(now) || cellHand.id !== null)) return;
-    paint(canvas, world, insets, dt, waiting * world.speed * REAL_PACE);
+    clock.show(world, cellHand.id, () => paint(canvas, world, insets, dt, clock.ahead));
+    fpsMeter.work(clock.cost, performance.now() - began, clock.given);
   };
 
   easeView(canvas, world, getInsets(), 1 / 60);
@@ -655,7 +648,8 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
     canvas.width = bw;
     canvas.height = bh;
   }
-  const ctx = canvas.getContext("2d");
+  // the sky covers the whole canvas, so the browser does not have to blend it with the page
+  const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) return;
 
   const md = MODES[lens.mode];

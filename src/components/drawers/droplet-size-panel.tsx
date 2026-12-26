@@ -49,7 +49,7 @@ export function DropletSizePanel({
   const substratePhys = describeSubstratePhysics(substrate);
 
   return (
-    <div className={onClose ? "rounded-2xl border border-line bg-ink-2/90 p-3 backdrop-blur-md" : ""}>
+    <div className={onClose ? "rounded-2xl border border-line bg-ink-2/95 p-3" : ""}>
       {onClose ? (
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
