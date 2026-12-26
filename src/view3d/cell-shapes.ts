@@ -148,6 +148,40 @@ function swollen(t: number, a: number): Point {
   return [x * k, y * 0.9 * k, z * k];
 }
 
+/** Five arms in the plane of the glass, low and wide. */
+function crawling(t: number, a: number): Point {
+  const [x, y, z] = egg(0, 1, 1, 1)(t, a);
+  const arm = Math.max(0, Math.cos(Math.atan2(z, x) * 5)) ** 1.5 * (1 - y * y) ** 1.5;
+  const k = 0.86 + 0.6 * arm;
+  return [x * k, y * 0.5, z * k];
+}
+
+/** A boat with six corners, cut like glass. */
+function carved(t: number, a: number): Point {
+  const x = Math.cos(t * Math.PI) * 1.45;
+  const wide = Math.max(0.001, Math.min(1, (1.45 - Math.abs(x)) / 0.62)) * 0.74;
+  // a rounded box across the axis, with ribs along it
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const box = 1 / Math.max(Math.abs(c) ** 4 + Math.abs(s) ** 4, 1e-6) ** 0.25;
+  const rib = 1 + 0.06 * Math.cos(x * 13);
+  return [x, c * box * wide * 0.62 * rib, s * box * wide * rib];
+}
+
+/** Wide open in front, drawn in behind. */
+function gaping(t: number, a: number): Point {
+  const [x, y, z] = egg(-0.05, 1.12, 0.8, 1)(t, a);
+  const mouth = Math.max(0, (x - 0.35) / 0.72);
+  return [x - 0.55 * mouth * Math.max(0, 1 - (y / 0.6) ** 2 - (z / 0.75) ** 2), y * (1 + 0.25 * mouth), z * (1 + 0.45 * mouth)];
+}
+
+/** Rings of armour on a barrel. */
+function plated(t: number, a: number): Point {
+  const [x, y, z] = egg(0, 1.3, 0.92, 0.95)(t, a);
+  const ring = 1 + 0.09 * Math.cos(x * 15) * (1 - (x / 1.3) ** 2);
+  return [x, y * ring, z * ring];
+}
+
 export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeometry {
   const near = detail === "near";
   const rows = near ? 21 : 8;
@@ -225,6 +259,50 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
         m.string(near ? 9 : 3, near ? 5 : 3, (t) => [-0.4 - t * 1.45, y * (1 + t * 0.4), z * (1 + t * 0.4)], (t) => 0.07 * (1 - t * 0.8), true);
       }
       break;
+    case "amoeba":
+      m.skin(near ? 25 : 9, near ? 36 : 12, crawling);
+      break;
+    case "ciliate": {
+      m.skin(near ? 17 : 6, near ? 24 : 9, egg(0, 1.28, 0.68, 0.76));
+      const n = near ? 44 : 14;
+      for (let i = 0; i < n; i++) {
+        const x = 1 - ((i + 0.5) / n) * 2;
+        const a = i * 2.39996;
+        const c = Math.sqrt(1 - x * x);
+        const [dx, dy, dz] = [x, c * Math.cos(a), c * Math.sin(a)];
+        m.string(near ? 2 : 1, 3, (t) => [dx * (1.24 + t * 0.34), dy * (0.65 + t * 0.34), dz * (0.73 + t * 0.34)], (t) => 0.05 * (1 - t), true);
+      }
+      break;
+    }
+    case "whale":
+      m.skin(rows, near ? 26 : 9, gaping);
+      for (const side of [-1, 1]) m.string(near ? 7 : 2, near ? 8 : 4, (t) => [-0.95 - t * 0.65, 0, side * (0.08 + 0.62 * t * t)], (t) => 0.2 * (1 - t * 0.7), true);
+      break;
+    case "spirillum":
+      m.string(near ? 60 : 17, near ? 12 : 5, (t) => {
+        const a = t * Math.PI * 5;
+        const k = 0.34 * Math.min(1, t * 8, (1 - t) * 8);
+        return [1.6 - t * 3.2, Math.sin(a) * k, Math.cos(a) * k];
+      }, (t) => 0.2 * Math.sqrt(Math.min(1, Math.min(t, 1 - t) * 12)));
+      break;
+    case "diatom":
+      m.skin(near ? 27 : 9, near ? 24 : 12, carved);
+      break;
+    case "chain":
+      for (const x of [1.2, 0.4, -0.4, -1.2]) m.skin(near ? 9 : 3, near ? 14 : 7, egg(x, 0.47, 0.47, 0.47));
+      break;
+    case "harpoon":
+      m.skin(near ? 17 : 7, near ? 20 : 8, spindle(1.15, 0.1, 0.78, -0.9, 0.1, 0.8));
+      m.string(near ? 5 : 1, near ? 8 : 4, (t) => [0.85 + t * 1.1, 0, 0], (t) => 0.13 * (1 - t * 0.94));
+      for (const side of [-1, 1]) m.string(near ? 5 : 1, near ? 7 : 3, (t) => [-0.6 - t * 0.7, 0, side * (0.1 + t * 0.5)], (t) => 0.15 * (1 - t * 0.7), true);
+      break;
+    case "budding":
+      m.skin(near ? 17 : 7, near ? 22 : 10, egg(-0.15, 1.02, 0.88, 0.92));
+      m.skin(near ? 9 : 4, near ? 14 : 7, egg(1.02, 0.42, 0.4, 0.42));
+      break;
+    case "armadillo":
+      m.skin(near ? 31 : 11, near ? 24 : 10, plated);
+      break;
     case "dead":
       m.skin(near ? 13 : 6, near ? 18 : 8, crumpled);
       break;
@@ -274,6 +352,42 @@ export const INNER: Record<OrgBucket, readonly Inner[]> = {
     { at: [0.2, 0, 0, 0.4], tint: DARK },
     { at: [0.5, 0.05, 0, 0.22], tint: NUCLEUS },
   ],
+  amoeba: [
+    { at: [0.42, 0.1, 0.3, 0.2], tint: PALE },
+    { at: [0.2, 0.1, -0.4, 0.17], tint: [0.45, 0.85, 0.2, 0.1] },
+    { at: [-0.18, 0, 0.05, 0.34], tint: NUCLEUS },
+  ],
+  ciliate: [
+    { at: [-0.85, 0, 0.1, 0.17], tint: PALE },
+    { at: [0.6, 0.2, 0.15, 0.24], tint: DARK },
+    { at: [-0.3, 0, -0.1, 0.33], tint: NUCLEUS },
+  ],
+  whale: [
+    { at: [0.35, 0.45, -0.42, 0.13], tint: [0.95, 0.97, 1, 0] },
+    { at: [0.35, 0.45, 0.42, 0.13], tint: [0.95, 0.97, 1, 0] },
+    { at: [-0.35, 0, 0, 0.34], tint: NUCLEUS },
+  ],
+  spirillum: [{ at: [0, 0, 0, 0.3], tint: DARK }],
+  diatom: [
+    { at: [0, 0.05, 0.36, 0.33], tint: [0.55, 0.5, 0.05, 0.3] },
+    { at: [0, 0.05, -0.36, 0.33], tint: [0.55, 0.5, 0.05, 0.3] },
+    { at: [0, 0, 0, 0.2], tint: NUCLEUS },
+  ],
+  chain: [
+    { at: [1.2, 0, 0, 0.22], tint: DARK },
+    { at: [0, 0, 0, 0.2], tint: DARK },
+    { at: [-1.2, 0, 0, 0.22], tint: DARK },
+  ],
+  harpoon: [
+    { at: [-0.1, 0, 0, 0.24], tint: NUCLEUS },
+    { at: [0.45, 0.2, 0, 0.18], tint: [0.95, 0.97, 1, 0] },
+    { at: [0.5, 0.28, 0, 0.09], tint: [0.05, 0.02, 0.02, 0] },
+  ],
+  budding: [
+    { at: [-0.45, 0, 0.12, 0.36], tint: PALE },
+    { at: [0.25, 0, 0, 0.24], tint: NUCLEUS },
+  ],
+  armadillo: [{ at: [-0.55, 0, 0, 0.32], tint: [1, 0.86, 0.45, 0.15] }],
   dead: [{ at: [0.1, 0, 0.1, 0.35], tint: DARK }],
   erythrocyte: [{ at: [0, 0, 0, 0.45], tint: [0.55, 0.3, 0.3, 0.55] }],
   macrophage: [

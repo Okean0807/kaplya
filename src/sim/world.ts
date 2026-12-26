@@ -11,6 +11,7 @@ import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
 import * as sandbox from "./world/sandbox.ts";
 import * as surgery from "./world/surgery.ts";
+import * as toys from "./world/toys.ts";
 export * from "./world/shared.ts";
 import type { Domain } from "./chemistry/phase12.ts";
 import { sameKind, type CellForm } from "./chemistry/phase21.ts";
@@ -157,6 +158,8 @@ export class World {
   fieldView: FieldView | null = null;
   /** Phase 22: the plasma world. null in the water drop. */
   blood: BloodState | null = null;
+  /** Air bubbles that the person has put into the drop («Чайник»); null while there are none. */
+  bubbles: toys.ToyBubble[] | null = null;
   flux = { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 };
   readonly rng: Rng;
   /** Mean of the oxygen field, 0–1. Feeds carrying capacity, not the old metabolic formulas. */
@@ -401,6 +404,7 @@ export class World {
   genesis() {
     bindSimRng(this.rng);
     this.blood = null;
+    this.bubbles = null;
     this.chemicals.heldC = 0;
     this.chemicals.heldN = 0;
     this.chemicals.heldO = 0;
@@ -850,6 +854,35 @@ export class World {
 
   restorePart(id: number, part: string): boolean {
     return surgery.restorePart(this, id, part);
+  }
+
+  // --- toys of «Чайник»; `step` knows only the bubbles, and only while there are some ---
+  /** Stir, gather or scatter what swims near a point for `seconds` of the person's time. Moves things and nothing else. */
+  churn(kind: toys.Churn, x: number, y: number, seconds: number): number {
+    return toys.churn(this, kind, x, y, seconds);
+  }
+
+  /** Beam of mutations: the ids of the cells that it changed. Those in `skip` are left alone. */
+  mutateNear(x: number, y: number, skip?: ReadonlySet<number>): number[] {
+    return toys.mutateNear(this, x, y, skip);
+  }
+
+  /** Laser: cuts the cell under the point in two; a small, sleeping or already cut one bursts. */
+  zap(x: number, y: number): toys.Zapped | null {
+    return toys.zap(this, x, y);
+  }
+
+  /** Air bubble that the cells go around; a second press on it pops it. */
+  toggleBubble(x: number, y: number): "placed" | "popped" | null {
+    return toys.toggleBubble(this, x, y);
+  }
+
+  soothe(x: number, y: number): number {
+    return toys.soothe(this, x, y);
+  }
+
+  chill(x: number, y: number): number {
+    return toys.chill(this, x, y);
   }
 
   holdSky(key: "light" | "temp" | "chem" | "vol") {
@@ -1355,6 +1388,7 @@ export class World {
     this.countProducers();
     this.resolvePairs(dt);
     for (const o of this.orgs) if (!o.dead) this.contain(o);
+    if (this.bubbles) toys.holdBubbles(this);
     yield;
     this.forage(dt);
     this.reap();
@@ -2386,14 +2420,14 @@ export class World {
 
 /**
  * The hands of the person and everything that reads the whole drop. A step that rests between two pieces is finished
- * first, so none of them ever meets half a step. Two are left out on purpose: `placeCell` and `moveLight` follow a
- * finger on every frame, only move one thing, and a step that goes on around them is still a whole step.
+ * first, so none of them ever meets half a step. Three are left out on purpose: `placeCell`, `moveLight` and `churn` follow
+ * a finger on every frame, only move things that are in the water, and a step that goes on around them is still a whole step.
  */
 export const WHOLE_STEP = [
-  "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture",
-  "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mutateSelected",
+  "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture", "chill",
+  "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mutateNear", "mutateSelected",
   "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removePart", "removeSelected", "reseed", "reset", "restore", "restorePart",
-  "setCellDial", "setMode", "shedSelected", "sow", "splitSelected", "stir", "togglePause", "uvPulse",
+  "setCellDial", "setMode", "shedSelected", "soothe", "sow", "splitSelected", "stir", "toggleBubble", "togglePause", "uvPulse", "zap",
 ] as const satisfies readonly (keyof World)[];
 
 for (const name of WHOLE_STEP) {

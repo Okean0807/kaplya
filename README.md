@@ -10,7 +10,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 - **2D и 3D виды:** срез Canvas 2D по умолчанию (`src/sim/render.ts`) и лениво подгружаемый WebGL2 3D-вид (`src/view3d/`) с пресетами качества и разрезом капли.
 - **Режим «Микроскоп» (`M`):** сквозные оптические фильтры (`Обычный`, `Светлое поле`, `Тёмное поле`, `Фазовый контраст`) в 2D и 3D, прицел, масштаб клеток в 3D (`×1..×4`) и 3-вкладочный read-only инспектор клетки (`Состояние`, `Метаболизм и деление` с порогом зрелости `A018` `95%` и факторами Либиха, `Геном и микросреда` с 23 локусами и локальным 3D-вокселем).
-- **Камера и жесты:** зум в 2D `1×..30×` (вблизи клетка показана с органеллами, как в разрезе), в 3D `minDistance = 0.16`, анимированные ракурсы `Сверху / Изометрия / Сбоку / Домой (0)`, панорамирование `ПКМ / СКМ / Space + перетаскивание` в любом инструменте и `WASD`/стрелками (независимо от раскладки), двойной клик по клетке, слежение (`F`), динамическая масштабная линейка в `µm`.
+- **Камера и жесты:** зум в 2D `1×..30×` (вблизи видно, как клетка плывёт и что делает с соседями; органеллы видны во «Внутрь (3D)»), в 3D `minDistance = 0.16`, анимированные ракурсы `Сверху / Изометрия / Сбоку / Домой (0)`, панорамирование `ПКМ / СКМ / Space + перетаскивание` в любом инструменте и `WASD`/стрелками (независимо от раскладки), двойной клик по клетке, слежение (`F`), динамическая масштабная линейка в `µm`.
 - **Инструменты и интерфейс:** пипетка (`spread` по 3D-окрестности и `uniform: 1` равномерно по сетке `16×16×6`), 2D-предпросмотр курсора (кольцо дисперсии, штамм посева, линия скрещивания `cross`, кисти), панель размера капли в `µL` (`adoptVolume`), лента событий «Хроника / Журнал» с фильтрами, модальная справка горячих клавиш (`?`), приоритетное закрытие/сброс по `Esc`, `Пробел` для паузы, `1–6` для скорости. Обновления React-UI троттлятся до `4–6 Гц`, не нагружая кадровый цикл 60 FPS.
 
 ## Подложки, профили среды и «Пруд» (v1.1, не-научная, read-only к ядру)
@@ -59,7 +59,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
 - `npm run test:sim` — 471 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `phase21a`, `phase21b`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 706 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets,atlas}.test.ts`, `src/cell-lab/*.test.ts`)
+- `npm run test:platform` — 738 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets,atlas}.test.ts`, `src/cell-lab/*.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)

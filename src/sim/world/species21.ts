@@ -2,6 +2,7 @@ import type { Domain } from "../chemistry/phase12.ts";
 import type { CellForm } from "../chemistry/phase21.ts";
 import { bloodKind, bloodSpeciesByName } from "./species22.ts";
 import { finishGenome, PRESETS, presetDomain, type Genome } from "./shared.ts";
+import { PLAY_SPECIES, playSpeciesByName } from "./species-play.ts";
 
 /**
  * Phase 21B: species that never enter a drop by themselves, only by seeding. They are kept out of PRESETS on purpose: that list
@@ -19,10 +20,11 @@ export const NEW_SPECIES: Record<"archaeon" | "yeast", { genome: Genome; domain:
   },
 };
 
-const BY_OBJECT = new Map(Object.values(NEW_SPECIES).map((s) => [s.genome, s]));
+type Founding = { genome: Genome; domain: Domain; form?: CellForm };
+const BY_OBJECT = new Map<Genome, Founding>([...Object.values(NEW_SPECIES), ...Object.values(PLAY_SPECIES)].map((s) => [s.genome, s]));
 
 export function speciesByName(name: string): Genome | undefined {
-  return PRESETS[name] ?? bloodSpeciesByName(name) ?? (name === "archaeon" || name === "yeast" ? NEW_SPECIES[name].genome : undefined);
+  return PRESETS[name] ?? bloodSpeciesByName(name) ?? (name === "archaeon" || name === "yeast" ? NEW_SPECIES[name].genome : playSpeciesByName(name));
 }
 
 /** Domain and form of a founding genome object. */

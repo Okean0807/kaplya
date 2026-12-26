@@ -17,7 +17,7 @@ export const TONES: Record<MomentKind, Tone> = {
 export const TONE_GAP_MS: Record<MomentKind, number> = { division: 450, lysis: 900, phSpike: 4000, drying: 8000, bloom: 8000 };
 
 /** Answers to the hand: a drop from the pipette, a fizzing flask, a bubble of the dock, a shaken drop. */
-export type Cue = "drip" | "fizz" | "pop" | "click" | "shake";
+export type Cue = "drip" | "fizz" | "pop" | "click" | "shake" | "swish" | "zap" | "chime";
 export type CueSound = Tone & { /** Share of filtered noise instead of the pure tone, 0..1. */ hiss: number };
 
 export const CUES: Record<Cue, CueSound> = {
@@ -26,9 +26,12 @@ export const CUES: Record<Cue, CueSound> = {
   pop: { from: 620, to: 240, seconds: 0.09, gain: 0.08, wave: "sine", hiss: 0 },
   click: { from: 900, to: 560, seconds: 0.045, gain: 0.05, wave: "sine", hiss: 0 },
   shake: { from: 700, to: 180, seconds: 0.6, gain: 0.1, wave: "sine", hiss: 1 },
+  swish: { from: 420, to: 1100, seconds: 0.5, gain: 0.05, wave: "sine", hiss: 1 },
+  zap: { from: 1900, to: 260, seconds: 0.12, gain: 0.06, wave: "triangle", hiss: 0 },
+  chime: { from: 660, to: 1320, seconds: 0.22, gain: 0.05, wave: "sine", hiss: 0 },
 };
 /** A stroke over the drop pours many times a second; the ear needs a pause. */
-export const CUE_GAP_MS: Record<Cue, number> = { drip: 110, fizz: 420, pop: 90, click: 40, shake: 500 };
+export const CUE_GAP_MS: Record<Cue, number> = { drip: 110, fizz: 420, pop: 90, click: 40, shake: 500, swish: 460, zap: 90, chime: 620 };
 
 export function cueDue(cue: Cue, last: Map<Cue, number>, nowMs: number): boolean {
   if (nowMs - (last.get(cue) ?? Number.NEGATIVE_INFINITY) < CUE_GAP_MS[cue]) return false;

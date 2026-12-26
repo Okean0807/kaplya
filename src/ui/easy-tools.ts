@@ -1,7 +1,11 @@
 import type { IconId } from "../components/easy/icons.tsx";
 import type { World } from "../sim/world.ts";
-import type { DropFx, Rgb, SplashLook } from "./drop-fx.ts";
+import type { DropFx, Rgb, SplashLook, StreamLook } from "./drop-fx.ts";
+import type { Cue } from "./sound.ts";
+import type { Genome } from "../sim/world/shared.ts";
+import type { PlaySpeciesId } from "../sim/world/species-play.ts";
 import { speciesByName } from "../sim/world/species21.ts";
+import { BEAM_REACH, CHURN_REACH, type Churn } from "../sim/world/toys.ts";
 import { applyReagent, doseChips, reagentById } from "./reagents.ts";
 import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
 
@@ -10,8 +14,8 @@ import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
  * of small ones. Everything goes through the public actions of World, the same ones that the science panels use.
  */
 export type FlaskId = "salt" | "acid" | "base" | "uv" | "antibiotic" | "peroxide" | "copper" | "virus";
-export type ResidentId = "algae" | "hunter" | "grazer" | "filter" | "yeast" | "scavenger" | "jelly" | "school";
-export type EasyTool = { kind: "feed" } | { kind: "flask"; id: FlaskId } | { kind: "resident"; id: ResidentId };
+export type ResidentId = PlaySpeciesId | "algae" | "yeast" | "grazer" | "parasite";
+export type EasyTool = { kind: "feed" } | { kind: "flask"; id: FlaskId } | { kind: "resident"; id: ResidentId } | ToyTool;
 export type ElementId = "light" | "heat" | "frost" | "rain" | "shake";
 
 type Item<T extends string> = { id: T; name: string; icon: IconId; tone: string };
@@ -27,16 +31,112 @@ export const FLASKS: readonly (Item<FlaskId> & { reagent?: string })[] = [
   { id: "virus", name: "Вирусы", icon: "virus", tone: "#c4447f", reagent: "phage" },
 ];
 
-export const RESIDENTS: readonly Item<ResidentId>[] = [
-  { id: "algae", name: "Водоросль", icon: "algae", tone: "#4f9a2f" },
-  { id: "hunter", name: "Охотник", icon: "hunter", tone: "#c4473c" },
-  { id: "grazer", name: "Пастух", icon: "grazer", tone: "#d0851f" },
-  { id: "filter", name: "Инфузория", icon: "filter", tone: "#1f93a6" },
-  { id: "yeast", name: "Дрожжи", icon: "yeast", tone: "#b98a3a" },
-  { id: "scavenger", name: "Уборщик", icon: "scavenger", tone: "#7b5cc4" },
-  { id: "jelly", name: "Медуза", icon: "jelly", tone: "#2f9a6a" },
-  { id: "school", name: "Стайка", icon: "school", tone: "#c9a227" },
+/** `gene`: the founder in the model when its name differs; `group`: sown as a family of this many. */
+export const RESIDENTS: readonly (Item<ResidentId> & { habit: string; gene?: string; group?: number })[] = [
+  { id: "amoeba", name: "Амёба", habit: "Медленно обнимает добычу", icon: "amoeba", tone: "#9a5bd6" },
+  { id: "ciliate", name: "Инфузория", habit: "Шустрая, вся в ресничках", icon: "filter", tone: "#1f93a6" },
+  { id: "spirillum", name: "Спирилла", habit: "Ввинчивается, как штопор", icon: "spirillum", tone: "#c4447f" },
+  { id: "diatom", name: "Диатомея", habit: "Хрусталь, сияет на свету", icon: "diatom", tone: "#2f9a80" },
+  { id: "chain", name: "Цепочка", habit: "Держится своей семьи", icon: "chain", tone: "#3f9a3a", group: 4 },
+  { id: "whale", name: "Кит", habit: "Мирно цедит мелкую еду", icon: "whale", tone: "#3f6fc4" },
+  { id: "harpoon", name: "Гарпун", habit: "Стремительный, бьёт жалом", icon: "harpoon", tone: "#c4473c" },
+  { id: "armadillo", name: "Броненосец", habit: "В беде прячется в спору", icon: "armadillo", tone: "#b06a2a" },
+  { id: "algae", name: "Водоросль", habit: "Ловит свет, даёт кислород", icon: "algae", tone: "#4f9a2f", gene: "spore" },
+  { id: "yeast", name: "Дрожжи", habit: "Стоят и растят почки", icon: "yeast", tone: "#b98a3a" },
+  { id: "grazer", name: "Пастух", habit: "Щиплет водоросли", icon: "grazer", tone: "#d0851f" },
+  { id: "parasite", name: "Паразит", habit: "Цепляется и сосёт силы", icon: "leech", tone: "#b8404f" },
 ];
+
+/** What a person can do to the water and to the cells with a finger. `alt` is the second face of a two-sided toy. */
+export type ToyId = "whirl" | "magnet" | "mutator" | "laser" | "bubble" | "mist";
+export type ToyTool = { kind: "toy"; id: ToyId; alt?: boolean };
+type Side = { name: string; hint: string };
+export const TOYS: readonly (Item<ToyId> & { hint: string; /** Names of the two sides on the switch. */ sides?: readonly [Side, Side] })[] = [
+  { id: "whirl", name: "Водоворот", hint: "держите палец и кружите воду", icon: "whirl", tone: "#2b86c4" },
+  {
+    id: "magnet",
+    name: "Магнит",
+    hint: "",
+    icon: "magnet",
+    tone: "#d1464f",
+    sides: [
+      { name: "Собрать", hint: "держите палец: все плывут к нему" },
+      { name: "Распугать", hint: "держите палец: все плывут прочь" },
+    ],
+  },
+  { id: "mutator", name: "Мутатор", hint: "ведите лучом по клеткам", icon: "mutator", tone: "#9a4fd0" },
+  { id: "laser", name: "Лазер", hint: "крупную режет, мелкая лопается", icon: "laser", tone: "#d9592b" },
+  { id: "bubble", name: "Пузырёк", hint: "поставьте, а потом лопните", icon: "bubble", tone: "#4fa3c9" },
+  {
+    id: "mist",
+    name: "Туман и лёд",
+    hint: "",
+    icon: "mist",
+    tone: "#2f9a6a",
+    sides: [
+      { name: "Лечить", hint: "ведите: раны и яд уходят" },
+      { name: "Заморозить", hint: "ведите: клетки засыпают" },
+    ],
+  },
+];
+const toyOf = (id: ToyId) => TOYS.find((t) => t.id === id)!;
+const sideOf = (t: ToyTool): Side => toyOf(t.id).sides?.[t.alt ? 1 : 0] ?? toyOf(t.id);
+
+/** Line over the dock for a held tool: its name and what to do. */
+export function toolHint(tool: EasyTool): { name: string; hint: string } {
+  if (tool.kind === "toy") return { name: toolName(tool), hint: sideOf(tool).hint };
+  return { name: toolName(tool), hint: "нажмите или ведите по капле" };
+}
+
+/** Toys that work on every frame while the finger is down, also when it rests. */
+export function streamOf(tool: EasyTool): { look: StreamLook; churn: Churn | null; reach: number } | null {
+  if (tool.kind !== "toy") return null;
+  if (tool.id === "whirl") return { look: "whirl", churn: "whirl", reach: CHURN_REACH.whirl };
+  if (tool.id === "magnet") return tool.alt ? { look: "push", churn: "push", reach: CHURN_REACH.push } : { look: "pull", churn: "pull", reach: CHURN_REACH.pull };
+  return tool.id === "mutator" ? { look: "beam", churn: null, reach: BEAM_REACH } : null;
+}
+
+/** The same cell does not mutate again while the beam still rests on it. */
+export const MUTATE_AGAIN_MS = 900;
+
+/** One finger on the drop: from the touch until it is lifted. */
+export class ToyHand {
+  private readonly struck = new Map<number, number>();
+  private stream: { tool: ToyTool; x: number; y: number; at: number } | null = null;
+
+  /** The finger is at this point. True when the toy has to be driven on every frame. */
+  hold(tool: EasyTool, x: number, y: number, now: number): boolean {
+    if (tool.kind !== "toy" || !streamOf(tool)) return false;
+    if (this.stream && this.stream.tool.id === tool.id) Object.assign(this.stream, { tool, x, y });
+    else this.stream = { tool, x, y, at: now };
+    return true;
+  }
+
+  release() {
+    this.stream = null;
+    this.struck.clear();
+  }
+
+  /** One frame of a held stream; false when nothing is held any more. */
+  frame(world: World, fx: DropFx, now: number): boolean {
+    const s = this.stream;
+    const kind = s && streamOf(s.tool);
+    if (!s || !kind || world.blood) return false;
+    const seconds = Math.min(0.1, Math.max(0, (now - s.at) / 1000));
+    s.at = now;
+    fx.flow(kind.look, s.x, s.y, kind.reach, now);
+    if (kind.churn) world.churn(kind.churn, s.x, s.y, seconds);
+    else {
+      for (const [id, at] of this.struck) if (now - at > MUTATE_AGAIN_MS) this.struck.delete(id);
+      for (const id of world.mutateNear(s.x, s.y, new Set(this.struck.keys()))) {
+        this.struck.set(id, now);
+        const o = world.find(id);
+        if (o) fx.splash("mutate", [255, 255, 255], o.x, o.y, now, o.radius > 9);
+      }
+    }
+    return true;
+  }
+}
 
 /** Colour and kind of the cloud that a reagent leaves in the water, by the id of the reagent rack. */
 const SPLASHES: Record<string, readonly [SplashLook, Rgb]> = {
@@ -58,16 +158,19 @@ export function splashAt(fx: DropFx, id: string, x: number, y: number, now: numb
   fx.splash(look, tone, x, y, now, big);
 }
 
-export const cueOf = (tool: EasyTool): "drip" | "fizz" | "pop" => (tool.kind === "resident" ? "pop" : tool.kind === "flask" ? "fizz" : "drip");
+const TOY_CUE: Record<ToyId, Cue> = { whirl: "swish", magnet: "swish", mutator: "chime", laser: "zap", bubble: "pop", mist: "swish" };
+export const cueOf = (tool: EasyTool): Cue =>
+  tool.kind === "toy" ? TOY_CUE[tool.id] : tool.kind === "resident" ? "pop" : tool.kind === "flask" ? "fizz" : "drip";
 
 /** Name of the splash of a held tool. */
-export function splashOf(tool: EasyTool): string {
+export function splashOf(tool: Exclude<EasyTool, ToyTool>): string {
   if (tool.kind === "feed") return "doc";
   return tool.kind === "resident" ? "seed" : (FLASKS.find((f) => f.id === tool.id)?.reagent ?? "uv");
 }
 
 export function toolName(tool: EasyTool): string {
   if (tool.kind === "feed") return "Еда";
+  if (tool.kind === "toy") return toyOf(tool.id).sides ? sideOf(tool).name : toyOf(tool.id).name;
   return (tool.kind === "flask" ? FLASKS.find((f) => f.id === tool.id) : RESIDENTS.find((r) => r.id === tool.id))?.name ?? "";
 }
 
@@ -84,8 +187,46 @@ function pour(world: World, id: string, level: 0 | 1 | 2, x: number, y: number, 
   return item !== undefined && applyReagent(world, item, doseChips(item, "spread")[level], "spread", { x, y, zUm }) > 0;
 }
 
+/** Sisters of one line, side by side: only those keep together. */
+function sowFamily(world: World, gene: Genome, x: number, y: number, count: number): boolean {
+  const before = world.living();
+  world.sow(gene, x, y);
+  const first = world.living() > before ? world.orgs[world.orgs.length - 1] : undefined;
+  if (!first) return false;
+  for (let i = 1; i < count; i++) {
+    const twin = world.cloneCell(first.id);
+    if (!twin) break;
+    world.placeCell(twin.id, x + (i % 2 === 0 ? -1 : 1) * Math.ceil(i / 2) * first.radius * 2.6, y + (i % 2 === 0 ? 1 : -1) * first.radius);
+  }
+  return true;
+}
+
+/** A touch of a toy that acts at once; it also leaves its own picture. The streams are driven by `ToyHand`. */
+export function touchWithToy(world: World, tool: ToyTool, at: { x: number; y: number }, stroke: boolean, fx: DropFx, now: number): boolean {
+  const { x, y } = at;
+  if (world.blood || !world.contains(x, y, 0)) return false;
+  if (tool.id === "laser") {
+    const shot = world.zap(x, y);
+    // a miss is seen too: a small flash in the water
+    fx.splash("laser", [255, 120, 120], shot?.x ?? x, shot?.y ?? y, now, shot !== null);
+    if (shot?.what === "burst") fx.splash("burst", [255, 206, 120], shot.x, shot.y, now, true);
+    return true;
+  }
+  if (tool.id === "bubble") {
+    if (stroke) return false;
+    const done = world.toggleBubble(x, y);
+    if (done) fx.splash(done === "popped" ? "pop" : "seed", [220, 246, 255], x, y, now, true);
+    return done !== null;
+  }
+  if (tool.id !== "mist") return false;
+  if (tool.alt) world.chill(x, y);
+  else world.soothe(x, y);
+  fx.splash(tool.alt ? "freeze" : "mist", tool.alt ? [150, 214, 255] : [120, 240, 150], x, y, now, true);
+  return true;
+}
+
 /** Returns false when nothing got into the drop: a point outside, no room for a cell, nobody to infect. */
-export function actWithTool(world: World, tool: EasyTool, at: { x: number; y: number; zUm?: number }, stroke: boolean): boolean {
+export function actWithTool(world: World, tool: Exclude<EasyTool, ToyTool>, at: { x: number; y: number; zUm?: number }, stroke: boolean): boolean {
   const { x, y, zUm } = at;
   if (world.blood || !world.contains(x, y, 0)) return false;
   if (tool.kind === "feed") {
@@ -94,9 +235,11 @@ export function actWithTool(world: World, tool: EasyTool, at: { x: number; y: nu
     return true;
   }
   if (tool.kind === "resident") {
-    const gene = speciesByName(tool.id);
+    const who = RESIDENTS.find((r) => r.id === tool.id);
+    const gene = speciesByName(who?.gene ?? tool.id);
     if (!gene) return false;
     const before = world.living();
+    if (who?.group) return sowFamily(world, gene, x, y, stroke ? 1 : who.group);
     for (let i = 0; i < (stroke ? 1 : 2); i++) world.sow(gene, x + i * 9, y);
     return world.living() > before;
   }

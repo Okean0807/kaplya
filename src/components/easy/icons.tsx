@@ -316,6 +316,123 @@ const ART = {
       <path d="M11 22.5c1.5 1 3 1 4.5 0" fill="none" />
     </>
   ),
+  toys: (
+    <>
+      <path d="M16 16 28 7M16 16 5 26" strokeWidth="2.4" />
+      <path d="M16 4c5 1 7 6 3 9l-3 3-4-3c-4-3-1-8 4-9Z" fill="#ffd75e" />
+      <path d="M28 17c-1 5-6 7-9 3l-3-4 3-4c3-3 8 0 9 5Z" fill="#7fe0ff" />
+      <path d="M15 28c-5-1-7-6-3-9l4-3 3 4c3 3 1 8-4 8Z" fill="#a9ec6d" />
+      <path d="M4 14c1-5 6-6 9-2l3 4-4 3c-4 3-9 0-8-5Z" fill="#ff9fcb" />
+      <circle cx="16" cy="16" r="2.6" fill="#fff" />
+    </>
+  ),
+  whirl: (
+    <>
+      <path d="M28 14c-1-7-9-10-16-8S2 17 7 22s14 4 16-2-3-10-8-9-6 6-3 8 6 1 6-2" fill="none" stroke="#0b2a36" strokeWidth="5" />
+      <path d="M28 14c-1-7-9-10-16-8S2 17 7 22s14 4 16-2-3-10-8-9-6 6-3 8 6 1 6-2" fill="none" stroke="#c9f3ff" strokeWidth="2.6" />
+      <circle cx="26" cy="24" r="2" fill="#fff" />
+      <circle cx="5" cy="8" r="1.6" fill="#fff" />
+    </>
+  ),
+  magnet: (
+    <>
+      <path d="M5 6h7v11a4 4 0 0 0 8 0V6h7v11a11 11 0 0 1-22 0Z" fill="#ff6b6b" />
+      <path d="M5 6h7v5H5ZM20 6h7v5h-7Z" fill="#fff" />
+    </>
+  ),
+  mutator: (
+    <>
+      <path d="M9 3c0 9 14 8 14 17 0 4-3 6-3 9M23 3c0 9-14 8-14 17 0 4 3 6 3 9" fill="none" stroke="#0b2a36" strokeWidth="4.6" />
+      <path d="M11 7h10M12 11h8M11 20h10M12 24h8" stroke="#ffe27a" strokeWidth="2.2" />
+      <path d="M9 3c0 9 14 8 14 17 0 4-3 6-3 9" fill="none" stroke="#7fe0ff" strokeWidth="2.4" />
+      <path d="M23 3c0 9-14 8-14 17 0 4 3 6 3 9" fill="none" stroke="#ff9fcb" strokeWidth="2.4" />
+    </>
+  ),
+  laser: (
+    <>
+      <path d="M4 28 18 14" stroke="#0b2a36" strokeWidth="6" />
+      <path d="M4 28 18 14" stroke="#dfe9ee" strokeWidth="3.4" />
+      <path d="m22 2 1.6 5.4L29 6l-3 4.6 4 3.8-5.6.2L23 20l-2.4-5-5.4 1.6 2.6-5L14 8l5.4-.6Z" fill="#ffe27a" />
+      <circle cx="22" cy="11" r="2.2" fill="#ff5a4f" stroke="none" />
+    </>
+  ),
+  bubble: (
+    <>
+      <circle cx="16" cy="16" r="12" fill="#bfefff" fillOpacity=".55" stroke="#fff" strokeWidth="2.4" />
+      <path d="M8.5 14c.6-3.5 2.6-5.6 6-6.4" fill="none" stroke="#fff" strokeWidth="2.8" />
+      <circle cx="21" cy="21" r="1.8" fill="#fff" stroke="none" />
+    </>
+  ),
+  mist: (
+    <>
+      <path d="M10 5h5v5h5v5h-5v5h-5v-5H5v-5h5Z" fill="#8ff0a4" />
+      <path d="M23 16v13M17.4 19.2l11.2 6.6M28.6 19.2l-11.2 6.6" stroke="#0b2a36" strokeWidth="4.4" />
+      <path d="M23 16v13M17.4 19.2l11.2 6.6M28.6 19.2l-11.2 6.6" stroke="#dff7ff" strokeWidth="2.2" />
+    </>
+  ),
+  amoeba: (
+    <>
+      <path d="M15 8c1-5 6-6 7-2s-2 6 1 7 7-1 7 3-5 5-8 5 0 6-4 7-4-5-7-5-7 3-9 0 3-5 4-8-3-6 0-8 7 5 9 1Z" fill="#d3a2ff" />
+      <circle cx="13" cy="20" r="2.4" fill="#7a3fb8" stroke="none" />
+      {eye(14, 13, 2.3)}
+      {eye(20, 13.5, 2.3)}
+    </>
+  ),
+  spirillum: (
+    <>
+      <path d="M3 21c2-9 6-9 8-2s5 7 7 0 5-8 10-9" fill="none" stroke="#0b2a36" strokeWidth="7.4" />
+      <path d="M3 21c2-9 6-9 8-2s5 7 7 0 5-8 10-9" fill="none" stroke="#ff9fd0" strokeWidth="4.6" />
+      {eye(26, 9.5, 2.2)}
+    </>
+  ),
+  diatom: (
+    <>
+      <path d="m16 2 9 7v14l-9 7-9-7V9Z" fill="#a6f5dc" />
+      <path d="M16 4v24M9 12h14M9 20h14" stroke="#fff" strokeWidth="1.4" />
+      {eye(12.6, 16, 2.1)}
+      {eye(19.4, 16, 2.1)}
+    </>
+  ),
+  chain: (
+    <>
+      <circle cx="6" cy="22" r="4.6" fill="#8fe07a" />
+      <circle cx="13" cy="17" r="4.6" fill="#8fe07a" />
+      <circle cx="19.5" cy="12.5" r="4.6" fill="#8fe07a" />
+      <circle cx="26" cy="8" r="4.6" fill="#a9f08f" />
+      {eye(25, 7, 1.5)}
+      {eye(28, 7.6, 1.3)}
+    </>
+  ),
+  whale: (
+    <>
+      <path d="M22 16c3 0 4-3 7-5-1 4-1 7 0 10-3-1-4-4-7-4Z" fill="#6fa4f0" />
+      <path d="M3 13c2-6 9-8 14-6s8 7 7 11-6 8-12 7-9-5-9-8c3 1 6 0 8-1-3-1-6-1-8-3Z" fill="#8ab8ff" />
+      {eye(12, 10.5, 2.1)}
+      <path d="M12 22c2 .8 5 .6 7-1" fill="none" stroke="#fff" />
+    </>
+  ),
+  harpoon: (
+    <>
+      <path d="m17 15 13-13-3 9-4-1-1-4 8-4" fill="#fff2d6" />
+      <path d="M21 11c1 7-4 14-11 13l-6 5 1-7-3-5 7 0C8 13 14 9 21 11Z" fill="#ff7a6b" />
+      {eye(15, 16, 2.4)}
+    </>
+  ),
+  armadillo: (
+    <>
+      <path d="M3 21C3 12 9 6 17 6s12 6 12 15c0 4-26 4-26 0Z" fill="#d6924a" />
+      <path d="M10 9c-2 5-2 10-1 14.5M16 6.5c-1 6-1 11 0 17M22 8c1 5 1 10 0 15.5" fill="none" stroke="#ffdf9e" strokeWidth="2" />
+      {eye(25.5, 17, 1.8)}
+    </>
+  ),
+  leech: (
+    <>
+      <path d="M25 9A11 11 0 1 0 26 22" fill="none" stroke="#0b2a36" strokeWidth="8" />
+      <path d="M25 9A11 11 0 1 0 26 22" fill="none" stroke="#ff8f7a" strokeWidth="5" />
+      <path d="m23 4 5 5-6 2" fill="#fff" />
+      {eye(9.5, 12, 2)}
+    </>
+  ),
   filter: (
     <>
       <path d="M8 8 4 6M6 13l-4-1M6 19l-4 1M8 24l-4 2M24 8l4-2M26 13l4-1M26 19l4 1M24 24l4 2" />

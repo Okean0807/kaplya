@@ -29,7 +29,7 @@ export function Bubble({
   /** Text inside the bubble instead of a picture. */
   children?: ReactNode;
 }) {
-  const px = { sm: "size-10", md: "size-13", lg: "size-14 sm:size-16" }[size];
+  const px = { sm: "size-10", md: "size-13", lg: "size-12 min-[368px]:size-14 sm:size-16" }[size];
   const art = { sm: "size-6", md: "size-8", lg: "size-9 sm:size-10" }[size];
   return (
     <button
@@ -40,7 +40,8 @@ export function Bubble({
       disabled={disabled}
       title={title ?? label}
       onClick={onClick}
-      className="kaplya-bubble-button flex flex-col items-center gap-1 disabled:opacity-45"
+      // the layers over the drop let touches through, and a button would inherit that
+      className="kaplya-bubble-button pointer-events-auto flex flex-col items-center gap-1 disabled:opacity-45"
     >
       <span className={`kaplya-bubble ${px}`} style={{ "--tone": tone } as CSSProperties}>
         {icon ? <Icon id={icon} className={art} /> : children}

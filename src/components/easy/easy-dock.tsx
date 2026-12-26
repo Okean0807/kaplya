@@ -1,11 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import { Fan } from "@/components/easy/fan";
-import type { IconId } from "@/components/easy/icons";
+import { Icon, type IconId } from "@/components/easy/icons";
 import { STRENGTHS, type BloodScenarioId, type Strength, type TreatmentId } from "@/ui/blood";
-import { FLASKS, RESIDENTS, type EasyTool, type ElementId, type Weather } from "@/ui/easy-tools";
+import { FLASKS, RESIDENTS, toolHint, TOYS, type EasyTool, type ElementId, type Weather } from "@/ui/easy-tools";
 
-export type FanId = "weather" | "flasks" | "residents" | "peek" | "scenarios" | "care";
+export type FanId = "toys" | "weather" | "flasks" | "residents" | "peek" | "scenarios" | "care";
 
 type Peek = { onNearest: () => void; onAtlas: () => void; atlasLabel: string };
 type Shared = {
@@ -42,6 +42,25 @@ function peekFan({ onNearest, onAtlas, atlasLabel }: Peek) {
   );
 }
 
+/** What the held tool does. A toy with two sides has a switch here, right under the fan. */
+export function ToolHint({ tool, onSide }: { tool: EasyTool; onSide: (alt: boolean) => void }) {
+  const { name, hint } = toolHint(tool);
+  const toy = tool.kind === "toy" ? TOYS.find((t) => t.id === tool.id) : null;
+  if (tool.kind !== "toy" || !toy?.sides) return <span className="min-w-0 py-1">{`${name}: ${hint}`}</span>;
+  return (
+    <span className="flex min-w-0 flex-col items-center gap-1 py-1">
+      <span role="group" aria-label={toy.name} className="kaplya-switch flex">
+        {toy.sides.map((s, i) => (
+          <button key={s.name} type="button" aria-pressed={Boolean(tool.alt) === (i === 1)} onClick={() => onSide(i === 1)} style={{ "--tone": toy.tone } as CSSProperties} className="kaplya-switch-item h-10 px-4 text-sm font-semibold">
+            {s.name}
+          </button>
+        ))}
+      </span>
+      <span className="text-xs">{hint}</span>
+    </span>
+  );
+}
+
 export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weather, onElement }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; weather: Weather; onElement: (id: ElementId) => void }) {
   const open = (id: FanId) => () => {
     onClick();
@@ -62,7 +81,25 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
   const fans: Partial<Record<FanId, ReactNode>> = {
     weather: <Fan key="weather" label="Стихии" items={elements.map((e) => ({ key: e.id, node: <Bubble tone={e.tone} icon={e.icon} label={e.name} caption={e.name} pressed={e.on} onClick={() => onElement(e.id)} /> }))} />,
     flasks: <Fan key="flasks" label="Колбы" items={FLASKS.map((f) => ({ key: f.id, node: <Bubble tone={f.tone} icon={f.icon} label={f.name} caption={f.name} pressed={held({ kind: "flask", id: f.id })} onClick={pick({ kind: "flask", id: f.id })} /> }))} />,
-    residents: <Fan key="residents" label="Жители" items={RESIDENTS.map((r) => ({ key: r.id, node: <Bubble tone={r.tone} icon={r.icon} label={r.name} caption={r.name} pressed={held({ kind: "resident", id: r.id })} onClick={pick({ kind: "resident", id: r.id })} /> }))} />,
+    toys: <Fan key="toys" label="Игрушки" most={6} items={TOYS.map((t) => ({ key: t.id, node: <Bubble tone={t.tone} icon={t.icon} label={t.name} caption={t.name} pressed={held({ kind: "toy", id: t.id })} onClick={pick({ kind: "toy", id: t.id })} /> }))} />,
+    residents: (
+      <div key="residents" role="group" aria-label="Жители" className="kaplya-residents pointer-events-auto absolute bottom-full mb-2">
+        {RESIDENTS.map((r) => {
+          const on = held({ kind: "resident", id: r.id });
+          return (
+            <button key={r.id} type="button" aria-label={r.name} aria-pressed={on} title={`${r.name}. ${r.habit}`} onClick={pick({ kind: "resident", id: r.id })} className="kaplya-resident" style={{ "--tone": r.tone } as CSSProperties}>
+              <span className="kaplya-bubble size-10">
+                <Icon id={r.icon} className="size-8" />
+              </span>
+              <span className="min-w-0 text-left">
+                <span className="block text-[13px] font-semibold leading-tight text-white">{r.name}</span>
+                <span className="block text-[11px] leading-tight text-[#cfe9f2]">{r.habit}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    ),
     peek: peekFan(peek),
   };
   return (
@@ -79,6 +116,7 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
           pick({ kind: "feed" })();
         }}
       />
+      <Bubble size="lg" tone="#d1464f" icon="toys" label="Игрушки" caption="Игрушки" expanded={fan === "toys"} onClick={open("toys")} />
       <Bubble size="lg" tone="#2b86a8" icon="weather" label="Стихии" caption="Стихии" expanded={fan === "weather"} onClick={open("weather")} />
       <Bubble size="lg" tone="#8a5bd0" icon="flasks" label="Колбы" caption="Колбы" expanded={fan === "flasks"} onClick={open("flasks")} />
       <Bubble size="lg" tone="#4f9a2f" icon="petri" label="Жители" caption="Жители" expanded={fan === "residents"} onClick={open("residents")} />

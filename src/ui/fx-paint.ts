@@ -1,10 +1,10 @@
 import type { FxShape, Rgb } from "./drop-fx.ts";
 
 type Ctx = CanvasRenderingContext2D;
-export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry"];
+export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt"];
 
 /** Signs over cells keep their own colours; everything else takes the colour of the sprite. */
-export const isEmote = (s: FxShape) => FX_SHAPES.indexOf(s) >= 6;
+export const isEmote = (s: FxShape) => FX_SHAPES.indexOf(s) >= 6 && FX_SHAPES.indexOf(s) <= 10;
 
 const star = (g: Ctx, points: number, outer: number, inner: number, from = -Math.PI / 2) => {
   g.beginPath();
@@ -108,6 +108,60 @@ export function paintFx(g: Ctx, shape: FxShape, tone: Rgb) {
       g.fill();
       return;
     }
+    case "air": {
+      // a large bubble of air: clear in the middle, bright at the wall
+      const wall = g.createRadialGradient(0.03, 0.05, 0.12, 0, 0, 0.47);
+      wall.addColorStop(0, c(0.04));
+      wall.addColorStop(0.7, c(0.12));
+      wall.addColorStop(0.93, c(0.42));
+      wall.addColorStop(1, c(0.85));
+      g.beginPath();
+      g.arc(0, 0, 0.47, 0, Math.PI * 2);
+      g.fillStyle = wall;
+      g.fill();
+      g.lineWidth = 0.018;
+      g.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      g.stroke();
+      g.beginPath();
+      g.ellipse(-0.17, -0.2, 0.14, 0.075, -0.75, 0, Math.PI * 2);
+      g.fillStyle = "rgba(255, 255, 255, 0.92)";
+      g.fill();
+      g.beginPath();
+      g.arc(0, 0, 0.37, 0.35, 1.25);
+      g.lineWidth = 0.04;
+      g.strokeStyle = "rgba(255, 255, 255, 0.6)";
+      g.stroke();
+      return;
+    }
+    case "plus":
+      for (const w of [0.32, 0.2]) {
+        g.lineWidth = w;
+        g.strokeStyle = w > 0.3 ? "rgba(20, 90, 50, 0.8)" : c(1);
+        g.beginPath();
+        g.moveTo(0, -0.28);
+        g.lineTo(0, 0.28);
+        g.moveTo(-0.28, 0);
+        g.lineTo(0.28, 0);
+        g.stroke();
+      }
+      return;
+    case "bolt":
+      // a thin bright line with a glow
+      for (const [w, a] of [[0.1, 0.25], [0.045, 0.7]] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = c(a);
+        g.beginPath();
+        g.moveTo(-0.42, 0);
+        g.lineTo(0.42, 0);
+        g.stroke();
+      }
+      g.lineWidth = 0.018;
+      g.strokeStyle = "#ffffff";
+      g.beginPath();
+      g.moveTo(-0.44, 0);
+      g.lineTo(0.44, 0);
+      g.stroke();
+      return;
     case "divide":
       star(g, 4, 0.46, 0.13);
       g.fillStyle = "#ffe27a";

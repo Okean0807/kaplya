@@ -7,6 +7,8 @@ export type BloodKind = "erythrocyte" | "macrophage" | "neutrophil" | "helper" |
 const BLOOD_KINDS: readonly string[] = ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast"];
 export const isBloodKind = (k: string): k is BloodKind => BLOOD_KINDS.includes(k);
 
+export const isHarpoon = (v: (key: "speed" | "size" | "venom") => number): boolean => v("speed") >= 0.85 && v("size") < 0.6 && v("venom") >= 0.24;
+
 /** Which textbook cell stands for a cell of the model. It is the closest one by the way of life; the model has no species. */
 export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & Partial<Pick<CellDetails, "form" | "lost">>): CellKind {
   const v = (key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
@@ -21,6 +23,8 @@ export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & Part
     if (v("speed") >= 0.5) return "spirillum";
     return v("size") < 0.36 ? "coccus" : "rod";
   }
+  // a quick small hunter with a little venom fights with its spike
+  if (d.role === "hunt" && isHarpoon(v)) return "stinger";
   if (d.role === "hunt") return v("speed") < 0.45 && (v("armor") > 0.35 || d.lost?.includes("wall")) ? "shelled" : "amoeba";
   if (d.role === "filter") return "ciliate";
   if (d.role === "venom") return "stinger";

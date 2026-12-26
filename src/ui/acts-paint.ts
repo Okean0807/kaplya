@@ -58,13 +58,19 @@ function thread(g: Ctx, from: Spot, to: Spot, clock: number, hue: number, px: nu
   }
 }
 
+/** How alive a cell is painted, 0..1: a cell that opens its own mouth needs no arm and no flash. */
+export type Alive = (id: number) => number;
+const never: Alive = () => 0;
+
 /** Arms and the waist of a division lie under the bodies. `px`: one screen pixel in world units; `clock` stands still for reduced motion. */
-export function paintUnder(g: Ctx, acts: readonly Act[], bonds: readonly Bond[], at: Locate, now: number, clock: number) {
+export function paintUnder(g: Ctx, acts: readonly Act[], bonds: readonly Bond[], at: Locate, now: number, clock: number, alive: Alive = never) {
   for (const b of bonds) {
-    if (b.kind !== "reach") continue;
+    if (b.kind !== "reach" && b.kind !== "eat") continue;
+    const flat = 1 - alive(b.a);
+    if (flat <= 0) continue;
     const from = at(b.a);
     const to = at(b.b);
-    if (from && to) arm(g, from, to, 0.82 + 0.18 * Math.sin(clock * 0.005 + b.a), hsl(b.hue, 76, 70, 0.92));
+    if (from && to) arm(g, from, to, 0.82 + 0.18 * Math.sin(clock * 0.005 + b.a), hsl(b.hue, 76, 70, 0.92 * flat));
   }
   for (const e of acts) {
     const t = (now - e.at) / ACT_MS[e.kind];
@@ -81,16 +87,16 @@ export function paintUnder(g: Ctx, acts: readonly Act[], bonds: readonly Bond[],
       g.moveTo(a.x, a.y);
       g.lineTo(b.x, b.y);
       g.stroke();
-    } else if (e.kind === "bite" && a) {
+    } else if (e.kind === "bite" && a && alive(e.a) < 1) {
       const prey = at(e.b) ?? { x: e.x, y: e.y, r: e.r * (1 - t) };
-      arm(g, a, prey, Math.sin(Math.PI * Math.min(1, t * 1.15)), hsl(e.hue, 60, 74, 0.7));
+      arm(g, a, prey, Math.sin(Math.PI * Math.min(1, t * 1.15)), hsl(e.hue, 60, 74, 0.7 * (1 - alive(e.a))));
     }
   }
 }
 
-export function paintOver(g: Ctx, acts: readonly Act[], bonds: readonly Bond[], at: Locate, now: number, clock: number, px: number) {
+export function paintOver(g: Ctx, acts: readonly Act[], bonds: readonly Bond[], at: Locate, now: number, clock: number, px: number, alive: Alive = never) {
   for (const b of bonds) {
-    if (b.kind === "reach") continue;
+    if (b.kind === "reach" || b.kind === "eat" || (b.kind === "drain" && alive(b.a) > 0.5)) continue;
     const from = b.ends?.[0] ?? at(b.a);
     const to = b.ends?.[1] ?? at(b.b);
     if (!from || !to) continue;
@@ -122,8 +128,9 @@ export function paintOver(g: Ctx, acts: readonly Act[], bonds: readonly Bond[], 
       const x = a && b ? (a.x + b.x) / 2 : e.x;
       const y = a && b ? (a.y + b.y) / 2 : e.y;
       const ring = r * (1.2 + 2.1 * out(t));
+      const flat = 1 - Math.max(alive(e.a), alive(e.b));
       for (const [w, alpha] of [[7, 0.2], [2.4, 0.9]] as const) {
-        g.strokeStyle = hsl(e.hue + 20, 95, 84, alpha * (1 - t));
+        g.strokeStyle = hsl(e.hue + 20, 95, 84, alpha * (1 - t) * flat);
         g.lineWidth = px * w * (1 - t * 0.6);
         g.beginPath();
         g.arc(x, y, ring, 0, Math.PI * 2);
@@ -134,8 +141,8 @@ export function paintOver(g: Ctx, acts: readonly Act[], bonds: readonly Bond[], 
       const prey = at(e.b) ?? { x: e.x, y: e.y, r };
       const to = a ?? prey;
       // a flash at the bite, then crumbs are drawn into the eater
-      if (t < 0.4) {
-        g.fillStyle = `rgba(255, 250, 220, ${0.7 * (1 - t / 0.4)})`;
+      if (t < 0.4 && alive(e.a) < 1) {
+        g.fillStyle = `rgba(255, 250, 220, ${0.7 * (1 - t / 0.4) * (1 - alive(e.a))})`;
         g.beginPath();
         g.arc(prey.x, prey.y, r * (0.6 + t * 1.4), 0, Math.PI * 2);
         g.fill();
@@ -162,7 +169,7 @@ export function paintOver(g: Ctx, acts: readonly Act[], bonds: readonly Bond[], 
         g.lineTo(e.x + Math.cos(a) * far, e.y + Math.sin(a) * far);
       }
       g.stroke();
-    } else {
+    } else if (e.kind === "burst") {
       // the bubble swells and pops, the crumbs fly apart
       if (t < 0.35) {
         const k = t / 0.35;

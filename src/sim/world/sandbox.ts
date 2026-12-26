@@ -89,6 +89,11 @@ function express(w: World, o: Organism, locus: Locus & ("size" | "speed"), value
 function resize(w: World, o: Organism, s: number) {
   const before = biomassPg(o.radius);
   express(w, o, "size", within(s, SIZE[worldOf(o)]));
+  settleBody(w, o, before);
+}
+
+/** After a change of `size`: the matter follows the body, and the difference is booked. `before` is the old mass of the body, pg. */
+export function settleBody(w: World, o: Organism, before: number) {
   o.radius = radiusOf(o.size);
   o.biomass = biomassPg(o.radius);
   // the body and its reserve grow and shrink together, in the proportions that they have
@@ -118,7 +123,7 @@ function heal(w: World, o: Organism) {
   if (o.mol) o.mol.dna = 0;
 }
 
-function setHealth(w: World, o: Organism, s: number) {
+export function setHealth(w: World, o: Organism, s: number) {
   const h = clamp(s, WEAKEST, 1);
   if (h > healthOf(w, o) && h >= 0.5) heal(w, o);
   o.hypoxia = o.osmoticHurt = o.heatHurt = o.phHurt = 0;

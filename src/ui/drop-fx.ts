@@ -7,7 +7,7 @@ import type { World } from "../sim/world.ts";
  * time is the clock of the page. The flat and the 3D view draw the same list of sprites.
  */
 export type EmoteKind = "divide" | "infected" | "sick" | "sleep" | "hungry";
-export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind;
+export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt";
 export type Rgb = readonly [number, number, number];
 
 export type Sprite = {
@@ -23,11 +23,15 @@ export type Sprite = {
   rim: number | null;
 };
 
-export type SplashLook = "cloud" | "fizz" | "flash" | "seed";
+export type SplashLook = "cloud" | "fizz" | "flash" | "seed" | "mutate" | "laser" | "burst" | "mist" | "freeze" | "pop";
+/** Shown under a finger for as long as it is down. */
+export type StreamLook = "whirl" | "pull" | "push" | "beam";
+type Stream = { look: StreamLook; x: number; y: number; reach: number; from: number; seen: number };
+const STREAM_FADE_MS = 420;
 type Splash = { x: number; y: number; tone: Rgb; look: SplashLook; at: number; big: boolean };
 export type Emote = { cell: number; kind: EmoteKind; at: number };
 
-export const SPLASH_MS: Record<SplashLook, number> = { cloud: 2400, fizz: 2100, flash: 700, seed: 900 };
+export const SPLASH_MS: Record<SplashLook, number> = { cloud: 2400, fizz: 2100, flash: 700, seed: 900, mutate: 1100, laser: 420, burst: 900, mist: 1900, freeze: 2400, pop: 600 };
 export const EMOTE_MS = 1700;
 export const SHAKE_MS = 900;
 export const RAIN_MS = 4200;
@@ -37,6 +41,11 @@ export const MAX_EMOTES = 8;
 export const MAX_SPRITES = 256;
 
 const WHITE: Rgb = [255, 255, 255];
+/** `k` runs once around the colours in 0..1. */
+const rainbow = (k: number): Rgb => {
+  const part = (shift: number) => Math.round(150 + 105 * Math.cos((k + shift) * Math.PI * 2));
+  return [part(0), part(0.667), part(0.333)];
+};
 /** Even spread without random numbers. */
 const scatter = (i: number, salt: number) => {
   const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
@@ -44,6 +53,9 @@ const scatter = (i: number, salt: number) => {
 };
 
 export type Ambience = { warm: number; frost: number; night: number; sun: number; salt: number; rain: boolean; blood: boolean };
+
+/** Under the microscope the sky is not shown. */
+export const NO_WEATHER: Ambience = { warm: 0, frost: 0, night: 0, sun: 0, salt: 0, rain: false, blood: false };
 
 const share = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
 
@@ -69,6 +81,7 @@ export class DropFx {
   still = false;
   private stoodAt = 0;
   private splashes: Splash[] = [];
+  private stream: Stream | null = null;
   private shakeAt = Number.NEGATIVE_INFINITY;
   private rainAt = Number.NEGATIVE_INFINITY;
   private eased: Ambience = { warm: 0, frost: 0, night: 0, sun: 0, salt: 0, rain: false, blood: false };
@@ -77,6 +90,16 @@ export class DropFx {
   splash(look: SplashLook, tone: Rgb, x: number, y: number, now: number, big: boolean) {
     if (this.splashes.length >= MAX_SPLASHES) this.splashes.shift();
     this.splashes.push({ x, y, tone, look, at: now, big });
+  }
+
+  /** Called on every frame while the finger is down; without calls the picture fades by itself. */
+  flow(look: StreamLook, x: number, y: number, reach: number, now: number) {
+    const s = this.stream;
+    if (s && s.look === look && now - s.seen < STREAM_FADE_MS) {
+      s.x = x;
+      s.y = y;
+      s.seen = now;
+    } else this.stream = { look, x, y, reach, from: now, seen: now };
   }
 
   shake(now: number) {
@@ -95,6 +118,7 @@ export class DropFx {
 
   clear() {
     this.splashes = [];
+    this.stream = null;
     this.emotes = [];
     this.shakeAt = this.rainAt = Number.NEGATIVE_INFINITY;
     this.easedAt = -1;
@@ -102,7 +126,7 @@ export class DropFx {
 
   /** True while something that a person or the drop has just started is moving on the screen. */
   busy(now: number): boolean {
-    return this.splashes.some((s) => now - s.at < SPLASH_MS[s.look]) || this.emotes.some((e) => now - e.at < EMOTE_MS) || now - this.shakeAt < SHAKE_MS * 1.6 || now - this.rainAt < RAIN_MS;
+    return (this.stream !== null && now - this.stream.seen < STREAM_FADE_MS) || this.splashes.some((s) => now - s.at < SPLASH_MS[s.look]) || this.emotes.some((e) => now - e.at < EMOTE_MS) || now - this.shakeAt < SHAKE_MS * 1.6 || now - this.rainAt < RAIN_MS;
   }
 
   /** Follows the model softly, so that a switch does not blink. */
@@ -141,6 +165,7 @@ export class DropFx {
     const calm = this.stoodAt;
     this.splashes = this.splashes.filter((s) => now - s.at < SPLASH_MS[s.look]);
     for (const s of this.splashes) this.splashSprites(s, now, out);
+    if (this.stream) this.streamSprites(this.stream, now, out);
     if (!this.reduced && (amb.rain || now - this.rainAt < RAIN_MS)) this.ripples(now - this.rainAt < RAIN_MS ? now : calm, radius, out);
     if (now - this.shakeAt < SHAKE_MS * 1.6 && !this.reduced) this.swirls(now, radius, out);
     const rime = Math.max(amb.salt, amb.frost);
@@ -180,7 +205,44 @@ export class DropFx {
       at("ring", 0, 0, 24 + 90 * grow, s.tone, fade);
       return;
     }
+    if (s.look === "mutate") {
+      // the colours of a rainbow run one after another
+      for (let i = 0; i < 3; i++) at("ray", 0, 0, (46 + 66 * grow) * (1 - i * 0.2), rainbow(t * 1.6 + i / 3), fade * 0.8, t * 3 + i);
+      at("ring", 0, 0, 30 + 70 * grow, rainbow(t + 0.5), fade);
+      return;
+    }
+    if (s.look === "laser" || s.look === "burst") {
+      const k = this.reduced ? 0.5 : t;
+      at("bolt", 0, 0, 150 * (1 - 0.5 * k), s.look === "laser" ? [255, 92, 92] : [255, 214, 120], (1 - t) ** 0.7, -0.6);
+      at("ray", 0, 0, 60 + 50 * grow, WHITE, (1 - t) ** 1.6);
+      at("ring", 0, 0, 20 + (s.look === "laser" ? 60 : 110) * grow, s.tone, fade);
+      if (s.look === "burst")
+        for (let i = 0; i < 8; i++) {
+          const a = i * 2.4;
+          const far = (18 + 46 * scatter(i, 11)) * grow;
+          at("bubble", Math.cos(a) * far, Math.sin(a) * far, 8 + 9 * scatter(i, 12), s.tone, (1 - t) * 0.95);
+        }
+      return;
+    }
+    if (s.look === "pop") {
+      at("ring", 0, 0, 92 + 50 * grow, WHITE, fade);
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.7;
+        at("bubble", Math.cos(a) * (40 + 26 * grow), Math.sin(a) * (40 + 26 * grow), 12 * (1 - t) + 4, WHITE, 1 - t);
+      }
+      return;
+    }
     const turn = scatter(s.at % 997, 5) * Math.PI * 2;
+    if (s.look === "mist" || s.look === "freeze") {
+      at("cloud", 0, 0, 120 + 70 * grow, s.tone, fade, turn);
+      for (let i = 0; i < 6; i++) {
+        const a = turn + i * 2.4;
+        const far = 16 + 50 * scatter(i, 13);
+        const rise = s.look === "mist" && !this.reduced ? -30 * t : 0;
+        at(s.look === "mist" ? "plus" : "crystal", Math.cos(a) * far, Math.sin(a) * far + rise, 15 + 12 * scatter(i, 14), s.look === "mist" ? [226, 255, 214] : [226, 246, 255], Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.95, s.look === "mist" ? 0 : a);
+      }
+      return;
+    }
     at("cloud", 0, 0, 90 + 190 * grow, s.tone, fade, turn);
     if (!s.big) return;
     at("ring", 0, 0, 40 + 210 * grow, s.tone, fade * 0.6);
@@ -197,6 +259,42 @@ export class DropFx {
       const far = (14 + 62 * scatter(i, 7)) * (0.5 + life * 0.6);
       at("bubble", Math.cos(a) * far, Math.sin(a) * far - (this.reduced ? 0 : life * 26), 9 + 13 * scatter(i, 8), WHITE, Math.sin(life * Math.PI) * (1 - t) * 0.95);
     }
+  }
+
+  private streamSprites(s: Stream, now: number, out: Sprite[]) {
+    const left = (now - s.seen) / STREAM_FADE_MS;
+    if (left >= 1) {
+      this.stream = null;
+      return;
+    }
+    const alpha = Math.min(1, (now - s.from) / 160 + 0.25) * (1 - left);
+    const time = this.reduced ? 0 : (now - s.from) / 1000;
+    const put = (shape: FxShape, dx: number, dy: number, size: number, tone: Rgb, a: number, turn = 0) => out.push({ shape, x: s.x + dx, y: s.y + dy, size, tone, alpha: a * alpha, turn, rim: null });
+    if (s.look === "whirl") {
+      put("cloud", 0, 0, s.reach * 2.1, [120, 214, 255], 0.55);
+      for (let i = 0; i < 5; i++) put("swirl", 0, 0, s.reach * 2 * (0.24 + i * 0.185), i % 2 === 0 ? [214, 246, 255] : [126, 220, 255], 0.95 - i * 0.1, time * (7.5 - i * 1.1) + i * 1.3);
+      // drops of air are drawn into the middle
+      for (let i = 0; i < 12; i++) {
+        const life = (time * 0.55 + scatter(i, 15)) % 1;
+        const far = s.reach * 0.92 * (1 - life);
+        const a = scatter(i, 16) * Math.PI * 2 + time * 2.2 + life * 5;
+        put("bubble", Math.cos(a) * far, Math.sin(a) * far, 7 + 8 * scatter(i, 17), WHITE, Math.sin(life * Math.PI) * 0.9);
+      }
+      return;
+    }
+    if (s.look === "beam") {
+      put("cloud", 0, 0, s.reach * 3.4, rainbow(time * 0.7), 0.6);
+      for (let i = 0; i < 3; i++) put("ray", 0, 0, s.reach * (2.7 - i * 0.55), rainbow(time * 0.9 + i / 3), 0.6, time * (1.2 - i * 0.9));
+      put("ring", 0, 0, s.reach * 2.1, rainbow(time * 0.7 + 0.5), 0.95);
+      return;
+    }
+    const tone: Rgb = s.look === "pull" ? [255, 226, 122] : [255, 142, 199];
+    for (let i = 0; i < 4; i++) {
+      const life = (time * 1.1 + i / 4) % 1;
+      const wide = s.look === "pull" ? 1 - life : life;
+      put("ring", 0, 0, s.reach * 2 * (0.08 + 0.9 * wide), tone, Math.sin(life * Math.PI) * 0.9);
+    }
+    put("cloud", 0, 0, s.reach * (s.look === "pull" ? 0.7 : 1.1), tone, 0.35);
   }
 
   private ripples(now: number, radius: number, out: Sprite[]) {
