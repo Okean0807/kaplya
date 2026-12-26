@@ -90,7 +90,7 @@ describe("Phase 14 camera math", () => {
     assert.equal(umPerPixel3D(10, 38, 0), 0);
     assert.ok(Math.abs(magnification3D(7, 14) - 2) < 1e-9);
     assert.equal(formatZoomLabel(1.01), "обзор");
-    assert.equal(formatZoomLabel(2.46), "×2.5");
+    assert.equal(formatZoomLabel(2.46), "×2,5");
     assert.equal(formatZoomLabel(14.2), "×14");
   });
 
@@ -124,10 +124,10 @@ describe("Phase 14 camera math", () => {
 
 describe("Phase 14 scale bar", () => {
   it("formats micrometres and millimetres and picks 1-2-5 steps inside pixel window", () => {
-    assert.equal(formatUm(2), "2.0 мкм");
+    assert.equal(formatUm(2), "2,0 мкм");
     assert.equal(formatUm(250), "250 мкм");
     assert.equal(formatUm(1000), "1 мм");
-    assert.equal(formatUm(2500), "2.5 мм");
+    assert.equal(formatUm(2500), "2,5 мм");
     assert.equal(niceScaleBar(0), null);
     assert.equal(niceScaleBar(Number.NaN), null);
 

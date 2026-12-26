@@ -185,7 +185,7 @@ export class LensFx {
 
   /** Plasma is not blue: its colour replaces the tint of the substrate until the substrate is set again. */
   setPlasma() {
-    this.uniforms.uTint.value.setRGB(0.42, 0.13, 0.19);
+    this.uniforms.uTint.value.setRGB(0.38, 0.08, 0.08);
   }
 
   dispose() {

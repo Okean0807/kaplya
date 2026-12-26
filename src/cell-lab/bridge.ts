@@ -2,6 +2,7 @@
  * The only way from the training stand and from the quick actions of the X-ray to the droplet. It calls existing public World functions and nothing else;
  * effects without such a function have no return and stay an illustration.
  */
+import { num } from "../ui/num.ts";
 import { ChemicalEnvironment } from "../sim/chemistry/environment.ts";
 import type { World } from "../sim/world.ts";
 import { CX, CY } from "../sim/world/shared.ts";
@@ -114,5 +115,5 @@ export function applyReturn(world: World, cellId: number, action: DropReturn, bu
   const target = targetAtCell(action.type, action.strength);
   const booked = world.addSubstance(action.type, (target / gain) * world.geometry.volumeUl, o.x, o.y, o.z);
   if (booked <= 0) return { ok: false, text: "Капля не приняла вещество." };
-  return { ok: true, text: `${REAGENT_NAME[action.type]} в каплю: +${target.toFixed(2)} у клетки.` };
+  return { ok: true, text: `${REAGENT_NAME[action.type]} в каплю: +${num(target, 2)} у клетки.` };
 }

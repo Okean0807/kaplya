@@ -1,3 +1,5 @@
+import { commas, num } from "./num.ts";
+
 import { ROLE_LABEL, type Role } from "../sim/world/shared.ts";
 import { acidityName, PLAIN_SUBSTANCE, roleName } from "./plain-language.ts";
 
@@ -104,16 +106,15 @@ const RULES: readonly Rule[] = [
 ];
 
 export function plainText(text: string, science: boolean): string {
-  if (science) return text;
-  let out = text;
+  let out = commas(text);
+  if (science) return out;
   for (const [from, to] of RULES) out = typeof to === "string" ? out.replace(from, to) : out.replace(from, (...m) => to(...m.map((x: unknown) => (x == null ? "" : String(x)))));
   return out;
 }
 
 /** Volume of the drop: 1 µL is exactly 1 mm³. */
 export function volumeName(ul: number, science: boolean): string {
-  const text = ul < 1 ? ul.toFixed(2) : ul.toFixed(1);
-  return science ? `${text} мкл` : `${text.replace(".", ",")} мм³`;
+  return `${num(ul, ul < 1 ? 2 : 1)} ${science ? "мкл" : "мм³"}`;
 }
 
 const PLAIN_PROFILE: Record<string, { tagline: string; description: string }> = {

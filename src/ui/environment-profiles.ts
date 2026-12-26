@@ -221,7 +221,7 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     id: "glass-slide",
     label: "Предметное стекло",
     shortLabel: "Стекло",
-    tagline: "Стандартная капля 0.59 мкл под микроскопом",
+    tagline: "Стандартная капля 0,59 мкл под микроскопом",
     description:
       "Классическая открытая капля на стекле (68°): базовые течения, смена погоды и естественное дыхание воздуха.",
     substrate: "glass",
@@ -264,7 +264,7 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     id: "leaf-dew",
     label: "Роса на листе",
     shortLabel: "Роса",
-    tagline: "Пресная капля 1.2 мкл с мягким смачиванием",
+    tagline: "Пресная капля 1,2 мкл с мягким смачиванием",
     description:
       "Органическая подложка (48°) на уклоне: много фотосинтетиков, мало соли и лёгкий ток воздуха над листом.",
     substrate: "organic",
@@ -305,7 +305,7 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     id: "stone-puddle",
     label: "Дождевая лужа на камне",
     shortLabel: "Лужа",
-    tagline: "Богатая минералами вода 6.0 мкл на камне",
+    tagline: "Богатая минералами вода 6,0 мкл на камне",
     description:
       "Шероховатая минеральная подложка (62°): выраженное осаждение, высокий приток солей и плотная трофическая сеть.",
     substrate: "mineral",
@@ -347,7 +347,7 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     id: "plastic-bead",
     label: "Капля на пластике",
     shortLabel: "Пластик",
-    tagline: "Высокая сферическая капля 0.8 мкл (98°)",
+    tagline: "Высокая сферическая капля 0,8 мкл (98°)",
     description:
       "Гидрофобная подложка формирует высокий купол со слабым сцеплением со дном — удобно смотреть вертикальный 3D-профиль.",
     substrate: "plastic",
@@ -388,7 +388,7 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     id: "brackish-biofilm",
     label: "Солоноватый ил / биоплёнка",
     shortLabel: "Ил / EPS",
-    tagline: "Густая матрица EPS на адгезивном дне 2.5 мкл",
+    tagline: "Густая матрица EPS на адгезивном дне 2,5 мкл",
     description:
       "Среда со стартовым EPS (0.14), повышенной солёностью и богатым DOC: преобладают падальщики, сита, осмотрофы и придонные засады.",
     substrate: "biofilm",

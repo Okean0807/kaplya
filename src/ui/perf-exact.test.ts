@@ -4,7 +4,7 @@ import { type EcoBody, biteScore } from "../sim/ecology/foodweb.ts";
 import { mobilityFactor, waterViscosity } from "../sim/physics/viscosity.ts";
 import { PRESETS, World } from "../sim/world.ts";
 import { asEco, edibility } from "../sim/world/shared.ts";
-import { type BenchResult, formatBench } from "../view3d/bench.ts";
+import { type BenchResult, formatBench, summarise } from "../view3d/bench.ts";
 
 /** Speed-ups of the step must give the very same numbers, so every comparison here is strict. */
 
@@ -84,13 +84,25 @@ describe("report of the benchmark", () => {
       pixelRatio: 1,
       seed: 1,
       ...(scene ? { scene } : {}),
-      rows: [{ level: "low", cells: 300, frames: 1, seconds: 1, fpsAvg: 60, fps5: 59, drawCalls: 7, triangles: 8, stepMs: 9.94, drawMs: 2.06 }],
+      rows: [{ level: "low", cells: 300, frames: 1, seconds: 1, fpsAvg: 60, fps5: 59, drawCalls: 7, triangles: 8, stepMs: 9.94, drawMs: 2.06, pauses: 0 }],
     }) as BenchResult;
 
   it("names the scene and shows the model apart from the drawing", () => {
     assert.match(formatBench(result()), /Сцена: водная капля/);
     assert.match(formatBench(result("blood")), /Сцена: капля крови/);
+    assert.match(formatBench(result()), /зерно 1,/);
+    assert.doesNotMatch(formatBench(result()), /seed|low|draw calls/);
     assert.match(formatBench(result()), /модель, мс \| рисование, мс/);
-    assert.match(formatBench(result()), /low \| 300 \| 60\.0 \| 59\.0 \| 9\.9 \| 2\.1 \| 7 \| 8/);
+    assert.match(formatBench(result()), /Низкое \| 300 \| 60,0 \| 59,0 \| 9,9 \| 2,1 \| 0 \| 7 \| 8/);
+  });
+
+  it("one long pause does not pull the average below the 5th percentile and is counted apart", () => {
+    const s = summarise([...new Array(590).fill(1000 / 60), 900]);
+    assert.ok(Math.abs(s.fpsAvg - 60) < 1e-6 && s.fpsAvg >= s.fps5 - 1e-6);
+    assert.equal(s.pauses, 1);
+    // a slow device has long frames all the time: nothing is left out
+    const slow = summarise(new Array(20).fill(400));
+    assert.ok(Math.abs(slow.fpsAvg - 2.5) < 1e-9);
+    assert.equal(slow.pauses, 0);
   });
 });

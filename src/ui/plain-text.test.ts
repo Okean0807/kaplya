@@ -79,7 +79,7 @@ describe("plain sentences", () => {
 
   it("changes nothing in the scientific view and keeps the volume exact", () => {
     for (const line of [...chronicle(), ...Object.values(ROLE_LABEL)]) assert.equal(plainText(line, true), line);
-    assert.equal(volumeName(0.59, true), "0.59 мкл");
+    assert.equal(volumeName(0.59, true), "0,59 мкл");
     assert.equal(volumeName(0.59, false), "0,59 мм³");
     assert.equal(plain("Объём 60.00 мкл приведён к 52.6 мкл"), "Объём 60,00 мм³ приведён к 52,6 мм³");
   });

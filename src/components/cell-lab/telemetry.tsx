@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState } from "react";
 import { REPAIR_SLOTS, dnaIntegrity, mrnaTotal, proteinTotal, type CellLab, type LabSample } from "@/cell-lab/sim";
 import { SourceBox } from "./ui";
@@ -52,7 +53,7 @@ export function Telemetry({ lab }: { lab: CellLab }) {
   );
 }
 
-const show = (key: Row["key"], v: number) => (key === "atp" || key === "ros" ? v.toFixed(2) : `${Math.round(v * 100)} %`);
+const show = (key: Row["key"], v: number) => (key === "atp" || key === "ros" ? num(v, 2) : `${Math.round(v * 100)} %`);
 
 function Spark({ row, history, now, at, onAt }: { row: Row; history: LabSample[]; now: number; at: number | null; onAt: (i: number | null) => void }) {
   const last = Math.max(1, history.length - 1);

@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { Crosshair, Eye, LocateFixed, X } from "lucide-react";
 import { formatZoomLabel } from "@/ui/camera-math";
 import { CELL_SCALES, type CellScale } from "@/view3d/effects";
@@ -95,7 +96,7 @@ export function MicroscopeOverlay({
             <span>Микроскоп</span>
             <span className="tabular-nums text-muted">
               {formatZoomLabel(zoomValue)}
-              {science && umPerPixel > 0 ? ` · ${umPerPixel >= 1 ? umPerPixel.toFixed(1) : umPerPixel.toFixed(2)} мкм/пкс` : ""}
+              {science && umPerPixel > 0 ? ` · ${umPerPixel >= 1 ? num(umPerPixel, 1) : num(umPerPixel, 2)} мкм/пкс` : ""}
             </span>
           </span>
 

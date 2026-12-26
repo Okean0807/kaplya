@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import { ABX_IC50 } from "../sim/chemistry/phase11.ts";
 import { unitsToGermanDegrees } from "../sim/chemistry/hardness.ts";
 import { unitsToMicromolar } from "../sim/chemistry/phase17.ts";
@@ -131,13 +132,13 @@ export function clampDose(reagent: Reagent, mode: PipetteDeliveryMode, dose: num
 export function formatDose(reagent: Reagent, dose: number): string {
   if (reagent.kind.type === "phage") return `${Math.round(dose)} частиц`;
   if (reagent.kind.type === "cells") return `${Math.round(dose)} кл.`;
-  const rel = `+${dose < 0.01 ? dose.toFixed(3) : dose.toFixed(2)}`;
+  const rel = `+${dose < 0.01 ? num(dose, 3) : num(dose, 2)}`;
   if (reagent.id === "dissolvedSolids") return `${rel} отн. ед.`;
-  if (reagent.id === "antibiotic") return `${rel} (${(dose / ABX_IC50).toFixed(1)} × IC50)`;
+  if (reagent.id === "antibiotic") return `${rel} (${num(dose / ABX_IC50, 1)} × IC50)`;
   const um = unitsToMicromolar(dose);
   const unit = reagent.id === "acid" || reagent.id === "base" ? "экв/л" : "M";
-  const text = um >= 1000 ? `${(um / 1000).toFixed(2)} м${unit === "M" ? "М" : unit}` : `${um < 10 ? um.toFixed(1) : um.toFixed(0)} мк${unit === "M" ? "М" : unit}`;
-  if (reagent.id === "hardness") return `${rel} ≈ ${text} (${unitsToGermanDegrees(dose).toFixed(1)} °dH)`;
+  const text = um >= 1000 ? `${num(um / 1000, 2)} м${unit === "M" ? "М" : unit}` : `${um < 10 ? num(um, 1) : um.toFixed(0)} мк${unit === "M" ? "М" : unit}`;
+  if (reagent.id === "hardness") return `${rel} ≈ ${text} (${num(unitsToGermanDegrees(dose), 1)} °dH)`;
   return `${rel} ≈ ${text}`;
 }
 

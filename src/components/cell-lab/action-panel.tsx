@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState } from "react";
 import { LAB_LEVEL, LOCAL_ONLY, PHAGE_COUNT, STRENGTH_LABEL, UV_DOSE, targetAtCell, type DropReturn, type Strength } from "@/cell-lab/bridge";
 import type { CellLab, LabAction } from "@/cell-lab/sim";
@@ -37,7 +38,7 @@ export function ActionPanel({ lab, act, drop }: { lab: CellLab; act: (a: LabActi
       <Action
         title="Перекись H₂O₂"
         text="Даёт АФК, а они рвут ДНК. Каталаза защищает."
-        back={{ action: { type: "peroxide", strength }, dose: `+${targetAtCell("peroxide", strength).toFixed(2)} у клетки` }}
+        back={{ action: { type: "peroxide", strength }, dose: `+${num(targetAtCell("peroxide", strength), 2)} у клетки` }}
         drop={drop}
       >
         <LabButton disabled={off} onClick={() => act({ type: "peroxide", level })}>Добавить</LabButton>
@@ -45,7 +46,7 @@ export function ActionPanel({ lab, act, drop }: { lab: CellLab; act: (a: LabActi
       <Action
         title="Медь Cu²⁺"
         text="Держит АФК высокими, пока её не смыть."
-        back={{ action: { type: "copper", strength }, dose: `+${targetAtCell("copper", strength).toFixed(2)} у клетки` }}
+        back={{ action: { type: "copper", strength }, dose: `+${num(targetAtCell("copper", strength), 2)} у клетки` }}
         drop={drop}
       >
         <LabButton disabled={off} onClick={() => act({ type: "copper", level })}>Добавить</LabButton>
@@ -58,7 +59,7 @@ export function ActionPanel({ lab, act, drop }: { lab: CellLab; act: (a: LabActi
       <Action
         title="Блок трансляции"
         text="Рибосомы замирают на мРНК, белка всё меньше. В капле это делает антибиотик."
-        back={{ action: { type: "antibiotic", strength }, dose: `антибиотик +${targetAtCell("antibiotic", strength).toFixed(2)} у клетки` }}
+        back={{ action: { type: "antibiotic", strength }, dose: `антибиотик +${num(targetAtCell("antibiotic", strength), 2)} у клетки` }}
         drop={drop}
       >
         <LabButton disabled={off} active={lab.tlBlock > 0} onClick={() => act({ type: "tlBlock", level: lab.tlBlock > 0 ? 0 : 1 })}>

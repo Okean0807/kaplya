@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import { canonical, fnv1a } from "../sim/lab/hash.ts";
 import { ENGINE, MODEL_VERSION } from "../sim/lab/model.ts";
 import { presetById } from "../sim/lab/presets.ts";
@@ -410,7 +411,7 @@ export function parseShareCode(raw: string): ParseShareResult {
     if (rawPayload.volumeUl < bounds.minUl || rawPayload.volumeUl > bounds.maxUl) {
       volumeUl = Math.min(bounds.maxUl, Math.max(bounds.minUl, rawPayload.volumeUl));
       warnings.push(
-        `Объём ${rawPayload.volumeUl.toFixed(2)} мкл выходит за пределы подложки и приведён к ${volumeUl.toFixed(2)} мкл.`,
+        `Объём ${num(rawPayload.volumeUl, 2)} мкл выходит за пределы подложки и приведён к ${num(volumeUl, 2)} мкл.`,
       );
     } else {
       volumeUl = rawPayload.volumeUl;
@@ -469,7 +470,7 @@ export function describeSharePayload(payload: SharePayload): {
   }
   if (typeof payload.volumeUl === "number") {
     lines.push(
-      `Объём: ${payload.volumeUl < 1 ? payload.volumeUl.toFixed(2) : payload.volumeUl.toFixed(1)} мкл`,
+      `Объём: ${payload.volumeUl < 1 ? num(payload.volumeUl, 2) : num(payload.volumeUl, 1)} мкл`,
     );
   }
   if (payload.pondSubmode) {

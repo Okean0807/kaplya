@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState } from "react";
 import { ChevronDown, Orbit, RotateCcw, Wind, X } from "lucide-react";
 import type { FieldView, SimMode, Snapshot } from "@/sim/world";
@@ -486,33 +487,33 @@ export function EnvironmentDrawer({
           {blood ? null : science ? (
           <div className="border-t border-line pt-2 text-xs text-muted tabular-nums">
             <p>
-              Сообщество: Шеннон {snap.ecology.shannon.toFixed(2)} · Симпсон {snap.ecology.simpson.toFixed(2)} ·
-              ровность {snap.ecology.evenness.toFixed(2)} · виды {snap.ecology.richness} · свет{" "}
-              {(snap.ecology.trophic.phototroph / 1000).toFixed(1)} · гетеро{" "}
-              {(snap.ecology.trophic.heterotroph / 1000).toFixed(1)} · хищн.{" "}
-              {(snap.ecology.trophic.predator / 1000).toFixed(1)} · разлож.{" "}
-              {(snap.ecology.trophic.decomposer / 1000).toFixed(1)} нг
+              Сообщество: Шеннон {num(snap.ecology.shannon, 2)} · Симпсон {num(snap.ecology.simpson, 2)} ·
+              ровность {num(snap.ecology.evenness, 2)} · виды {snap.ecology.richness} · свет{" "}
+              {num(snap.ecology.trophic.phototroph / 1000, 1)} · гетеро{" "}
+              {num(snap.ecology.trophic.heterotroph / 1000, 1)} · хищн.{" "}
+              {num(snap.ecology.trophic.predator / 1000, 1)} · разлож.{" "}
+              {num(snap.ecology.trophic.decomposer / 1000, 1)} нг
               {snap.ecology.attached > 0 ? ` · на стенке ${snap.ecology.attached}` : ""}
             </p>
             <p className="mt-1">
-              Гены: разнообразие {snap.genetics.diversity.toFixed(2)} · гетерозиготность{" "}
-              {snap.genetics.heterozygosity.toFixed(2)} · Ne {snap.genetics.effectiveN.toFixed(0)} · сродство к O₂{" "}
-              {snap.genetics.oxygenAffinity.toFixed(2)}
+              Гены: разнообразие {num(snap.genetics.diversity, 2)} · гетерозиготность{" "}
+              {num(snap.genetics.heterozygosity, 2)} · Ne {snap.genetics.effectiveN.toFixed(0)} · сродство к O₂{" "}
+              {num(snap.genetics.oxygenAffinity, 2)}
               {snap.genetics.migrations > 0 ? ` · переходы ${snap.genetics.migrations}` : ""}
               {snap.genetics.dormantLines > 0 ? ` · спят ${snap.genetics.dormantLines}` : ""}
               {snap.genetics.extinct > 0 ? ` · исчезло ${snap.genetics.extinct}` : ""}
             </p>
             <p className="mt-1">
-              Плёнка {(snap.microbial.attachedBiomass / 1000).toFixed(1)} нг · свободно{" "}
-              {(snap.microbial.freeBiomass / 1000).toFixed(1)} нг · EPS {snap.microbial.eps.toFixed(3)} · сигнал{" "}
-              {snap.microbial.signal.toFixed(3)}
+              Плёнка {num(snap.microbial.attachedBiomass / 1000, 1)} нг · свободно{" "}
+              {num(snap.microbial.freeBiomass / 1000, 1)} нг · EPS {num(snap.microbial.eps, 3)} · сигнал{" "}
+              {num(snap.microbial.signal, 3)}
               {snap.microbial.phages > 0 ? ` · фаги ${snap.microbial.phages}` : ""}
               {snap.microbial.infected > 0 ? ` · заражено ${snap.microbial.infected}` : ""}
               {snap.microbial.dormant > 0 ? ` · спят ${snap.microbial.dormant}` : ""}
             </p>
             <p className="mt-1">
               Капля: {snap.physics.phaseLabel} · {substrateProfileOf(snap.physics.substrate).shortLabel} · край{" "}
-              {snap.physics.surfaceC.toFixed(1)}° · вода {snap.physics.bulkC.toFixed(1)}° · угол{" "}
+              {num(snap.physics.surfaceC, 1)}° · вода {num(snap.physics.bulkC, 1)}° · угол{" "}
               {snap.physics.contactAngle.toFixed(0)}° · натяжение {snap.physics.tension.toFixed(0)}
               {volumeHeld ? " · объём удержан" : ""}
               {snap.physics.drying ? " · сушь" : ""}

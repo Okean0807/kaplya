@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import { DNA_MAX, repairCapacity } from "../sim/chemistry/phase20.ts";
 import { metabolismScale } from "../sim/microbial/dormancy.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../sim/chemistry/phase17.ts";
@@ -110,12 +111,12 @@ export function xrayReadings(s: XrayState, science: boolean): { cell: Reading[];
   const t = (plain: string, term: string) => (science ? term : plain);
   const v = (x: number) => (science ? pct(x) : level(x));
   const cell: Reading[] = [
-    { id: "breaks", label: t("Поломки ДНК", "Разрывы ДНК"), value: science ? s.breaks.toFixed(1) : String(Math.round(s.breaks)), share: s.breaks / DNA_MAX, color: XRAY_COLOR.breaks, bad: s.breaks >= 0.5 },
+    { id: "breaks", label: t("Поломки ДНК", "Разрывы ДНК"), value: science ? num(s.breaks, 1) : String(Math.round(s.breaks)), share: s.breaks / DNA_MAX, color: XRAY_COLOR.breaks, bad: s.breaks >= 0.5 },
     { id: "repair", label: t("Починка ДНК", "Скорость ремонта ДНК"), value: v(s.repair), share: s.repair, color: XRAY_COLOR.repair },
     { id: "translation", label: t("Сборка белков", "Трансляция"), value: science ? pct(s.translation) : s.translation < 0.05 ? "стоит" : pct(s.translation), share: s.translation, color: XRAY_COLOR.protein, bad: s.translation < 0.35 },
     { id: "energy", label: "Энергия", value: pct(s.energy), share: s.energy, color: XRAY_COLOR.energy, bad: s.energy < 0.12 },
     { id: "respiration", label: t("Дыхание", "Аэробное дыхание"), value: s.respiration === 0 ? t("без кислорода", "альтернативный путь") : pct(s.respiration), share: s.respiration, color: XRAY_COLOR.power },
-    { id: "ros", label: t("Окисление", "АФК"), value: science ? (s.ros * ROS_FULL).toFixed(2) : level(s.ros), share: s.ros, color: XRAY_COLOR.ros, bad: s.ros > 0.36 },
+    { id: "ros", label: t("Окисление", "АФК"), value: science ? num(s.ros * ROS_FULL, 2) : level(s.ros), share: s.ros, color: XRAY_COLOR.ros, bad: s.ros > 0.36 },
     { id: "damage", label: t("Раны клетки", "Окислительное повреждение"), value: pct(s.damage), share: s.damage, color: XRAY_COLOR.damage, bad: s.damage > 0.25 },
   ];
   if (s.light != null) cell.push({ id: "light", label: t("Свет", "Лимит по свету"), value: pct(s.light), share: s.light, color: XRAY_COLOR.light });

@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import type { BloodLook } from "./blood-look.ts";
 import { LYMPH_STATE, STAGE_NAME } from "./blood-look.ts";
 import type { CellPart } from "./xray-parts.ts";
@@ -7,7 +8,7 @@ type Pair = readonly [plain: string, science: string];
 export type BloodCard = { what: Pair; broken: Pair; now?: (b: BloodLook) => Pair; from: "model" | "book" };
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
-const energy = (b: BloodLook): Pair => [`Запас энергии: ${pct(Math.min(1, b.energy / 60))}.`, `Энергия ${b.energy.toFixed(1)} из 60.`];
+const energy = (b: BloodLook): Pair => [`Запас энергии: ${pct(Math.min(1, b.energy / 60))}.`, `Энергия ${num(b.energy, 1)} из 60.`];
 const stateNow = (b: BloodLook): Pair =>
   b.infected
     ? ["Клетка заражена вирусом.", "Клетка инфицирована."]
@@ -26,7 +27,7 @@ export const BLOOD_CARDS: Partial<Record<CellPart, BloodCard>> = {
   membrane: {
     what: ["Тонкая плёнка клетки. У красной клетки она гнётся, чтобы пройти по узкому месту.", "Плазматическая мембрана."],
     broken: ["Порванная оболочка выпускает всё содержимое, и клетка гибнет.", "Разрыв мембраны приводит к гибели клетки."],
-    now: (b) => [b.swelling > 0.05 ? `Вода снаружи слишком пресная: клетка набухает (${pct(Math.min(1, b.swelling))}).` : "Оболочка цела.", `Осмотическое повреждение ${b.swelling.toFixed(2)}; лопается выше 1.`],
+    now: (b) => [b.swelling > 0.05 ? `Вода снаружи слишком пресная: клетка набухает (${pct(Math.min(1, b.swelling))}).` : "Оболочка цела.", `Осмотическое повреждение ${num(b.swelling, 2)}; лопается выше 1.`],
     from: MODEL,
   },
   plasm: {
@@ -89,7 +90,7 @@ export const BLOOD_CARDS: Partial<Record<CellPart, BloodCard>> = {
   foodVacuole: {
     what: ["Мешочек, в котором переваривают проглоченное.", "Фагосома: переваривание захваченной клетки."],
     broken: ["Проглоченное не переваривается, чужие остаются.", "Очистка крови нарушена."],
-    now: (b) => [b.load > 0.05 ? `Переваривает чужих: около ${Math.ceil(b.load)}.` : "Сейчас пусто.", `Загрузка фагосом ${b.load.toFixed(1)}.`],
+    now: (b) => [b.load > 0.05 ? `Переваривает чужих: около ${Math.ceil(b.load)}.` : "Сейчас пусто.", `Загрузка фагосом ${num(b.load, 1)}.`],
     from: MODEL,
   },
   weapons: {
@@ -125,7 +126,7 @@ export const BLOOD_CARDS: Partial<Record<CellPart, BloodCard>> = {
   acidCloud: {
     what: ["Бласт выделяет кислоту. В кислой воде защитникам труднее работать.", "Бласт ферментирует глюкозу до лактата (эффект Варбурга)."],
     broken: ["Если кислоты нет, защитники работают в полную силу.", "При нормальном pH киллеры не замедлены."],
-    now: (b) => [b.acid > 0.05 ? "Вокруг клетки кислее нормы." : "Кислотность около нормы.", `pH у клетки ${b.pH.toFixed(2)}.`],
+    now: (b) => [b.acid > 0.05 ? "Вокруг клетки кислее нормы." : "Кислотность около нормы.", `pH у клетки ${num(b.pH, 2)}.`],
     from: MODEL,
   },
 };

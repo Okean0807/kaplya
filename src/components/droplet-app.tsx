@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { PRESETS, SPEEDS, World, type Genome, type Snapshot } from "@/sim/world";
@@ -92,7 +93,7 @@ import { hitsAt, type Hit } from "@/ui/hit-list";
 import { cellOfLines, rankCell, rankThing, stepCell, stepThing, xrayTap, type Thing } from "@/ui/xray-target";
 import { XrayPanel } from "@/components/hud/xray-panel";
 import { CX, CY } from "@/sim/world/shared";
-import { deathReason, nearestCell, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
+import { cellToOpen, deathReason, reasonText, watchCell, type XrayLoss, type XrayWatch } from "@/ui/xray";
 import { SpeciesDrawer } from "@/components/drawers/species-drawer";
 import { RecordsPanel } from "@/components/drawers/records-panel";
 import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
@@ -149,7 +150,7 @@ import { EasyXrayBar, EasyXrayParts } from "@/components/easy/easy-xray";
 import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
 import { TopArc } from "@/components/easy/top-arc";
 import { WorldChoice } from "@/components/easy/world-choice";
-import { easyCell, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
+import { easyCell, introOf, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
 import { EmoteDirector } from "@/ui/cell-emotes";
 import { dropFx } from "@/ui/drop-fx";
 import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
@@ -245,6 +246,8 @@ function DropletMain() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [mode, setMode] = useState<UiMode>("easy");
+  const kind: WorldKind = worldRef.current?.blood ? "blood" : "water";
+  const intro = introOf(kind, mode, { hint, news });
   const easy = mode === "easy";
   /** Scientific words and exact units: a choice inside «Наука», never used by «Чайник». */
   const [terms, setTerms] = useState(false);
@@ -369,8 +372,7 @@ function DropletMain() {
   }, [
     mode,
     xrayOn,
-    hint,
-    news,
+    intro,
     activeDrawer,
     shortcutsOpen,
     envTab,
@@ -396,9 +398,9 @@ function DropletMain() {
 
   // 30-second tour: once per TOUR_VERSION, only after first-run hint, news and import dialog are closed.
   useEffect(() => {
-    if (easy || worldsOpen || hint || news || pendingImport != null) return;
+    if (easy || worldsOpen || intro || pendingImport != null) return;
     if (shouldAutoStartTour(window.localStorage, true)) setTourOpen(true);
-  }, [easy, worldsOpen, hint, news, pendingImport]);
+  }, [easy, worldsOpen, intro, pendingImport]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1008,7 +1010,7 @@ function DropletMain() {
     xrayThing.stop();
     openedThingRef.current = null;
     const chosen = watchCell(world, world.selectedId);
-    if (!chosen) world.selectedId = nearestCell(world, xrayLoss?.x ?? CX, xrayLoss?.y ?? CY);
+    if (!chosen) world.selectedId = cellToOpen(world, xrayLoss?.x ?? CX, xrayLoss?.y ?? CY);
     xrayWatchRef.current = chosen ?? watchCell(world, world.selectedId);
     const cell = world.find(world.selectedId);
     if (!glOk && cell) focusOnWorld(cell.x, cell.y, Math.max(getCamera().targetZoom, 5), true);
@@ -1538,6 +1540,8 @@ function DropletMain() {
     world.setSpeed(speed);
     world.selectedId = null;
     if (easy) settleForEasy(world);
+    // the timer saves every few seconds: a reload right after the switch must find this drop, not the one that was left
+    if (!stashRef.current) world.persist();
     resetZoom();
     sync(true);
   }
@@ -1703,7 +1707,6 @@ function DropletMain() {
     return info ? `${info.label}: ${info.hint}` : "";
   })();
 
-  const kind: WorldKind = worldRef.current?.blood ? "blood" : "water";
   const xrayTitle = easy && xrayOn ? easyXrayTitle(cellDetails, xrayThing.open, xrayLoss) : null;
   const xrayText = easy && xrayOn && xrayPart && worldRef.current ? easyPartText(worldRef.current, xrayPart, cellDetails, xrayThing.open?.facts ?? null) : null;
   const dockShared = {
@@ -1994,7 +1997,7 @@ function DropletMain() {
 
         <div
           ref={botRef}
-          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !hint && !news ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
+          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !intro ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
         >
           {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:max-h-[calc(100dvh-10.5rem)] lg:w-[26rem]">
@@ -2013,7 +2016,7 @@ function DropletMain() {
               </p>
             ) : null}
 
-            {hint && !easy && activeDrawer == null ? (
+            {intro === "hint" && activeDrawer == null ? (
               <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Одна капля. Целый мир.</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
@@ -2035,7 +2038,7 @@ function DropletMain() {
               </div>
             ) : null}
 
-            {news && !easy && activeDrawer == null ? (
+            {intro === "news" && activeDrawer == null ? (
               <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
@@ -2131,8 +2134,8 @@ function DropletMain() {
                 mode={pipetteMode}
                 readout={
                   science
-                    ? `Сейчас в капле: pH ${snap.medium.pH.toFixed(1)} · O₂ ${snap.medium.oxygen.toFixed(2)} · ${snap.counts.total} кл.`
-                    : `Сейчас: ${acidityName(snap.medium.pH, false)}, кислород ${snap.medium.oxygen.toFixed(2)}`
+                    ? `Сейчас в капле: pH ${num(snap.medium.pH, 1)} · O₂ ${num(snap.medium.oxygen, 2)} · ${snap.counts.total} кл.`
+                    : `Сейчас: ${acidityName(snap.medium.pH, false)}, кислород ${num(snap.medium.oxygen, 2)}`
                 }
                 note={rackNote}
                 onChoose={chooseReagent}

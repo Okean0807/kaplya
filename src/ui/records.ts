@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import type { World } from "../sim/world.ts";
 import { ABX_IC50 } from "../sim/chemistry/phase11.ts";
 import { CX, CY } from "../sim/world/shared.ts";
@@ -91,7 +92,7 @@ export function readRecords(world: World, log: ExposureLog): RecordRow[] {
     rows.push({ id: "dynasty", title: "Самая старая династия", holder: old.name, value: `${Math.round(old.age)} с · поколение ${old.generation}`, cellId: eldest(world, old.id) });
   }
   if (fast) {
-    rows.push({ id: "divider", title: "Самый быстрый на деление род", holder: fast.name, value: `${fast.rate.toFixed(1)} рожд./мин · всего ${fast.births}`, cellId: eldest(world, fast.id) });
+    rows.push({ id: "divider", title: "Самый быстрый на деление род", holder: fast.name, value: `${num(fast.rate, 1)} рожд./мин · всего ${fast.births}`, cellId: eldest(world, fast.id) });
   }
   for (const s of STRESSORS) {
     const r = log.best[s];

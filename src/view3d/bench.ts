@@ -3,6 +3,8 @@
  * with the default effects, and the frame times are summarised. It never touches the user's save: it makes its own
  * `World`, never calls `restore()` or `persist()`, and the page that runs it does not mount the normal app.
  */
+import { LEVEL_NAME } from "../ui/level-name.ts";
+import { commas, num } from "../ui/num.ts";
 import { addLymph, releaseVirus } from "../sim/blood/adaptive.ts";
 import { addBloodCell, enableBlood } from "../sim/blood/blood.ts";
 import { infectMalaria } from "../sim/blood/disease.ts";
@@ -29,6 +31,8 @@ export type BenchRow = {
   /** Median processor time of a frame, ms: steps of the model, and preparing the picture. The work of the GPU is not in it. */
   stepMs: number;
   drawMs: number;
+  /** Long single pauses left out of the FPS. */
+  pauses: number;
 };
 
 export type BenchResult = {
@@ -49,11 +53,16 @@ export function percentile(values: number[], p: number): number {
   return a[Math.min(a.length - 1, Math.max(0, Math.ceil(p * a.length) - 1))]!;
 }
 
-/** Summarise frame times (ms) into average FPS and the 5th-percentile FPS. */
-export function summarise(dts: number[]): { fpsAvg: number; fps5: number } {
-  if (dts.length === 0) return { fpsAvg: 0, fps5: 0 };
-  const total = dts.reduce((s, v) => s + v, 0);
-  return { fpsAvg: (dts.length / total) * 1000, fps5: 1000 / Math.max(1e-6, percentile(dts, 0.95)) };
+/**
+ * Summarise frame times (ms) into average FPS and the 5th-percentile FPS. A single long pause (a shader is built, the
+ * phone shows a notice) is counted apart: in ten seconds it alone pulls the average below the 5th percentile.
+ */
+export function summarise(dts: number[]): { fpsAvg: number; fps5: number; pauses: number } {
+  const longest = Math.max(250, percentile(dts, 0.5) * 8);
+  const steady = dts.filter((dt) => dt <= longest);
+  if (steady.length === 0) return { fpsAvg: 0, fps5: 0, pauses: 0 };
+  const mean = steady.reduce((a, b) => a + b, 0) / steady.length;
+  return { fpsAvg: 1000 / mean, fps5: 1000 / percentile(steady, 0.95), pauses: dts.length - steady.length };
 }
 
 /** A world with about `BENCH_CELLS` living cells, placed on a deterministic spiral. Only used for the benchmark. */
@@ -158,7 +167,7 @@ export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Prom
       const st = view.state();
       const sum = summarise(dts);
       // the median: a single pause to build a shader must not hide the usual frame
-      result.rows.push({ level, cells: world.living(), frames: dts.length, seconds, fpsAvg: sum.fpsAvg, fps5: sum.fps5, drawCalls: st.drawCalls, triangles: st.triangles, stepMs: percentile(steps, 0.5), drawMs: percentile(draws, 0.5) });
+      result.rows.push({ level, cells: world.living(), frames: dts.length, seconds, fpsAvg: sum.fpsAvg, fps5: sum.fps5, pauses: sum.pauses, drawCalls: st.drawCalls, triangles: st.triangles, stepMs: percentile(steps, 0.5), drawMs: percentile(draws, 0.5) });
     } finally {
       view.dispose();
     }
@@ -170,13 +179,13 @@ export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Prom
 export function formatBench(r: BenchResult): string {
   const lines = [
     `Капля, тест FPS (3D). GPU: ${r.gpu}`,
-    `Разрешение: ${r.resolution}, devicePixelRatio ${r.pixelRatio}`,
+    `Разрешение: ${r.resolution}, плотность пикселей ${commas(String(r.pixelRatio))}`,
     `Сцена: ${r.scene === "blood" ? "капля крови" : "водная капля"}`,
-    `Мир: seed ${r.seed}, ~${BENCH_CELLS} клеток; эффекты по умолчанию`,
-    "качество | клеток | FPS ср. | FPS 5% | модель, мс | рисование, мс | draw calls | треугольники",
+    `Мир: зерно ${r.seed}, ~${BENCH_CELLS} клеток; эффекты по умолчанию`,
+    "качество | клеток | FPS ср. | FPS 5% | модель, мс | рисование, мс | пауз | вызовов рисования | треугольников",
   ];
   for (const row of r.rows) {
-    lines.push(`${row.level} | ${row.cells} | ${row.fpsAvg.toFixed(1)} | ${row.fps5.toFixed(1)} | ${row.stepMs.toFixed(1)} | ${row.drawMs.toFixed(1)} | ${row.drawCalls} | ${row.triangles}`);
+    lines.push(`${LEVEL_NAME[row.level]} | ${row.cells} | ${num(row.fpsAvg, 1)} | ${num(row.fps5, 1)} | ${num(row.stepMs, 1)} | ${num(row.drawMs, 1)} | ${row.pauses} | ${row.drawCalls} | ${row.triangles}`);
   }
   lines.push(`UA: ${r.userAgent}`);
   return lines.join("\n");

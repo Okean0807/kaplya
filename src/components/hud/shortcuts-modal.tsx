@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { SHORTCUT_GROUPS } from "@/ui/tool-preview";
+import { VERSION } from "@/ui/version";
 
 /**
  * Accessible keyboard & gesture cheatsheet modal toggled by `?` or TopHud help button.
@@ -82,7 +83,7 @@ export function ShortcutsModal({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs text-muted">
-          <span>Esc или касание вне окна закроет справку.</span>
+          <span>Капля {VERSION}. Esc или касание вне окна закроет справку.</span>
           {onStartTour ? (
             <button
               type="button"

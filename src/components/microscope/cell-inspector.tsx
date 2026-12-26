@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { CellDetails, CellLocusInfo } from "@/ui/inspect";
@@ -14,18 +15,18 @@ const TAB_ITEMS: { id: InspectorTab; label: string }[] = [
 
 function fmtPool(v: number): string {
   if (!Number.isFinite(v) || v <= 0) return "0";
-  if (v >= 0.01) return v.toFixed(4);
+  if (v >= 0.01) return num(v, 4);
   return v.toExponential(2);
 }
 
 function fmtOptConc(v: number | null): string {
   if (v == null) return "не внесено";
-  return v >= 0.01 ? v.toFixed(3) : v.toFixed(4);
+  return v >= 0.01 ? num(v, 3) : num(v, 4);
 }
 
 function fmtRatio(v: number): string {
   if (!Number.isFinite(v)) return "∞";
-  return v >= 100 ? v.toFixed(0) : v.toFixed(1);
+  return v >= 100 ? v.toFixed(0) : num(v, 1);
 }
 
 function groupLoci(loci: CellLocusInfo[]): [string, CellLocusInfo[]][] {
@@ -142,7 +143,7 @@ export function CellInspector({
             </p>
             <p className="mt-1 text-muted">
               {science ? "Соседей (≤84 мкм)" : "Соседей рядом"}: {details.position.neighbors42} · скорость{" "}
-              {details.position.speed.toFixed(1)} · миграций {details.migrations}
+              {num(details.position.speed, 1)} · миграций {details.migrations}
               {behaviors.length > 0 ? ` · ${behaviors.join(", ")}` : ""}
             </p>
           </div>
@@ -150,23 +151,23 @@ export function CellInspector({
           <div className="grid grid-cols-2 gap-2">
             <MetricBox
               label={science ? "Возраст / ресурс жизни" : "Возраст и срок жизни"}
-              value={`${details.age.toFixed(1)} / ${details.expectedLifespanS.toFixed(0)} с`}
+              value={`${num(details.age, 1)} / ${details.expectedLifespanS.toFixed(0)} с`}
             />
             <MetricBox
               label={science ? "Размер и биомасса" : "Размер"}
               value={
                 science
-                  ? `r ${details.radiusUm.toFixed(1)} мкм · ${details.biomassPg.toFixed(2)} пг`
+                  ? `r ${num(details.radiusUm, 1)} мкм · ${num(details.biomassPg, 2)} пг`
                   : lengthName(details.radiusUm * 2, false)
               }
             />
             <MetricBox
               label={science ? "Энергия и минералы" : "Запас минералов"}
-              value={`${science ? `${details.energy.toFixed(1)} · ` : ""}${(details.minerals * 100).toFixed(0)}%`}
+              value={`${science ? `${num(details.energy, 1)} · ` : ""}${(details.minerals * 100).toFixed(0)}%`}
             />
             <MetricBox
               label={science ? "Плотность / содержание" : "Расход на жизнь"}
-              value={`${science ? `${details.densityKgM3.toFixed(0)} кг/м³ · ` : ""}×${details.upkeep.toFixed(2)}`}
+              value={`${science ? `${details.densityKgM3.toFixed(0)} кг/м³ · ` : ""}×${num(details.upkeep, 2)}`}
             />
           </div>
 
@@ -174,8 +175,8 @@ export function CellInspector({
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-mist">{science ? "Повреждения, АФК и стрессы" : "Что ей мешает"}</span>
               <span className={science ? "tabular-nums text-muted" : "hidden"}>
-                ROS {details.physiology.ros.toFixed(2)} · поврежд.{" "}
-                {details.physiology.damage.toFixed(2)}
+                ROS {num(details.physiology.ros, 2)} · поврежд.{" "}
+                {num(details.physiology.damage, 2)}
                 {details.physiology.copperHeld > 1e-6
                   ? ` · Cu ${details.physiology.copperHeld.toExponential(1)}`
                   : ""}
@@ -183,7 +184,7 @@ export function CellInspector({
             </div>
             {details.physiology.drugHold || details.physiology.growthMult < 0.99 ? (
               <p className="mt-1 text-[11px] text-coral">
-                Антибиотик: {science ? "скорость синтеза" : "рост"} ×{details.physiology.growthMult.toFixed(2)}
+                Антибиотик: {science ? "скорость синтеза" : "рост"} ×{num(details.physiology.growthMult, 2)}
                 {details.physiology.drugHold ? " · деление заторможено" : ""}
               </p>
             ) : null}
@@ -219,9 +220,9 @@ export function CellInspector({
                     : "Живёт без кислорода"}
               </span>
               <span className="tabular-nums text-muted">
-                {science ? "темп" : "рост"} ×{details.physiology.growth.toFixed(2)}
+                {science ? "темп" : "рост"} ×{num(details.physiology.growth, 2)}
                 {details.physiology.switchLeft > 0
-                  ? ` · ${science ? "перекл." : "смена через"} ${details.physiology.switchLeft.toFixed(1)} с`
+                  ? ` · ${science ? "перекл." : "смена через"} ${num(details.physiology.switchLeft, 1)} с`
                   : ""}
               </span>
             </div>
@@ -245,7 +246,7 @@ export function CellInspector({
               <div className="flex justify-between text-[11px] text-muted">
                 <span>{science ? "Структурный углерод C (порог деления 95%)" : "Тело (делится с 95%)"}</span>
                 <span className="tabular-nums text-mist">
-                  {details.structuralCPercent.toFixed(1)}%
+                  {num(details.structuralCPercent, 1)}%
                 </span>
               </div>
               <div className="relative mt-1 h-2 overflow-hidden rounded-full bg-line">
@@ -470,12 +471,12 @@ function Action({
 function CellMedium({ medium, science }: { medium: CellDetails["medium"]; science: boolean }) {
   const row = (formula: string, plain: string, v: number | null, digits = 3) => ({
     label: science ? formula : plain,
-    value: v == null ? fmtOptConc(null) : digits === 3 && v !== 0 && v < 0.01 ? fmtOptConc(v) : v.toFixed(digits),
+    value: v == null ? fmtOptConc(null) : digits === 3 && v !== 0 && v < 0.01 ? fmtOptConc(v) : num(v, digits),
     muted: v == null,
   });
   const rows = [
     { label: "Свет", value: `${(medium.light * 100).toFixed(0)}%`, muted: false },
-    { label: science ? "T воды" : "Тепло", value: `${medium.temperatureC.toFixed(1)} °C`, muted: false },
+    { label: science ? "T воды" : "Тепло", value: `${num(medium.temperatureC, 1)} °C`, muted: false },
     science ? row("pH", "", medium.pH, 2) : null,
     row("O₂", PLAIN_FIELD.oxygen, medium.oxygen),
     row("CO₂", PLAIN_FIELD.co2, medium.co2),

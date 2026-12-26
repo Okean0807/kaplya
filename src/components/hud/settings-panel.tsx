@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import type { Snapshot } from "@/sim/world";
 
 const PERF_MODES = [
@@ -59,7 +60,7 @@ export function SettingsPanel({
       {science && !easy && snap?.pace ? (
         <p className="text-xs text-muted tabular-nums">
           {snap.pace.fps.toFixed(0)} кадр/с · {snap.pace.sps.toFixed(0)} шаг/с · {snap.pace.agents} клеток ·{" "}
-          {snap.pace.stepMs.toFixed(1)} мс · {snap.pace.bottleneck}
+          {num(snap.pace.stepMs, 1)} мс · {snap.pace.bottleneck}
           {snap.pace.memoryMB > 0 ? ` · ${snap.pace.memoryMB.toFixed(0)} МБ` : ""}
           {snap.pace.mode !== "full" ? " · упрощённый рисунок" : ""}
         </p>

@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import type { DropletGeometry } from "../sim/physics/droplet.ts";
 import type { Snapshot } from "../sim/world/shared.ts";
 import {
@@ -70,7 +71,7 @@ export function escapeXml(text: string): string {
 }
 
 function fmtVolume(ul: number): string {
-  return ul < 1 ? `${ul.toFixed(2)} мкл` : `${ul.toFixed(1)} мкл`;
+  return ul < 1 ? `${num(ul, 2)} мкл` : `${num(ul, 1)} мкл`;
 }
 
 function fmtCompactCode(code: string): string {
@@ -151,7 +152,7 @@ function buildTiles(card: ExperimentCardData): CardTile[] {
     {
       label: "ВРЕМЯ МОДЕЛИ",
       value: `День ${card.day}`,
-      note: `${card.simTimeS.toFixed(1)} с модельного времени`,
+      note: `${num(card.simTimeS, 1)} с модельного времени`,
     },
     {
       label: "ПОПУЛЯЦИЯ",
@@ -160,17 +161,17 @@ function buildTiles(card: ExperimentCardData): CardTile[] {
     },
     {
       label: "ТЕМПЕРАТУРА И pH",
-      value: `${card.temperatureC.toFixed(1)} °C · pH ${card.pH.toFixed(2)}`,
+      value: `${num(card.temperatureC, 1)} °C · pH ${num(card.pH, 2)}`,
       note: "кислотность и тепловой режим",
     },
     {
       label: "ГАЗЫ И УГЛЕРОД",
-      value: `O₂ ${card.oxygen.toFixed(2)} · CO₂ ${card.co2.toFixed(2)}`,
-      note: `DOC ${card.doc.toFixed(2)} (усл. ед.)`,
+      value: `O₂ ${num(card.oxygen, 2)} · CO₂ ${num(card.co2, 2)}`,
+      note: `DOC ${num(card.doc, 2)} (усл. ед.)`,
     },
     {
       label: "РАЗНООБРАЗИЕ",
-      value: `H' = ${card.shannon.toFixed(2)}`,
+      value: `H' = ${num(card.shannon, 2)}`,
       note: "индекс Шеннона по линиям",
     },
   ];
@@ -342,9 +343,9 @@ export function formatExperimentReport(card: ExperimentCardData): string {
     `Kaplya — карточка эксперимента`,
     `Название: ${card.title} (${card.kindLabel})`,
     `Среда: ${fmtVolume(card.volumeUl)} · подложка: ${card.substrateLabel} (угол ${card.contactAngleDeg}°${card.volumeHeld ? ", объём удержан" : ""})`,
-    `Время модели: день ${card.day} (${card.simTimeS.toFixed(1)} с)`,
-    `Популяция: ${card.alive} клеток · видов: ${card.species} · поколение: ${card.maxGeneration} · H' = ${card.shannon.toFixed(2)}`,
-    `Среда (усл. ед.): T=${card.temperatureC.toFixed(1)} °C · pH=${card.pH.toFixed(2)} · O₂=${card.oxygen.toFixed(2)} · CO₂=${card.co2.toFixed(2)} · DOC=${card.doc.toFixed(2)}`,
+    `Время модели: день ${card.day} (${num(card.simTimeS, 1)} с)`,
+    `Популяция: ${card.alive} клеток · видов: ${card.species} · поколение: ${card.maxGeneration} · H' = ${num(card.shannon, 2)}`,
+    `Среда (усл. ед.): T=${num(card.temperatureC, 1)} °C · pH=${num(card.pH, 2)} · O₂=${num(card.oxygen, 2)} · CO₂=${num(card.co2, 2)} · DOC=${num(card.doc, 2)}`,
   ];
   if (card.scenarioSummary) {
     lines.push(`Сценарий: ${card.scenarioSummary}`);

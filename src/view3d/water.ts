@@ -32,11 +32,11 @@ void main() {
 const WATER_TINT = [0.2, 0.5, 0.66] as const;
 const WATER_BODY = 0.09;
 
-/** Plasma is wine-coloured and less clear than water. */
+/** Plasma is a warm ruby and less clear than water. */
 export function tintWater(m: THREE.ShaderMaterial, plasma: boolean) {
-  if (plasma) m.uniforms.uTint!.value.set(0.42, 0.1, 0.17);
+  if (plasma) m.uniforms.uTint!.value.set(0.34, 0.05, 0.05);
   else m.uniforms.uTint!.value.set(...WATER_TINT);
-  m.uniforms.uBody!.value = plasma ? 0.4 : WATER_BODY;
+  m.uniforms.uBody!.value = plasma ? 0.42 : WATER_BODY;
 }
 
 export function waterMaterial() {

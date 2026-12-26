@@ -207,7 +207,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     g.fillStyle = grad;
     g.fillRect(0, 0, 256, 256);
     if (night > 0) {
-      g.fillStyle = `rgba(22, 16, 74, ${night * 0.62})`;
+      g.fillStyle = `rgba(30, 20, 118, ${night * 0.72})`;
       g.fillRect(0, 0, 256, 256);
     }
     if (sun > 0) {
@@ -700,7 +700,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     scene.scale.set(wobble?.sx ?? 1, wobble?.sy ?? 1, wobble?.sx ?? 1);
     const night = Math.round((amb?.night ?? 0) * 6) / 6;
     const sun = Math.round((amb?.sun ?? 0) * 6) / 6;
-    hemi.color.set(blood ? 0xffc4c0 : 0xbfe9ff).lerp(NIGHT, night * 0.6);
+    hemi.color.set(blood ? 0xffc4c0 : 0xbfe9ff).lerp(NIGHT, night * 0.8);
     const key = `${lightFrame.weather}|${lightFrame.season}|${mode}|${blood}|${night}|${sun}`;
     if (key !== skyKey) {
       skyKey = key;

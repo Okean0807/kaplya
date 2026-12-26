@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState } from "react";
 import { Copy, Download, FileText, Share2, Upload, X } from "lucide-react";
 import { usePlainText, useScience } from "@/components/science-context";
@@ -159,8 +160,8 @@ export function SharePanel({
           </span>
           <span>
             {science
-              ? `O₂ ${card.oxygen.toFixed(2)} · pH ${card.pH.toFixed(2)}`
-              : `кислород ${card.oxygen.toFixed(2)} · ${acidityName(card.pH, false)}`}
+              ? `O₂ ${num(card.oxygen, 2)} · pH ${num(card.pH, 2)}`
+              : `кислород ${num(card.oxygen, 2)} · ${acidityName(card.pH, false)}`}
           </span>
         </div>
 
