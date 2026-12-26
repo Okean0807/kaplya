@@ -39,11 +39,13 @@ export function reproduce(w: World) {
     const over = alive + w.pending.length - w.birthCap;
     if (over >= 36) break;
     if (over >= 0 && shares[roleOf(o)] / alive > 0.28) continue;
-    const neighbors = w.countNear(o, 42);
     const scarce = w.producers < 48 && o.photo >= 0.5;
     const rare = scarce ? 0.55 : 1;
     const onHost = o.host >= 0;
     const latchTax = o.latch > 0.55 ? (onHost ? 0.8 : 1.12) : 1;
+    // too young, or too hungry even without a single neighbour: the crowd does not have to be counted
+    if (o.age < (o.latch > 0.55 ? 6.5 : 5.5) || o.energy < (24 + o.size * 12) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16)) continue;
+    const neighbors = w.countNear(o, 42);
     const packed = neighbors * (1 + pressure * 0.2);
     const local = onHost ? Math.min(packed, 3) : packed;
     const threshold = (24 + o.size * 12 + local * 4.5) * rare * latchTax * (1 + Math.min(pressure, 1.3) * 0.16);

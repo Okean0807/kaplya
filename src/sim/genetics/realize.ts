@@ -82,25 +82,32 @@ function sense(env: ExpressionContext, sensor: Sensor): number {
   }
 }
 
-function scaleAt(g: PackedGenome, i: number, env: ExpressionContext): number {
-  let delta = 0;
+/** Index of every locus: `locusIndex` searches the list, and `realize` runs for each cell of each step. */
+const AT = Object.fromEntries(LOCI.map((locus) => [locus, locusIndex(locus)])) as Record<(typeof LOCI)[number], number>;
+
+/** Shift of expression of every locus in the present medium; working memory of one `realize`. */
+const deltas = new Float64Array(LOCI.length);
+
+/** One walk over the rules. The shifts of a locus are added in the order of the rules. */
+function readRules(g: PackedGenome, env: ExpressionContext) {
+  deltas.fill(0);
   for (const rule of g.rules) {
-    if (rule.target !== i) continue;
+    if (!(rule.target >= 0 && rule.target < deltas.length)) continue;
     const s = sense(env, rule.sensor);
     const hit = rule.when === 0 ? s < rule.threshold : s > rule.threshold;
     if (!hit) continue;
     const span = rule.when === 0 ? Math.max(0.08, rule.threshold) : Math.max(0.08, 1.2 - rule.threshold);
     const depth = rule.when === 0 ? (rule.threshold - s) / span : (s - rule.threshold) / span;
-    delta += rule.gain * Math.max(0, Math.min(1.2, depth));
+    deltas[rule.target]! += rule.gain * Math.max(0, Math.min(1.2, depth));
   }
-  const base = g.e[i] ?? 1;
-  return Math.min(1.4, Math.max(0.45, base + delta));
 }
 
-function raw(g: PackedGenome, locus: (typeof LOCI)[number], env: ExpressionContext): number {
-  const i = locusIndex(locus);
-  if (i < 0 || !present(g, i)) return 0;
-  return clamp01((g.a[i] ?? 0) * scaleAt(g, i, env));
+/** Expressed level of a locus. Call `readRules` first. */
+function raw(g: PackedGenome, locus: (typeof LOCI)[number]): number {
+  const i = AT[locus];
+  if (!present(g, i)) return 0;
+  const scale = Math.min(1.4, Math.max(0.45, (g.e[i] ?? 1) + deltas[i]!));
+  return clamp01((g.a[i] ?? 0) * scale);
 }
 
 function resistant(g: PackedGenome): boolean {
@@ -109,29 +116,30 @@ function resistant(g: PackedGenome): boolean {
 
 /** Same genes, different medium → different phenotype. Hue comes only from pigment. */
 export function realize(g: PackedGenome, env: ExpressionContext): Phenotype {
-  const photo = raw(g, "photo", env);
-  const armor = raw(g, "armor", env);
-  const speed = clamp01(raw(g, "speed", env) * (1 - 0.07 * armor));
-  const hunt = clamp01(raw(g, "hunt", env) * (0.86 + 0.28 * speed));
-  const reproduction = raw(g, "reproduction", env);
-  const life = clamp01(raw(g, "life", env) * (1 - 0.1 * reproduction));
-  const venom = raw(g, "venom", env);
-  const sense = raw(g, "sense", env);
-  const size = raw(g, "size", env);
-  const latch = raw(g, "latch", env);
-  const mutate = raw(g, "mutate", env);
-  const graze = raw(g, "graze", env);
-  const scavenge = raw(g, "scavenge", env);
-  const filter = raw(g, "filter", env);
-  const sip = raw(g, "sip", env);
-  const school = raw(g, "school", env);
-  const spore = raw(g, "spore", env);
-  const oxygenAffinity = raw(g, "oxygen", env);
-  const nutrientAffinity = clamp01(0.2 + 0.8 * raw(g, "nutrient", env));
-  const osmotolerance = clamp01(0.2 + 0.8 * raw(g, "osmotic", env));
-  const heatTolerance = raw(g, "heat", env);
-  const phTolerance = clamp01(0.35 + armor * 0.4 + raw(g, "osmotic", env) * 0.2);
-  const pigment = raw(g, "pigment", env);
+  readRules(g, env);
+  const photo = raw(g, "photo");
+  const armor = raw(g, "armor");
+  const speed = clamp01(raw(g, "speed") * (1 - 0.07 * armor));
+  const hunt = clamp01(raw(g, "hunt") * (0.86 + 0.28 * speed));
+  const reproduction = raw(g, "reproduction");
+  const life = clamp01(raw(g, "life") * (1 - 0.1 * reproduction));
+  const venom = raw(g, "venom");
+  const sense = raw(g, "sense");
+  const size = raw(g, "size");
+  const latch = raw(g, "latch");
+  const mutate = raw(g, "mutate");
+  const graze = raw(g, "graze");
+  const scavenge = raw(g, "scavenge");
+  const filter = raw(g, "filter");
+  const sip = raw(g, "sip");
+  const school = raw(g, "school");
+  const spore = raw(g, "spore");
+  const oxygenAffinity = raw(g, "oxygen");
+  const nutrientAffinity = clamp01(0.2 + 0.8 * raw(g, "nutrient"));
+  const osmotolerance = clamp01(0.2 + 0.8 * raw(g, "osmotic"));
+  const heatTolerance = raw(g, "heat");
+  const phTolerance = clamp01(0.35 + armor * 0.4 + raw(g, "osmotic") * 0.2);
+  const pigment = raw(g, "pigment");
   const resist = resistant(g);
   const mobileCost = g.mobile.reduce((s, m) => s + Math.max(0, m.cost), 0);
   const extra =
@@ -143,7 +151,7 @@ export function realize(g: PackedGenome, env: ExpressionContext): Phenotype {
     0.1 * Math.max(0, mutate - 0.4) +
     0.012 * Math.max(0, photo - 0.5) +
     0.08 * heatTolerance +
-    0.05 * raw(g, "eps", env);
+    0.05 * raw(g, "eps");
   const upkeep = Math.min(1.45, Math.max(0.82, 1 + extra + mobileCost + 0.008 * Math.max(0, genomeSize(g) - 20)));
   return {
     photo,

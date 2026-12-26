@@ -1507,6 +1507,7 @@ export class World {
     let shelter = 0;
     if (cheatsSignal(o.genes, o.school, o.armor, o.latch)) {
       let producers = 0;
+      this.collect(o.x, o.y, 28, this.near);
       for (const n of this.near) {
         if (n.dead || n.id === o.id) continue;
         if (producesSignal(n.genes, n.school, n.armor)) producers++;
@@ -1552,7 +1553,10 @@ export class World {
   toxinConcentration(o: Organism) {
     let c = 0;
     const hit = (tox: Toxin) => {
-      const d = Math.hypot(o.x - tox.x, o.y - tox.y);
+      const dx = o.x - tox.x;
+      const dy = o.y - tox.y;
+      if (dx * dx + dy * dy > tox.r * tox.r * 1.01) return;
+      const d = Math.hypot(dx, dy);
       if (d >= tox.r || tox.r <= 0) return;
       c += (1 - d / tox.r) * (tox.power / 16);
     };
@@ -2272,10 +2276,7 @@ export class World {
 
   /** @internal world module */
   countNear(o: Organism, rad: number) {
-    this.collect(o.x, o.y, rad, this.near);
-    let n = 0;
-    for (const other of this.near) if (other.id !== o.id && !other.dead) n++;
-    return n;
+    return this.spatial.countRadius(o.x, o.y, rad, (other) => other.id === o.id || other.dead);
   }
 
   private rebuildGrid() {
