@@ -201,9 +201,18 @@ describe("Phase 22C: macrophageVirus", () => {
         if (o && !o.dead) assert.equal(o.form, "macrophage");
       }
     });
-    const alarm = sepsis(60, 0, 60, { mac: 6 });
-    assert.ok(books(alarm).activated > 0);
     assert.equal(books(w).activated, 0);
+    // Phase 23 (rule 8a): the comparison with sepsis is made on 10 drops. Whether the alarm sounds within a minute is a matter of
+    // chance: it did so in 6 drops of 10 before the soft contact and does so in 5 of 10 after it.
+    let alarm = 0;
+    let silent = 0;
+    for (const seed of [7, 1, 2, 3, 4, 5, 6, 8, 9, 10]) {
+      if (books(sepsis(60, 0, 60, { mac: 6, seed })).activated > 0) alarm++;
+      const sick = plasma({ mac: 6, seed });
+      releaseVirus(sick, "macrophageVirus", 9);
+      if (books(run(sick, 60)).activated > 0) silent++;
+    }
+    assert.ok(alarm >= 4 && silent <= 2 && alarm >= 2 * silent, `activated in ${alarm} drops with bacteria, ${silent} with the virus`);
     assert.ok(countForm(w, "macrophage") <= 2);
     assert.ok(peak > 2 * STORM_THRESHOLD);
     assertBalanced(w);

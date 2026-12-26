@@ -10,7 +10,7 @@ Tasks are of two kinds. A **scientific task** is a new model phase that the task
 Everything else (infrastructure, refactoring, performance, UI, documentation) is a **non-scientific task**.
 
 1. **Non-scientific tasks.** Non-test code in `src/sim/` must not change in meaning: no changes to formulas,
-   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"4aad15a1"`,
+   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"9766cee7"`,
    `src/sim/perf/baselines.ts`) and `VERDICT_BASELINE` (`"0694e5b4"`, `src/sim/validate/baselines.ts`) must not move.
    Do not edit those two files. `npm run check:baselines` enforces the literals.
 2. **Scientific tasks.** The model changes only within the named phase. A shift of the fingerprint or the verdict
@@ -31,7 +31,7 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim          # scientific tests, 461 pass expected (362 после Phase 20 + 14 в phase21a.test.ts + 16 в phase21b.test.ts + 14 в phase22a.test.ts + 17 в phase22b.test.ts + 15 в phase22c.test.ts + 15 в phase22d.test.ts + 8 в blood-golden.test.ts)
+npm run test:sim          # scientific tests, 471 pass expected (362 после Phase 20 + 14 в phase21a.test.ts + 16 в phase21b.test.ts + 14 в phase22a.test.ts + 17 в phase22b.test.ts + 15 в phase22c.test.ts + 15 в phase22d.test.ts + 8 в blood-golden.test.ts + 10 в phase23.test.ts)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
 npm run test:platform     # platform/shell tests (648 pass expected, incl. phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab and atlas tests)

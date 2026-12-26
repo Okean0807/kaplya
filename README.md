@@ -58,7 +58,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run build` — production Vite + Nitro build (+ optional `DATABASE_URL` migrate)
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
-- `npm run test:sim` — 461 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `phase21a`, `phase21b`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
+- `npm run test:sim` — 471 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `phase21a`, `phase21b`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
 - `npm run test:platform` — 648 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets,atlas}.test.ts`, `src/cell-lab/*.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
@@ -66,7 +66,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 
 ## Science fingerprint rule
 
-`SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, `"4aad15a1"`) and `VERDICT_BASELINE` (`src/sim/validate/baselines.ts`, `"0694e5b4"`) lock the model's behaviour. Non-science changes must not move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md` and `docs/05-dev-rules.md`.
+`SCIENCE_FINGERPRINT` (`src/sim/perf/baselines.ts`, `"9766cee7"`) and `VERDICT_BASELINE` (`src/sim/validate/baselines.ts`, `"0694e5b4"`) lock the model's behaviour. Non-science changes must not move them; never edit those files to make a test pass. Rules for agents: `AGENTS.md` and `docs/05-dev-rules.md`.
 
 ## Docs
 

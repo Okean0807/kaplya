@@ -5,10 +5,15 @@ import {
   partitionMeal,
 } from "../ecology/foodweb.ts";
 import type { World } from "../world.ts";
+import { SoftContact } from "./contact.ts";
 import { MAX_PUFFS, asEco, edibility } from "./shared.ts";
 import type { Organism, Spore } from "./shared.ts";
 
+/** Working memory of one call of `resolvePairs`; empty between steps, so nothing of it belongs in a save. */
+const soft = new SoftContact();
+
 export function resolvePairs(w: World, dt: number) {
+  soft.begin();
   for (const a of w.orgs) {
     if (a.dead) continue;
     const reach = a.radius + 28;
@@ -89,15 +94,10 @@ export function resolvePairs(w: World, dt: number) {
         }
       }
       const minDist = contact * (eating ? 0.58 : 0.9);
-      if (dist < minDist) {
-        const push = ((minDist - dist) / dist) * 18;
-        a.x -= dx * push * 0.5;
-        a.y -= dy * push * 0.5;
-        b.x += dx * push * 0.5;
-        b.y += dy * push * 0.5;
-      }
+      if (dist < minDist) soft.press(a, b, dx, dy, minDist, dt);
     }
   }
+  soft.settle(dt);
 }
 
 export function trade(w: World, a: Organism, b: Organism, dist: number, contact: number, dt: number) {

@@ -281,9 +281,15 @@ describe("Phase 12: glucose uptake matches A011", () => {
       const endC = alive.reduce((s, o) => s + o.structuralC + o.reduced, 0);
       return { deltaC: endC - startC, pop: alive.length, cLim };
     };
-    const g = run("glucose", 1);
-    const d = run("doc", 1);
-    assert.ok(g.cLim > 0 && d.cLim > 0, `carbon limitation confirmed: g=${g.cLim}, d=${d.cLim}`);
+    // Phase 23 (rule 8a): the mean of 16 drops instead of one. A single drop is luck: in the old model DOC won 5 of 16 too.
+    const DROPS = 16;
+    const arm = (substance: "glucose" | "doc") => {
+      const runs = Array.from({ length: DROPS }, (_, i) => run(substance, i + 1));
+      assert.ok(runs.every((r) => r.cLim > 0), `carbon limitation confirmed in every drop: ${substance}`);
+      return { deltaC: runs.reduce((s, r) => s + r.deltaC, 0) / DROPS, pop: runs.reduce((s, r) => s + r.pop, 0) / DROPS };
+    };
+    const g = arm("glucose");
+    const d = arm("doc");
     assert.ok(g.deltaC > d.deltaC, `glucose deltaC ${g.deltaC} vs doc ${d.deltaC}`);
     assert.ok(g.pop > d.pop, `glucose pop ${g.pop} vs doc ${d.pop}`);
   });
@@ -302,15 +308,19 @@ describe("Phase 12: presets, growth curve, determinism and exact continuation", 
     // Phase 13 (rule 8a): under A018 every generation builds full adult structuralC and under A019 single-Monod DOC
     // saturates with v(0.70)/v(0.24) = 1.197 instead of 5.20, so peak reaches ~19 from 4 (4.75x, 77 divisions)
     // before stationary/decline to 10; keep decline and carbon closure invariants plus total divisions >= 40.
-    const rep = runToEnd(presetById("growth-curve")!).replicates[0]!;
-    const pts = rep.series.find((s) => s.measurementId === "population")!.points;
-    const start = pts[0]!.value;
-    const peak = Math.max(...pts.map((p) => p.value));
-    const end = pts[pts.length - 1]!.value;
+    // Phase 23 (rule 8a): the mean of 12 replicates instead of the first one, with the same thresholds. In the old model a
+    // push of 18.1 instead of 18 was enough to fail this test on one replicate (peaks of single runs go from 14 to 36).
+    const reps = runToEnd({ ...presetById("growth-curve")!, replicates: 12 }).replicates;
+    const mean = (f: (r: (typeof reps)[number]) => number) => reps.reduce((s, r) => s + f(r), 0) / reps.length;
+    const points = (r: (typeof reps)[number]) => r.series.find((s) => s.measurementId === "population")!.points;
+    const start = mean((r) => points(r)[0]!.value);
+    const peak = mean((r) => Math.max(...points(r).map((p) => p.value)));
+    const end = mean((r) => points(r).at(-1)!.value);
+    const divisions = mean((r) => r.final.divisions ?? 0);
     assert.ok(peak >= start * 4, `strong growth peak ${peak} from ${start}`);
-    assert.ok((rep.final.divisions ?? 0) >= 40, `substantial total divisions ${rep.final.divisions}`);
+    assert.ok(divisions >= 40, `substantial total divisions ${divisions}`);
     assert.ok(end < peak * 0.85, `decline after peak: end=${end}, peak=${peak}`);
-    assert.ok(Math.abs(rep.final.carbonGap!) < 1e-9, `carbon gap ${rep.final.carbonGap}`);
+    for (const rep of reps) assert.ok(Math.abs(rep.final.carbonGap!) < 1e-9, `carbon gap ${rep.final.carbonGap}`);
   });
 
   it("Phase 12 bacterial antibiotic run resumes bit-identically after capture/applyCapture", () => {
