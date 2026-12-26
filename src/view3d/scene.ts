@@ -12,6 +12,7 @@ import {
   type CameraPreset3D,
 } from "../ui/camera-math.ts";
 import {
+  addGhost,
   collectLight,
   collectOrganisms,
   collectParticles,
@@ -60,11 +61,15 @@ import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./q
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
 import { dropFx, NO_WEATHER } from "../ui/drop-fx.ts";
 import { DropFxLayer } from "./drop-fx-layer.ts";
+import { UM_PER_WORLD } from "../sim/physics/units.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld, worldToScene } from "./units.ts";
 import { cellHand } from "../ui/cell-hand.ts";
 import { fpsMeter } from "../ui/fps-meter.ts";
 import { crowdStride, FramePace } from "../ui/frame-pace.ts";
 import { LiveClock } from "../ui/live-clock.ts";
+import { ACT_MS, CellActs } from "../ui/cell-acts.ts";
+import { ghostOf, SWALLOWED } from "../ui/live-scenes.ts";
+import { GlowLayer } from "./glow-layer.ts";
 import { softSave } from "../ui/soft-save.ts";
 
 export type View3DOptions = {
@@ -110,6 +115,7 @@ export type View3DState = {
   magnification: number;
   umPerPixel: number;
   cellScale: CellScale;
+  grid: boolean;
   microscope: MicroscopeMode;
   fieldMode: "slice" | "volume";
   /** The field on show: whether it is two-dimensional in the model, and whether it is drawn as a volume. */
@@ -140,6 +146,8 @@ export type View3D = {
   setQuality(c: QualityChoice): void;
   setFieldLayer(layer: number): void;
   setCellScale(n: CellScale): void;
+  /** Measuring grid under the drop; never shown on the playful screen. */
+  setGrid(on: boolean): void;
   setEffect(id: EffectId, on: boolean): void;
   setMicroscope(m: MicroscopeMode): void;
   setFieldMode(m: "slice" | "volume"): void;
@@ -174,6 +182,8 @@ function glowTexture(): THREE.Texture {
 }
 
 const NIGHT = new THREE.Color(0x6a62d8);
+/** The lamp lights no material by itself except the slide, so it needs no shadow map. */
+const LAMP_SIZE = 1.5;
 
 /** Stands for «a thing is open» where the number of the opened cell is kept. */
 const THING_SLOT = -1;
@@ -182,6 +192,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
+  // a frame may be drawn in several passes: the report must count them all
+  renderer.info.autoReset = false;
   const canvas = renderer.domElement;
   canvas.className = "absolute inset-0 h-full w-full touch-none";
   canvas.setAttribute("aria-hidden", "true");
@@ -192,12 +204,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const droplet = new DropletMesh(world.droplet);
   const organisms = new OrganismLayer(ORG_CAPACITY, 48, false);
   const particles = new ParticleLayer();
+  const glows = new GlowLayer();
+  const acts = new CellActs();
   const slice = new FieldSlice();
   const tracerLayer = new TracerLayer();
   const tracerState = createTracers();
   const dosePreview = new DosePreviewLayer(droplet);
   const fxLayer = new DropFxLayer();
-  scene.add(droplet.group, organisms.group, particles.group, slice.mesh, tracerLayer.lines, dosePreview.group, fxLayer.group);
+  scene.add(droplet.group, organisms.group, glows.mesh, particles.group, slice.mesh, tracerLayer.lines, dosePreview.group, fxLayer.group);
   const settings: Settings = opts.settings ?? loadSettings();
   const persist = opts.persist !== false;
   const remember = () => {
@@ -260,17 +274,13 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   /** Shift of the look from the middle of the thing, for the sting. */
   let xrayAimZ = 0;
   const loading = new Set<string>();
-  let shellOriginal: THREE.Material | null = null;
 
   const hemi = new THREE.HemisphereLight(0xbfe9ff, 0x0a1a24, 0.7);
-  const lamp = new THREE.PointLight(0xfff1d0, 14, 0, 1);
-  lamp.shadow.bias = -0.0008;
-  lamp.shadow.camera.near = 0.5;
-  lamp.shadow.camera.far = 60;
+  const lamp = new THREE.PointLight(0xfff1d0, 3.5, 0, 1);
   const glowTex = glowTexture();
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glow.scale.set(2.6, 2.6, 1);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff1d0 }));
+  glow.scale.set(LAMP_SIZE, LAMP_SIZE, 1);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff1d0, transparent: true }));
   scene.add(hemi, lamp, glow, bulb);
 
   const cutPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
@@ -286,7 +296,6 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let choice: QualityChoice = opts.quality;
   const auto = new AutoQuality(choice === "auto" ? "medium" : choice);
   let level: QualityLevel = choice === "auto" ? auto.level : choice;
-  let shadowsApplied: boolean | null = null;
 
   let width = 1;
   let height = 1;
@@ -294,23 +303,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const q = QUALITY[level];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
     renderer.setSize(width, height, false);
-    if (shadowsApplied !== q.shadows) {
-      renderer.shadowMap.enabled = q.shadows;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
-      lamp.castShadow = q.shadows;
-      organisms.setShadows(q.shadows);
-      shadowsApplied = q.shadows;
-      scene.traverse((o) => {
-        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-        if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));
-        else if (m) m.needsUpdate = true;
-      });
-    }
-    if (q.shadows && lamp.shadow.mapSize.x !== q.shadowMapSize) {
-      lamp.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
-      lamp.shadow.map?.dispose();
-      lamp.shadow.map = null;
-    }
+    organisms.setShadows(q.shadows);
     droplet.setSegments(q.segments);
     organisms.setClear(q.clearCells);
     droplet.specks.points.visible = q.clearCells;
@@ -338,7 +331,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if ((on("lens") || on("caustics")) && !lens && !loading.has("lens")) {
       loading.add("lens");
       void import("./fx/lens.ts").then((m) => {
-        lens = new m.LensFx();
+        lens = new m.LensFx(droplet.water);
         scene.add(lens.substrate);
         applyEffects();
       });
@@ -351,7 +344,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         volumeAt = -1;
       });
     }
-    if ((on("bloom") || on("dof")) && !post && !loading.has("post")) {
+    if (on("dof") && !post && !loading.has("post")) {
       loading.add("post");
       void import("./fx/post.ts").then((m) => {
         post = new m.PostFx(renderer, scene, rig.camera, width, height);
@@ -359,20 +352,11 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       });
     }
     if (lens) {
-      const lensOn = on("lens");
-      if (lensOn && !shellOriginal) {
-        shellOriginal = droplet.shell.material as THREE.Material;
-        droplet.shell.material = lens.shellMaterial;
-      } else if (!lensOn && shellOriginal) {
-        droplet.shell.material = shellOriginal;
-        shellOriginal = null;
-      }
-      lens.substrate.visible = lensOn || on("caustics");
-      lens.uniforms.uLens.value = lensOn ? 1 : 0;
+      lens.substrate.visible = true;
     }
-    (glow.material as THREE.SpriteMaterial).opacity = on("bloom") ? 0.35 : 1;
+    droplet.water.uLens.value = on("lens") ? 1 : 0;
     organisms.setFlagella(on("flagella"));
-    organisms.setGlow(on("bloom") ? 1.7 : 0.45);
+    organisms.setGlow(on("bloom") ? 1 : 0.5);
     tracerLayer.lines.visible = on("tracers");
     applySubstrateVisuals(true);
   };
@@ -382,10 +366,10 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     renderer.toneMappingExposure = m.exposure;
     canvas.style.filter = m.filter === "none" ? "" : m.filter;
     skyKey = "";
-    if (lens) {
-      lens.uniforms.uRim.value = m.rim;
-      lens.uniforms.uBody.value = m.body;
-    }
+    droplet.water.uRim.value = Math.sqrt(m.rim);
+    // the microscope modes have a light field of their own behind the cells
+    droplet.body.visible = !m.bg;
+    organisms.uniforms.uExposure.value = m.exposure * (m.bg ? Math.min(1.1, 0.75 + m.hemi * 0.25) : 1);
     applySubstrateVisuals(true);
   };
 
@@ -598,6 +582,12 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   // --- frame loop ------------------------------------------------------------------------------
   let raf = 0;
   let last = performance.now();
+  /** Seconds that the living picture has moved; it stands while the drop stands. */
+  let alive = 0;
+  const ghostSpot = { x: 0, y: 0, z: 0 };
+  const slotOf = (id: number) => orgFrame.id.subarray(0, orgFrame.count).indexOf(id);
+  /** Place of a drawn cell in the units of the model. */
+  const worldAt = (i: number) => sceneToWorld(orgFrame.x[i]!, 0, orgFrame.z[i]!);
   let lastDt = 1 / 60;
   let calm = 1;
   const clock = new LiveClock();
@@ -748,8 +738,6 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     collectLight(world, lightFrame);
     if (xrayOn && xrayThing) trackThing(t, xrayThing);
     else if (xrayOn) trackSection(t);
-    organisms.update(orgFrame, t, rig.camera.position);
-    particles.update(partFrame, t);
     if (on("tracers")) {
       stepTracers(tracerState, world, TRACERS[level]);
       tracerLayer.update(tracerState);
@@ -762,14 +750,18 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     glow.position.copy(lamp.position);
     bulb.position.copy(lamp.position);
     const p = lightFrame.power;
-    lamp.intensity = 14 * p * md.lamp;
+    // over the drop the lamp would only dazzle: it is seen from the side, or while the person moves it
+    const aside = tool === "light" ? 1 : Math.min(1, Math.max(0, 1.25 - (2.2 * Math.max(0, rig.camera.position.y - rig.controls.target.y)) / Math.max(1e-3, rig.camera.position.distanceTo(rig.controls.target))));
+    glow.material.opacity = 0.7 * aside * Math.min(1, p);
+    bulb.material.opacity = aside;
+    lamp.intensity = 3.5 * p * md.lamp;
     hemi.intensity = (0.35 + 0.45 * Math.min(1.3, p)) * md.hemi;
     // the microscope modes have light of their own, so the weather is shown only in the usual view
     const now = performance.now();
     dropFx.reduced = still;
     const blood = world.blood !== null;
     const amb = md.bg ? null : dropFx.ambience(world, now);
-    glow.visible = bulb.visible = !blood;
+    glow.visible = bulb.visible = !blood && aside > 0.02;
     fxLayer.group.visible = false;
     if ((amb || world.bubbles) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world.bubbles);
     const wobble = xrayOn ? null : dropFx.wobble(now);
@@ -783,15 +775,48 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       const [near, far] = md.bg ?? skyColors(lightFrame.weather, lightFrame.season, blood);
       setBackground(near, far, night, sun);
     }
-    if (lens) {
-      const u = lens.uniforms;
-      u.uLight.value.copy(lamp.position);
-      // under the lens the glint of the lamp would lie on the cell as a white veil
-      u.uPower.value = md.bg ? p * 0.2 : p;
-      u.uTime.value = t;
-      u.uCy.value = droplet.cap.c * SCENE_PER_UM;
-      u.uA.value = droplet.cap.a * SCENE_PER_UM;
+    const dark = amb?.night ?? 0;
+    const running = !world.paused && !world.experimentHold && !still;
+    if (running) alive += lastDt;
+    const u = droplet.water;
+    u.uLight.value.copy(lamp.position);
+    u.uPower.value = blood ? 1 : p;
+    u.uTime.value = alive;
+    u.uNight.value = dark;
+    u.uWarm.value = amb?.warm ?? 0;
+    u.uFrost.value = amb?.frost ?? 0;
+    u.uGrid.value = settings.grid && !opts.getInsets().tight ? 1 : 0;
+    // the steepest part of the wall in sight, for the glint at the edge
+    const lookDown = Math.acos(Math.min(1, Math.max(-1, (rig.camera.position.y - rig.controls.target.y) / Math.max(1e-3, rig.camera.position.distanceTo(rig.controls.target)))));
+    u.uSteep.value = Math.min(1.5, droplet.cap.alpha + lookDown + Math.atan((droplet.cap.a * SCENE_PER_UM) / Math.max(1, rig.camera.position.length())));
+
+    // what the cells do to each other, and how each of them moves
+    acts.look(world, now);
+    const cells = orgFrame.count;
+    for (const e of acts.acts) {
+      const k = (now - e.at) / ACT_MS.swallow;
+      if (e.kind !== "swallow" || !e.who || k < 0 || k >= SWALLOWED) continue;
+      const eater = slotOf(e.a);
+      if (eater < 0) continue;
+      const here = worldAt(eater);
+      const spot = ghostOf(e, { x: here.x, y: here.y, r: 1 }, k)!;
+      worldToScene(spot.x, spot.y, 0, ghostSpot);
+      ghostSpot.y = orgFrame.y[eater]! + orgFrame.radius[eater]! * 0.35;
+      addGhost(orgFrame, e.who, ghostSpot, spot.r * settings.cellScale * UM_PER_WORLD * SCENE_PER_UM, now * 0.004 * k);
     }
+    organisms.motion.update(orgFrame, acts.acts, acts.bonds, acts.ripe, running ? lastDt : 0, now);
+    organisms.uniforms.uNight.value = dark;
+    organisms.uniforms.uLamp.value.copy(lamp.position);
+    organisms.update(orgFrame, alive, rig.camera.position);
+    // a prey on its way in is no cell of the drop: a finger or the camera must not find it
+    orgFrame.count = cells;
+    glows.mesh.visible = false;
+    if (!md.bg || mode === "dark") glows.update(orgFrame, acts.acts, acts.bonds, { now, time: alive, night: dark, gain: on("bloom") ? 1 : 0.55, halos: QUALITY[level].clearCells, scale: settings.cellScale });
+    const pixels = (renderer.getPixelRatio() * height) / (2 * Math.tan((rig.camera.fov * Math.PI) / 360));
+    particles.uniforms.uTime.value = droplet.specks.uniforms.uTime.value = alive;
+    particles.uniforms.uNight.value = dark;
+    particles.uniforms.uScale.value = droplet.specks.uniforms.uScale.value = pixels;
+    particles.update(partFrame);
 
     // Field slice or volume: refresh the model's field copy ~4 times a second, not every frame.
     const asVolume = on("volume") && settings.fieldMode === "volume" && volumeFx != null;
@@ -849,11 +874,11 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     else rig.setFollowTarget(fn > 0 && world.selectedId == null ? { x: fx / fn, y: fy / fn, z: fz / fn } : null, `l${world.highlightLineage}:${fn}`);
     rig.update(lastDt);
     renderer.clippingPlanes = cut ? [cutPlane] : [];
+    renderer.info.reset();
     const focusOn = on("dof") && selected;
     if (xrayOn && xray && xrayCell != null && xray.drawBehind(renderer, scene, rig.camera)) {
       // the drop is only a dark background now
-    } else if (post && (on("bloom") || focusOn)) {
-      post.setBloom(on("bloom"));
+    } else if (post && focusOn) {
       post.setFocus(focusOn ? Math.max(0.3, rig.camera.position.distanceTo(new THREE.Vector3(fx / fn, fy / fn, fz / fn))) : null);
       post.render(0.016);
     } else {
@@ -940,6 +965,10 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       settings.cellScale = n;
       remember();
     },
+    setGrid(onNow) {
+      settings.grid = onNow;
+      remember();
+    },
     setEffect(id, onNow) {
       settings.toggles[id] = onNow;
       remember();
@@ -1013,6 +1042,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         magnification: magnification3D(dist, homeDist),
         umPerPixel: umPerPixel3D(dist, rig.camera.fov, height, 100),
         cellScale: settings.cellScale,
+        grid: settings.grid === true,
         microscope: mode,
         fieldMode: settings.fieldMode,
         field: volume ? { kind: volume.kind, planar: volume.planar, drawnAs: on("volume") && settings.fieldMode === "volume" && volumeFx ? "volume" : "slice" } : null,
@@ -1044,6 +1074,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       canvas.removeEventListener("contextmenu", onContextMenu);
       organisms.dispose();
       particles.dispose();
+      glows.dispose();
       dosePreview.dispose();
       fxLayer.dispose();
       droplet.dispose();

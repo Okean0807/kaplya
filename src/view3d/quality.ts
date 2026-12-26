@@ -4,8 +4,8 @@ export type QualityChoice = QualityLevel | "auto";
 export type QualityParams = {
   /** Upper bound for devicePixelRatio. */
   pixelRatio: number;
+  /** Soft spots under the cells. */
   shadows: boolean;
-  shadowMapSize: number;
   /** Share of each particle layer that is drawn (0..1). */
   particleScale: number;
   /** Lathe / sphere segment count. */
@@ -15,9 +15,9 @@ export type QualityParams = {
 };
 
 export const QUALITY: Record<QualityLevel, QualityParams> = {
-  low: { pixelRatio: 1, shadows: false, shadowMapSize: 0, particleScale: 0.35, segments: 40, clearCells: false },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMapSize: 512, particleScale: 0.7, segments: 64, clearCells: true },
-  high: { pixelRatio: 2, shadows: true, shadowMapSize: 1024, particleScale: 1, segments: 96, clearCells: true },
+  low: { pixelRatio: 1, shadows: false, particleScale: 0.35, segments: 40, clearCells: false },
+  medium: { pixelRatio: 1.5, shadows: true, particleScale: 0.7, segments: 64, clearCells: true },
+  high: { pixelRatio: 2, shadows: true, particleScale: 1, segments: 96, clearCells: true },
 };
 
 const ORDER: QualityLevel[] = ["low", "medium", "high"];

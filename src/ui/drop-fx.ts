@@ -21,6 +21,8 @@ export type Sprite = {
   turn: number;
   /** Lies on the edge of the drop at this angle; a view with another outline puts it on its own edge. */
   rim: number | null;
+  /** Height in the water for the 3D view, 0 on the glass and 1 at the surface; the flat view has no use for it. */
+  lift?: number;
 };
 
 export type SplashLook = "cloud" | "fizz" | "flash" | "seed" | "mutate" | "laser" | "burst" | "mist" | "freeze" | "pop";
@@ -158,6 +160,20 @@ export class DropFx {
     });
   }
 
+  /** A shaft of light that stands in the water under a beam or a mutation; only the 3D view has a place for it. */
+  shaft(now: number): { x: number; y: number; wide: number; tone: Rgb; alpha: number } | null {
+    const s = this.stream;
+    if (s?.look === "beam") {
+      const alpha = Math.min(1, (now - s.from) / 160 + 0.25) * Math.max(0, 1 - (now - s.seen) / STREAM_FADE_MS);
+      return alpha > 0 ? { x: s.x, y: s.y, wide: s.reach * 0.75, tone: rainbow(this.reduced ? 0 : ((now - s.from) / 1000) * 0.7), alpha } : null;
+    }
+    for (const e of this.splashes) {
+      const t = (now - e.at) / SPLASH_MS[e.look];
+      if (e.look === "mutate" && t >= 0 && t < 1) return { x: e.x, y: e.y, wide: e.big ? 34 : 20, tone: rainbow(t * 1.6), alpha: (1 - t) * Math.min(1, t * 12) };
+    }
+    return null;
+  }
+
   /** Everything except the emotes. `radius` is the outline of the drop in world units. */
   sprites(amb: Ambience, now: number, radius: number): Sprite[] {
     const out: Sprite[] = [];
@@ -196,7 +212,7 @@ export class DropFx {
     const grow = this.reduced ? 0.8 : 1 - (1 - t) ** 3;
     const fade = Math.min(1, t / 0.06) * (1 - t) ** 1.1;
     const size = s.big ? 1 : 0.6;
-    const at = (shape: FxShape, dx: number, dy: number, d: number, tone: Rgb, alpha: number, turn = 0) => out.push({ shape, x: s.x + dx, y: s.y + dy, size: d * size, tone, alpha, turn, rim: null });
+    const at = (shape: FxShape, dx: number, dy: number, d: number, tone: Rgb, alpha: number, turn = 0, lift?: number) => out.push({ shape, x: s.x + dx, y: s.y + dy, size: d * size, tone, alpha, turn, rim: null, lift });
     if (s.look === "flash") {
       at("ray", 0, 0, 110 + 130 * grow, s.tone, fade, t);
       return;
@@ -243,13 +259,14 @@ export class DropFx {
       }
       return;
     }
-    at("cloud", 0, 0, 90 + 190 * grow, s.tone, fade, turn);
+    // poured from above, the cloud sinks and spreads
+    at("cloud", 0, 0, 90 + 190 * grow, s.tone, fade, turn, 1 - 0.65 * grow);
     if (!s.big) return;
     at("ring", 0, 0, 40 + 210 * grow, s.tone, fade * 0.6);
     if (s.look === "cloud") {
       for (let i = 0; i < 3; i++) {
         const a = turn + i * 2.1;
-        at("cloud", Math.cos(a) * 44 * grow, Math.sin(a) * 44 * grow, 40 + 70 * grow, s.tone, fade * 0.7, a);
+        at("cloud", Math.cos(a) * 44 * grow, Math.sin(a) * 44 * grow, 40 + 70 * grow, s.tone, fade * 0.7, a, 1 - 0.3 * i * grow);
       }
       return;
     }
@@ -257,7 +274,7 @@ export class DropFx {
       const a = turn + i * 2.4;
       const life = (t * 1.6 + scatter(i, 6)) % 1;
       const far = (14 + 62 * scatter(i, 7)) * (0.5 + life * 0.6);
-      at("bubble", Math.cos(a) * far, Math.sin(a) * far - (this.reduced ? 0 : life * 26), 9 + 13 * scatter(i, 8), WHITE, Math.sin(life * Math.PI) * (1 - t) * 0.95);
+      at("bubble", Math.cos(a) * far, Math.sin(a) * far - (this.reduced ? 0 : life * 26), 9 + 13 * scatter(i, 8), WHITE, Math.sin(life * Math.PI) * (1 - t) * 0.95, 0, 0.08 + 0.92 * life);
     }
   }
 
@@ -269,16 +286,16 @@ export class DropFx {
     }
     const alpha = Math.min(1, (now - s.from) / 160 + 0.25) * (1 - left);
     const time = this.reduced ? 0 : (now - s.from) / 1000;
-    const put = (shape: FxShape, dx: number, dy: number, size: number, tone: Rgb, a: number, turn = 0) => out.push({ shape, x: s.x + dx, y: s.y + dy, size, tone, alpha: a * alpha, turn, rim: null });
+    const put = (shape: FxShape, dx: number, dy: number, size: number, tone: Rgb, a: number, turn = 0, lift?: number) => out.push({ shape, x: s.x + dx, y: s.y + dy, size, tone, alpha: a * alpha, turn, rim: null, lift });
     if (s.look === "whirl") {
       put("cloud", 0, 0, s.reach * 2.1, [120, 214, 255], 0.55);
-      for (let i = 0; i < 5; i++) put("swirl", 0, 0, s.reach * 2 * (0.24 + i * 0.185), i % 2 === 0 ? [214, 246, 255] : [126, 220, 255], 0.95 - i * 0.1, time * (7.5 - i * 1.1) + i * 1.3);
+      for (let i = 0; i < 5; i++) put("swirl", 0, 0, s.reach * 2 * (0.24 + i * 0.185), i % 2 === 0 ? [214, 246, 255] : [126, 220, 255], 0.95 - i * 0.1, time * (7.5 - i * 1.1) + i * 1.3, 0.1 + i * 0.22);
       // drops of air are drawn into the middle
       for (let i = 0; i < 12; i++) {
         const life = (time * 0.55 + scatter(i, 15)) % 1;
         const far = s.reach * 0.92 * (1 - life);
         const a = scatter(i, 16) * Math.PI * 2 + time * 2.2 + life * 5;
-        put("bubble", Math.cos(a) * far, Math.sin(a) * far, 7 + 8 * scatter(i, 17), WHITE, Math.sin(life * Math.PI) * 0.9);
+        put("bubble", Math.cos(a) * far, Math.sin(a) * far, 7 + 8 * scatter(i, 17), WHITE, Math.sin(life * Math.PI) * 0.9, 0, 1 - 0.9 * life);
       }
       return;
     }

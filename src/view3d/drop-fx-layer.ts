@@ -11,7 +11,9 @@ import { SCENE_PER_UM, worldToScene } from "./units.ts";
 
 const CELL_PX = 128;
 const COLS = 4;
-const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES;
+/** Soft discs that stand one over another as a shaft of light. */
+const SHAFT = 12;
+const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + SHAFT;
 const WORLD_TO_SCENE = UM_PER_WORLD * SCENE_PER_UM;
 /** Lie on the water; the others turn to the camera. */
 const FLAT: ReadonlySet<FxShape> = new Set(["ring", "swirl", "crystal", "bolt"]);
@@ -145,7 +147,16 @@ export class DropFxLayer {
     for (const s of dropFx.sprites(amb, now, radius)) {
       const p = worldToScene(s.x, s.y, 0, this.p);
       const top = s.rim === null ? capHeightAt(droplet.cap, p.x / SCENE_PER_UM, p.z / SCENE_PER_UM) * SCENE_PER_UM : 0.02;
-      this.put(s.shape, p.x, FLAT.has(s.shape) ? top : top * 0.75, p.z, s.size * WORLD_TO_SCENE, s.tone, s.alpha, s.turn);
+      this.put(s.shape, p.x, s.lift !== undefined ? Math.max(0.03, top * s.lift) : FLAT.has(s.shape) ? top : top * 0.75, p.z, s.size * WORLD_TO_SCENE, s.tone, s.alpha, s.turn);
+    }
+    const shaft = dropFx.shaft(now);
+    if (shaft) {
+      const p = worldToScene(shaft.x, shaft.y, 0, this.p);
+      const top = Math.max(0.4, capHeightAt(droplet.cap, p.x / SCENE_PER_UM, p.z / SCENE_PER_UM) * SCENE_PER_UM);
+      for (let i = 0; i < SHAFT; i++) {
+        const u = i / (SHAFT - 1);
+        this.put("cloud", p.x, top * 2.1 * u, p.z, shaft.wide * WORLD_TO_SCENE * (1.5 - 0.5 * u), shaft.tone, shaft.alpha * 0.6 * (1 - 0.8 * u), 0);
+      }
     }
     const emotes = dropFx.shownEmotes(now);
     for (const e of emotes) {

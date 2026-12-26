@@ -67,6 +67,11 @@ export type OrgFrame = {
   born: Float32Array;
   /** 0..1 phage infection progress (flicker, lysis flash). */
   infect: Float32Array;
+  /** 0..1 real speed of the cell in the model, and the direction of its way against its head, rad. */
+  swim: Float32Array;
+  way: Float32Array;
+  /** 1 for a cell that sleeps or is dead: nothing on it moves. */
+  rest: Uint8Array;
 };
 
 export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
@@ -87,8 +92,14 @@ export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
     school: new Float32Array(capacity),
     born: new Float32Array(capacity),
     infect: new Float32Array(capacity),
+    swim: new Float32Array(capacity),
+    way: new Float32Array(capacity),
+    rest: new Uint8Array(capacity),
   };
 }
+
+/** World units a second at which hairs beat with full force; the flat view uses the same. */
+const QUICK_SPEED = 60;
 
 const poseScratch: Pose = { x: 0, y: 0, z: 0, angle: 0 };
 const sceneScratch: Vec3 = { x: 0, y: 0, z: 0 };
@@ -149,10 +160,36 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
     frame.motile[n] = alive && !o.attached ? Math.min(1, o.speed / 0.9) : 0;
     frame.born[n] = alive ? Math.max(0, 1 - (world.time - o.bornAt) / 2.5) : 0;
     frame.infect[n] = !o.dead && o.infection ? 1 - Math.exp(-o.infection.elapsed / 3) : 0;
+    const pace = alive ? Math.min(1, Math.hypot(o.vx, o.vy) / QUICK_SPEED) : 0;
+    frame.swim[n] = pace;
+    frame.way[n] = pace > 0.03 ? Math.atan2(o.vy, o.vx) - o.angle : 0;
+    frame.rest[n] = alive ? 0 : 1;
     n++;
   }
   frame.count = n;
   return n;
+}
+
+/** A cell that is no more, on its way into a mouth: one more body at the end of the frame. Its looks come from the event. */
+export function addGhost(frame: OrgFrame, who: Organism, at: Vec3, radius: number, turn: number): boolean {
+  const n = frame.count;
+  if (n >= frame.id.length) return false;
+  frame.id[n] = -who.id - 2;
+  frame.bucket[n] = bucketOf(who.dead ? { ...who, dead: false } : who);
+  frame.x[n] = at.x;
+  frame.y[n] = at.y;
+  frame.z[n] = at.z;
+  frame.yaw[n] = turn - who.angle;
+  frame.radius[n] = radius;
+  frame.hue[n] = who.hue;
+  frame.flags[n] = 0;
+  frame.school[n] = who.school > 0.55 ? 1 : 0;
+  frame.vigor[n] = 0.5;
+  frame.glow[n] = frame.motile[n] = frame.born[n] = frame.infect[n] = frame.way[n] = 0;
+  frame.swim[n] = 0.9;
+  frame.rest[n] = 0;
+  frame.count = n + 1;
+  return true;
 }
 
 /** Particle kinds. The model keeps them as 2D layers (no height), so height is a deterministic visual placement. */
