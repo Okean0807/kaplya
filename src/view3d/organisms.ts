@@ -180,6 +180,7 @@ export class OrganismLayer {
         const geom = cellShape(bucket, lod === 1 ? "near" : "far");
         const mesh = new THREE.InstancedMesh(geom, mat, capacity);
         mesh.count = 0;
+        mesh.visible = false;
         mesh.frustumCulled = false;
         // over the ground of the lens (1), under the hairs (2), the particles and the surface
         mesh.renderOrder = 1.5;
@@ -357,6 +358,9 @@ export class OrganismLayer {
     this.meshes.forEach((m, i) => {
       if (i > 0 && m === this.meshes[i - 1]) return; // the shared slot of a plasma cell
       m.count = counts[i]!;
+      // an empty group is not even looked at: its buffers are not sent to the graphics chip
+      m.visible = m.count > 0;
+      if (!m.visible) return;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
       this.fx[i]!.needsUpdate = true;

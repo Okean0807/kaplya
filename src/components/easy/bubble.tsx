@@ -29,7 +29,7 @@ export function Bubble({
   /** Text inside the bubble instead of a picture. */
   children?: ReactNode;
 }) {
-  const px = { sm: "size-10", md: "size-13", lg: "size-14 sm:size-16" }[size];
+  const px = { sm: "size-10", md: "size-13", lg: "size-12 min-[368px]:size-14 sm:size-16" }[size];
   const art = { sm: "size-6", md: "size-8", lg: "size-9 sm:size-10" }[size];
   return (
     <button

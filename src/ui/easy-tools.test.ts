@@ -14,6 +14,7 @@ import {
   STROKE_STEP,
   weatherOf,
   type EasyTool,
+  type ToyTool,
 } from "./easy-tools.ts";
 
 const pond = () => {
@@ -65,7 +66,7 @@ describe("fan of bubbles", () => {
 
 describe("tools of the dock", () => {
   it("every flask, the food and every resident change the drop", () => {
-    const tools: EasyTool[] = [
+    const tools: Exclude<EasyTool, ToyTool>[] = [
       { kind: "feed" },
       ...FLASKS.map((f) => ({ kind: "flask" as const, id: f.id })),
       ...RESIDENTS.map((r) => ({ kind: "resident" as const, id: r.id })),

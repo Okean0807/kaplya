@@ -8,6 +8,7 @@ import { UM_PER_WORLD } from "../sim/physics/units.ts";
 import { capHeightAt, capOf, worldToScene, umToScene, type Cap, type Vec3 } from "./units.ts";
 import { valueNoise2 } from "./noise.ts";
 import { PoseBuffer, type Pose } from "./interp.ts";
+import { BEING_BODIES, bodyOf, type BeingBody } from "../ui/bodies.ts";
 import { lightLevelAt } from "../sim/world/views.ts";
 
 /** Instance buckets: one per leading role, plus dead cells. One InstancedMesh (one draw call) per bucket. */
@@ -18,10 +19,12 @@ export const ROLE_BUCKETS = [...ROLE_KEYS, "dead"] as const;
  */
 export const BLOOD_BUCKETS = ["erythrocyte", "macrophage", "neutrophil", "lymphocyte", "blast", "germ"] as const;
 export type BloodBucket = (typeof BLOOD_BUCKETS)[number];
-export const ORG_BUCKETS = [...ROLE_BUCKETS, ...BLOOD_BUCKETS] as const;
-export type OrgBucket = (typeof ORG_BUCKETS)[number];
+/** Water cells whose genes give them a silhouette of their own; empty groups are hidden and cost nothing. */
+export const ORG_BUCKETS = [...ROLE_BUCKETS, ...BLOOD_BUCKETS, ...BEING_BODIES] as const;
+export type OrgBucket = (typeof ROLE_BUCKETS)[number] | BloodBucket | BeingBody;
 export const DEAD_BUCKET = ROLE_BUCKETS.length - 1;
-export const isBloodBucket = (b: number) => b > DEAD_BUCKET;
+export const isBloodBucket = (b: number) => b > DEAD_BUCKET && b <= DEAD_BUCKET + BLOOD_BUCKETS.length;
+const FIRST_BODY = ROLE_BUCKETS.length + BLOOD_BUCKETS.length;
 /** Water cells that died lie in the dead bucket; plasma cells carry the flag instead. */
 export const isDeadAt = (f: { bucket: Uint8Array; flags: Uint8Array }, i: number) => f.bucket[i] === DEAD_BUCKET || (f.flags[i]! & FLAG_DEAD) !== 0;
 
@@ -101,6 +104,8 @@ function bucketOf(o: Organism): number {
   const blood = o.form ? BLOOD_BUCKET_OF[o.form] : undefined;
   if (blood) return ROLE_BUCKETS.length + BLOOD_BUCKETS.indexOf(blood);
   if (o.dead) return DEAD_BUCKET;
+  const body = bodyOf(o);
+  if (body) return FIRST_BODY + BEING_BODIES.indexOf(body);
   return ROLE_KEYS.indexOf(roleOf(o));
 }
 

@@ -10,6 +10,7 @@ import { substrateOf, type SubstrateId } from "../physics/surface.ts";
 import { normalizePhys } from "../physiology/model.ts";
 import { normalizeMol } from "./molecular.ts";
 import { normalizeLost } from "./surgery.ts";
+import { normalizeBubbles } from "./toys.ts";
 import type { World } from "../world.ts";
 import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, inferDomain, nearestSpeed, radiusOf, seasonOf } from "./shared.ts";
 import type { ExchangeMode, FieldView, HgtKind, Lineage, Mote, Organism, SeasonId, SimMode, Spore, WeatherId, WorldEvent } from "./shared.ts";
@@ -92,6 +93,8 @@ export function capture(w: World) {
       exact: captureExact(w),
       // Phase 22: present only in the plasma world, so a water save is byte for byte what it was.
       ...(w.blood ? { blood: packBlood(w.blood) } : {}),
+      // air bubbles of the person («Чайник»): present only while there are some
+      ...(w.bubbles ? { bubbles: w.bubbles.map((b) => ({ ...b })) } : {}),
     };
 }
 
@@ -218,6 +221,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     const data = JSON.parse(raw) as {
       v?: number;
       blood?: Partial<BloodPack>;
+      bubbles?: unknown;
       orgs?: Organism[];
       motes?: Mote[];
       detritus?: Mote[];
@@ -405,6 +409,7 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.birthSum = typeof data.birthSum === "number" ? data.birthSum : 0;
     w.deathSum = typeof data.deathSum === "number" ? data.deathSum : 0;
     w.blood = data.blood ? unpackBlood(data.blood) : null;
+    w.bubbles = normalizeBubbles(data.bubbles);
     syncHeld(w);
     w.resetWaterBook();
     if (fromOld) particles.seedPlankton(w, 22);

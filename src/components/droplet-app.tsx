@@ -150,7 +150,7 @@ import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { Bubble } from "@/components/easy/bubble";
 import { EasyAtlas } from "@/components/easy/easy-atlas";
-import { BloodDock, WaterDock, type FanId } from "@/components/easy/easy-dock";
+import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/easy-dock";
 import { EasyCellCard } from "@/components/easy/easy-cell-card";
 import { EasyXrayBar, EasyXrayParts } from "@/components/easy/easy-xray";
 import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
@@ -159,7 +159,7 @@ import { WorldChoice } from "@/components/easy/world-choice";
 import { easyCell, introOf, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
 import { EmoteDirector } from "@/ui/cell-emotes";
 import { dropFx } from "@/ui/drop-fx";
-import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
+import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, ToyHand, touchWithToy, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
 import { cloneBar, cutDeath, cutState, operate, withLost, type Cut } from "@/ui/surgery";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
@@ -271,6 +271,26 @@ function DropletMain() {
   const [atlasOpen, setAtlasOpen] = useState(false);
   const easyToolRef = useRef<EasyTool | null>(null);
   const strokeRef = useRef<Stroke | null>(null);
+  const toyHand = useRef(new ToyHand());
+  const toyRuns = useRef(false);
+  useEffect(() => {
+    // both views: a lifted finger, or a second one that starts a pinch, lets the toy go
+    const hand = toyHand.current;
+    const up = () => hand.release();
+    const second = (e: PointerEvent) => {
+      if (!e.isPrimary) hand.release();
+    };
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", up);
+    window.addEventListener("pointerdown", second);
+    return () => {
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", up);
+      window.removeEventListener("pointerdown", second);
+    };
+  }, []);
   const [worldsOpen, setWorldsOpen] = useState(false);
   const keptRef = useRef<Partial<Record<WorldKind, KeptWorld>>>({});
   const [envTab, setEnvTab] = useState<EnvTab>("medium");
@@ -968,12 +988,42 @@ function DropletMain() {
   function applyEasy(world: World, p: { x: number; y: number }, stroke: boolean) {
     const held = easyToolRef.current;
     const now = performance.now();
-    if (!held || (stroke && !strokeDue(strokeRef.current, p.x, p.y, now))) return;
+    if (!held) return;
+    if (toyHand.current.hold(held, p.x, p.y, now)) {
+      driveToy(world);
+      return;
+    }
+    if (stroke && !strokeDue(strokeRef.current, p.x, p.y, now)) return;
     strokeRef.current = { x: p.x, y: p.y, at: now };
+    if (held.kind === "toy") {
+      if (!touchWithToy(world, held, p, stroke, dropFx, now)) return;
+      living.cue(cueOf(held));
+      sync(!stroke);
+      return;
+    }
     if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) return;
     splashAt(dropFx, splashOf(held), p.x, p.y, now, !stroke);
     living.cue(cueOf(held));
     sync(!stroke);
+  }
+
+  /** The whirl, the magnet and the beam act on every frame until the finger is lifted. */
+  function driveToy(world: World) {
+    if (toyRuns.current) return;
+    toyRuns.current = true;
+    const run = () => {
+      const held = easyToolRef.current;
+      if (!held || worldRef.current !== world || !toyHand.current.frame(world, dropFx, performance.now())) {
+        toyHand.current.release();
+        toyRuns.current = false;
+        sync();
+        return;
+      }
+      living.cue(cueOf(held));
+      sync(false);
+      requestAnimationFrame(run);
+    };
+    run();
   }
 
   function callElement(id: ElementId) {
@@ -1853,8 +1903,8 @@ function DropletMain() {
     onFan: openFan,
     hint:
       easyTool || fan === "peek" ? (
-        <div className="kaplya-panel pointer-events-auto flex items-center gap-1 py-1 pl-4 pr-1 text-sm font-medium text-white" role="status">
-          {easyTool ? `${toolName(easyTool)}: нажмите или ведите по капле` : "Нажмите на любую клетку"}
+        <div className="kaplya-panel pointer-events-auto flex max-w-full items-center gap-1 py-1 pl-4 pr-1 text-sm font-medium text-white" role="status">
+          {easyTool ? <ToolHint tool={easyTool} onSide={(alt) => easyTool.kind === "toy" && holdEasy({ ...easyTool, alt })} /> : "Нажмите на любую клетку"}
           <Bubble
             size="sm"
             tone="#24515f"

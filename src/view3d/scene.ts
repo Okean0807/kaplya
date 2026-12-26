@@ -58,7 +58,7 @@ import { thingPlanOf, thingVisualOf } from "./xray/thing-plan.ts";
 import type { PartId } from "../ui/xray-parts.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
-import { dropFx } from "../ui/drop-fx.ts";
+import { dropFx, NO_WEATHER } from "../ui/drop-fx.ts";
 import { DropFxLayer } from "./drop-fx-layer.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld, worldToScene } from "./units.ts";
 import { cellHand } from "../ui/cell-hand.ts";
@@ -771,7 +771,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const amb = md.bg ? null : dropFx.ambience(world, now);
     glow.visible = bulb.visible = !blood;
     fxLayer.group.visible = false;
-    if (amb && !xrayOn) fxLayer.update(orgFrame, droplet, amb, now, rig.camera.position.length() * unitsPerPixelAtOne());
+    if ((amb || world.bubbles) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world.bubbles);
     const wobble = xrayOn ? null : dropFx.wobble(now);
     scene.scale.set(wobble?.sx ?? 1, wobble?.sy ?? 1, wobble?.sx ?? 1);
     const night = Math.round((amb?.night ?? 0) * 6) / 6;

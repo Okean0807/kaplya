@@ -3,6 +3,7 @@ import type { CellPlan } from "../view3d/xray/plan.ts";
 import { planKey, planOf } from "../view3d/xray/plan.ts";
 import { bloodVisual, visualOf, withoutParts, type Visual } from "../view3d/xray/visual.ts";
 import type { QualityLevel } from "../view3d/quality.ts";
+import { keepsBody } from "./bodies.ts";
 import { readBloodLook, type BloodLook } from "./blood-look.ts";
 import { readCellDetails } from "./inspect.ts";
 import { kindOf, type CellKind } from "./xray-kind.ts";
@@ -75,7 +76,7 @@ type Entry = {
 /** The cells to open now: the chosen one first, then the largest. */
 export function pickNear(list: readonly Near[], open: (id: number) => boolean, chosen: number | null): Near[] {
   return list
-    .filter((n) => n.r >= (open(n.o.id) ? CLOSE_PX : OPEN_PX))
+    .filter((n) => n.r >= (open(n.o.id) ? CLOSE_PX : OPEN_PX) && !keepsBody(n.o))
     .sort((a, b) => Number(b.o.id === chosen) - Number(a.o.id === chosen) || Number(open(b.o.id)) - Number(open(a.o.id)) || b.r - a.r)
     .slice(0, MOST_CELLS);
 }

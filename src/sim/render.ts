@@ -17,7 +17,9 @@ import {
   type SubstratePattern2D,
 } from "@/view3d/substrate-visuals";
 import { dropFx, type Ambience } from "@/ui/drop-fx";
+import { lightLevelAt } from "@/sim/world/views";
 import { paintFx } from "@/ui/fx-paint";
+import { BODY_EXTENT, bodyOf, paintBeing, paintSpike } from "@/ui/bodies";
 import { ACT_MS, cellActs } from "@/ui/cell-acts";
 import { paintOver, paintUnder, type Spot } from "@/ui/acts-paint";
 import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
@@ -465,7 +467,7 @@ function stillKey(canvas: HTMLCanvasElement, w: World): string {
   return [
     r(lens.zoom * 10), Math.round(lens.focusX * 5), Math.round(lens.focusY * 5), Math.round(lens.span), Math.round(lens.top), Math.round(lens.bottom), canvas.clientWidth, canvas.clientHeight, lens.mode, lens.reticle,
     lens.cursor ? JSON.stringify(lens.cursor) : "", w.selectedId, w.highlightLineage, w.mateId, w.fieldView, w.substrate, w.weather, w.season,
-    w.orgs.length, w.motes.length, w.nectar.length, w.spores.length, w.toxins.length, w.sparks.length, w.parcels.length, w.microbes.phages.length, r(w.time),
+    w.orgs.length, w.motes.length, w.nectar.length, w.spores.length, w.toxins.length, w.sparks.length, w.parcels.length, w.microbes.phages.length, w.bubbles?.map((b) => `${r(b.x)},${r(b.y)}`).join(";"), r(w.time),
     r(w.temp), r(w.lightPower), r(w.light.x), r(w.light.y), r(w.salt), r(w.organic), r(w.silt), r(w.volume),
     chosen ? [r(chosen.x), r(chosen.y), r(chosen.radius), chosen.favored, chosen.dormant, chosen.lost?.join("+")].join() : "",
   ].join("|");
@@ -679,6 +681,7 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
     drawRimMood(ctx, world, amb);
     drawFx(ctx, world, amb, now);
   }
+  if (world.bubbles) drawBubbles(ctx, world.bubbles, now);
   drawCursorPreview(ctx, world);
   drawOutside(ctx, world);
   drawReticle(ctx, bw, bh);
@@ -826,6 +829,18 @@ function cloudOf(tone: readonly [number, number, number]): HTMLCanvasElement {
   paintFx(g, "cloud", tone);
   clouds.set(key, c);
   return c;
+}
+
+/** Air bubbles that the person has put into the drop. */
+function drawBubbles(ctx: CanvasRenderingContext2D, bubbles: NonNullable<World["bubbles"]>, now: number) {
+  for (const b of bubbles) {
+    const breath = reduceMotion || dropFx.still ? 0 : Math.sin(now * 0.0022 + b.x) * 0.018;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.scale(b.r * 2.13 * (1 + breath), b.r * 2.13 * (1 - breath));
+    paintFx(ctx, "air", [178, 236, 255]);
+    ctx.restore();
+  }
 }
 
 /** Splashes, ripples, crystals and the signs over cells. */
@@ -1461,6 +1476,7 @@ function bodyScale(): number {
 }
 
 type Shape = Pick<Organism, "id" | "radius" | "hue" | "dormant" | "form" | "spore" | "school">;
+type Body = ReturnType<typeof bodyOf>;
 
 /** Halo and rings around a cell, in its own scale but not turned with it. */
 function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, halo: number, close: boolean) {
@@ -1474,6 +1490,14 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
     ctx.fill();
   }
 
+  // a glass house shines in the light
+  if (!o.dormant && o.photo > 0.6 && bodyOf(o) === "diatom") {
+    const lit = Math.min(1, lightLevelAt(world, o.x, o.y));
+    ctx.fillStyle = `rgba(190, 255, 226, ${0.36 * lit})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
   if (o.lineage === world.highlightLineage || o.favored || o.id === world.selectedId || o.id === world.mateId) {
     ctx.strokeStyle =
       o.id === world.mateId
@@ -1611,7 +1635,7 @@ function drawDividing(ctx: CanvasRenderingContext2D, o: Organism, k: number, dra
 const stageOf = (world: World, o: Organism): number | null => (o.form === "erythrocyte" ? (world.blood?.disease.parasites.get(o.id)?.stage ?? null) : null);
 
 /** The body itself around the origin, looking along x. `stage`: the parasite inside an erythrocyte. */
-function drawBody(ctx: CanvasRenderingContext2D, o: Shape, role: ReturnType<typeof roleOf>, stage: number | null, t: number) {
+function drawBody(ctx: CanvasRenderingContext2D, o: Shape, role: ReturnType<typeof roleOf>, stage: number | null, t: number, body: Body = null) {
   const pulse = 1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035);
   if (o.dormant) {
     ctx.strokeStyle = hsl(o.hue, 25, 82, 0.55);
@@ -1627,6 +1651,8 @@ function drawBody(ctx: CanvasRenderingContext2D, o: Shape, role: ReturnType<type
 
   if (isBloodForm(o.form) && o.form !== "bacterium") {
     drawBloodCell(ctx, o, o.form, stage, t);
+  } else if (body) {
+    paintBeing(ctx, body, o, t);
   } else if (role === "venom") {
     ctx.beginPath();
     ctx.ellipse(o.radius * 0.15, 0, o.radius * 0.95 * pulse, o.radius * 0.7 * pulse, 0, 0, Math.PI * 2);
@@ -1773,7 +1799,8 @@ const EXTENT: Partial<Record<string, readonly [number, number]>> = {
   erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08],
 };
 function extentOf(o: Organism, role: string): readonly [number, number] {
-  const [w, h] = EXTENT[o.form ?? ""] ?? EXTENT[role] ?? [1.22, 1.22];
+  const body = bodyOf(o);
+  const [w, h] = (body && BODY_EXTENT[body]) ?? EXTENT[o.form ?? ""] ?? EXTENT[role] ?? [1.22, 1.22];
   // a resting cell is drawn smaller, inside a ring
   return o.dormant ? [Math.max(1.42, w * 0.8), Math.max(1.42, h * 0.8)] : [w, h];
 }
@@ -1785,9 +1812,10 @@ function stampOf(world: World, o: Organism, px: number, half: readonly [number, 
   const hue = Math.round((((o.hue % 360) + 360) % 360) / 10) * 10;
   const size = px <= 14 ? 14 : px <= 24 ? 24 : 40;
   const form = o.form ?? "";
+  const body = bodyOf(o);
   // shapes that differ from cell to cell come in three variants
-  const variant = role === "venom" || role === "scavenge" || role === "graze" || o.spore > 0.55 || form === "macrophage" || form === "neutrophil" ? o.id % 3 : 0;
-  const key = `${form}|${role}|${hue}|${size}|${variant}|${o.dormant ? 1 : 0}${o.spore > 0.55 ? 1 : 0}${o.school > 0.55 ? 1 : 0}|${stage ?? ""}`;
+  const variant = body === "amoeba" || role === "venom" || role === "scavenge" || role === "graze" || o.spore > 0.55 || form === "macrophage" || form === "neutrophil" ? o.id % 3 : 0;
+  const key = `${form}|${body ?? role}|${hue}|${size}|${variant}|${o.dormant ? 1 : 0}${o.spore > 0.55 ? 1 : 0}${o.school > 0.55 ? 1 : 0}|${stage ?? ""}`;
   let c = stamps.get(key);
   if (c) return c;
   if (stamps.size >= STAMP_LIMIT) stamps.clear();
@@ -1796,7 +1824,7 @@ function stampOf(world: World, o: Organism, px: number, half: readonly [number, 
   c.height = Math.ceil(size * half[1] * 2);
   const g = c.getContext("2d")!;
   g.setTransform(size / STAMP_R, 0, 0, size / STAMP_R, c.width / 2, c.height / 2);
-  drawBody(g, { id: variant, radius: STAMP_R, hue, dormant: o.dormant, form: o.form, spore: o.spore, school: o.school }, role, stage, 0);
+  drawBody(g, { id: variant, radius: STAMP_R, hue, dormant: o.dormant, form: o.form, spore: o.spore, school: o.school }, role, stage, 0, body);
   stamps.set(key, c);
   return c;
 }
@@ -1862,10 +1890,14 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
       drawDividing(ctx, o, k, () => {
         if (!shot || shot.alpha < 1) {
           ctx.save();
-          drawBody(ctx, o, role, stage, t);
+          drawBody(ctx, o, role, stage, t, bodyOf(o));
           ctx.restore();
         }
-        if (shot) drawClose(ctx, o, shot);
+        if (shot) {
+          drawClose(ctx, o, shot);
+          // the textbook cell under the skin has no spike of its own
+          if (bodyOf(o) === "harpoon") paintSpike(ctx, o, shot.alpha);
+        }
       });
       if (shot && k === 0) drawOutline(ctx, world, o, shot, 1 / (cssScale * big));
     }
