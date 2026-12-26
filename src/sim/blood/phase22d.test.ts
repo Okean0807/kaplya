@@ -61,7 +61,11 @@ describe("Phase 22D: blasts", () => {
     const control = run(plasma(0), 250);
     assert.ok(w.chemicals.oxygen.mean() > 0.05);
     assert.ok(leuk(w).books.acidMade > 0);
-    assert.ok(w.chemicals.pHMean() < control.chemicals.pHMean() - 0.03, `${w.chemicals.pHMean()} vs ${control.chemicals.pHMean()}`);
+    // Phase 23 (rule 8a): the mean of 6 drops instead of one, the same margin of 0.03
+    const drops = [7, 1, 2, 3, 4, 5];
+    const fall = drops.map((seed) => run(plasma(0, 2, seed), 250).chemicals.pHMean() - run(plasma(6, 2, seed), 250).chemicals.pHMean());
+    assert.ok(w.chemicals.pHMean() < control.chemicals.pHMean() && fall.every((x) => x > 0));
+    assert.ok(fall.reduce((s, x) => s + x, 0) / drops.length > 0.03, `${fall}`);
     assert.equal(killerPh(7.4), 1);
     assert.ok(killerPh(7.2) < 0.8 && killerPh(7.2) > killerPh(7));
   });

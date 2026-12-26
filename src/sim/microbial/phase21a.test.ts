@@ -241,8 +241,15 @@ describe("Phase 21A: lab presets", () => {
     assert.ok(peak(none!, "infected").every((v) => v === 0) && peak(phage!, "infected").every((v) => v === 0));
     assert.ok(peak(giant!, "infected").every((v) => v > 0) && giant!.every((r) => lysed(r) > 0));
     assert.ok(peak(env!, "infected").every((v) => v > 0) && env!.every((r) => lysed(r) === 0));
-    const energy = (rows: ReturnType<typeof run>) => mean(rows.map((r) => r.final.cellEnergy!));
-    assert.ok(energy(env!) < energy(none!), `${energy(env!)} against ${energy(none!)}`);
+    // Phase 23 (rule 8a): the energy of all cells over the whole run, in the mean and in at least 5 drops of 6. The old reading,
+    // the mean energy per cell at the last moment, saw only the 4-6 cells that outlived the wave of age deaths.
+    const total = (r: ReturnType<typeof run>[number]) => {
+      const values = (m: string) => r.series.find((s) => s.measurementId === m)!.points.map((p) => p.value);
+      const cells = values("population");
+      return mean(values("cellEnergy").map((e, i) => e * cells[i]!));
+    };
+    assert.ok(mean(env!.map(total)) < mean(none!.map(total)), `${mean(env!.map(total))} against ${mean(none!.map(total))}`);
+    assert.ok(env!.filter((r, i) => total(r) < total(none![i]!)).length >= 5);
     for (const rows of [none!, giant!, env!, phage!]) for (const r of rows) assert.ok(Math.abs(r.final.carbonGap!) < 1e-9);
   });
 });

@@ -244,8 +244,13 @@ describe("Phase 18: lab presets", () => {
   it("H₂O₂: high doses kill, and the selection pair separates", () => {
     const n = [0, 0.2, 0.6].map((d) => final(`peroxide-dose-${d}`).population!);
     assert.ok(n[0]! > n[1]! && n[1]! > n[2]!, `${n}`);
-    const [stress, trace] = [final("catalase-selection"), final("catalase-selection-control")];
-    assert.ok(stress.catalase! > trace.catalase! + 0.05 && stress.population! < trace.population!);
+    // Phase 23 (rule 8a): the mean of 6 replicates instead of one, the same margin of 0.05
+    const mean = (id: string, key: "catalase" | "population") => {
+      const reps = runToEnd({ ...all.get(id)!, replicates: 6 }).replicates;
+      return reps.reduce((s, r) => s + r.final[key]!, 0) / reps.length;
+    };
+    const [stress, trace] = ["catalase-selection", "catalase-selection-control"].map((id) => ({ catalase: mean(id, "catalase"), population: mean(id, "population") }));
+    assert.ok(stress!.catalase > trace!.catalase + 0.05 && stress!.population < trace!.population, JSON.stringify([stress, trace]));
   });
 
   it("EDTA: full dose restores the control, half a dose leaves copper and damage, no EDTA kills", () => {

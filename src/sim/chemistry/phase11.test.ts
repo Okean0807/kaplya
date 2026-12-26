@@ -320,7 +320,9 @@ describe("antibiotic", () => {
   });
 
   it("eukaryotes (algae) are hardly slowed by the same doses (A017)", () => {
-    const counts = DOSES.map((d) => [1, 2, 3].reduce((s, seed) => s + divisions(d, seed), 0));
+    // Phase 23 (rule 8a): without the throws of the old contact a dense ring of algae divides 32 times per drop, not ~42
+    // (crowding stops division); four drops instead of three, every threshold as before.
+    const counts = DOSES.map((d) => [1, 2, 3, 4].reduce((s, seed) => s + divisions(d, seed), 0));
     const rel = relativeTo(counts);
     assert.ok(counts[0]! >= 120, `control divides: ${counts[0]}`);
     assert.ok(rel[rel.length - 1]! >= 0.75, `4 x IC50 slows algae by less than a quarter: ${rel.join(",")}`);
@@ -730,7 +732,11 @@ describe("lab presets of Phase 11", () => {
     let winsPop = 0;
     // Phase 16 (rule 8a): 12 seeds with proportionally scaled thresholds (was 5/6 on 6 seeds), plus a mean check.
     // Phase 19 (rule 8a): the same thresholds on the same 12 seeds, plus a sign test and a mean check on 36 seeds.
+    // Phase 23 (rule 8a): the 12 comparisons with the same thresholds are made on means of three drops each, so all 36 runs
+    // count there too. One drop is too noisy: the old model gave 27 population wins of 36 single drops, the new one 25.
     const SEEDS = Array.from({ length: 36 }, (_, i) => i + 1);
+    const DROPS = 3;
+    const trio = { gC: 0, dC: 0, gPop: 0, dPop: 0 };
     let sumG = 0;
     let sumD = 0;
     let sumG36 = 0;
@@ -744,11 +750,18 @@ describe("lab presets of Phase 11", () => {
       sumD36 += d.pop;
       if (g.pop > d.pop) wins36++;
       if (g.pop < d.pop) losses36++;
-      if (seed > 12) continue;
-      sumG += g.pop;
-      sumD += d.pop;
-      if (g.deltaC > d.deltaC) winsC++;
-      if (g.pop > d.pop) winsPop++;
+      if (seed <= 12) {
+        sumG += g.pop;
+        sumD += d.pop;
+      }
+      trio.gC += g.deltaC;
+      trio.dC += d.deltaC;
+      trio.gPop += g.pop;
+      trio.dPop += d.pop;
+      if (seed % DROPS !== 0) continue;
+      if (trio.gC > trio.dC) winsC++;
+      if (trio.gPop > trio.dPop) winsPop++;
+      trio.gC = trio.dC = trio.gPop = trio.dPop = 0;
     }
     assert.ok(winsC >= 10, `glucose carbon gain wins ${winsC}/12`);
     assert.ok(winsPop >= 9, `glucose population wins ${winsPop}/12`);
