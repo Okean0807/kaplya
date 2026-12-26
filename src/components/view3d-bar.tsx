@@ -48,7 +48,7 @@ export default function View3DBar({
   const meta = field ? fieldMeta(field.kind) : null;
   return (
     <div className="mt-2 flex flex-col gap-1.5">
-      <div className="flex items-center gap-1 overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-1">
         <span className="shrink-0 pr-1 text-xs text-muted">3D</span>
         <button
           type="button"
@@ -92,7 +92,7 @@ export default function View3DBar({
         </button>
         <span className="shrink-0 pl-1 text-[11px] tabular-nums text-muted">
           {science ? `${Math.round(state.fps)} к/с · ` : ""}
-          {state.level === "low" ? "низ" : state.level === "medium" ? "сред" : "выс"}
+          {state.level === "low" ? "низкое" : state.level === "medium" ? "среднее" : "высокое"} качество
         </span>
       </div>
 
@@ -214,7 +214,7 @@ export default function View3DBar({
 
       {field && meta ? (
         <div className="flex flex-col gap-1 text-xs text-muted">
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-1">
             <span className="shrink-0 pr-1">{science ? "поле" : "слой"} «{fieldName(field.kind, meta.label, science)}»</span>
             <button
               type="button"
@@ -276,7 +276,7 @@ export default function View3DBar({
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-1 overflow-x-auto">
+    <div className="flex flex-wrap items-center gap-1">
       <span className="w-[4.6rem] shrink-0 pr-1 text-xs text-muted">{label}</span>
       {children}
     </div>

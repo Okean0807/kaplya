@@ -5,6 +5,9 @@ import { infectMalaria } from "../sim/blood/disease.ts";
 import { World } from "../sim/world.ts";
 import type { CellDial } from "../sim/world/sandbox.ts";
 import { startBlood } from "./blood.ts";
+import { carryHintDone, carryHintDue, CellHand, cellUnder } from "./cell-hand.ts";
+import { SETTLE_MS, StillWatch } from "./frame-pace.ts";
+import { hitsAt, REACH_PX } from "./hit-list.ts";
 
 const DT = 1 / 30;
 const grown = (seed = 5) => {
@@ -137,5 +140,57 @@ describe("the hand on one cell (World.placeCell, setCellDial, cloneCell, removeC
       for (let i = 0; i < 40; i++) w.step(DT);
       assert.equal(JSON.stringify(w.capture()), restored);
     }
+  });
+});
+
+describe("carrying a cell on a pause", () => {
+  it("a finger beside a cell takes it, and the cell goes after the finger while the drop stands", () => {
+    for (const w of [grown(), blood()]) {
+      w.paused = true;
+      const time = w.time;
+      const o = w.orgs.find((c) => !c.dead)!;
+      for (const c of w.orgs) if (c !== o) w.placeCell(c.id, 560, 560); // nobody else near the finger
+      assert.ok(w.placeCell(o.id, 380, 400));
+      const others = w.orgs.filter((c) => c !== o).map((c) => [c.x, c.y]);
+      // the edge of the reach: a tap here chooses the cell, so a pull from here must move it
+      const finger = { x: o.x + REACH_PX - 1, y: o.y };
+      const id = cellUnder(hitsAt(w, finger.x, finger.y, 1, (c) => c));
+      assert.equal(id, o.id);
+      const hand = new CellHand();
+      assert.ok(hand.take(w, id!));
+      for (let i = 1; i <= 8; i++) {
+        hand.to(380 + i * 10, 400 + i * 5);
+        assert.ok(hand.hold(w));
+        assert.deepEqual([o.x, o.y], [380 + i * 10, 400 + i * 5]);
+      }
+      assert.equal(hand.drop(w), o.id);
+      assert.deepEqual([o.x, o.y, o.vx, o.vy], [460, 440, 0, 0]);
+      assert.deepEqual(w.orgs.filter((c) => c !== o).map((c) => [c.x, c.y]), others, "nobody else moved");
+      assert.equal(w.time, time);
+      assert.ok(w.paused);
+    }
+  });
+
+  it("the still picture is painted on every frame while a cell is in the hand", () => {
+    const watch = new StillWatch();
+    let now = 0;
+    for (; now < SETTLE_MS * 3; now += 16) watch.needs("same", now, false);
+    assert.equal(watch.needs("same", now, false), false, "a standing drop rests");
+    for (let i = 0; i < 90; i++) assert.ok(watch.needs("same", (now += 16), true));
+  });
+
+  it("empty water and specks give nothing to carry, so the picture can be moved there", () => {
+    const w = grown();
+    assert.equal(cellUnder(hitsAt(w, 5000, 5000, 1, (c) => c)), null);
+    assert.equal(cellUnder([{ target: { type: "cell", id: 7 }, off: REACH_PX + 5, r: 6 }]), null);
+    assert.equal(cellUnder([{ target: { type: "cell", id: 7 }, off: 50, r: 60 }]), 7, "a large body is taken anywhere");
+  });
+
+  it("the hint is said until the first cell is carried", () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+    assert.ok(carryHintDue(storage));
+    carryHintDone(storage);
+    assert.equal(carryHintDue(storage), false);
   });
 });

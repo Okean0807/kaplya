@@ -1,4 +1,29 @@
 import type { World } from "../sim/world.ts";
+import type { StorageLike } from "./tour.ts";
+import { REACH_PX, type Hit } from "./hit-list.ts";
+
+/** The cell that a finger put down here can pull: whatever a tap would choose can also be carried, on a pause too. */
+export function cellUnder(hits: readonly Hit[]): number | null {
+  for (const h of hits) if (h.target.type === "cell" && h.off <= Math.max(h.r, REACH_PX)) return h.target.id;
+  return null;
+}
+
+const HINT_KEY = "kaplya-carry-hint";
+/** «Потяни клетку» is said until the first cell has been carried. */
+export function carryHintDue(storage: Pick<StorageLike, "getItem"> | null): boolean {
+  try {
+    return storage?.getItem(HINT_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+export function carryHintDone(storage: Pick<StorageLike, "setItem"> | null) {
+  try {
+    storage?.setItem(HINT_KEY, "1");
+  } catch {
+    /* private mode: the hint may show again */
+  }
+}
 
 /**
  * The cell between the fingers. The views only read it, to draw the cell under the finger at once; the page puts the

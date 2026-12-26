@@ -6,6 +6,14 @@ export const MICROSCOPE_ZOOM_2D = 6;
 export const MIN_DISTANCE_3D = 0.16;
 export const MAX_DISTANCE_3D = 120;
 export const MICROSCOPE_DISTANCE_3D = 1.4;
+/** Share of the narrow side of the screen that the cell under the lens takes. */
+const LENS_SHARE = 0.3;
+
+/** How far the lens stands from a cell of this radius (scene units): a big cell must not cover the whole screen. */
+export function lensDistance(radius: number, fovRad: number, aspect: number): number {
+  const fit = radius / (LENS_SHARE * Math.tan(fovRad / 2) * Math.min(1, aspect > 0 ? aspect : 1));
+  return Math.max(MICROSCOPE_DISTANCE_3D, Number.isFinite(fit) ? fit : 0);
+}
 
 export function clampZoom2D(zoom: number): number {
   if (!Number.isFinite(zoom)) return MIN_ZOOM_2D;
