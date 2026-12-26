@@ -616,7 +616,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
     lastDt = dt;
-    const hold = softSave.busy;
+    const hold = softSave.waits;
     softSave.piece(world);
     // the poses are drawn between the last two steps, so a crowd does not need a step on every frame
     calm = crowdStride(world.orgs.length, calm);
@@ -636,9 +636,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       tool = nowTool;
       rig.setToolMode(tool === "watch");
     }
-    if (paintThisFrame(world.performanceMode, frameN)) render(now / 1000);
+    if (paintThisFrame(world.performanceMode, frameN)) clock.show(world, cellHand.id, () => render(now / 1000));
     const drawn = performance.now() - stepped;
-    fpsMeter.work(clock.ms, drawn, clock.given);
+    fpsMeter.work(clock.cost, drawn, clock.given);
     opts.onWork?.(clock.ms, drawn);
   };
 

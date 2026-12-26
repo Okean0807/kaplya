@@ -5,23 +5,43 @@ import { SIM_QUANTUM } from "../sim/perf/clock.ts";
 import { applyEnvironmentProfile } from "../ui/environment-profiles.ts";
 import { UniformGrid } from "../sim/perf/spatial.ts";
 import type { PerformanceMode } from "../sim/perf/modes.ts";
-import { REAL_PACE, World } from "../sim/world.ts";
+import { REAL_PACE, WHOLE_STEP, World } from "../sim/world.ts";
 import { FpsMeter, loadMeterDetail, saveMeterDetail, workText } from "./fps-meter.ts";
 import { LiveClock, STEP_BUDGET_MS } from "./live-clock.ts";
 import { SoftSave } from "./soft-save.ts";
 
-/** A drop whose step costs `cost` ms of a made-up time. */
+/** A drop whose step costs `cost` ms of a made-up time, in pieces of a half millisecond at most. */
 function rig(speed: number, cost: number, mode: PerformanceMode = "full") {
   let now = 0;
+  let left = 0;
+  let length = 0;
   const steps: number[] = [];
   const world = {
     paused: false,
     experimentHold: false,
     speed,
     performanceMode: mode,
-    step(h: number) {
-      steps.push(h);
-      now += cost;
+    time: 0,
+    orgs: [],
+    midStep: false,
+    beginStep(h: number) {
+      world.midStep = true;
+      length = h;
+      left = cost;
+    },
+    runStep(more: () => boolean) {
+      while (left > 0) {
+        const piece = Math.min(0.5, left);
+        now += piece;
+        left -= piece;
+        if (left > 0 && !more()) return false;
+      }
+      if (world.midStep) steps.push(length);
+      world.midStep = false;
+      return true;
+    },
+    finishStep() {
+      world.runStep(() => true);
     },
   };
   const clock = new LiveClock(() => now);
@@ -50,22 +70,27 @@ describe("live clock", () => {
     }
   });
 
-  it("keeps the budget: one step at least, no second one that does not fit", () => {
-    for (const cost of [3, 5, 12, 25]) {
-      const r = rig(100, cost);
-      const ms = r.run(300).slice(5);
-      assert.ok(Math.max(...ms) <= Math.max(STEP_BUDGET_MS, cost), `${cost} ms: ${Math.max(...ms)}`);
-      assert.ok(r.steps.length > 0);
-    }
+  it("never takes more than the budget from a frame, however long a step is", () => {
+    for (const cost of [3, 5, 12, 25, 80, 200])
+      for (const speed of [1, 20, 100]) {
+        const r = rig(speed, cost);
+        const ms = r.run(600);
+        assert.ok(Math.max(...ms) <= STEP_BUDGET_MS + 0.5, `${cost} ms ×${speed}: ${Math.max(...ms)}`);
+        assert.ok(r.steps.length > 0);
+      }
   });
 
-  it("steps a costly drop on every few frames, so that most frames are free", () => {
+  it("keeps the usual speed even with a step of 80 ms", () => {
+    const r = rig(1, 80);
+    r.run(1200);
+    assert.ok(Math.abs(r.time() - 20 * REAL_PACE) < 0.05, `${r.time()}`);
+    assert.ok(r.clock.given > 0.85);
+  });
+
+  it("slows the time of a costly fast drop and says so", () => {
     const r = rig(20, 25);
-    const ms = r.run(400).slice(50);
-    const mean = ms.reduce((a, b) => a + b, 0) / ms.length;
-    assert.ok(mean <= STEP_BUDGET_MS, `${mean}`);
-    assert.equal(r.clock.stride, 4);
-    assert.ok(r.clock.given < 0.9, "the time runs slower and the counter knows it");
+    r.run(400);
+    assert.ok(r.clock.given < 0.9);
   });
 
   it("does not call an ordinary speed slow only because the steps are rare", () => {
@@ -74,7 +99,6 @@ describe("live clock", () => {
       r.run(1, 3);
       assert.ok(r.clock.given > 0.85, `frame ${i}: ${r.clock.given}`);
     }
-    assert.equal(r.clock.stride, 8);
   });
 
   it("never makes a step above the quantum, nor a tiny one after it", () => {
@@ -109,8 +133,12 @@ describe("live clock", () => {
     r.run(31);
     r.world.paused = true;
     const n = r.steps.length;
+    r.run(1);
+    assert.ok(r.steps.length <= n + 1, "at most the step under way is brought to its end");
+    const whole = r.steps.length;
     r.run(10);
-    assert.equal(r.steps.length, n);
+    assert.equal(r.steps.length, whole);
+    assert.equal(r.world.midStep, false);
     assert.equal(r.clock.ahead, 0);
   });
 
@@ -121,12 +149,100 @@ describe("live clock", () => {
     for (const h of r.steps) assert.ok(Math.abs(h - SIM_QUANTUM) < 1e-12);
   });
 
+  it("brings a step to its end for a hand or a save, and begins no other", () => {
+    const r = rig(1, 40);
+    r.run(60);
+    while (!r.world.midStep) r.run(1);
+    for (let i = 0; i < 20; i++) r.clock.frame(r.world, 1 / 60, 1, true);
+    assert.equal(r.world.midStep, false);
+    const n = r.steps.length;
+    r.clock.frame(r.world, 1 / 60, 1, true);
+    assert.equal(r.steps.length, n);
+  });
+
   it("runs both views, with no more than 60 frames a second", () => {
     for (const path of ["../sim/render.ts", "../view3d/scene.ts"]) {
       const text = source(path);
       assert.match(text, /new LiveClock\(\)/);
       assert.match(text, /pace\.ready\(now\)/);
       assert.doesNotMatch(text, /advancePond\(/);
+    }
+  });
+});
+
+describe("a step in pieces", () => {
+  const drop = (blood: boolean) => {
+    const w = new World(21);
+    if (blood) applyEnvironmentProfile(w, "plasma", { resetCommunity: true });
+    w.experimentHold = false;
+    return w;
+  };
+
+  it("gives bit for bit the same drop as a whole step, in water and in blood", () => {
+    for (const blood of [false, true]) {
+      const [a, b] = [drop(blood), drop(blood)];
+      const other = new World(5);
+      const clock = new LiveClock();
+      let rests = 0;
+      for (let i = 0; i < 60; i++) {
+        a.step(SIM_QUANTUM);
+        b.beginStep(SIM_QUANTUM);
+        let n = 0;
+        while (!b.runStep(() => ++n % 7 !== 0)) {
+          rests++;
+          // the picture and another drop in the middle of the step leave no trace
+          clock.show(b, null, () => void b.snapshot());
+          if (rests % 40 === 0) other.step(SIM_QUANTUM);
+        }
+      }
+      assert.ok(rests > 200, `${rests}`);
+      assert.equal(JSON.stringify(b.capture()), JSON.stringify(a.capture()));
+    }
+  });
+
+  it("shows the drop as it was before the step, and puts everything back", () => {
+    const w = drop(false);
+    w.step(SIM_QUANTUM);
+    let now = 0;
+    const clock = new LiveClock(() => (now += 3));
+    w.speed = 20;
+    const before = w.orgs.map((o) => [o.x, o.y, o.angle]);
+    const time = w.time;
+    clock.frame(w, 1 / 60);
+    assert.ok(w.midStep);
+    const half = JSON.stringify(w.orgs);
+    clock.show(w, null, () => {
+      assert.equal(w.time, time);
+      assert.deepEqual(w.orgs.map((o) => [o.x, o.y, o.angle]), before);
+    });
+    assert.equal(JSON.stringify(w.orgs), half);
+    assert.ok(w.time > time);
+  });
+
+  it("is finished before anybody reads the whole drop or changes it", () => {
+    const [a, b] = [drop(false), drop(false)];
+    a.step(SIM_QUANTUM);
+    b.beginStep(SIM_QUANTUM);
+    b.runStep(() => false);
+    assert.ok(b.midStep);
+    const text = JSON.stringify(b.capture());
+    assert.equal(b.midStep, false);
+    assert.equal(text, JSON.stringify(a.capture()));
+  });
+
+  it("knows every method by which the page touches the drop", () => {
+    const reads = ["ancestryOf", "carryingCapacity", "cellDials", "contains", "extinctionCause", "find", "living", "membraneRadius", "noteFrame", "sampleFlow", "snapshot"];
+    // follow a finger or set one switch; see WHOLE_STEP
+    const light = ["beginStep", "finishStep", "moveLight", "placeCell", "runStep", "setFieldView", "setPerformanceMode", "setSpeed", "step"];
+    const known = new Set<string>([...reads, ...light, ...WHOLE_STEP]);
+    const methods = new Set(Object.getOwnPropertyNames(World.prototype));
+    for (const dir of ["../components/", "./", "../view3d/", "../cell-lab/"]) {
+      const root = new URL(dir, import.meta.url);
+      for (const name of readdirSync(root, { recursive: true }) as string[]) {
+        if (!/\.tsx?$/.test(name) || name.endsWith(".test.ts")) continue;
+        const text = readFileSync(new URL(name, root), "utf8");
+        for (const m of text.matchAll(/\b(?:world|w|pond|worldRef\.current)[!?]?\.(\w+)\(/g)) if (methods.has(m[1]!)) assert.ok(known.has(m[1]!), `${name}: ${m[1]}`);
+      }
     }
   });
 });
@@ -180,6 +296,21 @@ describe("save in pieces", () => {
     w.step(SIM_QUANTUM);
     save.piece(w);
     assert.equal(got, "");
+  });
+
+  it("waits for the end of a step that is under way", () => {
+    const w = fill();
+    const save = new SoftSave();
+    w.beginStep(SIM_QUANTUM);
+    w.runStep(() => false);
+    let got = "";
+    save.begin(w, (text) => void (got = text));
+    assert.ok(save.waits && w.midStep, "asking does not force the step");
+    save.piece(w);
+    assert.ok(!save.busy);
+    w.runStep(() => true);
+    for (let i = 0; i < 5000 && got === ""; i++) save.piece(w);
+    assert.equal(got, JSON.stringify(w.capture()));
   });
 
   it("changes nothing in the drop", () => {

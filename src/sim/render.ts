@@ -428,20 +428,20 @@ export function bindCanvas(
     last = now;
     const still = world.paused || world.experimentHold;
     lens.stride = crowdStride(world.orgs.length, lens.stride);
-    const hold = softSave.busy;
+    const hold = softSave.waits;
     softSave.piece(world);
     clock.frame(world, dt, lens.stride, hold);
     if (!still) world.noteFrame(dt * 1000, clock.steps);
     frameN++;
     fpsMeter.frame(now, still);
-    if (!paintThisFrame(world.performanceMode, frameN)) return fpsMeter.work(clock.ms, 0, clock.given);
+    if (!paintThisFrame(world.performanceMode, frameN)) return fpsMeter.work(clock.cost, 0, clock.given);
     const began = performance.now();
     const insets = getInsets();
     dropFx.still = still;
     easeView(canvas, world, insets, dt);
     if (still && !rest.needs(stillKey(canvas, world), now, dropFx.busy(now) || cellActs.busy(now) || cellHand.id !== null)) return;
-    paint(canvas, world, insets, dt, clock.ahead);
-    fpsMeter.work(clock.ms, performance.now() - began, clock.given);
+    clock.show(world, cellHand.id, () => paint(canvas, world, insets, dt, clock.ahead));
+    fpsMeter.work(clock.cost, performance.now() - began, clock.given);
   };
 
   easeView(canvas, world, getInsets(), 1 / 60);

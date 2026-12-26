@@ -565,6 +565,12 @@ function DropletMain() {
       world.persist();
     };
     document.addEventListener("visibilitychange", onHide);
+    // buttons and sliders may write into the drop directly: they must meet it between two steps, not inside one
+    const wholeStep = (e: Event) => {
+      if (!(e as KeyboardEvent).repeat) world.finishStep();
+    };
+    const touches = ["click", "input", "change", "keydown"] as const;
+    for (const kind of touches) window.addEventListener(kind, wholeStep, true);
 
     let lastPanTime = 0;
     const stepKeyPan = (now: number) => {
@@ -757,6 +763,7 @@ function DropletMain() {
       window.clearInterval(poll);
       window.clearInterval(save);
       document.removeEventListener("visibilitychange", onHide);
+      for (const kind of touches) window.removeEventListener(kind, wholeStep, true);
       softSave.cancel();
       world.persist();
       canvas.removeEventListener("wheel", onWheel);

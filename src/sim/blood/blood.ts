@@ -453,6 +453,11 @@ function supply(w: World, b: BloodState, dt: number) {
 }
 
 export function tickBlood(w: World, dt: number) {
+  for (const _ of bloodParts(w, dt));
+}
+
+/** The blood part of a step; it may rest after every cell. */
+export function* bloodParts(w: World, dt: number): Generator<void, void> {
   const b = w.blood;
   if (!b) return;
   const vigor = phagocyteVigor(w, b);
@@ -473,6 +478,7 @@ export function tickBlood(w: World, dt: number) {
       releaseOxygen(w, o, b);
       kill(w, o, burst, burst ? "osmoticStress" : o.energy <= 0 ? "starvation" : "age");
     }
+    yield;
   }
   if (cytokineTotal(b) > 0) {
     decayCytokine(w, b, dt);

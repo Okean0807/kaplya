@@ -70,6 +70,31 @@ const ms = (v: number) => (v < 9.95 ? v.toFixed(1) : v.toFixed(0)).replace(".", 
 export const workText = (work: Work, speed: number): string =>
   `мод: ${ms(work.step)} мс · ренд: ${ms(work.draw)} мс${work.given < 0.85 ? ` · время ×${ms(Math.max(0.1, work.given * speed))}` : ""}`;
 
+function spin(n: number): number {
+  let a = 1;
+  for (let i = 0; i < n; i++) a = (Math.imul(a, 48271) + i) | 0;
+  return a;
+}
+
+/** A turn of an optimised loop takes about a nanosecond, without the optimiser of the browser more than ten. */
+const SLOW_NS = 5;
+const TURNS = 100_000;
+let slowCode: boolean | null = null;
+/**
+ * Does the browser run JavaScript without its optimiser? Some phones switch it off for safety; a step of the model then
+ * takes about eight times longer. Looked at once, about 20 ms at worst.
+ */
+export function codeIsSlow(timer: () => number = () => performance.now()): boolean {
+  if (slowCode !== null) return slowCode;
+  let best = Infinity;
+  for (let k = 0; k < 8; k++) {
+    const t = timer();
+    spin(TURNS);
+    best = Math.min(best, timer() - t);
+  }
+  return (slowCode = (best * 1e6) / TURNS > SLOW_NS);
+}
+
 const METER_KEY = "kaplya-meter";
 const DETAIL_KEY = "kaplya-meter-detail";
 /** The detailed counter is off until it is asked for. */

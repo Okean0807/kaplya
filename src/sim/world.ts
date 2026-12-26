@@ -15,7 +15,7 @@ import type { Domain } from "./chemistry/phase12.ts";
 import { sameKind, type CellForm } from "./chemistry/phase21.ts";
 import { foundingKind, speciesByName } from "./world/species21.ts";
 import { isBloodForm } from "./world/species22.ts";
-import { tickBlood, type BloodState } from "./blood/blood.ts";
+import { bloodParts, type BloodState } from "./blood/blood.ts";
 import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, GENE_KEYS, HARD_CAP, MAX_MOTES, PRESETS, SAVE_KEY, SAVE_KEY_V1, TECHNICAL_CAP, VOL_MIN, bodyStores, clamp, emptyHgt, emptyHist, freshPhysio, radiusOf, roleOf } from "./world/shared.ts";
 import type { EcologyView, ExchangeMode, FieldView, GeneParcel, GeneticsView, Genome, HgtKind, HgtView, HistSample, Lineage, MediumView, Mote, Organism, ParcelKind, PedigreeNode, PhysicsView, Pilus, SeasonId, SimEvent, SimMode, SimSpeed, Snapshot, Spark, Spore, Toxin, WeatherId, WorldEvent } from "./world/shared.ts";
 import type { LabControls, LabPopulation } from "./lab/controls.ts";
@@ -1237,7 +1237,58 @@ export class World {
     }
   }
 
+  /** A step that has begun and rests between two pieces. */
+  private parts: Generator<void, void> | null = null;
+  private inStep = false;
+
   step(dt: number) {
+    this.finishStep();
+    this.beginStep(dt);
+    this.finishStep();
+  }
+
+  /** The drop is between the pieces of a step. */
+  get midStep(): boolean {
+    return this.parts !== null && !this.inStep;
+  }
+
+  /** Begin a step that `runStep` does piece by piece. `step` does the same in one go. */
+  beginStep(dt: number) {
+    this.finishStep();
+    this.parts = this.stepParts(dt);
+  }
+
+  /** Go on with the step while `more` says so. True when no step is left. */
+  runStep(more: () => boolean): boolean {
+    if (!this.parts || this.inStep) return true;
+    // another drop may have been stepped between the pieces
+    bindSimRng(this.rng);
+    this.meter.resume();
+    this.inStep = true;
+    try {
+      while (!this.parts.next().done) {
+        if (!more()) {
+          this.meter.rest();
+          return false;
+        }
+      }
+      this.parts = null;
+      return true;
+    } catch (error) {
+      this.parts = null;
+      throw error;
+    } finally {
+      this.inStep = false;
+    }
+  }
+
+  /** Whatever reads the whole drop or changes it needs a whole step. */
+  finishStep() {
+    if (this.parts && !this.inStep) this.runStep(() => true);
+  }
+
+  /** The step in pieces: `runStep` may rest at every `yield`. The order and the numbers do not depend on the rests. */
+  private *stepParts(dt: number): Generator<void, void> {
     const meter = this.meter;
     meter.begin();
     bindSimRng(this.rng);
@@ -1252,11 +1303,13 @@ export class World {
     this.moveMotes(this.plankton, dt, false, false);
     this.moveMotes(this.nectar, dt, true, false);
     this.moveMotes(this.spores, dt, false, false);
+    yield;
     this.tickPlankton(dt);
     this.tickSpores(dt);
     this.fadeToxins(dt);
     this.fadePuffs(dt);
     this.indexFood();
+    yield;
     this.occupied.clear();
     for (const o of this.orgs) if (!o.dead && o.host >= 0) this.occupied.add(o.host);
     let latched = 0;
@@ -1278,30 +1331,37 @@ export class World {
       this.think(o, dt);
       this.metabolize(o, dt);
       this.contain(o);
+      yield;
     }
-    if (this.blood) tickBlood(this, dt);
+    if (this.blood) yield* bloodParts(this, dt);
+    yield;
     this.rebuildGrid();
     meter.mark("ecology");
     this.countProducers();
     this.resolvePairs(dt);
     for (const o of this.orgs) if (!o.dead) this.contain(o);
+    yield;
     this.forage(dt);
     this.reap();
     this.tickParcels(dt);
     this.fadePili(dt);
     this.rebuildGrid();
     meter.mark("evolution");
+    yield;
     this.reproduce();
     this.compact();
+    yield;
     this.fadeSparks(dt);
     this.recount();
     this.sample(dt);
     this.tickBudget(dt);
     meter.mark("biology");
+    yield;
     this.tickMicrobes(dt);
     this.compact();
     this.recount();
     meter.mark("chemistry");
+    yield;
     this.tickChemistry(dt);
     this.rememberSolutes();
     meter.end();
@@ -2306,4 +2366,25 @@ export class World {
     }
     return { x: CX, y: CY };
   }
+}
+
+/**
+ * The hands of the person and everything that reads the whole drop. A step that rests between two pieces is finished
+ * first, so none of them ever meets half a step. Two are left out on purpose: `placeCell` and `moveLight` follow a
+ * finger on every frame, only move one thing, and a step that goes on around them is still a whole step.
+ */
+export const WHOLE_STEP = [
+  "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture",
+  "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mutateSelected",
+  "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removeSelected", "reseed", "reset", "restore",
+  "setCellDial", "setMode", "shedSelected", "sow", "splitSelected", "stir", "togglePause", "uvPulse",
+] as const satisfies readonly (keyof World)[];
+
+for (const name of WHOLE_STEP) {
+  const proto = World.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+  const plain = proto[name]!;
+  proto[name] = function (this: World, ...args: unknown[]) {
+    this.finishStep();
+    return plain.apply(this, args);
+  };
 }

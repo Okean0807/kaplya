@@ -57,14 +57,26 @@ export class SoftSave {
   private whose: World | null = null;
   private savedMark = "";
 
-  /** The drop has to stand still for the next piece. */
+  /** Asked for, but the drop was in the middle of a step. */
+  private wanted: { world: World; write: Write } | null = null;
+
   get busy() {
     return this.pieces !== null;
+  }
+
+  /** The drop has to be whole and stand still for the next piece. */
+  get waits() {
+    return this.pieces !== null || this.wanted !== null;
   }
 
   /** `write` gets the whole text when the last piece is done. */
   begin(world: World, write: Write) {
     if (this.pieces || this.whole !== null) return;
+    if (world.midStep) {
+      this.wanted = { world, write };
+      return;
+    }
+    this.wanted = null;
     this.mark = stateMark(world);
     // a drop on a pause is saved once, not every few seconds
     if (world.paused && this.mark === this.savedMark) return;
@@ -77,12 +89,14 @@ export class SoftSave {
   cancel() {
     this.pieces = null;
     this.world = null;
+    this.wanted = null;
     this.text = [];
     this.whole = null;
   }
 
   /** One piece. Call once a frame. */
   piece(world: World, timer: () => number = () => performance.now()) {
+    if (this.wanted && !world.midStep) this.begin(this.wanted.world, this.wanted.write);
     if (this.whole !== null) {
       const text = this.whole;
       this.whole = null;
