@@ -318,6 +318,8 @@ export function nearestIn(w: World, map: Map<number, Mote[]>, x: number, y: numb
         if (m.life <= 0) continue;
         const dx = m.x - x;
         const dy = m.y - y;
+        // the exact distance is slow: skip it when the mote is farther than the best one by a safe margin
+        if (dx * dx + dy * dy > bestD * bestD * 1.01) continue;
         const d = Math.hypot(dx, dy);
         if (d < bestD) {
           best = m;

@@ -18,9 +18,12 @@ export function resolvePairs(w: World, dt: number) {
       if (a.host === b.id || b.host === a.id) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
-      const dist = Math.hypot(dx, dy) || 0.001;
       const contact = a.radius + b.radius;
+      // far apart by a safe margin: nothing below can act, and the exact distance is slow
+      if (dx * dx + dy * dy > contact * contact * 1.33) continue;
+      const dist = Math.hypot(dx, dy) || 0.001;
       if (dist < contact * 1.15) trade(w, a, b, dist, contact, dt);
+      if (dist >= contact) continue;
       const eAB = edibility(a, b);
       const eBA = edibility(b, a);
       const eating = eAB > 0.3 || eBA > 0.3;

@@ -113,15 +113,20 @@ export function think(w: World, o: Organism, dt: number) {
   let px = 0;
   let py = 0;
   const fleeR = 36 + o.radius * 2.2;
+  // `edibility` is a pure score: it is asked, and a distance is measured, only where the answer can change the outcome
+  const hungry = (o.venom > 0.65 && o.filter > 0.22 ? o.energy < 26 : o.energy < 55) && o.latch < 0.55;
 
   for (const n of w.near) {
     if (n.id === o.id || n.dead) continue;
+    const eat = hungry ? edibility(o, n) : 0;
+    let fear = edibility(n, o);
+    if (n.venom > 0.6 && n.speed < 0.42) fear *= 0.28;
+    const lure = n.venom > 0.62 && n.speed < 0.42 && o.radius < n.radius * 1.05 && o.hunt < 0.55;
+    if (!(eat > 0.3 || fear > 0.32 || lure)) continue;
     const dx = n.x - o.x;
     const dy = n.y - o.y;
     const d = Math.hypot(dx, dy) || 1;
-    const eat = edibility(o, n);
-    const hungry = o.venom > 0.65 && o.filter > 0.22 ? o.energy < 26 : o.energy < 55;
-    if (hungry && eat > 0.3 && o.latch < 0.55) {
+    if (eat > 0.3) {
       const score = (eat * 90) / (d + 8);
       if (n.id === o.focus || (score > bestScore && (o.focus === -1 || score > bestScore + 0.4))) {
         bestScore = n.id === o.focus ? score + 1.4 : score;
@@ -131,14 +136,12 @@ export function think(w: World, o: Organism, dt: number) {
         py = dy / d;
       }
     }
-    let fear = edibility(n, o);
-    if (n.venom > 0.6 && n.speed < 0.42) fear *= 0.28;
     if (fear > 0.32 && d < threatD) {
       threatD = d;
       tx = -dx / d;
       ty = -dy / d;
     }
-    if (n.venom > 0.62 && n.speed < 0.42 && o.radius < n.radius * 1.05 && o.hunt < 0.55 && d < sense * 0.62 && threatD > fleeR * 0.85) {
+    if (lure && d < sense * 0.62 && threatD > fleeR * 0.85) {
       const pull = n.venom * 0.48 * (1 - d / sense);
       fx += (dx / d) * pull;
       fy += (dy / d) * pull;

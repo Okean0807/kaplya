@@ -77,6 +77,8 @@ export type View3DOptions = {
   quality: QualityChoice;
   /** Called once per rendered frame with the real frame time in ms (the benchmark uses it). */
   onFrame?: (dtMs: number) => void;
+  /** Processor time of one frame, ms: steps of the model and preparing the picture (the benchmark uses it). */
+  onWork?: (stepMs: number, drawMs: number) => void;
   /** Initial effect settings; defaults to the user's saved ones. */
   settings?: Settings;
   /** Remember setting changes in localStorage (off for the benchmark). Default true. */
@@ -555,7 +557,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
     lastDt = dt;
+    const began = performance.now();
     const tick = advancePond(world, dt, acc, world.performanceMode);
+    const stepped = performance.now();
     acc = tick.acc;
     frameN++;
     world.noteFrame(dt * 1000, tick.steps);
@@ -571,6 +575,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       rig.setToolMode(tool === "watch");
     }
     if (paintThisFrame(world.performanceMode, frameN)) render(now / 1000);
+    opts.onWork?.(stepped - began, performance.now() - stepped);
     raf = requestAnimationFrame(frame);
   };
 
