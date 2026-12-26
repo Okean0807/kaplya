@@ -22,6 +22,7 @@ export function TopHud({
   shortcutsOpen,
   onToggleShortcuts,
   layersSlot,
+  switches,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
   snap: Snapshot | null;
@@ -39,13 +40,15 @@ export function TopHud({
   shortcutsOpen: boolean;
   onToggleShortcuts: () => void;
   layersSlot: ReactNode;
+  /** World, mode and sound: in the line on a wide screen, under it on a narrow one. */
+  switches: ReactNode;
 }) {
   const total = snap?.counts.total ?? 0;
   const toggle = (id: Exclude<HudMenu, null>) => onMenu(menu === id ? null : id);
 
   return (
     <div ref={containerRef} className="relative z-30 p-1.5 sm:p-3">
-      <div className="kaplya-hud-surface pointer-events-auto flex items-center justify-between gap-1 rounded-2xl p-1.5">
+      <div className="kaplya-hud-surface pointer-events-auto flex flex-wrap items-center justify-between gap-1 rounded-2xl p-1.5">
         <h1 className="sr-only">Капля</h1>
         <button
           type="button"
@@ -65,6 +68,8 @@ export function TopHud({
           )}
           <ChevronDown className="size-3.5 shrink-0 text-muted max-sm:hidden" />
         </button>
+
+        <div className="flex items-center justify-center gap-1.5 max-lg:order-last max-lg:gap-1 max-lg:w-full">{switches}</div>
 
         <div className="flex shrink-0 items-center gap-1">
           <HudIconButton label={snap?.paused ? "Пуск" : "Пауза"} pressed={snap?.paused ?? false} tone="alert" onClick={onTogglePause}>

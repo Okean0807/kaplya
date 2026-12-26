@@ -99,8 +99,8 @@ import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
 import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
-import { startBlood, type BloodScenarioId } from "@/ui/blood";
-import { bloodFamilies, bloodLineageName } from "@/ui/blood-look";
+import { applyTreatment, startBlood, treatmentLevel, type BloodScenarioId } from "@/ui/blood";
+import { bloodFamilies, bloodLineageName, readBloodLook } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
 import { EventFeedDrawer } from "@/components/hud/event-feed";
@@ -141,6 +141,20 @@ import {
 import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
 import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
+import { Bubble } from "@/components/easy/bubble";
+import { EasyAtlas } from "@/components/easy/easy-atlas";
+import { BloodDock, WaterDock, type FanId } from "@/components/easy/easy-dock";
+import { EasyCellCard } from "@/components/easy/easy-cell-card";
+import { EasyXrayBar, EasyXrayParts } from "@/components/easy/easy-xray";
+import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
+import { TopArc } from "@/components/easy/top-arc";
+import { WorldChoice } from "@/components/easy/world-choice";
+import { easyCell, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
+import { EmoteDirector } from "@/ui/cell-emotes";
+import { dropFx } from "@/ui/drop-fx";
+import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
+import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
+import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
 import { CellCard } from "@/components/microscope/cell-card";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
 import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
@@ -187,7 +201,8 @@ function DropletMain() {
   const botRef = useRef<HTMLDivElement>(null);
   const xrayBarRef = useRef<HTMLDivElement>(null);
   const insetsRef = useRef<Insets>({ top: 108, bottom: 168 });
-  const viewInsets = () => (xrayRef.current ? { ...insetsRef.current, top: insetsRef.current.top + (xrayBarRef.current?.offsetHeight ?? 0) } : insetsRef.current);
+  const easyRef = useRef(true);
+  const viewInsets = () => ({ ...insetsRef.current, top: insetsRef.current.top + (xrayRef.current ? (xrayBarRef.current?.offsetHeight ?? 0) : 0), tight: easyRef.current });
   const toolRef = useRef<Tool>("watch");
   const presetRef = useRef<Genome>(PRESETS.algae);
   const dragRef = useRef<Tool | null>(null);
@@ -229,7 +244,19 @@ function DropletMain() {
   const [activeDrawer, setActiveDrawer] = useState<DrawerId>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const [science, setScience] = useState(false);
+  const [mode, setMode] = useState<UiMode>("easy");
+  const easy = mode === "easy";
+  /** Scientific words and exact units: a choice inside «Наука», never used by «Чайник». */
+  const [terms, setTerms] = useState(false);
+  const science = terms && !easy;
+  /** «Чайник»: the tool in the hand, the open fan, «Заглянуть» waiting for a cell. */
+  const [easyTool, setEasyTool] = useState<EasyTool | null>(null);
+  const [fan, setFan] = useState<FanId | null>(null);
+  const [atlasOpen, setAtlasOpen] = useState(false);
+  const easyToolRef = useRef<EasyTool | null>(null);
+  const strokeRef = useRef<Stroke | null>(null);
+  const [worldsOpen, setWorldsOpen] = useState(false);
+  const keptRef = useRef<Partial<Record<WorldKind, KeptWorld>>>({});
   const [envTab, setEnvTab] = useState<EnvTab>("medium");
   const [cam, setCam] = useState({ zoom: 1, follow: false, umPerPixel: 0 });
   const [view, setView] = useState<"2d" | "3d">("2d");
@@ -305,7 +332,10 @@ function DropletMain() {
     recordsOpen: activeDrawer === "records",
   });
   const livingTick = living.tick;
+  const emotesRef = useRef(new EmoteDirector());
 
+  easyRef.current = easy;
+  easyToolRef.current = easyTool;
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
   eventFilterRef.current = { mode: eventMode, category: eventCategory };
@@ -337,6 +367,8 @@ function DropletMain() {
     if (botRef.current) ro.observe(botRef.current);
     return () => ro.disconnect();
   }, [
+    mode,
+    xrayOn,
     hint,
     news,
     activeDrawer,
@@ -364,9 +396,9 @@ function DropletMain() {
 
   // 30-second tour: once per TOUR_VERSION, only after first-run hint, news and import dialog are closed.
   useEffect(() => {
-    if (hint || news || pendingImport != null) return;
+    if (easy || worldsOpen || hint || news || pendingImport != null) return;
     if (shouldAutoStartTour(window.localStorage, true)) setTourOpen(true);
-  }, [hint, news, pendingImport]);
+  }, [easy, worldsOpen, hint, news, pendingImport]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -391,7 +423,15 @@ function DropletMain() {
     const gl = webgl2Available();
     setGlOk(gl);
     setQualityChoice(loadQualityChoice());
-    setScience(loadScience(window.localStorage));
+    setTerms(loadScience(window.localStorage));
+    const startMode = loadMode(window.localStorage);
+    setMode(startMode);
+    if (startMode === "easy") settleForEasy(world);
+    for (const kind of ["water", "blood"] as const) {
+      void loadKept(kind).then((kept) => {
+        if (kept) keptRef.current[kind] ??= kept;
+      });
+    }
     if (gl && loadViewMode() === "3d") setView("3d");
     if (localStorage.getItem("kaplya-hint") === "1") setHint(false);
     if (
@@ -401,6 +441,7 @@ function DropletMain() {
       setNews(true);
     }
     const expCode = extractShareCodeFromSearch(window.location.search);
+    if (!expCode && !worldChosen(window.localStorage)) setWorldsOpen(true);
     if (expCode) {
       const res = parseShareCode(expCode);
       if (res.ok) {
@@ -446,6 +487,7 @@ function DropletMain() {
       }
       syncWorldLocal(true);
       livingTick.current();
+      if (easyRef.current && !xrayRef.current) for (const e of emotesRef.current.look(world, performance.now())) dropFx.emote(e.cell, e.kind, performance.now());
       xrayTickRef.current();
       readCam(true);
       const v = view3dRef.current;
@@ -587,7 +629,8 @@ function DropletMain() {
         e.key === "Ь"
       ) {
         e.preventDefault();
-        toggleMicroscopeRef.current();
+        // the microscope is a panel of «Наука»
+        if (!easyRef.current) toggleMicroscopeRef.current();
         return;
       } else if (e.code === "KeyX" && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
@@ -766,6 +809,7 @@ function DropletMain() {
       y: at?.y ?? 0,
       zUm: view === "3d" ? world.geometry.heightUm * 0.8 : undefined,
     });
+    if (got > 0 && at && mode === "spread") splashAt(dropFx, item.kind.type === "cells" ? "seed" : item.id, at.x, at.y, performance.now(), true);
     setRackNote(
       got > 0
         ? `Внесено: ${reagentName(item, science)}, ${reagentDose(item, mode, got, science)}`
@@ -829,8 +873,52 @@ function DropletMain() {
     if (worldRef.current) worldRef.current.mateId = null;
     setTool("watch");
     toolRef.current = "watch";
+    setEasyTool(null);
     setRack(null);
     setCursorPreview2D(null);
+    sync();
+  }
+
+  /** A bubble of the dock was picked: the hand holds it until it is put away. */
+  function holdEasy(next: EasyTool | null) {
+    objects.clear();
+    if (worldRef.current) worldRef.current.selectedId = null;
+    if (!next) {
+      dropTool();
+      return;
+    }
+    setEasyTool(next);
+    setTool("easy");
+    applyFollow(false);
+    sync();
+  }
+
+  function openFan(next: FanId | null) {
+    setFan(next);
+    // a fan with tools of its own replaces the tool; the weather can be changed with a flask in the hand
+    if (next && next !== "weather") dropTool();
+    if (next && worldRef.current) worldRef.current.selectedId = null;
+    sync();
+  }
+
+  function applyEasy(world: World, p: { x: number; y: number }, stroke: boolean) {
+    const held = easyToolRef.current;
+    const now = performance.now();
+    if (!held || (stroke && !strokeDue(strokeRef.current, p.x, p.y, now))) return;
+    strokeRef.current = { x: p.x, y: p.y, at: now };
+    if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) return;
+    splashAt(dropFx, splashOf(held), p.x, p.y, now, !stroke);
+    living.cue(cueOf(held));
+    sync(!stroke);
+  }
+
+  function callElement(id: ElementId) {
+    const world = worldRef.current;
+    if (!world) return;
+    applyElement(world, id);
+    if (id === "rain") dropFx.rain(performance.now());
+    if (id === "shake") dropFx.shake(performance.now());
+    living.cue(id === "shake" ? "shake" : id === "rain" ? "drip" : "click");
     sync();
   }
 
@@ -933,6 +1021,7 @@ function DropletMain() {
     setXrayOn(true);
     setXrayLoss(null);
     setHudMenu(null);
+    setFan(null);
     objects.clear();
     if (toolRef.current !== "watch") dropTool();
     if (view3dRef.current) {
@@ -951,7 +1040,14 @@ function DropletMain() {
   /** A tap with an empty hand: with the X-ray open it moves the section to what was touched. */
   function tapObjects(hits: Hit[], twice: boolean) {
     const world = worldRef.current;
-    if (!world || !xrayRef.current) return objects.tap(hits, twice);
+    if (world && easy && fan === "peek" && !xrayRef.current) {
+      const best = xrayTap(hits, null);
+      if (best?.type === "cell") world.selectedId = best.id;
+      if (best) openXray(best.type === "thing" ? best.thing : null);
+      return;
+    }
+    // the playful screen never asks «which one»: the best living thing under the finger is taken
+    if (!world || !xrayRef.current) return objects.tap(easy ? hits.filter((h) => h.target.type !== "speck").slice(0, 1) : hits, twice);
     const next = xrayTap(hits, xrayThing.open ? null : world.selectedId);
     if (!next) return;
     if (next.type === "thing") openXray(next.thing);
@@ -1092,6 +1188,14 @@ function DropletMain() {
   }, [tool, pipetteMode, rack, preset, snap?.mateId, show3d, science]);
 
   escapeRef.current = () => {
+    if (worldsOpen) {
+      if (worldChosen(window.localStorage)) setWorldsOpen(false);
+      return;
+    }
+    if (easy && fan && toolRef.current === "watch") {
+      setFan(null);
+      return;
+    }
     if (pendingImportRef.current) {
       if (pendingImportRef.current.fromUrl) clearExpQueryParam();
       setPendingImport(null);
@@ -1164,6 +1268,10 @@ function DropletMain() {
     const current = toolRef.current;
     // the water tools do not act in a drop of plasma: nothing is poured, sown or lit there
     if (world.blood) return;
+    if (current === "easy") {
+      applyEasy(world, p, fromMove);
+      return;
+    }
     if (current === "light") world.moveLight(p.x, p.y);
     else if (current === "nutrient") world.dropNutrients(p.x, p.y);
     else if (current === "toxin") world.dropToxin(p.x, p.y);
@@ -1365,6 +1473,7 @@ function DropletMain() {
       stashRef.current = null;
       setLabNote("");
     }
+    if (world.blood) keepWorld();
     const run = startScenario(world, sc, seed);
     if (typeof run.seed === "number") {
       setWorldSeed(run.seed);
@@ -1391,19 +1500,92 @@ function DropletMain() {
     sync(true);
   }
 
+  /** Crossing between water and blood starts a new drop, so the one that is left is saved first. */
+  function keepWorld() {
+    const world = worldRef.current;
+    if (!world) return;
+    const kind: WorldKind = world.blood ? "blood" : "water";
+    const kept = { raw: stashRef.current ?? JSON.stringify(world.capture()), profileId: activeProfileId };
+    keptRef.current[kind] = kept;
+    void saveKept(kind, kept);
+  }
+
+  /** One tap between the two worlds: the other drop comes back exactly as it was left. */
+  function chooseWorld(kind: WorldKind) {
+    const world = worldRef.current;
+    saveWorld(window.localStorage, kind);
+    setWorldsOpen(false);
+    if (!world || (world.blood ? "blood" : "water") === kind) return;
+    closeXray();
+    objects.clear();
+    dropTool();
+    setFan(null);
+    setActiveDrawer(null);
+    const kept = keptRef.current[kind];
+    const { speed, performanceMode } = world;
+    if (!kept) handleApplyProfile(kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
+    else {
+      leaveLab();
+      keepWorld();
+      stashRef.current = null;
+      if (world.applyCapture(kept.raw)) {
+        if (world.blood) world.experimentHold = false;
+        setActiveProfileId(kept.profileId as EnvironmentProfileId | null);
+      } else applyEnvironmentProfile(world, kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
+    }
+    dropFx.clear();
+    world.setPerformanceMode(performanceMode);
+    world.setSpeed(speed);
+    world.selectedId = null;
+    if (easy) settleForEasy(world);
+    resetZoom();
+    sync(true);
+  }
+
+  /** The playful screen has no layers, no microscope and no lab protocol, so nothing of them stays on. */
+  function settleForEasy(world: World) {
+    if (world.fieldView != null) world.setFieldView(null);
+    world.highlightLineage = null;
+    if (world.mode === "laboratory" && !world.blood) world.setMode("sandbox");
+  }
+
+  function changeMode(next: UiMode) {
+    saveMode(window.localStorage, next);
+    setMode(next);
+    setHudMenu(null);
+    setFan(null);
+    setActiveDrawer(null);
+    setTourOpen(false);
+    objects.clear();
+    dropTool();
+    const world = worldRef.current;
+    if (next === "easy" && world) {
+      if (microscopeRef.current) setMicroscopeActive(false);
+      if (world.mode === "laboratory" && !world.blood) handleModeChange("sandbox");
+      settleForEasy(world);
+    }
+    sync(true);
+  }
+
+  /** A lab run gives the drop back before another drop takes its place. */
+  function leaveLab() {
+    handleStopScenario();
+    if (runnerRef.current.status !== "idle" || stashRef.current) {
+      runnerRef.current.stop();
+      runnerRef.current.tookPond = false;
+      setLabNote("");
+    }
+  }
+
   function handleApplyProfile(
     profileId: EnvironmentProfileId,
     opts: { resetCommunity: boolean; pondSubmode?: PondSubmode },
   ) {
     const world = worldRef.current;
     if (!world) return;
-    handleStopScenario();
-    if (runnerRef.current.status !== "idle" || stashRef.current) {
-      runnerRef.current.stop();
-      runnerRef.current.tookPond = false;
-      stashRef.current = null;
-      setLabNote("");
-    }
+    leaveLab();
+    if ((world.blood !== null) !== (environmentProfileOf(profileId).blood === true)) keepWorld();
+    stashRef.current = null;
     const res = applyEnvironmentProfile(world, profileId, opts);
     setActiveProfileId(profileId);
     if (res.pondSubmode) setPondSubmode(res.pondSubmode);
@@ -1423,7 +1605,9 @@ function DropletMain() {
   function handleBloodScenario(id: BloodScenarioId) {
     const world = worldRef.current;
     if (!world) return;
-    handleStopScenario();
+    leaveLab();
+    if (!world.blood) keepWorld();
+    stashRef.current = null;
     startBlood(world, id);
     setActiveProfileId("plasma");
     sync(true);
@@ -1519,6 +1703,35 @@ function DropletMain() {
     return info ? `${info.label}: ${info.hint}` : "";
   })();
 
+  const kind: WorldKind = worldRef.current?.blood ? "blood" : "water";
+  const xrayTitle = easy && xrayOn ? easyXrayTitle(cellDetails, xrayThing.open, xrayLoss) : null;
+  const xrayText = easy && xrayOn && xrayPart && worldRef.current ? easyPartText(worldRef.current, xrayPart, cellDetails, xrayThing.open?.facts ?? null) : null;
+  const dockShared = {
+    fan,
+    onFan: openFan,
+    hint:
+      easyTool || fan === "peek" ? (
+        <div className="kaplya-panel pointer-events-auto flex items-center gap-1 py-1 pl-4 pr-1 text-sm font-medium text-white" role="status">
+          {easyTool ? `${toolName(easyTool)}: нажмите или ведите по капле` : "Нажмите на любую клетку"}
+          <Bubble
+            size="sm"
+            tone="#24515f"
+            icon="close"
+            label="Убрать инструмент"
+            onClick={() => {
+              setFan(null);
+              dropTool();
+            }}
+          />
+        </div>
+      ) : null,
+    peek: {
+      onNearest: () => openXray(),
+      onAtlas: () => setAtlasOpen(true),
+      atlasLabel: kind === "blood" ? "Атлас крови" : "Атлас",
+    },
+    onClick: () => living.cue("click"),
+  };
   const objectsOpen = objects.busy && !cellDetails && tool === "watch" && !xrayOn && activeDrawer == null;
   return (
     <ScienceContext.Provider value={science}>
@@ -1544,8 +1757,39 @@ function DropletMain() {
       />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col">
+        {easy ? (
+          <TopArc
+            containerRef={topRef}
+            snap={snap}
+            world={kind}
+            onWorld={chooseWorld}
+            onMode={changeMode}
+            onTogglePause={() => {
+              worldRef.current?.togglePause();
+              sync();
+            }}
+            onSetSpeed={(speed) => {
+              worldRef.current?.setSpeed(speed);
+              sync();
+            }}
+            view={view}
+            glOk={glOk}
+            onChooseView={chooseView}
+            soundOn={living.soundOn}
+            onToggleSound={living.toggleSound}
+            onWorlds={() => setWorldsOpen(true)}
+            onHelp={() => setShortcutsOpen(true)}
+          />
+        ) : (
         <TopHud
           containerRef={topRef}
+          switches={
+            <>
+              <WorldSwitch world={kind} onWorld={chooseWorld} />
+              <ModeSwitch mode={mode} onMode={changeMode} />
+              <Bubble size="sm" tone="#24515f" icon={living.soundOn ? "soundOn" : "soundOff"} label={living.soundOn ? "Выключить звук" : "Включить звук"} pressed={living.soundOn} onClick={living.toggleSound} />
+            </>
+          }
           snap={snap}
           menu={hudMenu}
           onMenu={setHudMenu}
@@ -1627,9 +1871,15 @@ function DropletMain() {
             />
           }
         />
+        )}
 
-        <div className="relative flex-1">
-          {xrayOn ? (
+        <div className="relative min-h-0 flex-1">
+          {xrayOn && xrayTitle ? (
+            <div ref={xrayBarRef} className="px-1.5 pt-1.5 sm:px-3">
+              <EasyXrayBar {...xrayTitle} onNext={nextInXray} onStep={stepXray} onClose={closeXray} />
+            </div>
+          ) : null}
+          {xrayOn && !easy ? (
             <div ref={xrayBarRef} className="px-1.5 sm:px-3">
               <XrayBar
                 cell={cellDetails}
@@ -1678,6 +1928,20 @@ function DropletMain() {
         </div>
 
         <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails || xrayThing.open || objectsOpen ? "sm:pr-[24rem]" : ""}`}>
+          {easy ? (
+            !xrayOn && (follow || zoomValue > 1.25) ? (
+              <Bubble
+                tone="#2b7f97"
+                icon="whole"
+                label="Вся капля"
+                caption="Вся капля"
+                onClick={() => {
+                  applyFollow(false);
+                  resetZoom();
+                }}
+              />
+            ) : null
+          ) : (
           <CameraHud
             show3d={show3d}
             section={xrayOn}
@@ -1725,11 +1989,12 @@ function DropletMain() {
               syncCam();
             }}
           />
+          )}
         </div>
 
         <div
           ref={botRef}
-          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[45%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !hint && !news ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
+          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !hint && !news ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
         >
           {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
           <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:max-h-[calc(100dvh-10.5rem)] lg:w-[26rem]">
@@ -1748,7 +2013,7 @@ function DropletMain() {
               </p>
             ) : null}
 
-            {hint ? (
+            {hint && !easy && activeDrawer == null ? (
               <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Одна капля. Целый мир.</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
@@ -1770,7 +2035,7 @@ function DropletMain() {
               </div>
             ) : null}
 
-            {news ? (
+            {news && !easy && activeDrawer == null ? (
               <div className="flex min-h-0 flex-col rounded-2xl border border-line bg-ink-2/85 p-4 backdrop-blur-md">
                 <p className="font-display text-xl leading-tight">Капля стала гуще</p>
                 <p className="mt-2 min-h-0 overflow-y-auto text-sm leading-relaxed text-muted">
@@ -1808,7 +2073,7 @@ function DropletMain() {
               </div>
             ) : null}
 
-            {scenarioRun && scenarioProgress && activeDrawer !== "scenarios" ? (
+            {!easy && scenarioRun && scenarioProgress && activeDrawer !== "scenarios" ? (
               <ScenarioBanner
                 run={scenarioRun}
                 progress={scenarioProgress}
@@ -2258,12 +2523,15 @@ function DropletMain() {
             ) : null}
           </div>
           </div>
-          {xrayOn && xrayThing.open && activeDrawer == null ? (
+          {easy && xrayOn && !xrayLoss && !xrayThing.open?.gone ? (
+            <EasyXrayParts parts={xrayParts} part={xrayPart} what={xrayText?.what ?? null} more={xrayText?.now ?? null} onPart={setXrayPart} />
+          ) : null}
+          {!easy && xrayOn && xrayThing.open && activeDrawer == null ? (
             <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
               <XrayThingPanel facts={xrayThing.open.facts} gone={xrayThing.open.gone !== null} flat={!glOk} parts={xrayParts} part={xrayPart} onPart={setXrayPart} />
             </div>
           ) : null}
-          {xrayOn && !xrayThing.open && cellDetails && worldRef.current && activeDrawer == null ? (
+          {!easy && xrayOn && !xrayThing.open && cellDetails && worldRef.current && activeDrawer == null ? (
             <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
               <XrayPanel key={cellDetails.id} world={worldRef.current} details={cellDetails} flat={!glOk} parts={xrayParts} part={xrayPart} isBusy={dropBusy} onPart={setXrayPart} onChanged={sync} />
             </div>
@@ -2277,7 +2545,31 @@ function DropletMain() {
               )}
             </div>
           ) : null}
-          {cellDetails && !(xrayOn && (xrayPart || xrayThing.open)) ? (
+          {easy && cellDetails && !xrayOn && worldRef.current ? (
+            <div className="flex sm:absolute sm:bottom-24 sm:right-3 sm:w-80">
+              <EasyCellCard
+                key={cellDetails.id}
+                name={kind === "blood" ? (bloodLineageName(worldRef.current, cellDetails.lineageId, false) ?? cellDetails.name) : cellDetails.name}
+                cell={easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id))}
+                follow={follow}
+                onFeed={
+                  kind === "blood"
+                    ? undefined
+                    : () => {
+                        worldRef.current?.feedSelected();
+                        sync();
+                      }
+                }
+                onFollow={() => applyFollow(!follow)}
+                onInside={() => openXray()}
+                onClose={() => {
+                  if (worldRef.current) worldRef.current.selectedId = null;
+                  sync();
+                }}
+              />
+            </div>
+          ) : null}
+          {!easy && cellDetails && !(xrayOn && (xrayPart || xrayThing.open)) ? (
             <div className={`${xrayOn ? "max-lg:hidden " : ""}pointer-events-auto flex min-h-0 flex-col sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
               <CellCard
                 key={cellDetails.id}
@@ -2333,6 +2625,25 @@ function DropletMain() {
               />
             </div>
           ) : null}
+          {easy ? (
+            xrayOn || cellDetails || objects.busy ? null : (
+              kind === "blood" ? (
+                <BloodDock
+                  {...dockShared}
+                  levelOf={(id) => (worldRef.current ? treatmentLevel(worldRef.current, id) : 0)}
+                  onScenario={handleBloodScenario}
+                  onTreat={(id, level) => {
+                    if (worldRef.current) applyTreatment(worldRef.current, id, level);
+                    if (level > 0) splashAt(dropFx, id === "antimalarial" ? "acid" : id === "carT" ? "copper" : id, CX, CY, performance.now(), true);
+                    living.cue("fizz");
+                    sync();
+                  }}
+                />
+              ) : (
+                <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} />
+              )
+            )
+          ) : (
           <ToolDock
             tool={tool}
             toolLabel={toolLabel}
@@ -2350,6 +2661,7 @@ function DropletMain() {
               sync();
             }}
           />
+          )}
         </div>
       </div>
 
@@ -2365,6 +2677,8 @@ function DropletMain() {
         </Suspense>
       ) : null}
 
+      {atlasOpen ? <EasyAtlas world={kind} onOpen={setSample} onClose={() => setAtlasOpen(false)} /> : null}
+
       {sample?.model && worldRef.current ? (
         <Suspense fallback={null}>
           <AtlasViewer world={worldRef.current} entry={{ ...sample, model: sample.model }} isBusy={dropBusy} onDropChanged={sync} onClose={() => setSample(null)} />
@@ -2376,9 +2690,10 @@ function DropletMain() {
         onClose={() => setShortcutsOpen(false)}
         settings={
           <SettingsPanel
-            science={science}
+            easy={easy}
+            science={terms}
             onScience={(on) => {
-              setScience(on);
+              setTerms(on);
               saveScience(window.localStorage, on);
             }}
             soundOn={living.soundOn}
@@ -2390,10 +2705,14 @@ function DropletMain() {
             }}
           />
         }
-        onStartTour={() => {
-          setShortcutsOpen(false);
-          setTourOpen(true);
-        }}
+        onStartTour={
+          easy
+            ? undefined
+            : () => {
+                setShortcutsOpen(false);
+                setTourOpen(true);
+              }
+        }
       />
       <TourOverlay
         open={tourOpen}
@@ -2406,6 +2725,7 @@ function DropletMain() {
           setTourOpen(false);
         }}
       />
+      {worldsOpen ? <WorldChoice current={worldChosen(window.localStorage) ? kind : null} onChoose={chooseWorld} onClose={worldChosen(window.localStorage) ? () => setWorldsOpen(false) : undefined} /> : null}
       {pendingImport ? (
         <ImportConfirmModal
           payload={pendingImport.payload}

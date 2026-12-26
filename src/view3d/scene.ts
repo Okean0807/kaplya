@@ -57,6 +57,8 @@ import { thingPlanOf, thingVisualOf } from "./xray/thing-plan.ts";
 import type { PartId } from "../ui/xray-parts.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
+import { dropFx } from "../ui/drop-fx.ts";
+import { DropFxLayer } from "./drop-fx-layer.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld } from "./units.ts";
 
 export type View3DOptions = {
@@ -71,7 +73,7 @@ export type View3DOptions = {
   /** A tap in the X-ray: the part under it, or null beside all parts. */
   onPickPart?: (part: PartId | null) => void;
   /** Free pixels taken by the host's top and bottom panels. */
-  getInsets: () => { top: number; bottom: number };
+  getInsets: () => { top: number; bottom: number; tight?: boolean };
   quality: QualityChoice;
   /** Called once per rendered frame with the real frame time in ms (the benchmark uses it). */
   onFrame?: (dtMs: number) => void;
@@ -158,6 +160,8 @@ function glowTexture(): THREE.Texture {
   return t;
 }
 
+const NIGHT = new THREE.Color(0x6a62d8);
+
 /** Stands for «a thing is open» where the number of the opened cell is kept. */
 const THING_SLOT = -1;
 
@@ -179,7 +183,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const tracerLayer = new TracerLayer();
   const tracerState = createTracers();
   const dosePreview = new DosePreviewLayer(droplet);
-  scene.add(droplet.group, organisms.group, particles.group, slice.mesh, tracerLayer.lines, dosePreview.group);
+  const fxLayer = new DropFxLayer();
+  scene.add(droplet.group, organisms.group, particles.group, slice.mesh, tracerLayer.lines, dosePreview.group, fxLayer.group);
   const settings: Settings = opts.settings ?? loadSettings();
   const persist = opts.persist !== false;
   const remember = () => {
@@ -190,7 +195,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
 
   // Sky and microscope background: a gradient texture, so the canvas is opaque (needed for bloom and capture).
   let bgTex: THREE.CanvasTexture | null = null;
-  const setBackground = (near: string, far: string) => {
+  const setBackground = (near: string, far: string, night = 0, sun = 0) => {
     const c = document.createElement("canvas");
     c.width = c.height = 256;
     const g = c.getContext("2d")!;
@@ -199,6 +204,17 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     grad.addColorStop(1, far);
     g.fillStyle = grad;
     g.fillRect(0, 0, 256, 256);
+    if (night > 0) {
+      g.fillStyle = `rgba(22, 16, 74, ${night * 0.62})`;
+      g.fillRect(0, 0, 256, 256);
+    }
+    if (sun > 0) {
+      const warm = g.createRadialGradient(128, 40, 0, 128, 40, 170);
+      warm.addColorStop(0, `rgba(255, 224, 140, ${sun * 0.42})`);
+      warm.addColorStop(1, "rgba(255, 224, 140, 0)");
+      g.fillStyle = warm;
+      g.fillRect(0, 0, 256, 256);
+    }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     scene.background = t;
@@ -291,11 +307,15 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
 
   let substrateKey = "";
   const applySubstrateVisuals = (force = false) => {
-    const nextKey = `${world.substrate}|${mode}|${on("caustics") ? 1 : 0}|${lens ? 1 : 0}`;
+    const nextKey = `${world.substrate}|${mode}|${on("caustics") ? 1 : 0}|${lens ? 1 : 0}|${world.blood ? 1 : 0}`;
     if (!force && nextKey === substrateKey) return;
     substrateKey = nextKey;
     droplet.setSubstrate(world.substrate, mode);
-    if (lens) lens.setSubstrate(world.substrate, mode, on("caustics"));
+    droplet.setPlasma(world.blood !== null && !MODES[mode].bg);
+    if (lens) {
+      lens.setSubstrate(world.substrate, mode, on("caustics"));
+      if (world.blood && !MODES[mode].bg) lens.setPlasma();
+    }
   };
 
   /** Start loading the chunks the active effects need; swap materials and visibility to match. */
@@ -362,6 +382,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const ins = opts.getInsets();
     return Math.max(0.2, (height - ins.top - ins.bottom) / Math.max(1, height));
   };
+  /** Radius that the overview has to hold; the playful screen lets the drop come closer to the edges. */
+  const reach = () => droplet.cap.a * SCENE_PER_UM * (opts.getInsets().tight ? 0.88 : 1);
   const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let laidOut = false;
   const resize = () => {
@@ -373,13 +395,13 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     applyQuality();
     insetKey = "";
     // the host is hidden while the scene is built: its first real size is the one to fit the drop into
-    rig.keepFramed(droplet.cap.a * SCENE_PER_UM, width / height, freeShare(), !laidOut);
+    rig.keepFramed(reach(), width / height, freeShare(), !laidOut);
     if (width > 1 && height > 1) laidOut = true;
   };
   const ro = new ResizeObserver(resize);
   ro.observe(host);
   resize();
-  rig.fit(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
+  rig.fit(reach(), width / height, freeShare());
   rig.home(true);
 
   const applyInsets = () => {
@@ -624,6 +646,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     }
   };
 
+  /** Scene units under one pixel at the distance of one unit. */
+  const unitsPerPixelAtOne = () => (2 * Math.tan((rig.camera.fov * Math.PI) / 360)) / Math.max(1, height);
+
   const render = (t: number) => {
     applyInsets();
     droplet.update(world.droplet);
@@ -637,7 +662,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       orgFrame.y[i] = shownAt.y;
       orgFrame.z[i] = shownAt.z;
     }
-    rig.keepFramed(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
+    rig.keepFramed(reach(), width / height, freeShare());
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);
     if (xrayOn && xrayThing) trackThing(t, xrayThing);
@@ -658,11 +683,24 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const p = lightFrame.power;
     lamp.intensity = 14 * p * md.lamp;
     hemi.intensity = (0.35 + 0.45 * Math.min(1.3, p)) * md.hemi;
-    const key = `${lightFrame.weather}|${lightFrame.season}|${mode}`;
+    // the microscope modes have light of their own, so the weather is shown only in the usual view
+    const now = performance.now();
+    dropFx.reduced = still;
+    const blood = world.blood !== null;
+    const amb = md.bg ? null : dropFx.ambience(world, now);
+    glow.visible = bulb.visible = !blood;
+    fxLayer.group.visible = false;
+    if (amb && !xrayOn) fxLayer.update(orgFrame, droplet, amb, now, rig.camera.position.length() * unitsPerPixelAtOne());
+    const wobble = xrayOn ? null : dropFx.wobble(now);
+    scene.scale.set(wobble?.sx ?? 1, wobble?.sy ?? 1, wobble?.sx ?? 1);
+    const night = Math.round((amb?.night ?? 0) * 6) / 6;
+    const sun = Math.round((amb?.sun ?? 0) * 6) / 6;
+    hemi.color.set(blood ? 0xffc4c0 : 0xbfe9ff).lerp(NIGHT, night * 0.6);
+    const key = `${lightFrame.weather}|${lightFrame.season}|${mode}|${blood}|${night}|${sun}`;
     if (key !== skyKey) {
       skyKey = key;
-      const [near, far] = md.bg ?? skyColors(lightFrame.weather, lightFrame.season);
-      setBackground(near, far);
+      const [near, far] = md.bg ?? skyColors(lightFrame.weather, lightFrame.season, blood);
+      setBackground(near, far, night, sun);
     }
     if (lens) {
       const u = lens.uniforms;
@@ -758,7 +796,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     home() {
       droplet.update(world.droplet);
       applySubstrateVisuals(true);
-      rig.fit(droplet.cap.a * SCENE_PER_UM, width / height, freeShare());
+      rig.fit(reach(), width / height, freeShare());
       rig.home();
     },
     zoomBy(f) {
@@ -923,6 +961,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       organisms.dispose();
       particles.dispose();
       dosePreview.dispose();
+      fxLayer.dispose();
       droplet.dispose();
       slice.dispose();
       tracerLayer.dispose();

@@ -10,7 +10,7 @@ import {
 } from "@/ui/bookmarks";
 import { MOMENT_LABEL, detectMoments, type MomentState } from "@/ui/moments";
 import { ExposureLog, readRecords, type RecordRow } from "@/ui/records";
-import { DropSound, loadSoundOn, saveSoundOn } from "@/ui/sound";
+import { DropSound, loadSoundOn, saveSoundOn, type Cue } from "@/ui/sound";
 
 /**
  * Observers of the drop: time bookmarks, records and sound. They read the world; only `restore` changes it,
@@ -152,11 +152,13 @@ export function useLivingDrop(opts: {
       setNote(`Вернулись: ${b.label}. Капля на паузе.`);
       return b;
     },
+    cue: (cue: Cue) => soundRef.current?.cue(cue),
     toggleSound() {
       const next = !soundOn;
       setSoundOn(next);
       saveSoundOn(window.localStorage, next);
       soundRef.current?.setOn(next);
+      if (next) window.setTimeout(() => soundRef.current?.cue("pop"), 180);
     },
   };
 }

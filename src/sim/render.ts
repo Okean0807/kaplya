@@ -17,9 +17,12 @@ import {
   resolve2DSubstrateStyle,
   type SubstratePattern2D,
 } from "@/view3d/substrate-visuals";
+import { dropFx, type Ambience } from "@/ui/drop-fx";
+import { paintFx } from "@/ui/fx-paint";
 import type { CursorPreview2D } from "@/ui/tool-preview";
 
-export type Insets = { top: number; bottom: number };
+/** `tight`: the drop fills the free part of the screen, without the wide margin of the science view. */
+export type Insets = { top: number; bottom: number; tight?: boolean };
 
 type View = { scale: number; ox: number; oy: number; dpr: number; padTop: number; padBottom: number };
 
@@ -43,6 +46,7 @@ const lens = {
   bottom: -1,
   insetKey: "",
   span: WORLD,
+  tight: false,
   mode: "sky" as MicroscopeMode,
   reticle: false,
   umPerPixel: 0,
@@ -317,8 +321,14 @@ function followTarget(world: World): { x: number; y: number; key: string } | nul
   return null;
 }
 
+function tightSpan(world: World): number {
+  let most = 0;
+  for (let i = 0; i < 16; i++) most = Math.max(most, world.membraneRadius((i / 16) * Math.PI * 2));
+  return most * 2.08 + 20;
+}
+
 function easeCamera(world: World, dt: number) {
-  const targetSpan = Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
+  const targetSpan = lens.tight ? tightSpan(world) : Math.max(WORLD, world.membraneRadius(0) * 2.22 + 70);
   lens.span = reduceMotion ? targetSpan : damp(lens.span, targetSpan, 2.5, dt);
 
   lens.zoom = reduceMotion || Math.abs(lens.zoom - lens.targetZoom) < 1e-4 ? lens.targetZoom : damp(lens.zoom, lens.targetZoom, 14, dt);
@@ -556,6 +566,7 @@ function drawReticle(ctx: CanvasRenderingContext2D, bw: number, bh: number) {
 
 function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 / 60) {
   recordShown(world, dt);
+  lens.tight = insets.tight === true;
   easeInsets(canvas, insets, dt);
   easeCamera(world, dt);
   const box = layout(canvas, insets);
@@ -574,6 +585,10 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 /
   const nextFilter = md.filter === "none" ? "" : md.filter;
   if (canvas.style.filter !== nextFilter) canvas.style.filter = nextFilter;
 
+  // the microscope modes have light of their own, so the weather is painted only in the usual view
+  const now = performance.now();
+  dropFx.reduced = reduceMotion;
+  const amb = md.bg ? null : dropFx.ambience(world, now);
   const [skyNear, skyFar] = md.bg ?? skyColors(world);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const bg = ctx.createRadialGradient(bw * 0.5, bh * 0.42, bw * 0.08, bw * 0.5, bh * 0.55, bw * 0.78);
@@ -585,10 +600,21 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 /
     ctx.fillStyle = subStyle.stageFill;
     ctx.fillRect(0, 0, bw, bh);
   }
+  if (amb) drawSkyMood(ctx, amb, bw, bh);
 
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
+  const wobble = dropFx.wobble(now);
+  if (wobble) {
+    ctx.translate(CX, CY);
+    ctx.scale(wobble.sx, wobble.sy);
+    ctx.translate(-CX, -CY);
+  }
   drawRings(ctx, world);
-  drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode));
+  drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode), amb);
+  if (amb) {
+    drawRimMood(ctx, world, amb);
+    drawFx(ctx, world, amb, now);
+  }
   drawCursorPreview(ctx, world);
   drawOutside(ctx, world);
   drawLabels(ctx, world, box.cssW, box.cssH);
@@ -801,7 +827,94 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
   ctx.restore();
 }
 
+/** Night, bright sun, heat and frost behind the drop. */
+function drawSkyMood(ctx: CanvasRenderingContext2D, amb: Ambience, bw: number, bh: number) {
+  if (amb.night > 0) {
+    ctx.fillStyle = `rgba(22, 16, 74, ${amb.night * 0.62})`;
+    ctx.fillRect(0, 0, bw, bh);
+  }
+  if (amb.sun > 0) {
+    const sun = ctx.createRadialGradient(bw * 0.5, bh * 0.16, 0, bw * 0.5, bh * 0.16, Math.max(bw, bh) * 0.62);
+    sun.addColorStop(0, `rgba(255, 224, 140, ${amb.sun * 0.42})`);
+    sun.addColorStop(1, "rgba(255, 224, 140, 0)");
+    ctx.fillStyle = sun;
+    ctx.fillRect(0, 0, bw, bh);
+  }
+}
+
+/** The light of heat and the rime of frost along the edge. Wide pale strokes stand for a blur, which is slow on a phone. */
+function drawRimMood(ctx: CanvasRenderingContext2D, world: World, amb: Ambience) {
+  const glow = Math.max(amb.warm, amb.frost);
+  if (glow <= 0.02) return;
+  const tone = amb.warm >= amb.frost ? "255, 160, 60" : "176, 228, 255";
+  ctx.save();
+  ctx.lineJoin = "round";
+  traceMembrane(ctx, world);
+  for (const [width, alpha] of [[64, 0.07], [44, 0.1], [28, 0.16], [14, 0.3], [5, 0.75]] as const) {
+    ctx.strokeStyle = `rgba(${tone}, ${alpha * glow})`;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const clouds = new Map<string, HTMLCanvasElement>();
+/** A cloud is made of gradients, so each colour is painted once and then copied. */
+function cloudOf(tone: readonly [number, number, number]): HTMLCanvasElement {
+  const key = tone.join();
+  const ready = clouds.get(key);
+  if (ready) return ready;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  g.translate(64, 64);
+  g.scale(128, 128);
+  paintFx(g, "cloud", tone);
+  clouds.set(key, c);
+  return c;
+}
+
+/** Splashes, ripples, crystals and the signs over cells. */
+function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now: number) {
+  ctx.save();
+  const sprites = dropFx.sprites(amb, now, world.membraneRadius(0));
+  // what is dissolved stays inside the edge of the drop
+  if (sprites.length > 0) {
+    traceMembrane(ctx, world);
+    ctx.clip();
+  }
+  for (const s of sprites) {
+    const edge = s.rim === null ? 1 : world.membraneRadius(s.rim) / world.membraneRadius(0);
+    ctx.save();
+    ctx.translate(CX + (s.x - CX) * edge, CY + (s.y - CY) * edge);
+    ctx.rotate(s.turn);
+    ctx.scale(s.size, s.size);
+    ctx.globalAlpha = s.alpha;
+    if (s.shape === "cloud") ctx.drawImage(cloudOf(s.tone), -0.5, -0.5, 1, 1);
+    else paintFx(ctx, s.shape, s.tone);
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.save();
+  const pixel = view.dpr / view.scale;
+  for (const e of dropFx.shownEmotes(now)) {
+    const o = world.find(e.cell);
+    if (!o || o.dead) continue;
+    const at = placeOf(o);
+    const body = o.radius * bodyScale();
+    const size = Math.max(26 * pixel, body * 1.4) * e.pop;
+    ctx.save();
+    ctx.translate(at.x, at.y - body - size * (0.45 + e.rise * 0.5));
+    ctx.scale(size, size);
+    ctx.globalAlpha = e.alpha;
+    paintFx(ctx, e.kind, [255, 255, 255]);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function waterColors(world: World): [string, string, string] {
+  if (world.blood) return ["#a8485a", "#64243a", "#2e0f1c"];
   if (world.weather === "snow" || world.weather === "frost") return ["#b7e4f4", "#3f86a4", "#16384c"];
   if (world.weather === "dust" || world.silt > 0.55) return ["#a88858", "#5a4030", "#24180e"];
   if (world.weather === "rain" || world.flood > 0.45) return ["#7ec8dc", "#1d7490", "#083246"];
@@ -810,6 +923,7 @@ function waterColors(world: World): [string, string, string] {
 }
 
 function skyColors(world: World): [string, string] {
+  if (world.blood) return ["#34131f", "#0e0509"];
   switch (world.weather) {
     case "rain":
       return ["#123044", "#050c14"];
@@ -1024,7 +1138,7 @@ function traceMembrane(ctx: CanvasRenderingContext2D, world: World) {
   ctx.closePath();
 }
 
-function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual") {
+function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual", amb: Ambience | null = null) {
   const t = reduceMotion ? 0 : world.time;
   const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
 
@@ -1086,6 +1200,18 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
     ctx.beginPath();
     ctx.ellipse(CX, CY + rim * 0.62, rim * 0.62, 14 + world.sediment * 36, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+  if (amb && amb.night > 0) {
+    ctx.fillStyle = `rgba(18, 14, 82, ${amb.night * 0.5})`;
+    cover();
+  }
+  if (amb && amb.warm > 0) {
+    ctx.fillStyle = `rgba(226, 118, 30, ${amb.warm * 0.17})`;
+    cover();
+  }
+  if (amb && amb.frost > 0) {
+    ctx.fillStyle = `rgba(150, 214, 255, ${amb.frost * 0.2})`;
+    cover();
   }
   drawField(ctx, world);
 
@@ -1247,10 +1373,12 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
   spec.addColorStop(0, "rgba(255, 255, 255, 0.2)");
   spec.addColorStop(1, "rgba(255, 255, 255, 0)");
   ctx.fillStyle = spec;
-  ctx.fillRect(CX - 320, CY - 360, 420, 300);
+  // the whole circle of the highlight, so that it has no straight edge
+  ctx.fillRect(CX - 300, CY - 340, 440, 440);
   ctx.restore();
 
-  drawLight(ctx, world);
+  // plasma is kept in the dark by the model, so it has no lamp
+  if (!world.blood) drawLight(ctx, world);
 }
 
 function drawDensity(ctx: CanvasRenderingContext2D, world: World) {
@@ -1373,6 +1501,11 @@ function drawLight(ctx: CanvasRenderingContext2D, world: World) {
   }
 }
 
+/** The playful overview draws cells larger than life, so that a phone shows a body and not a dot; close up they have their own size. */
+function bodyScale(): number {
+  return lens.tight ? 1 + 0.75 * Math.min(1, Math.max(0, (3 - lens.zoom) / 2)) : 1;
+}
+
 function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: number) {
   const role = roleOf(o);
   const at = placeOf(o);
@@ -1390,11 +1523,16 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
 
   ctx.save();
   ctx.translate(at.x, at.y);
+  const big = bodyScale();
+  ctx.scale(big, big);
 
-  ctx.fillStyle = hsl(o.hue, 75, 62, o.dormant ? 0.08 : 0.16);
-  ctx.beginPath();
-  ctx.arc(0, 0, o.radius * 2.15, 0, Math.PI * 2);
-  ctx.fill();
+  // plasma cells are told apart by their outline, so they have no halo
+  if (!isBloodForm(o.form)) {
+    ctx.fillStyle = hsl(o.hue, 75, 62, o.dormant ? 0.08 : 0.16);
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 2.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   if (o.lineage === world.highlightLineage || o.favored || o.id === world.selectedId || o.id === world.mateId) {
     ctx.strokeStyle =
@@ -1616,27 +1754,34 @@ function drawBloodCell(ctx: CanvasRenderingContext2D, world: World, o: Organism,
   const nucleus = hsl(265, 45, 34, 0.95);
 
   if (form === "erythrocyte") {
-    // biconcave disc: a thick red rim and a paler middle
-    disc(0, 0, r * 1.15, hsl(356, 72, 48, 0.96));
+    // biconcave disc: a light thick rim, a dimple in shadow and a gleam on the rim
+    disc(0, 0, r * 1.25, hsl(356, 80, 62, 0.98));
     ctx.stroke();
-    disc(0, 0, r * 0.66, hsl(2, 76, 64, 0.9));
-    disc(0, 0, r * 0.34, hsl(6, 80, 74, 0.85));
+    disc(0, r * 0.06, r * 0.72, hsl(352, 66, 40, 0.95));
+    disc(0, r * 0.18, r * 0.5, hsl(354, 68, 48, 0.9));
+    ctx.strokeStyle = "rgba(255, 226, 222, 0.85)";
+    ctx.lineWidth = Math.max(0.5, r * 0.16);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.98, Math.PI * 1.08, Math.PI * 1.5);
+    ctx.stroke();
     const parasite = world.blood?.disease.parasites.get(o.id);
     if (!parasite) return;
     if (parasite.stage === 0) {
-      ctx.strokeStyle = hsl(268, 70, 30, 0.95);
+      ctx.strokeStyle = hsl(268, 85, 82, 0.95);
       ctx.lineWidth = Math.max(0.7, r * 0.14);
       ctx.beginPath();
       ctx.arc(r * 0.35, -r * 0.2, r * 0.26, 0, Math.PI * 2);
       ctx.stroke();
     } else if (parasite.stage === 1) {
-      disc(r * 0.2, -r * 0.1, r * 0.52, hsl(268, 55, 38, 0.95));
+      disc(r * 0.2, -r * 0.1, r * 0.6, hsl(268, 85, 82, 0.95));
+      disc(r * 0.2, -r * 0.1, r * 0.48, hsl(268, 55, 42, 0.95));
       disc(r * 0.36, -r * 0.2, r * 0.14, "rgba(20, 8, 30, 0.9)");
     } else {
       for (let i = 0; i < 7; i++) {
         const a = (i / 6) * Math.PI * 2;
         const d = i === 6 ? 0 : r * 0.55;
-        disc(Math.cos(a) * d, Math.sin(a) * d, r * 0.24, hsl(268, 58, 36, 0.96));
+        disc(Math.cos(a) * d, Math.sin(a) * d, r * 0.3, hsl(268, 85, 82, 0.96));
+        disc(Math.cos(a) * d, Math.sin(a) * d, r * 0.21, hsl(268, 58, 40, 0.96));
       }
     }
     return;

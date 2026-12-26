@@ -34,7 +34,7 @@ import {
   reagentsOf,
 } from "./reagents.ts";
 import { ExposureLog, readRecords } from "./records.ts";
-import { TONE_GAP_MS, loadSoundOn, saveSoundOn, tonesDue, waterNoise } from "./sound.ts";
+import { CUES, CUE_GAP_MS, TONE_GAP_MS, cueDue, loadSoundOn, saveSoundOn, tonesDue, waterNoise } from "./sound.ts";
 import { buildCursorPreview2D } from "./tool-preview.ts";
 
 const hash = (w: World) => fnv1a(JSON.stringify(w.capture()));
@@ -291,6 +291,18 @@ describe("sound", () => {
     assert.equal(loadSoundOn(store), false);
     saveSoundOn(store, true);
     assert.equal(loadSoundOn(store), true);
+  });
+
+  it("answers to the hand are short, quiet and do not merge into noise", () => {
+    for (const c of Object.values(CUES)) {
+      assert.ok(c.seconds <= 0.8 && c.gain <= 0.12);
+      assert.ok(c.from > 0 && c.to > 0);
+    }
+    const last = new Map();
+    assert.equal(cueDue("fizz", last, 0), true);
+    assert.equal(cueDue("fizz", last, CUE_GAP_MS.fizz - 1), false);
+    assert.equal(cueDue("drip", last, 1), true);
+    assert.equal(cueDue("fizz", last, CUE_GAP_MS.fizz), true);
   });
 
   it("limits how often a signal repeats", () => {

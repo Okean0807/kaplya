@@ -3,7 +3,7 @@ import type { SubstrateId } from "../sim/physics/surface.ts";
 import { capOf, capProfile, SCENE_PER_UM, type Cap } from "./units.ts";
 import type { DropletGeometry } from "../sim/physics/droplet.ts";
 import type { MicroscopeMode } from "./microscope.ts";
-import { Specks, waterMaterial } from "./water.ts";
+import { Specks, tintWater, waterMaterial } from "./water.ts";
 import { SLIDE_SPAN_3D, resolveSlideMaterial } from "./substrate-visuals.ts";
 
 /**
@@ -55,6 +55,10 @@ export class DropletMesh {
     const rimMat = this.rim.material as THREE.LineBasicMaterial;
     rimMat.color.setHex(spec.rimColor);
     rimMat.opacity = spec.rimOpacity;
+  }
+
+  setPlasma(plasma: boolean) {
+    tintWater(this.water, plasma);
   }
 
   setSegments(n: number) {
