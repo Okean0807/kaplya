@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { LOCAL_ONLY } from "@/cell-lab/bridge";
 import type { CellLab, GeneControl, LabAction, LabGene } from "@/cell-lab/sim";
 import { DropButton, Refusal, type DropLink } from "./action-panel";
@@ -36,7 +37,7 @@ export function GenePanel({ lab, genes, act, drop }: { lab: CellLab; genes: LabG
               {!g.known
                 ? "В капле гена ещё нет: каталаза появляется после первой встречи с H₂O₂. Числа условные."
                 : g.present
-                  ? `Из капли: аллель ${g.allele.toFixed(2)}, экспрессия ${g.expression.toFixed(2)}`
+                  ? `Из капли: аллель ${num(g.allele, 2)}, экспрессия ${num(g.expression, 2)}`
                   : "Из капли: ген потерян"}
             </p>
             {g.present ? (

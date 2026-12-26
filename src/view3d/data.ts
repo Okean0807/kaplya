@@ -275,7 +275,7 @@ export function collectLight(world: World, out: LightFrame): LightFrame {
 
 /** Sky gradient (near, far) per weather; same palette as the 2D view. */
 export function skyColors(weather: string, season: string, blood = false): [string, string] {
-  if (blood) return ["#34131f", "#0e0509"];
+  if (blood) return ["#46151a", "#140508"];
   switch (weather) {
     case "rain":
       return ["#123044", "#050c14"];

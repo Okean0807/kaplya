@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import type { SubstanceId } from "../sim/chemistry/substances.ts";
 import { substanceOf } from "../sim/chemistry/substances.ts";
 import type { Domain } from "../sim/chemistry/phase12.ts";
@@ -152,7 +153,7 @@ export function infectionName(infection: { lysogenic: boolean }, science: boolea
 
 /** A higher pH is a less acid water, so the plain view says the word and not the bare number. */
 export function acidityName(pH: number, science: boolean): string {
-  if (science) return `pH ${pH.toFixed(1)}`;
+  if (science) return `pH ${num(pH, 1)}`;
   if (pH < 5) return "вода очень кислая";
   if (pH < 6.8) return "вода кислая";
   if (pH <= 7.8) return "кислотность в норме";
@@ -227,13 +228,13 @@ export function cellStatus(d: ConditionInput, science: boolean): { text: string;
     case "resting":
       return { text: physioName(d.physio, science), tone: "muted" };
     case "damaged":
-      return { text: science ? `Повреждение ${d.physiology.damage.toFixed(2)}` : "Сильно повреждена", tone: "warn" };
+      return { text: science ? `Повреждение ${num(d.physiology.damage, 2)}` : "Сильно повреждена", tone: "warn" };
     case "poisoned":
-      return { text: science ? `Токсический стресс ${(d.stresses?.toxin ?? 0).toFixed(2)}` : "Отравлена", tone: "warn" };
+      return { text: science ? `Токсический стресс ${num(d.stresses?.toxin ?? 0, 2)}` : "Отравлена", tone: "warn" };
     case "hypoxic":
-      return { text: science ? `Гипоксия ${(d.stresses?.hypoxia ?? 0).toFixed(2)}` : "Задыхается", tone: "warn" };
+      return { text: science ? `Гипоксия ${num(d.stresses?.hypoxia ?? 0, 2)}` : "Задыхается", tone: "warn" };
     case "salted":
-      return { text: science ? `Осмотический стресс ${(d.stresses?.osmotic ?? 0).toFixed(2)}` : "Сжата солью", tone: "warn" };
+      return { text: science ? `Осмотический стресс ${num(d.stresses?.osmotic ?? 0, 2)}` : "Сжата солью", tone: "warn" };
     case "exhausted":
       return { text: science ? `Истощение, ${share}` : "Истощена", tone: "warn" };
     case "starving":

@@ -67,7 +67,7 @@ const LIVING: readonly AtlasEntry[] = [
 ];
 
 /** Plasma cells (PR 22E). They live only in the «Капля крови» mode, so nothing is sown from here. */
-const BLOOD_ORIGIN: Pair = ["Живёт в режиме «Капля крови» (раздел «Капля»): выберите «Плазма крови».", "Только в режиме плазмы крови (вкладка «Капля», профиль «Плазма крови»)."];
+const BLOOD_ORIGIN: Pair = ["Живёт в капле крови: переключитесь на «Кровь» в верхней панели.", "Только в режиме плазмы крови: переключитесь на «Кровь» в верхней панели."];
 const bloodCell = (id: string, kind: BloodKind, name: Pair, text: Pair, look: { parasite?: boolean } = {}): AtlasEntry => ({
   id: `blood-${id}`, group: "alive", name, text, model: { type: "cell", kind, domain: "eukaryote", form: kind, ...look }, origin: BLOOD_ORIGIN,
 });

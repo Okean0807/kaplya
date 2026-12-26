@@ -1,3 +1,5 @@
+import { LEVEL_NAME } from "@/ui/level-name";
+import { num } from "@/ui/num";
 import { useEffect, useRef, useState } from "react";
 import type { BenchResult } from "@/view3d/bench";
 
@@ -19,6 +21,8 @@ export default function Bench3D() {
   const [blood, setBlood] = useState(false);
   useEffect(() => setBlood(new URLSearchParams(window.location.search).get("blood") === "1"), []);
 
+  const pauses = result ? result.rows.reduce((n, r) => n + r.pauses, 0) : 0;
+
   async function start() {
     const el = host.current;
     if (!el) return;
@@ -34,7 +38,7 @@ export default function Bench3D() {
         xray: subjectOf(query.get("xray")),
         blood: query.get("blood") === "1",
         seconds: Math.min(30, Math.max(2, Number(query.get("sec")) || 10)),
-        onProgress: (level, elapsed, total) => setProgress(level ? `${level}: ${elapsed.toFixed(0)} / ${total.toFixed(0)} с` : ""),
+        onProgress: (level, elapsed, total) => setProgress(level ? `${LEVEL_NAME[level]}: ${elapsed.toFixed(0)} / ${total.toFixed(0)} с` : ""),
       });
       setResult(r);
       setText(m.formatBench(r));
@@ -79,7 +83,7 @@ export default function Bench3D() {
       <div className="absolute left-3 top-3 max-w-md rounded-2xl border border-line bg-ink-2/90 p-4 backdrop-blur-md">
         <h1 className="font-display text-2xl leading-tight">Тест FPS: 3D, {blood ? "капля крови" : "водная капля"}</h1>
         <p className="mt-1 text-sm text-muted">
-          Отдельный мир (~300 клеток, фиксированный seed), по 10 с на каждом уровне качества с эффектами по умолчанию. Ваше сохранение не читается и не меняется.
+          Отдельный мир (~300 клеток, одно и то же зерно), по 10 с на каждом уровне качества с эффектами по умолчанию. Ваше сохранение не читается и не меняется.
         </p>
         <div className="mt-3 flex gap-2">
           <button type="button" disabled={phase === "run"} onClick={() => void start()} className="h-11 rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink disabled:opacity-50">
@@ -94,9 +98,9 @@ export default function Bench3D() {
         {result ? (
           <div className="mt-3 text-sm">
             <p className="text-muted">
-              GPU: {result.gpu} · {result.resolution} · ×{result.pixelRatio}
+              GPU: {result.gpu} · {result.resolution} · ×{String(result.pixelRatio).replace(".", ",")}
             </p>
-            <table className="mt-2 w-full text-left tabular-nums">
+            <table className="mt-2 w-full text-left tabular-nums [&_td]:pr-2">
               <thead className="align-bottom text-[11px] leading-tight text-muted [&_th]:pr-2">
                 <tr>
                   <th>качество</th>
@@ -110,17 +114,17 @@ export default function Bench3D() {
               <tbody>
                 {result.rows.map((r) => (
                   <tr key={r.level}>
-                    <td>{r.level}</td>
+                    <td>{LEVEL_NAME[r.level]}</td>
                     <td>{r.cells}</td>
-                    <td>{r.fpsAvg.toFixed(1)}</td>
-                    <td>{r.fps5.toFixed(1)}</td>
-                    <td>{r.stepMs.toFixed(1)}</td>
-                    <td>{r.drawMs.toFixed(1)}</td>
+                    <td>{num(r.fpsAvg, 1)}</td>
+                    <td>{num(r.fps5, 1)}</td>
+                    <td>{num(r.stepMs, 1)}</td>
+                    <td>{num(r.drawMs, 1)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-1 text-xs text-muted">Модель и рисование: обычное время процессора на кадр (медиана). Работа видеокарты сюда не входит.</p>
+            <p className="mt-1 text-xs text-muted">Модель и рисование: обычное время процессора на кадр (медиана). Работа видеокарты сюда не входит.{pauses > 0 ? ` Долгих пауз: ${pauses}, в FPS они не входят.` : ""}</p>
             <button type="button" onClick={() => void copy()} className="mt-3 h-10 rounded-full bg-ink-2 px-4 text-sm text-mist">
               {copied ? "Скопировано" : "Скопировать"}
             </button>

@@ -1,3 +1,4 @@
+import { commas, num } from "@/ui/num";
 import { useScience } from "@/components/science-context";
 import type { LabDashboard } from "@/sim/lab/runner";
 
@@ -167,7 +168,7 @@ export function LabPanel(props: Props) {
               <span className="truncate">{row.name}</span>
               <span className="tabular-nums">
                 {row.count}
-                {science ? ` · ${(row.biomass / 1000).toFixed(1)} нг` : ""}
+                {science ? ` · ${num(row.biomass / 1000, 1)} нг` : ""}
               </span>
             </li>
           ))}
@@ -189,7 +190,7 @@ export function LabPanel(props: Props) {
             <div key={row.label} className="text-xs text-muted">
               <div className="flex justify-between">
                 <span>{row.label}</span>
-                {science ? <span className="tabular-nums">{(row.biomass / 1000).toFixed(1)} нг</span> : null}
+                {science ? <span className="tabular-nums">{num(row.biomass / 1000, 1)} нг</span> : null}
               </div>
               <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-line">
                 <div
@@ -206,11 +207,11 @@ export function LabPanel(props: Props) {
       ) : null}
       {science && view.fluxes.length > 0 ? (
         <p className="mt-1 text-xs text-muted tabular-nums">
-          {view.fluxes.map((row) => `${row.label} ${row.value}`).join(" · ")}
+          {view.fluxes.map((row) => `${row.label} ${commas(String(row.value))}`).join(" · ")}
         </p>
       ) : null}
       {science && view.energy.length > 0 ? (
-        <p className="mt-1 text-xs text-muted tabular-nums">Энергия (скорости, не джоули): {view.energy.map((row) => `${row.label} ${row.value}`).join(" · ")}</p>
+        <p className="mt-1 text-xs text-muted tabular-nums">Энергия (скорости, не джоули): {view.energy.map((row) => `${row.label} ${commas(String(row.value))}`).join(" · ")}</p>
       ) : null}
       {science && view.biomassNote ? <p className="mt-1 text-xs text-muted">{view.biomassNote}</p> : null}
       {props.audit && props.audit.rows.length > 0 ? (

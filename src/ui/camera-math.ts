@@ -1,3 +1,5 @@
+import { num } from "./num.ts";
+
 export const MIN_ZOOM_2D = 1;
 export const MAX_ZOOM_2D = 18;
 export const MICROSCOPE_ZOOM_2D = 6;
@@ -84,7 +86,7 @@ export function magnification3D(distanceScene: number, homeDistanceScene: number
 
 export function formatZoomLabel(zoom: number): string {
   if (!Number.isFinite(zoom) || zoom < 1.05) return "обзор";
-  if (zoom < 10) return `×${zoom.toFixed(1)}`;
+  if (zoom < 10) return `×${num(zoom, 1)}`;
   return `×${Math.round(zoom)}`;
 }
 

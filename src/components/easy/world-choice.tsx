@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { WorldKind } from "@/ui/easy";
+import { VERSION } from "@/ui/version";
 
 /** Start screen: which drop to look into. Also opened from the arc, then it can be closed without a choice. */
 export function WorldChoice({ current, onChoose, onClose }: { current: WorldKind | null; onChoose: (w: WorldKind) => void; onClose?: () => void }) {
@@ -23,6 +24,9 @@ export function WorldChoice({ current, onChoose, onClose }: { current: WorldKind
         <h2 id="kaplya-worlds-title" className="text-center font-display text-3xl leading-tight text-white sm:text-5xl">
           В какую каплю заглянем?
         </h2>
+        <p className="-mt-2 max-w-xl text-center text-base leading-snug text-white/90 sm:text-lg">
+          Живая песочница микромира: выбери каплю, корми, меняй погоду и заглядывай внутрь клеток.
+        </p>
         <div className="grid w-full gap-4 sm:grid-cols-2 sm:gap-6">
           <Card refTo={first} tone="#1fa3c4" name="Водная капля" text="Зелёные ловят свет, охотники гоняются за едой. Корми, грей и мешай." here={current === "water"} onClick={() => onChoose("water")}>
             <WaterScene />
@@ -32,6 +36,7 @@ export function WorldChoice({ current, onChoose, onClose }: { current: WorldKind
           </Card>
         </div>
         <p className="text-center text-sm text-muted">Мир можно сменить в любой момент. Обе капли сохраняются.</p>
+        <p className="-mt-3 text-center text-xs text-muted">Капля {VERSION}</p>
       </div>
       {onClose ? (
         <button type="button" aria-label="Закрыть" onClick={onClose} className="fixed right-3 top-3 flex size-11 items-center justify-center rounded-full bg-ink-2 text-mist">

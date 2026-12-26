@@ -8,7 +8,7 @@ export type XrayWatch = { id: number; name: string; cell: Organism; lineDeaths: 
 export type XrayLoss = { name: string; reason: string | null; x: number; y: number };
 
 /** Living cell nearest to a point. */
-export function nearestCell(world: World, x: number, y: number, except: number | null = null): number | null {
+export function nearestCell(world: Pick<World, "orgs">, x: number, y: number, except: number | null = null): number | null {
   let best: number | null = null;
   let bestD = Infinity;
   for (const o of world.orgs) {
@@ -20,6 +20,18 @@ export function nearestCell(world: World, x: number, y: number, except: number |
     }
   }
   return best;
+}
+
+/**
+ * The cell the X-ray opens: the chosen one; without it, a cell of the kind chosen in the list (its nearest to the
+ * point); only then the nearest of all.
+ */
+export function cellToOpen(world: World, x: number, y: number): number | null {
+  const cell = world.selectedId == null ? undefined : world.find(world.selectedId);
+  if (cell && !cell.dead) return cell.id;
+  const line = world.highlightLineage;
+  const kin = line == null ? null : nearestCell({ orgs: world.orgs.filter((o) => o.lineage === line) }, x, y);
+  return kin ?? nearestCell(world, x, y);
 }
 
 export function watchCell(world: World, id: number | null): XrayWatch | null {

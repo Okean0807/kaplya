@@ -42,6 +42,15 @@ export function worldChosen(storage: Pick<StorageLike, "getItem"> | null): boole
 }
 export const saveWorld = (storage: Pick<StorageLike, "setItem"> | null, kind: WorldKind) => write(storage, WORLD_KEY, kind);
 
+/**
+ * First words over the drop in «Наука». Both texts are about life in water, so the drop of blood never shows them;
+ * «Чайник» has no such panel at all.
+ */
+export function introOf(world: WorldKind, mode: UiMode, wants: { hint: boolean; news: boolean }): "hint" | "news" | null {
+  if (world === "blood" || mode === "easy") return null;
+  return wants.hint ? "hint" : wants.news ? "news" : null;
+}
+
 export const EASY_SPEEDS: readonly SimSpeed[] = [1, 5, 20];
 
 export type Face = "happy" | "calm" | "sad" | "sick" | "sleepy";

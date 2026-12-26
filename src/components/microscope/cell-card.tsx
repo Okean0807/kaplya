@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState } from "react";
 import { ChevronDown, ChevronUp, LocateFixed, Utensils, X } from "lucide-react";
 import { CellInspector, type CellActions } from "@/components/microscope/cell-inspector";
@@ -60,12 +61,12 @@ export function CellCard({
         </div>
 
         <div className={`grid grid-cols-2 gap-3 pr-1 ${open ? "max-sm:hidden" : ""}`}>
-          <Meter label="Энергия" low={STARVING} share={energyShare(details.energy)} exact={science ? details.energy.toFixed(1) : undefined} />
+          <Meter label="Энергия" low={STARVING} share={energyShare(details.energy)} exact={science ? num(details.energy, 1) : undefined} />
           <Meter
             label="Здоровье"
             low={0.5}
             share={healthShare(details.physiology.damage)}
-            exact={science ? `повр. ${details.physiology.damage.toFixed(2)}` : undefined}
+            exact={science ? `повр. ${num(details.physiology.damage, 2)}` : undefined}
           />
         </div>
 

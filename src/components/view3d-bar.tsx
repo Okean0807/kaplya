@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState } from "react";
 import { useScience } from "@/components/science-context";
 import { effectName, opticsName, PLAIN_FIELD } from "@/ui/plain-language";
@@ -257,7 +258,7 @@ export default function View3DBar({
                 className="h-6 w-36 accent-[var(--color-biolume,#7affd9)]"
                 aria-label="Высота среза поля: от дна к поверхности"
               />
-              {science ? <span className="tabular-nums">{layer.toFixed(1)}</span> : null}
+              {science ? <span className="tabular-nums">{num(layer, 1)}</span> : null}
               <span>дно → поверхность</span>
             </label>
           ) : null}
@@ -296,7 +297,7 @@ function Legend({ kind }: { kind: string }) {
       />
       <div className="flex w-52 justify-between text-[10px] tabular-nums">
         {science || kind === "temp" ? (
-          stops.map((s, i) => <span key={i}>{s.value.toFixed(m.digits)}</span>)
+          stops.map((s, i) => <span key={i}>{num(s.value, m.digits)}</span>)
         ) : (
           <>
             <span>{kind === "ph" ? "кислее" : "мало"}</span>

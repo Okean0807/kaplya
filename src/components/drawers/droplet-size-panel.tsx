@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useState } from "react";
 import { X } from "lucide-react";
 import type { DropletGeometry } from "@/sim/physics/droplet";
@@ -75,7 +76,7 @@ export function DropletSizePanel({
         <MetricTile label={science ? "Высота купола" : "Высота"} value={lengthName(info.heightUm, science)} />
         <MetricTile
           label={science ? "Угол / площадь" : "Больше обычной"}
-          value={`${science ? `${Math.round(info.contactAngleDeg)}° · ` : ""}×${info.areaFactor.toFixed(1)}`}
+          value={`${science ? `${Math.round(info.contactAngleDeg)}° · ` : ""}×${num(info.areaFactor, 1)}`}
         />
       </div>
 
@@ -101,7 +102,7 @@ export function DropletSizePanel({
         <span className="flex items-center justify-between gap-2 text-xs text-muted">
           <span>{science ? "Тонкая настройка объёма (логарифмическая шкала)" : "Точный размер"}</span>
           <span className="tabular-nums text-mist">
-            {science ? `${bounds.minUl.toFixed(2)}…${bounds.maxUl.toFixed(1)} мкл` : volumeName(info.volumeUl, false)}
+            {science ? `${num(bounds.minUl, 2)}…${num(bounds.maxUl, 1)} мкл` : volumeName(info.volumeUl, false)}
           </span>
         </span>
         <input
@@ -173,7 +174,7 @@ export function DropletSizePanel({
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-medium text-mist">{science ? "Подложка и смачивание" : "На чём лежит"} · {plain(activeSubstrate.label)}</span>
           <span className={science ? "tabular-nums text-muted" : "hidden"}>
-            угол {Math.round(substratePhys.contactAngleDeg)}° · адгезия {substratePhys.adhesion.toFixed(2)}
+            угол {Math.round(substratePhys.contactAngleDeg)}° · адгезия {num(substratePhys.adhesion, 2)}
           </span>
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5">

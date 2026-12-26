@@ -1,3 +1,4 @@
+import { num } from "@/ui/num";
 import { useEffect, useRef } from "react";
 import type { Snapshot } from "@/sim/world";
 import { useScience } from "@/components/science-context";
@@ -24,8 +25,8 @@ export function DropSummary({ snap }: { snap: Snapshot }) {
       </p>
       <p>
         {science
-          ? `${Math.round(medium.temperatureC)}° · pH ${medium.pH.toFixed(1)} · O₂ ${medium.oxygen.toFixed(2)} · CO₂ ${medium.co2.toFixed(2)} · DOC ${medium.doc.toFixed(2)} · N ${medium.nitrogen.toFixed(2)} · P ${medium.phosphorus.toFixed(2)} · био ${(medium.biomassPg / 1000).toFixed(1)} нг`
-          : `${Math.round(medium.temperatureC)}° · ${acidityName(medium.pH, false)} · кислород ${medium.oxygen.toFixed(2)} · растворённая еда ${medium.doc.toFixed(2)}`}
+          ? `${Math.round(medium.temperatureC)}° · pH ${num(medium.pH, 1)} · O₂ ${num(medium.oxygen, 2)} · CO₂ ${num(medium.co2, 2)} · DOC ${num(medium.doc, 2)} · N ${num(medium.nitrogen, 2)} · P ${num(medium.phosphorus, 2)} · био ${num(medium.biomassPg / 1000, 1)} нг`
+          : `${Math.round(medium.temperatureC)}° · ${acidityName(medium.pH, false)} · кислород ${num(medium.oxygen, 2)} · растворённая еда ${num(medium.doc, 2)}`}
       </p>
       {snap.history.length > 1 ? <Trend history={snap.history} /> : null}
     </div>

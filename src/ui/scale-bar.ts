@@ -1,3 +1,5 @@
+import { num } from "./num.ts";
+
 export type ScaleBar = {
   um: number;
   px: number;
@@ -10,9 +12,9 @@ const NICE_STEPS_UM = [
 
 export function formatUm(um: number): string {
   if (!Number.isFinite(um) || um <= 0) return "0 мкм";
-  if (um < 10) return `${um.toFixed(1)} мкм`;
+  if (um < 10) return `${num(um, 1)} мкм`;
   if (um < 1000) return `${Math.round(um)} мкм`;
-  return `${(um / 1000).toFixed(um % 1000 === 0 ? 0 : 1)} мм`;
+  return `${num(um / 1000, um % 1000 === 0 ? 0 : 1)} мм`;
 }
 
 export function niceScaleBar(

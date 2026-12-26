@@ -830,7 +830,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, c
 /** Night, bright sun, heat and frost behind the drop. */
 function drawSkyMood(ctx: CanvasRenderingContext2D, amb: Ambience, bw: number, bh: number) {
   if (amb.night > 0) {
-    ctx.fillStyle = `rgba(22, 16, 74, ${amb.night * 0.62})`;
+    ctx.fillStyle = `rgba(19, 13, 80, ${amb.night * 0.76})`;
     ctx.fillRect(0, 0, bw, bh);
   }
   if (amb.sun > 0) {
@@ -1202,7 +1202,7 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
     ctx.fill();
   }
   if (amb && amb.night > 0) {
-    ctx.fillStyle = `rgba(18, 14, 82, ${amb.night * 0.5})`;
+    ctx.fillStyle = `rgba(18, 12, 88, ${amb.night * 0.58})`;
     cover();
   }
   if (amb && amb.warm > 0) {

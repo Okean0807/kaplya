@@ -73,7 +73,7 @@ describe("reagent rack", () => {
   it("shows molar units only where the model defines them", () => {
     assert.match(formatDose(reagentById("glucose")!, 0.1), /36 мкМ/);
     assert.match(formatDose(reagentById("acid")!, 0.3), /109 мкэкв\/л/);
-    assert.match(formatDose(reagentById("antibiotic")!, 0.05), /1\.0 × IC50/);
+    assert.match(formatDose(reagentById("antibiotic")!, 0.05), /1,0 × IC50/);
     assert.doesNotMatch(formatDose(reagentById("dissolvedSolids")!, 0.1), /мкМ/);
     assert.match(formatDose(reagentById("cells-algae")!, 8), /8 кл\./);
   });

@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import { poolCarbon } from "../sim/chemistry/environment.ts";
 import type { Domain } from "../sim/chemistry/phase12.ts";
 import {
@@ -356,7 +357,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
   const stateIssues: string[] = [];
   if (o.dormant) stateIssues.push("циста");
   if (physio === "persister") stateIssues.push("персистер");
-  if (phys.damage > 1) stateIssues.push(`поврежд. ${phys.damage.toFixed(2)}`);
+  if (phys.damage > 1) stateIssues.push(`поврежд. ${num(phys.damage, 2)}`);
   if (o.nutrientStress > 0.85) stateIssues.push("стресс питания");
 
   const divisionGates: DivisionGate[] = [
@@ -370,19 +371,19 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
       id: "age",
       label: "Возраст клетки",
       met: o.age >= minAge,
-      detail: `${o.age.toFixed(1)} / ${minAge.toFixed(1)} с`,
+      detail: `${num(o.age, 1)} / ${num(minAge, 1)} с`,
     },
     {
       id: "energy",
       label: "Энергия деления",
       met: o.energy >= energyThreshold,
-      detail: `${o.energy.toFixed(1)} / ${energyThreshold.toFixed(1)}`,
+      detail: `${num(o.energy, 1)} / ${num(energyThreshold, 1)}`,
     },
     {
       id: "maturity",
       label: "Созревание тела (A018)",
       met: structuralMature,
-      detail: `${structuralCPercent.toFixed(1)}% / ${(MATURE_FRACTION * 100).toFixed(0)}%`,
+      detail: `${num(structuralCPercent, 1)}% / ${(MATURE_FRACTION * 100).toFixed(0)}%`,
     },
     {
       id: "reserve",

@@ -78,7 +78,7 @@ describe("plain language", () => {
     assert.equal(lengthName(500, true), "500 мкм");
     assert.equal(lengthName(500, false), "0,5 мм");
     assert.equal(lengthName(5, false), "0,005 мм");
-    assert.equal(acidityName(7.64, true), "pH 7.6");
+    assert.equal(acidityName(7.64, true), "pH 7,6");
   });
 
   it("the reagent rack covers every substance of the old pipette", () => {

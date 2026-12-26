@@ -1,3 +1,4 @@
+import { num } from "./num.ts";
 import { virusEntryProbability } from "../sim/microbial/euk-virus.ts";
 import { infectionProbability, effectiveBurst, phageDefence } from "../sim/microbial/phage.ts";
 import type { Locus } from "../sim/genetics/genome.ts";
@@ -112,7 +113,7 @@ export function thingReadings(f: ThingFacts, science: boolean): ThingReading[] {
     return [
       { id: "stage", label: t("Чем занят", "Стадия"), value: t("ищет клетку", "свободный поиск") },
       { id: "age", label: t("Плавает уже", "Возраст частицы"), value: secs(f.age) },
-      { id: "loss", label: t("Риск распасться за секунду", "Вероятность распада за 1 с"), value: `${(f.loss * 100).toFixed(1).replace(".", ",")} %`, share: f.loss },
+      { id: "loss", label: t("Риск распасться за секунду", "Вероятность распада за 1 с"), value: `${num(f.loss * 100, 1)} %`, share: f.loss },
       { id: "target", label: t("Лучшая цель рядом", "Подходящий хозяин"), value: f.target ? f.target.name : "нет" },
       ...(f.target ? [{ id: "chance", label: t("Заразит её при встрече за секунду", "P(инфекция) за 1 с контакта"), value: pct(f.target.chance), share: f.target.chance }] : []),
       { id: "burst", label: t("Новых вирусов из одной клетки", "Выход фага"), value: `≈ ${f.burst}` },
@@ -141,7 +142,7 @@ const forVirus = forPhage;
 const forSpore = (get: (f: SporeFacts) => Pair) => (f: ThingFacts) => (f.kind === "spore" ? get(f) : null);
 const forParcel = (get: (f: ParcelFacts) => Pair) => (f: ThingFacts) => (f.kind === "phage" || f.kind === "spore" || f.kind === "particle" ? null : get(f));
 const geneNow = forParcel((f) => [`Ген «${f.gene[0]}» от вида ${f.donor}.`, `Локус «${f.gene[1]}», донор ${f.donor}.`]);
-const leftNow = forParcel((f) => [`Цело на ${pct(f.left)}.`, `Остаток ${f.seconds.toFixed(1)} с, ${pct(f.left)} срока.`]);
+const leftNow = forParcel((f) => [`Цело на ${pct(f.left)}.`, `Остаток ${num(f.seconds, 1)} с, ${pct(f.left)} срока.`]);
 
 const CARDS: Record<ThingPart, Card> = {
   antibodyMarks: {
@@ -152,13 +153,13 @@ const CARDS: Record<ThingPart, Card> = {
   },
   capsid: {
     what: ["Прочная многогранная коробка из белка. Бережёт ДНК в пути.", "Икосаэдрический белковый капсид."],
-    now: (f) => (f.kind === "phage" ? [`Плавает уже ${secs(f.age)}. Каждую секунду может распасться.`, `Возраст ${f.age.toFixed(1)} с, распад ${(f.loss * 100).toFixed(1)} % за 1 с.`] : f.kind === "carrier" ? [`Цела на ${pct(f.left)}.`, `Остаток ${f.seconds.toFixed(1)} с.`] : null),
+    now: (f) => (f.kind === "phage" ? [`Плавает уже ${secs(f.age)}. Каждую секунду может распасться.`, `Возраст ${num(f.age, 1)} с, распад ${num(f.loss * 100, 1)} % за 1 с.`] : f.kind === "carrier" ? [`Цела на ${pct(f.left)}.`, `Остаток ${num(f.seconds, 1)} с.`] : null),
     broken: ["Вирус распадается и уже никого не заразит.", "Частица теряет инфекционность."],
     from: "model",
   },
   phageDna: {
     what: ["Инструкция, как делать новые вирусы. Свёрнута очень туго.", "Геном фага, упакован под высоким давлением."],
-    now: forPhage((f) => [`В клетке сделает около ${f.burst} новых вирусов за ${secs(f.latent)}.`, `Выход ≈ ${f.burst}, латентный период ${f.latent.toFixed(1)} с.`]),
+    now: forPhage((f) => [`В клетке сделает около ${f.burst} новых вирусов за ${secs(f.latent)}.`, `Выход ≈ ${f.burst}, латентный период ${num(f.latent, 1)} с.`]),
     broken: ["Без неё это пустая коробка: клетка останется здоровой.", "Без генома инфекции нет."],
     from: "book",
   },
@@ -181,7 +182,7 @@ const CARDS: Record<ThingPart, Card> = {
   },
   fibres: {
     what: ["Шесть ножек. Ими вирус узнаёт свою клетку на ощупь.", "Шесть нитей с рецептор-связывающими белками."],
-    now: forPhage((f) => (f.target ? [`Лучше всего рядом подходит ${f.target.name}.`, `Рецептор ${f.receptor.toFixed(2)}, цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Подходящих клеток рядом нет.", `Рецептор ${f.receptor.toFixed(2)}, хозяев рядом нет.`])),
+    now: forPhage((f) => (f.target ? [`Лучше всего рядом подходит ${f.target.name}.`, `Рецептор ${num(f.receptor, 2)}, цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Подходящих клеток рядом нет.", `Рецептор ${num(f.receptor, 2)}, хозяев рядом нет.`])),
     broken: ["Если ножки не подходят к стенке клетки, заражения почти не бывает.", "Несовпадение рецептора и аллеля стенки резко снижает адсорбцию."],
     from: "model",
   },
@@ -221,13 +222,13 @@ const CARDS: Record<ThingPart, Card> = {
   },
   spikes: {
     what: ["Шипы торчат из оболочки. Ими вирус цепляется за подходящую клетку.", "Гликопротеины: связывают рецептор клетки и запускают слияние мембран."],
-    now: (f) => (f.kind === "particle" ? [`Шипы подходят только одному виду клеток крови.`, `Тропизм: ${f.virus}.`] : null) ?? forVirus((f) => (f.target ? [`Лучше всего рядом подходит ${f.target.name}.`, `Рецептор ${f.receptor.toFixed(2)}, цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Подходящих клеток рядом нет.", `Рецептор ${f.receptor.toFixed(2)}, хозяина в радиусе ${HOST_REACH} нет.`]))(f),
+    now: (f) => (f.kind === "particle" ? [`Шипы подходят только одному виду клеток крови.`, `Тропизм: ${f.virus}.`] : null) ?? forVirus((f) => (f.target ? [`Лучше всего рядом подходит ${f.target.name}.`, `Рецептор ${num(f.receptor, 2)}, цель ${f.target.name}, P ${pct(f.target.chance)} за 1 с.`] : ["Подходящих клеток рядом нет.", `Рецептор ${num(f.receptor, 2)}, хозяина в радиусе ${HOST_REACH} нет.`]))(f),
     broken: ["Без шипов вирус не узнаёт клетку и проплывает мимо.", "Без связывания с рецептором вход невозможен."],
     from: "model",
   },
   viralEnvelope: {
     what: ["Кусок оболочки прежней клетки. Вирус надел его, когда выходил.", "Бислой, взятый у клетки при отпочковывании."],
-    now: forVirus((f) => [`Плавает уже ${secs(f.age)}. Каждую секунду может распасться.`, `Возраст ${f.age.toFixed(1)} с, распад ${(f.loss * 100).toFixed(1)} % за 1 с.`]),
+    now: forVirus((f) => [`Плавает уже ${secs(f.age)}. Каждую секунду может распасться.`, `Возраст ${num(f.age, 1)} с, распад ${num(f.loss * 100, 1)} % за 1 с.`]),
     broken: ["Мыло растворяет жир, и вирус распадается. Поэтому мы моем руки.", "Детергент разрушает оболочку, частица теряет инфекционность."],
     from: "book",
   },
@@ -238,7 +239,7 @@ const CARDS: Record<ThingPart, Card> = {
   },
   viralGenome: {
     what: ["Короткая инструкция, как делать новые вирусы. На ней сидят белки.", "Геном в комплексе с белком. Тип нуклеиновой кислоты модель не задаёт."],
-    now: forVirus((f) => [`Из живой клетки выйдет около ${f.burst} новых вирусов.`, `Выход ≈ ${f.burst} почкованием, латентный период ${f.latent.toFixed(1)} с.`]),
+    now: forVirus((f) => [`Из живой клетки выйдет около ${f.burst} новых вирусов.`, `Выход ≈ ${f.burst} почкованием, латентный период ${num(f.latent, 1)} с.`]),
     broken: ["Без неё это пустая коробка: клетка останется здоровой.", "Без генома репродукции нет."],
     from: "model",
   },
@@ -250,7 +251,7 @@ const CARDS: Record<ThingPart, Card> = {
   },
   giantShell: {
     what: ["Прочная коробка из белка. Она больше некоторых бактерий.", "Икосаэдрический капсид из тысяч капсомеров, до 0,5 мкм."],
-    now: forVirus((f) => [`Плавает уже ${secs(f.age)}. Он прочный и распадается редко.`, `Возраст ${f.age.toFixed(1)} с, распад ${(f.loss * 100).toFixed(1)} % за 1 с.`]),
+    now: forVirus((f) => [`Плавает уже ${secs(f.age)}. Он прочный и распадается редко.`, `Возраст ${num(f.age, 1)} с, распад ${num(f.loss * 100, 1)} % за 1 с.`]),
     broken: ["Вирус распадётся и уже никого не заразит.", "Частица теряет инфекционность."],
     from: "model",
   },
@@ -266,7 +267,7 @@ const CARDS: Record<ThingPart, Card> = {
   },
   giantGenome: {
     what: ["Инструкция длиной с бактериальную. Рядом уложены готовые белки.", "Двухцепочечная ДНК, порядка тысячи генов, с набором белков транскрипции."],
-    now: forVirus((f) => [`Через ${secs(f.latent)} клетка лопнет и выпустит около ${f.burst} новых.`, `Латентный период ${f.latent.toFixed(1)} с, выход ≈ ${f.burst} при лизисе.`]),
+    now: forVirus((f) => [`Через ${secs(f.latent)} клетка лопнет и выпустит около ${f.burst} новых.`, `Латентный период ${num(f.latent, 1)} с, выход ≈ ${f.burst} при лизисе.`]),
     broken: ["Без неё это пустая коробка: клетка его просто съест.", "Без генома репродукции нет."],
     from: "model",
   },
