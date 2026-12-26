@@ -1443,10 +1443,12 @@ export class World {
       height,
     );
     const hereUv = this.chemicals.coords(o.x, o.y, o.z, CX, CY, foot, height);
-    const ahead = this.chemicals.sampleAt(aheadUv.u, aheadUv.v, aheadUv.w);
-    const here = this.chemicals.sampleAt(hereUv.u, hereUv.v, hereUv.w);
+    // only food and air steer a cell; `sampleAt` would read every field and work out pH as well
+    const aheadDoc = this.chemicals.doc.sample(aheadUv.u, aheadUv.v, aheadUv.w);
+    const aheadOxygen = this.chemicals.oxygen.sample(aheadUv.u, aheadUv.v, aheadUv.w);
+    const hereOxygen = this.chemicals.oxygen.sample(hereUv.u, hereUv.v, hereUv.w);
     const seekDoc = o.photo < 0.55 || o.scavenge + o.filter + o.graze > 0.45;
-    const doc = taxisStep(ahead.doc, o.cue, seekDoc);
+    const doc = taxisStep(aheadDoc, o.cue, seekDoc);
     o.cue = doc.nextMemory;
     let x = 0;
     let y = 0;
@@ -1457,7 +1459,7 @@ export class World {
     }
     const style = oxygenStyle(o);
     const score = (ox: number) => (style === "anaerobe" ? -ox : style === "microaerophile" ? -Math.abs(ox - 0.35) : ox);
-    const air = taxisStep(score(ahead.oxygen), score(here.oxygen), true);
+    const air = taxisStep(score(aheadOxygen), score(hereOxygen), true);
     if (simRandom() < air.tumble * dt * 0.8) o.wander += (simRandom() < 0.5 ? -1 : 1) * (0.6 + simRandom());
     else if (air.bias > 0.04) {
       x += Math.cos(heading) * air.bias * 0.45;
@@ -1986,8 +1988,9 @@ export class World {
       const east = this.tensionAt(x + step, y, radial);
       const north = this.tensionAt(x, y + step, radial);
       const share = z <= 0 ? 0.35 : 1;
-      ax += marangoniVelocity(here, east, this.viscosityNow()) * share;
-      ay += marangoniVelocity(here, north, this.viscosityNow()) * share;
+      const viscosity = this.viscosityNow();
+      ax += marangoniVelocity(here, east, viscosity) * share;
+      ay += marangoniVelocity(here, north, viscosity) * share;
     }
     const slope = slopeDrift(this.incline, this.inclineAz, mob);
     ax += slope.x;

@@ -138,9 +138,11 @@ export class ScalarField {
   /** Same increment on every cell. This changes the mean by `delta`. */
   addUniform(delta: number) {
     if (delta === 0) return;
-    for (let i = 0; i < this.values.length; i++) {
-      const next = (this.values[i] ?? 0) + delta;
-      this.values[i] = next > 0 ? next : 0;
+    const values = this.values;
+    const n = values.length;
+    for (let i = 0; i < n; i++) {
+      const next = values[i]! + delta;
+      values[i] = next > 0 ? next : 0;
     }
     this.touch();
   }

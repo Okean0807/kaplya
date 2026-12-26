@@ -26,6 +26,9 @@ export type BenchRow = {
   fps5: number;
   drawCalls: number;
   triangles: number;
+  /** Median processor time of a frame, ms: steps of the model, and preparing the picture. The work of the GPU is not in it. */
+  stepMs: number;
+  drawMs: number;
 };
 
 export type BenchResult = {
@@ -110,6 +113,9 @@ export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Prom
     if (opts.signal?.cancelled) break;
     const dts: number[] = [];
     let started = 0;
+    let warm = false;
+    const steps: number[] = [];
+    const draws: number[] = [];
     const view = mountView3D(host, world, {
       quality: level,
       getTool: () => "watch",
@@ -120,7 +126,13 @@ export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Prom
       onFrame: (dt) => {
         const now = performance.now();
         if (started === 0) started = now;
-        if ((now - started) / 1000 >= warmup && dt > 0 && dt < 1000) dts.push(dt);
+        warm = (now - started) / 1000 >= warmup;
+        if (warm && dt > 0 && dt < 1000) dts.push(dt);
+      },
+      onWork: (step, draw) => {
+        if (!warm) return;
+        steps.push(step);
+        draws.push(draw);
       },
     });
     try {
@@ -145,7 +157,8 @@ export async function runBench(host: HTMLElement, opts: BenchOptions = {}): Prom
       });
       const st = view.state();
       const sum = summarise(dts);
-      result.rows.push({ level, cells: world.living(), frames: dts.length, seconds, fpsAvg: sum.fpsAvg, fps5: sum.fps5, drawCalls: st.drawCalls, triangles: st.triangles });
+      // the median: a single pause to build a shader must not hide the usual frame
+      result.rows.push({ level, cells: world.living(), frames: dts.length, seconds, fpsAvg: sum.fpsAvg, fps5: sum.fps5, drawCalls: st.drawCalls, triangles: st.triangles, stepMs: percentile(steps, 0.5), drawMs: percentile(draws, 0.5) });
     } finally {
       view.dispose();
     }
@@ -158,11 +171,12 @@ export function formatBench(r: BenchResult): string {
   const lines = [
     `Капля, тест FPS (3D). GPU: ${r.gpu}`,
     `Разрешение: ${r.resolution}, devicePixelRatio ${r.pixelRatio}`,
-    `Мир: seed ${r.seed}, ~${BENCH_CELLS} клеток${r.scene === "blood" ? " крови (плазма)" : ""}; эффекты по умолчанию`,
-    "качество | клеток | FPS ср. | FPS 5% | draw calls | треугольники",
+    `Сцена: ${r.scene === "blood" ? "капля крови" : "водная капля"}`,
+    `Мир: seed ${r.seed}, ~${BENCH_CELLS} клеток; эффекты по умолчанию`,
+    "качество | клеток | FPS ср. | FPS 5% | модель, мс | рисование, мс | draw calls | треугольники",
   ];
   for (const row of r.rows) {
-    lines.push(`${row.level} | ${row.cells} | ${row.fpsAvg.toFixed(1)} | ${row.fps5.toFixed(1)} | ${row.drawCalls} | ${row.triangles}`);
+    lines.push(`${row.level} | ${row.cells} | ${row.fpsAvg.toFixed(1)} | ${row.fps5.toFixed(1)} | ${row.stepMs.toFixed(1)} | ${row.drawMs.toFixed(1)} | ${row.drawCalls} | ${row.triangles}`);
   }
   lines.push(`UA: ${r.userAgent}`);
   return lines.join("\n");

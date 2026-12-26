@@ -17,6 +17,8 @@ export type EcoBody = {
 
 /** Data-style score. Callers should not grow a private if/else for diet. */
 export function biteScore(predator: EcoBody, prey: EcoBody): number {
+  // no mouth for either diet: every branch below needs one of the two, so the score is zero
+  if (predator.graze <= 0.22 && predator.hunt <= 0.28) return 0;
   const herbOk = prey.photo >= 0.45 && predator.graze > 0.22 && prey.radius <= predator.radius * 1.45;
   const animal = prey.photo < 0.45;
   const sizeOk = prey.radius < predator.radius * (0.7 + predator.hunt * 0.45) && prey.radius < predator.radius * 1.08;

@@ -111,7 +111,11 @@ export function tickParcels(w: World, dt: number) {
       for (const parcel of w.parcels) {
         if (parcel.life <= 0) continue;
         const reach = o.radius + (parcel.kind === "phage" ? 7 : 5);
-        if (Math.hypot(parcel.x - o.x, parcel.y - o.y) > reach) continue;
+        const dx = parcel.x - o.x;
+        const dy = parcel.y - o.y;
+        // the exact distance is slow: skip it when the parcel is out of reach by a safe margin
+        if (dx * dx + dy * dy > reach * reach * 1.01) continue;
+        if (Math.hypot(dx, dy) > reach) continue;
         if (tryUptake(w, o, parcel, dt)) {
           parcel.life = 0;
           break;

@@ -974,6 +974,7 @@ export function asEco(o: Organism): EcoBody {
 }
 
 export function edibility(a: Organism, b: Organism) {
-  return biteScore(asEco(a), asEco(b));
+  // an organism already has every field of EcoBody: no copies, this runs for each pair of neighbours
+  return biteScore(a, b);
 }
 
