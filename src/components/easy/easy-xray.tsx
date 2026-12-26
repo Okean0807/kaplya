@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import type { CutState } from "@/ui/surgery";
 import { partName, type PartId } from "@/ui/xray-parts";
@@ -47,6 +47,16 @@ export function EasyXrayParts({
   onCut?: (p: PartId) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLUListElement>(null);
+  // on a phone the parts are one row that slides: the chosen one, also when it was touched in the cell itself, comes to the middle
+  useEffect(() => {
+    const ul = row.current;
+    const li = ul?.querySelector('[aria-pressed="true"]')?.parentElement;
+    if (!ul || !li || ul.scrollWidth <= ul.clientWidth) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const by = li.getBoundingClientRect().left + li.offsetWidth / 2 - ul.getBoundingClientRect().left - ul.clientWidth / 2;
+    ul.scrollBy({ left: by, behavior: calm ? "auto" : "smooth" });
+  }, [part]);
   if (parts.length === 0) return null;
   return (
     <section aria-label="Части клетки" className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col gap-2">
@@ -76,14 +86,14 @@ export function EasyXrayParts({
           </div>
         </div>
       ) : null}
-      <ul className="flex flex-wrap justify-center gap-1.5 max-sm:max-h-[5.75rem] max-sm:overflow-y-auto" aria-label="Части на рисунке">
+      <ul ref={row} className="kaplya-parts flex gap-1.5 sm:flex-wrap sm:justify-center" aria-label="Части на рисунке">
         {parts.map((id) => (
-          <li key={id}>
+          <li key={id} className="shrink-0">
             <button
               type="button"
               aria-pressed={part === id}
               onClick={() => onPart(part === id ? null : id)}
-              className={`kaplya-chip h-10 rounded-full px-3 text-xs font-semibold ${part === id ? "bg-biolume text-biolume-ink" : "bg-[#1d566a]/95 text-white"} ${lost.includes(id) ? "line-through opacity-70" : ""}`}
+              className={`kaplya-chip h-10 whitespace-nowrap rounded-full px-3 text-xs font-semibold ${part === id ? "bg-biolume text-biolume-ink" : "bg-[#1d566a]/95 text-white"} ${lost.includes(id) ? "line-through opacity-70" : ""}`}
               aria-label={lost.includes(id) ? `${partName(id, false)}, удалено` : undefined}
             >
               {partName(id, false)}

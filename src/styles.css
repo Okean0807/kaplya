@@ -326,3 +326,18 @@
     animation: none;
   }
 }
+
+/* Parts of an opened cell on a phone: one row that slides sideways and fades at the edges, so no chip is cut from above or below. */
+@media (max-width: 639.98px) {
+  .kaplya-parts {
+    justify-content: safe center;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 0.25rem 1.25rem;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, #000 1.25rem calc(100% - 1.25rem), transparent);
+  }
+  .kaplya-parts::-webkit-scrollbar {
+    display: none;
+  }
+}
