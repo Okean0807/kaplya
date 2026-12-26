@@ -1,6 +1,6 @@
-import { CX, CY, roleOf, WORLD, type Organism, type World } from "@/sim/world";
+import { CX, CY, REAL_PACE, roleOf, WORLD, type Organism, type World } from "@/sim/world";
 import { isBloodForm, type BloodForm } from "@/sim/world/species22";
-import { advancePond } from "@/sim/perf/clock";
+import { advancePond, SIM_QUANTUM } from "@/sim/perf/clock";
 import { rampRgb, substanceByView } from "@/sim/chemistry/substances";
 import { paintThisFrame, visualLod } from "@/sim/perf/lod";
 import { UM_PER_WORLD } from "@/sim/physics/units";
@@ -19,6 +19,11 @@ import {
 } from "@/view3d/substrate-visuals";
 import { dropFx, type Ambience } from "@/ui/drop-fx";
 import { paintFx } from "@/ui/fx-paint";
+import { ACT_MS, cellActs } from "@/ui/cell-acts";
+import { paintOver, paintUnder, type Spot } from "@/ui/acts-paint";
+import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
+import { cellHand } from "@/ui/cell-hand";
+import { fpsMeter } from "@/ui/fps-meter";
 import type { CursorPreview2D } from "@/ui/tool-preview";
 
 /** `tight`: the drop fills the free part of the screen, without the wide margin of the science view. */
@@ -51,6 +56,10 @@ const lens = {
   reticle: false,
   umPerPixel: 0,
   cursor: null as CursorPreview2D | null,
+  /** Frames of one model step, by the size of the crowd: 1, 2 or 3. */
+  stride: 1,
+  /** Clock of the bonds between cells; it stands with the drop. */
+  clock: 0,
 };
 
 const order: Organism[] = [];
@@ -60,14 +69,36 @@ const shown = new Map<number, Shown>();
 /** Shown place of a cell: the picture softens the sudden pushes of the model. */
 export const placeOf = (o: Organism): { x: number; y: number } => shown.get(o.id) ?? o;
 
-function recordShown(world: World, dt: number) {
-  glide.begin(world.time, dt);
+/** `ahead`: model time that the picture is ahead of the last step, see `crowdStride`. */
+function recordShown(world: World, dt: number, ahead: number, now: number) {
+  glide.begin(world.time + ahead, dt);
   if (shown.size > world.orgs.length * 2 + 64) shown.clear();
   for (const o of world.orgs) {
     if (o.dead) continue;
     let p = shown.get(o.id);
     if (!p) shown.set(o.id, (p = { x: 0, y: 0, z: 0 }));
-    glide.show(o.id, o.x, o.y, 0, o.radius, p);
+    if (cellHand.id === o.id) {
+      // the finger is the place: a softened move would lag behind it
+      glide.forget(o.id);
+      p.x = o.x;
+      p.y = o.y;
+    } else glide.show(o.id, o.x + o.vx * ahead, o.y + o.vy * ahead, 0, o.radius, p);
+  }
+  if (reduceMotion) return;
+  // two new halves come out of one place and part softly
+  for (const e of cellActs.acts) {
+    if (e.kind !== "birth") continue;
+    const k = (now - e.at) / (ACT_MS.birth * 0.6);
+    const a = shown.get(e.a);
+    const b = shown.get(e.b);
+    if (k >= 1 || !a || !b) continue;
+    const pull = 0.72 * (1 - Math.max(0, k)) ** 2;
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    for (const p of [a, b]) {
+      p.x += (mx - p.x) * pull;
+      p.y += (my - p.y) * pull;
+    }
   }
 }
 const bubbles: { a: number; s: number; p: number; r: number }[] = Array.from({ length: 7 }, (_, i) => ({
@@ -178,7 +209,9 @@ function layout(canvas: HTMLCanvasElement, wanted: Insets) {
   const cssW = canvas.clientWidth;
   const cssH = canvas.clientHeight;
   if (cssW < 2 || cssH < 2) return null;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // many small cells on a small screen: a slightly softer picture instead of heat
+  const most = lens.stride >= 3 && cssW < 900 ? 1.5 : 2;
+  const dpr = Math.min(most, window.devicePixelRatio || 1);
   const availH = Math.max(120, cssH - insets.top - insets.bottom);
   const fit = (Math.min(cssW, availH) / lens.span) * 0.98;
   const scaleCss = fit * lens.zoom;
@@ -378,29 +411,69 @@ export function bindCanvas(
   glide.reset();
   shown.clear();
 
+  cellActs.clear();
+
   let raf = 0;
   let last = performance.now();
   let acc = 0;
   let frameN = 0;
+  /** Time of the frames that wait for the next step of a crowd. */
+  let waiting = 0;
+  let waited = 0;
+  const pace = new FramePace();
+  const rest = new StillWatch();
 
   const frame = (now: number) => {
+    raf = requestAnimationFrame(frame);
+    if (!pace.ready(now)) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
-    const tick = advancePond(world, dt, acc, world.performanceMode);
-    acc = tick.acc;
+    const still = world.paused || world.experimentHold;
+    lens.stride = crowdStride(world.orgs.length, lens.stride);
+    waiting = still ? 0 : waiting + dt;
+    waited++;
+    const pending = waiting * world.speed * REAL_PACE;
+    // the longer step never goes above the usual quantum, so a fast drop is stepped on every frame
+    if (!still && (waited >= lens.stride || pending + dt * world.speed * REAL_PACE > SIM_QUANTUM || world.performanceMode !== "full")) {
+      const tick = advancePond(world, waiting, acc, world.performanceMode);
+      acc = tick.acc;
+      world.noteFrame(dt * 1000, tick.steps);
+      waiting = 0;
+      waited = 0;
+    }
     frameN++;
-    world.noteFrame(dt * 1000, tick.steps);
-    if (paintThisFrame(world.performanceMode, frameN)) paint(canvas, world, getInsets(), dt);
-    raf = requestAnimationFrame(frame);
+    fpsMeter.frame(now, still);
+    if (!paintThisFrame(world.performanceMode, frameN)) return;
+    const insets = getInsets();
+    dropFx.still = still;
+    easeView(canvas, world, insets, dt);
+    if (still && !rest.needs(stillKey(canvas, world), now, dropFx.busy(now) || cellActs.busy(now) || cellHand.id !== null)) return;
+    paint(canvas, world, insets, dt, waiting * world.speed * REAL_PACE);
   };
 
-  paint(canvas, world, getInsets(), 1 / 60);
+  easeView(canvas, world, getInsets(), 1 / 60);
+  paint(canvas, world, getInsets(), 1 / 60, 0);
   raf = requestAnimationFrame(frame);
   return () => {
     cancelAnimationFrame(raf);
     motionQuery?.removeEventListener?.("change", onMotionChange);
     canvas.style.filter = "";
+    dropFx.still = false;
+    cellActs.clear();
   };
+}
+
+/** Everything that a still picture depends on: the look, the choice of the person and the weather that they can change. */
+function stillKey(canvas: HTMLCanvasElement, w: World): string {
+  const r = (v: number) => Math.round(v * 100);
+  const chosen = w.selectedId === null ? null : w.find(w.selectedId);
+  return [
+    r(lens.zoom * 10), Math.round(lens.focusX * 5), Math.round(lens.focusY * 5), Math.round(lens.span), Math.round(lens.top), Math.round(lens.bottom), canvas.clientWidth, canvas.clientHeight, lens.mode, lens.reticle,
+    lens.cursor ? JSON.stringify(lens.cursor) : "", w.selectedId, w.highlightLineage, w.mateId, w.fieldView, w.substrate, w.weather, w.season,
+    w.orgs.length, w.motes.length, w.nectar.length, w.spores.length, w.toxins.length, w.sparks.length, w.parcels.length, w.microbes.phages.length, r(w.time),
+    r(w.temp), r(w.lightPower), r(w.light.x), r(w.light.y), r(w.salt), r(w.organic), r(w.silt), r(w.volume),
+    chosen ? [r(chosen.x), r(chosen.y), r(chosen.radius), chosen.favored, chosen.dormant].join() : "",
+  ].join("|");
 }
 
 function drawCursorPreview(ctx: CanvasRenderingContext2D, world: World) {
@@ -564,11 +637,16 @@ function drawReticle(ctx: CanvasRenderingContext2D, bw: number, bh: number) {
   ctx.restore();
 }
 
-function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 / 60) {
-  recordShown(world, dt);
+function easeView(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: number) {
   lens.tight = insets.tight === true;
   easeInsets(canvas, insets, dt);
   easeCamera(world, dt);
+}
+
+function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: number, ahead: number) {
+  const now = performance.now();
+  cellActs.look(world, now);
+  recordShown(world, dt, ahead, now);
   const box = layout(canvas, insets);
   if (!box) return;
   lens.umPerPixel = umPerPixel2D(view.scale / view.dpr, UM_PER_WORLD);
@@ -586,21 +664,11 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 /
   if (canvas.style.filter !== nextFilter) canvas.style.filter = nextFilter;
 
   // the microscope modes have light of their own, so the weather is painted only in the usual view
-  const now = performance.now();
   dropFx.reduced = reduceMotion;
   const amb = md.bg ? null : dropFx.ambience(world, now);
   const [skyNear, skyFar] = md.bg ?? skyColors(world);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const bg = ctx.createRadialGradient(bw * 0.5, bh * 0.42, bw * 0.08, bw * 0.5, bh * 0.55, bw * 0.78);
-  bg.addColorStop(0, skyNear);
-  bg.addColorStop(1, skyFar);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, bw, bh);
-  if (subStyle.stageFill) {
-    ctx.fillStyle = subStyle.stageFill;
-    ctx.fillRect(0, 0, bw, bh);
-  }
-  if (amb) drawSkyMood(ctx, amb, bw, bh);
+  ctx.drawImage(skyLayer(skyNear, skyFar, subStyle.stageFill, amb, bw, bh), 0, 0, bw, bh);
 
   ctx.setTransform(view.scale, 0, 0, view.scale, view.ox, view.oy);
   const wobble = dropFx.wobble(now);
@@ -610,14 +678,13 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt = 1 /
     ctx.translate(-CX, -CY);
   }
   drawRings(ctx, world);
-  drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode), amb);
+  drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode), amb, now);
   if (amb) {
     drawRimMood(ctx, world, amb);
     drawFx(ctx, world, amb, now);
   }
   drawCursorPreview(ctx, world);
   drawOutside(ctx, world);
-  drawLabels(ctx, world, box.cssW, box.cssH);
   drawReticle(ctx, bw, bh);
   drawCursorLabel(ctx, bw, bh);
 }
@@ -683,150 +750,6 @@ function fieldColor(kind: string, t: number) {
   return `rgba(${Math.round(180 + 40 * t)}, ${Math.round(120 + 80 * t)}, ${Math.round(40)}, ${a})`;
 }
 
-function drawLabels(ctx: CanvasRenderingContext2D, world: World, cssW: number, cssH: number) {
-  type Mark = { x: number; y: number; text: string; hue: number; primary: boolean };
-  const marks: Mark[] = [];
-  const skip = new Set<number>();
-  const named = (id: number) => world.lineageName(id);
-
-  const pushOn = (o: Organism, text: string, primary: boolean) => {
-    if (!text) return;
-    marks.push({ ...placeOf(o), text, hue: o.hue, primary });
-  };
-
-  for (const o of world.orgs) {
-    if (o.dead) continue;
-    if (o.id === world.selectedId) {
-      pushOn(o, named(o.lineage), true);
-      skip.add(o.lineage);
-    } else if (o.id === world.mateId) {
-      pushOn(o, named(o.lineage), true);
-      skip.add(o.lineage);
-    }
-  }
-
-  if (world.highlightLineage != null && !skip.has(world.highlightLineage)) {
-    let sx = 0;
-    let sy = 0;
-    let n = 0;
-    let anchor: Organism | null = null;
-    let best = Infinity;
-    for (const o of world.orgs) {
-      if (o.dead || o.lineage !== world.highlightLineage) continue;
-      sx += placeOf(o).x;
-      sy += placeOf(o).y;
-      n++;
-    }
-    if (n > 0) {
-      const cx = sx / n;
-      const cy = sy / n;
-      for (const o of world.orgs) {
-        if (o.dead || o.lineage !== world.highlightLineage) continue;
-        const at = placeOf(o);
-        const d = (at.x - cx) ** 2 + (at.y - cy) ** 2;
-        if (d < best) {
-          best = d;
-          anchor = o;
-        }
-      }
-      const name = named(world.highlightLineage);
-      if (anchor && name) {
-        marks.push({
-          ...placeOf(anchor),
-          text: n > 1 ? `${name} · ${n}` : name,
-          hue: anchor.hue,
-          primary: true,
-        });
-        skip.add(world.highlightLineage);
-      }
-    }
-  }
-
-  const zoomed = lens.zoom >= 1.45;
-  const groups: { x: number; y: number; hue: number; text: string; n: number }[] = [];
-  const acc = new Map<number, { x: number; y: number; n: number; hue: number }>();
-  for (const o of world.orgs) {
-    if (o.dead || skip.has(o.lineage)) continue;
-    const g = acc.get(o.lineage);
-    const at = placeOf(o);
-    if (g) {
-      g.x += at.x;
-      g.y += at.y;
-      g.n++;
-    } else acc.set(o.lineage, { x: at.x, y: at.y, n: 1, hue: o.hue });
-  }
-  for (const [id, g] of acc) {
-    if (g.n < (zoomed ? 2 : 4)) continue;
-    const name = named(id);
-    if (!name) continue;
-    const cx = g.x / g.n;
-    const cy = g.y / g.n;
-    let ax = cx;
-    let ay = cy;
-    let best = Infinity;
-    for (const o of world.orgs) {
-      if (o.dead || o.lineage !== id) continue;
-      const at = placeOf(o);
-      const d = (at.x - cx) ** 2 + (at.y - cy) ** 2;
-      if (d < best) {
-        best = d;
-        ax = at.x;
-        ay = at.y;
-      }
-    }
-    groups.push({ x: ax, y: ay, hue: g.hue, text: name, n: g.n });
-  }
-  groups.sort((a, b) => b.n - a.n);
-  const cap = zoomed ? 8 : 5;
-  for (const g of groups) {
-    if (marks.length >= cap) break;
-    marks.push({ x: g.x, y: g.y, text: g.text, hue: g.hue, primary: false });
-  }
-
-  const dpr = view.dpr;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.font = `600 ${12 * dpr}px Outfit, system-ui, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const placed: { x: number; y: number }[] = [];
-  const minDist = 52 * dpr;
-  const edge = 8 * dpr;
-  for (const mark of marks) {
-    const sx = mark.x * view.scale + view.ox;
-    let sy = mark.y * view.scale + view.oy - (mark.primary ? 18 : 14) * dpr;
-    if (sx < edge || sy < view.padTop + edge || sx > cssW * dpr - edge || sy > cssH * dpr - view.padBottom - edge) {
-      continue;
-    }
-    let crowded = false;
-    for (const p of placed) {
-      if ((p.x - sx) ** 2 + (p.y - sy) ** 2 < minDist * minDist) crowded = true;
-    }
-    if (crowded && !mark.primary) continue;
-    if (crowded) sy -= 18 * dpr;
-    placed.push({ x: sx, y: sy });
-
-    const width = ctx.measureText(mark.text).width;
-    const dot = 3.1 * dpr;
-    const gap = 5 * dpr;
-    const padX = 7 * dpr;
-    const h = 18 * dpr;
-    const total = width + gap + dot * 2;
-    const left = sx - total / 2 - padX;
-    ctx.beginPath();
-    ctx.roundRect(left, sy - h / 2, total + padX * 2, h, h / 2);
-    ctx.fillStyle = mark.primary ? "rgba(7, 20, 28, 0.84)" : "rgba(7, 20, 28, 0.66)";
-    ctx.fill();
-    ctx.fillStyle = hsl(mark.hue, 72, 68);
-    ctx.beginPath();
-    ctx.arc(left + padX + dot, sy, dot, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#d7f4ff";
-    ctx.fillText(mark.text, left + padX + dot * 2 + gap + width / 2, sy);
-  }
-  ctx.restore();
-}
-
 /** Night, bright sun, heat and frost behind the drop. */
 function drawSkyMood(ctx: CanvasRenderingContext2D, amb: Ambience, bw: number, bh: number) {
   if (amb.night > 0) {
@@ -840,6 +763,41 @@ function drawSkyMood(ctx: CanvasRenderingContext2D, amb: Ambience, bw: number, b
     ctx.fillStyle = sun;
     ctx.fillRect(0, 0, bw, bh);
   }
+}
+
+type Baked = { canvas: HTMLCanvasElement; key: string };
+const bakedSky: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
+const bakedWater: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
+
+/** Soft wide gradients are painted once into a small picture and then copied: they cost the most of a frame. */
+function baked(into: Baked, key: string, width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  if (into.key === key && into.canvas) return into.canvas;
+  into.canvas ??= document.createElement("canvas");
+  into.canvas.width = width;
+  into.canvas.height = height;
+  into.key = key;
+  draw(into.canvas.getContext("2d")!);
+  return into.canvas;
+}
+/** Small steps of a slow value, so that the picture is not repainted for a change that nobody sees. */
+const stepped = (v: number, size = 0.02) => Math.round(v / size) * size;
+
+function skyLayer(near: string, far: string, stage: string | null, amb: Ambience | null, bw: number, bh: number): HTMLCanvasElement {
+  const w = Math.max(1, Math.round(bw / 3));
+  const h = Math.max(1, Math.round(bh / 3));
+  const mood = amb ? { ...amb, night: stepped(amb.night, 0.01), sun: stepped(amb.sun, 0.01) } : null;
+  return baked(bakedSky, [w, h, near, far, stage, mood?.night, mood?.sun].join(), w, h, (g) => {
+    const bg = g.createRadialGradient(w * 0.5, h * 0.42, w * 0.08, w * 0.5, h * 0.55, w * 0.78);
+    bg.addColorStop(0, near);
+    bg.addColorStop(1, far);
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    if (stage) {
+      g.fillStyle = stage;
+      g.fillRect(0, 0, w, h);
+    }
+    if (mood) drawSkyMood(g, mood, w, h);
+  });
 }
 
 /** The light of heat and the rime of frost along the edge. Wide pale strokes stand for a blur, which is slow on a phone. */
@@ -1138,7 +1096,86 @@ function traceMembrane(ctx: CanvasRenderingContext2D, world: World) {
   ctx.closePath();
 }
 
-function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual", amb: Ambience | null = null) {
+/** Water, its tints and the beam of the lamp in one picture of the square around the drop. */
+function waterLayer(world: World, underlay: string | null, amb: Ambience | null, reach: number): HTMLCanvasElement {
+  const lightX = stepped(world.light.x, 3);
+  const lightY = stepped(world.light.y, 3);
+  const key = [reach, world.blood !== null, world.weather, underlay, stepped(world.silt), stepped(world.organic), stepped(world.salt), stepped(world.sediment, 0.01), stepped(world.volume, 0.01), stepped(world.lightPower), lightX, lightY, stepped(amb?.night ?? 0), stepped(amb?.warm ?? 0), stepped(amb?.frost ?? 0)].join();
+  const side = 512;
+  return baked(bakedWater, key, side, side, (ctx) => {
+    ctx.setTransform(side / (reach * 2), 0, 0, side / (reach * 2), side / 2 - (CX * side) / (reach * 2), side / 2 - (CY * side) / (reach * 2));
+    const cover = () => ctx.fillRect(CX - reach, CY - reach, reach * 2, reach * 2);
+    const [c0, c1, c2] = waterColors(world);
+    const water = ctx.createRadialGradient(CX - 40, CY - 80, 40, CX, CY, reach);
+    water.addColorStop(0, c0);
+    water.addColorStop(0.55, c1);
+    water.addColorStop(1, c2);
+    ctx.fillStyle = water;
+    cover();
+    if (underlay) {
+      ctx.fillStyle = underlay;
+      cover();
+    }
+    if (world.silt > 0.18) {
+      ctx.fillStyle = `rgba(150, 108, 52, ${world.silt * 0.24})`;
+      cover();
+    }
+    if (world.organic > 0.4) {
+      ctx.fillStyle = `rgba(90, 180, 80, ${(world.organic - 0.35) * 0.2})`;
+      cover();
+    }
+    if (world.salt > 0.45) {
+      ctx.fillStyle = `rgba(220, 236, 244, ${(world.salt - 0.4) * 0.14})`;
+      cover();
+    }
+    const wash =
+      world.weather === "rain"
+        ? "rgba(70, 150, 200, 0.1)"
+        : world.weather === "drought"
+          ? "rgba(176, 104, 36, 0.1)"
+          : world.weather === "frost" || world.weather === "snow"
+            ? "rgba(186, 226, 255, 0.12)"
+            : world.weather === "bloom"
+              ? "rgba(120, 190, 70, 0.07)"
+              : world.weather === "haze" || world.weather === "dust"
+                ? "rgba(150, 126, 60, 0.14)"
+                : null;
+    if (wash) {
+      ctx.fillStyle = wash;
+      cover();
+    }
+    if (world.sediment > 0.015) {
+      const rim = world.membraneRadius(Math.PI / 2);
+      ctx.fillStyle = `rgba(96, 68, 40, ${0.12 + world.sediment * 0.5})`;
+      ctx.beginPath();
+      ctx.ellipse(CX, CY + rim * 0.62, rim * 0.62, 14 + world.sediment * 36, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (amb && amb.night > 0) {
+      ctx.fillStyle = `rgba(18, 12, 88, ${amb.night * 0.58})`;
+      cover();
+    }
+    if (amb && amb.warm > 0) {
+      ctx.fillStyle = `rgba(226, 118, 30, ${amb.warm * 0.17})`;
+      cover();
+    }
+    if (amb && amb.frost > 0) {
+      ctx.fillStyle = `rgba(150, 214, 255, ${amb.frost * 0.2})`;
+      cover();
+    }
+    const beamR = (280 + world.lightPower * 40) * (0.75 + 0.18 * Math.min(world.volume, 2.6));
+    const beam = ctx.createRadialGradient(lightX, lightY, 8, lightX, lightY, beamR);
+    const glow = 0.16 + world.lightPower * 0.22;
+    beam.addColorStop(0, `rgba(255, 236, 196, ${glow})`);
+    beam.addColorStop(0.45, `rgba(120, 220, 210, ${glow * 0.35})`);
+    beam.addColorStop(1, "rgba(120, 220, 210, 0)");
+    ctx.fillStyle = beam;
+    cover();
+
+  });
+}
+
+function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual", amb: Ambience | null, now: number) {
   const t = reduceMotion ? 0 : world.time;
   const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
 
@@ -1153,76 +1190,9 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
   traceMembrane(ctx, world);
   ctx.clip();
 
-  const reach = world.membraneRadius(0) + 40;
-  const cover = () => ctx.fillRect(CX - reach, CY - reach, reach * 2, reach * 2);
-  const [c0, c1, c2] = waterColors(world);
-  const water = ctx.createRadialGradient(CX - 40, CY - 80, 40, CX, CY, reach);
-  water.addColorStop(0, c0);
-  water.addColorStop(0.55, c1);
-  water.addColorStop(1, c2);
-  ctx.fillStyle = water;
-  cover();
-  if (subStyle.underlayTint) {
-    ctx.fillStyle = subStyle.underlayTint;
-    cover();
-  }
-  if (world.silt > 0.18) {
-    ctx.fillStyle = `rgba(150, 108, 52, ${world.silt * 0.24})`;
-    cover();
-  }
-  if (world.organic > 0.4) {
-    ctx.fillStyle = `rgba(90, 180, 80, ${(world.organic - 0.35) * 0.2})`;
-    cover();
-  }
-  if (world.salt > 0.45) {
-    ctx.fillStyle = `rgba(220, 236, 244, ${(world.salt - 0.4) * 0.14})`;
-    cover();
-  }
-  const wash =
-    world.weather === "rain"
-      ? "rgba(70, 150, 200, 0.1)"
-      : world.weather === "drought"
-        ? "rgba(176, 104, 36, 0.1)"
-        : world.weather === "frost" || world.weather === "snow"
-          ? "rgba(186, 226, 255, 0.12)"
-          : world.weather === "bloom"
-            ? "rgba(120, 190, 70, 0.07)"
-            : world.weather === "haze" || world.weather === "dust"
-              ? "rgba(150, 126, 60, 0.14)"
-              : null;
-  if (wash) {
-    ctx.fillStyle = wash;
-    cover();
-  }
-  if (world.sediment > 0.015) {
-    const rim = world.membraneRadius(Math.PI / 2);
-    ctx.fillStyle = `rgba(96, 68, 40, ${0.12 + world.sediment * 0.5})`;
-    ctx.beginPath();
-    ctx.ellipse(CX, CY + rim * 0.62, rim * 0.62, 14 + world.sediment * 36, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (amb && amb.night > 0) {
-    ctx.fillStyle = `rgba(18, 12, 88, ${amb.night * 0.58})`;
-    cover();
-  }
-  if (amb && amb.warm > 0) {
-    ctx.fillStyle = `rgba(226, 118, 30, ${amb.warm * 0.17})`;
-    cover();
-  }
-  if (amb && amb.frost > 0) {
-    ctx.fillStyle = `rgba(150, 214, 255, ${amb.frost * 0.2})`;
-    cover();
-  }
+  const reach = stepped(world.membraneRadius(0) + 40, 4);
+  ctx.drawImage(waterLayer(world, subStyle.underlayTint, amb, reach), CX - reach, CY - reach, reach * 2, reach * 2);
   drawField(ctx, world);
-
-  const beamR = (280 + world.lightPower * 40) * (0.75 + 0.18 * Math.min(world.volume, 2.6));
-  const beam = ctx.createRadialGradient(world.light.x, world.light.y, 8, world.light.x, world.light.y, beamR);
-  const glow = 0.16 + world.lightPower * 0.22;
-  beam.addColorStop(0, `rgba(255, 236, 196, ${glow})`);
-  beam.addColorStop(0.45, `rgba(120, 220, 210, ${glow * 0.35})`);
-  beam.addColorStop(1, "rgba(120, 220, 210, 0)");
-  ctx.fillStyle = beam;
-  cover();
 
   ctx.strokeStyle = "rgba(190, 255, 246, 0.07)";
   ctx.lineWidth = 1.4;
@@ -1310,19 +1280,7 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
   } else {
     for (const o of world.orgs) if (!o.dead) order.push(o);
     order.sort((a, b) => a.radius - b.radius);
-    for (const o of order) drawBeing(ctx, world, o, t);
-  }
-
-  for (const pilus of world.pili) {
-    const k = pilus.life / pilus.max;
-    ctx.strokeStyle = hsl(pilus.hue, 75, 78, 0.25 + k * 0.65);
-    ctx.lineWidth = 1.1;
-    ctx.setLineDash([2.5, 3]);
-    ctx.beginPath();
-    ctx.moveTo(pilus.x1, pilus.y1);
-    ctx.lineTo(pilus.x2, pilus.y2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    drawCrowd(ctx, world, t, now);
   }
 
   for (const s of world.sparks) {
@@ -1506,29 +1464,13 @@ function bodyScale(): number {
   return lens.tight ? 1 + 0.75 * Math.min(1, Math.max(0, (3 - lens.zoom) / 2)) : 1;
 }
 
-function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: number) {
-  const role = roleOf(o);
-  const at = placeOf(o);
-  const pulse = 1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035);
-  const body = o.dormant ? 0.78 : 1;
+type Shape = Pick<Organism, "id" | "radius" | "hue" | "dormant" | "form" | "spore" | "school">;
 
-  if (o.host >= 0) {
-    ctx.strokeStyle = hsl(o.hue, 55, 76, 0.4);
-    ctx.lineWidth = 0.7;
-    ctx.beginPath();
-    ctx.moveTo(at.x, at.y);
-    ctx.lineTo(o.hostX, o.hostY);
-    ctx.stroke();
-  }
-
-  ctx.save();
-  ctx.translate(at.x, at.y);
-  const big = bodyScale();
-  ctx.scale(big, big);
-
+/** Halo and rings around a cell, in its own scale but not turned with it. */
+function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, halo: number) {
   // plasma cells are told apart by their outline, so they have no halo
-  if (!isBloodForm(o.form)) {
-    ctx.fillStyle = hsl(o.hue, 75, 62, o.dormant ? 0.08 : 0.16);
+  if (halo > 0.02 && !isBloodForm(o.form)) {
+    ctx.fillStyle = hsl(o.hue, 75, 62, (o.dormant ? 0.08 : 0.16) * halo);
     ctx.beginPath();
     ctx.arc(0, 0, o.radius * 2.15, 0, Math.PI * 2);
     ctx.fill();
@@ -1551,8 +1493,8 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
     ctx.setLineDash([]);
   }
 
-  if (o.attached) {
-    ctx.fillStyle = "rgba(120, 210, 170, 0.14)";
+  if (halo > 0.02 && o.attached) {
+    ctx.fillStyle = `rgba(120, 210, 170, ${0.14 * halo})`;
     ctx.beginPath();
     ctx.arc(0, 0, o.radius * 2.6, 0, Math.PI * 2);
     ctx.fill();
@@ -1573,6 +1515,55 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
     ctx.setLineDash([]);
   }
 
+  if (o.id === cellHand.id) {
+    ctx.strokeStyle = "rgba(255, 246, 190, 0.98)";
+    ctx.lineWidth = 1.6;
+    ctx.fillStyle = "rgba(255, 246, 190, 0.16)";
+    ctx.beginPath();
+    ctx.arc(0, 0, o.radius * 1.7 + 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (o.dash > 0) {
+    ctx.save();
+    ctx.rotate(o.angle);
+    ctx.strokeStyle = hsl(o.hue, 80, 76, 0.55);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-o.radius * 2.4, 0);
+    ctx.lineTo(-o.radius * 0.3, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/** A cell that is about to divide gets a waist; a yeast grows a bud on its side. `k` runs 0..1, `draw` paints one body. */
+function drawDividing(ctx: CanvasRenderingContext2D, o: Organism, k: number, draw: () => void) {
+  if (k <= 0) return draw();
+  const part = (x: number, y: number, scale: number) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    draw();
+    ctx.restore();
+  };
+  if (o.form === "yeast") {
+    const side = o.id * 1.7;
+    const far = o.radius * (0.9 + 0.35 * k);
+    draw();
+    part(Math.cos(side) * far, Math.sin(side) * far, 0.28 + 0.36 * k);
+    return;
+  }
+  const far = o.radius * 0.62 * k;
+  part(-far, 0, 1 - 0.2 * k);
+  part(far, 0, 1 - 0.2 * k);
+}
+
+const stageOf = (world: World, o: Organism): number | null => (o.form === "erythrocyte" ? (world.blood?.disease.parasites.get(o.id)?.stage ?? null) : null);
+
+/** The body itself around the origin, looking along x. `stage`: the parasite inside an erythrocyte. */
+function drawBody(ctx: CanvasRenderingContext2D, o: Shape, role: ReturnType<typeof roleOf>, stage: number | null, t: number) {
+  const pulse = 1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035);
   if (o.dormant) {
     ctx.strokeStyle = hsl(o.hue, 25, 82, 0.55);
     ctx.lineWidth = 0.9;
@@ -1580,26 +1571,13 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
     ctx.arc(0, 0, o.radius * 1.35, 0, Math.PI * 2);
     ctx.stroke();
   }
-
-  ctx.rotate(o.angle);
-  ctx.scale(body, body);
+  if (o.dormant) ctx.scale(0.78, 0.78);
   ctx.fillStyle = hsl(o.hue, 72, 58, 0.94);
   ctx.strokeStyle = hsl(o.hue, 40, 18, 0.35);
   ctx.lineWidth = 0.7;
 
-  if (o.dash > 0) {
-    ctx.strokeStyle = hsl(o.hue, 80, 76, 0.55);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-o.radius * 2.4, 0);
-    ctx.lineTo(-o.radius * 0.3, 0);
-    ctx.stroke();
-    ctx.strokeStyle = hsl(o.hue, 40, 18, 0.35);
-    ctx.lineWidth = 0.7;
-  }
-
   if (isBloodForm(o.form) && o.form !== "bacterium") {
-    drawBloodCell(ctx, world, o, o.form, t);
+    drawBloodCell(ctx, o, o.form, stage, t);
   } else if (role === "venom") {
     ctx.beginPath();
     ctx.ellipse(o.radius * 0.15, 0, o.radius * 0.95 * pulse, o.radius * 0.7 * pulse, 0, 0, Math.PI * 2);
@@ -1735,15 +1713,109 @@ function drawBeing(ctx: CanvasRenderingContext2D, world: World, o: Organism, t: 
       }
     }
   }
+}
 
-  ctx.restore();
+/** Ready pictures of bodies for a crowd: one for each kind, colour and size step. */
+const stamps = new Map<string, HTMLCanvasElement>();
+const STAMP_LIMIT = 256;
+/** Half width and half height of a body in its radii. A tight picture matters: every empty pixel of it is paid for as well. */
+const EXTENT: Partial<Record<string, readonly [number, number]>> = {
+  venom: [1.9, 1.05], filter: [1.36, 0.92], sip: [2, 0.5], hunt: [1.64, 0.6], graze: [1.65, 1.05], scavenge: [1.45, 1.2], latch: [1, 1],
+  erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08],
+};
+function extentOf(o: Organism, role: string): readonly [number, number] {
+  const [w, h] = EXTENT[o.form ?? ""] ?? EXTENT[role] ?? [1.22, 1.22];
+  // a resting cell is drawn smaller, inside a ring
+  return o.dormant ? [Math.max(1.42, w * 0.8), Math.max(1.42, h * 0.8)] : [w, h];
+}
+const STAMP_R = 12;
+
+function stampOf(world: World, o: Organism, px: number, half: readonly [number, number]): HTMLCanvasElement {
+  const role = roleOf(o);
+  const stage = stageOf(world, o);
+  const hue = Math.round((((o.hue % 360) + 360) % 360) / 10) * 10;
+  const size = px <= 14 ? 14 : px <= 24 ? 24 : 40;
+  const form = o.form ?? "";
+  // shapes that differ from cell to cell come in three variants
+  const variant = role === "venom" || role === "scavenge" || role === "graze" || o.spore > 0.55 || form === "macrophage" || form === "neutrophil" ? o.id % 3 : 0;
+  const key = `${form}|${role}|${hue}|${size}|${variant}|${o.dormant ? 1 : 0}${o.spore > 0.55 ? 1 : 0}${o.school > 0.55 ? 1 : 0}|${stage ?? ""}`;
+  let c = stamps.get(key);
+  if (c) return c;
+  if (stamps.size >= STAMP_LIMIT) stamps.clear();
+  c = document.createElement("canvas");
+  c.width = Math.ceil(size * half[0] * 2);
+  c.height = Math.ceil(size * half[1] * 2);
+  const g = c.getContext("2d")!;
+  g.setTransform(size / STAMP_R, 0, 0, size / STAMP_R, c.width / 2, c.height / 2);
+  drawBody(g, { id: variant, radius: STAMP_R, hue, dormant: o.dormant, form: o.form, spore: o.spore, school: o.school }, role, stage, 0);
+  stamps.set(key, c);
+  return c;
+}
+
+/** Border of a crowd in device pixels: a larger body is always drawn whole. */
+const STAMP_MAX_PX = 40;
+
+function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: number) {
+  const big = bodyScale();
+  const crowd = lens.stride >= 2;
+  const halo = Math.min(1, Math.max(0, (300 - order.length) / 150));
+  if (!dropFx.still) lens.clock = now;
+  const clock = reduceMotion ? 0 : lens.clock;
+  const spots = new Map<number, Spot>();
+  if (cellActs.acts.length + cellActs.bonds.length > 0) for (const o of order) spots.set(o.id, { ...placeOf(o), r: o.radius * big });
+  const at = (id: number) => spots.get(id) ?? null;
+  const px = view.dpr / view.scale;
+  // the part of the plane that is on the screen
+  const x0 = -view.ox / view.scale;
+  const y0 = -view.oy / view.scale;
+  const x1 = (ctx.canvas.width - view.ox) / view.scale;
+  const y1 = (ctx.canvas.height - view.oy) / view.scale;
+
+  paintUnder(ctx, cellActs.acts, cellActs.bonds, at, now, clock);
+  const one = (o: Organism) => {
+    const p = placeOf(o);
+    const reach = o.radius * big * 2.8 + 10;
+    if (p.x < x0 - reach || p.x > x1 + reach || p.y < y0 - reach || p.y > y1 + reach) return;
+    const own = o.id === world.selectedId || o.id === cellHand.id;
+    const r = o.radius * big * view.scale;
+    const k = cellActs.ripe.get(o.id) ?? 0;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(big, big);
+    drawMarks(ctx, world, o, halo);
+    ctx.rotate(o.angle);
+    if (crowd && !own && r <= STAMP_MAX_PX) {
+      const extent = extentOf(o, roleOf(o));
+      const stamp = stampOf(world, o, r, extent);
+      const scale = o.radius * (1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035));
+      const w = extent[0] * scale;
+      const h = extent[1] * scale;
+      drawDividing(ctx, o, k, () => ctx.drawImage(stamp, -w, -h, w * 2, h * 2));
+    } else {
+      const role = roleOf(o);
+      const stage = stageOf(world, o);
+      drawDividing(ctx, o, k, () => {
+        ctx.save();
+        drawBody(ctx, o, role, stage, t);
+        ctx.restore();
+      });
+    }
+    ctx.restore();
+  };
+  let held: Organism | null = null;
+  for (const o of order) {
+    if (o.id === cellHand.id) held = o;
+    else one(o);
+  }
+  paintOver(ctx, cellActs.acts, cellActs.bonds, at, now, clock, px);
+  if (held) one(held);
 }
 
 /**
  * Plasma cells of the flat view: schematic silhouettes told apart by kind. Drawing only: the parasite stage is
  * read from the model, and the picking radius stays `o.radius`.
  */
-function drawBloodCell(ctx: CanvasRenderingContext2D, world: World, o: Organism, form: Exclude<BloodForm, "bacterium">, t: number) {
+function drawBloodCell(ctx: CanvasRenderingContext2D, o: Shape, form: Exclude<BloodForm, "bacterium">, stage: number | null, t: number) {
   const r = o.radius;
   const disc = (x: number, y: number, radius: number, fill: string) => {
     ctx.fillStyle = fill;
@@ -1764,15 +1836,14 @@ function drawBloodCell(ctx: CanvasRenderingContext2D, world: World, o: Organism,
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.98, Math.PI * 1.08, Math.PI * 1.5);
     ctx.stroke();
-    const parasite = world.blood?.disease.parasites.get(o.id);
-    if (!parasite) return;
-    if (parasite.stage === 0) {
+    if (stage === null) return;
+    if (stage === 0) {
       ctx.strokeStyle = hsl(268, 85, 82, 0.95);
       ctx.lineWidth = Math.max(0.7, r * 0.14);
       ctx.beginPath();
       ctx.arc(r * 0.35, -r * 0.2, r * 0.26, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (parasite.stage === 1) {
+    } else if (stage === 1) {
       disc(r * 0.2, -r * 0.1, r * 0.6, hsl(268, 85, 82, 0.95));
       disc(r * 0.2, -r * 0.1, r * 0.48, hsl(268, 55, 42, 0.95));
       disc(r * 0.36, -r * 0.2, r * 0.14, "rgba(20, 8, 30, 0.9)");

@@ -65,6 +65,9 @@ export class DropFx {
   /** Signs over cells are only for the playful screen. */
   emotes: Emote[] = [];
   reduced = false;
+  /** The drop stands: glints and rain stand with it, so that no frame has to be painted for them. */
+  still = false;
+  private stoodAt = 0;
   private splashes: Splash[] = [];
   private shakeAt = Number.NEGATIVE_INFINITY;
   private rainAt = Number.NEGATIVE_INFINITY;
@@ -95,6 +98,11 @@ export class DropFx {
     this.emotes = [];
     this.shakeAt = this.rainAt = Number.NEGATIVE_INFINITY;
     this.easedAt = -1;
+  }
+
+  /** True while something that a person or the drop has just started is moving on the screen. */
+  busy(now: number): boolean {
+    return this.splashes.some((s) => now - s.at < SPLASH_MS[s.look]) || this.emotes.some((e) => now - e.at < EMOTE_MS) || now - this.shakeAt < SHAKE_MS * 1.6 || now - this.rainAt < RAIN_MS;
   }
 
   /** Follows the model softly, so that a switch does not blink. */
@@ -129,9 +137,11 @@ export class DropFx {
   /** Everything except the emotes. `radius` is the outline of the drop in world units. */
   sprites(amb: Ambience, now: number, radius: number): Sprite[] {
     const out: Sprite[] = [];
+    if (!this.still) this.stoodAt = now;
+    const calm = this.stoodAt;
     this.splashes = this.splashes.filter((s) => now - s.at < SPLASH_MS[s.look]);
     for (const s of this.splashes) this.splashSprites(s, now, out);
-    if (!this.reduced && (amb.rain || now - this.rainAt < RAIN_MS)) this.ripples(now, radius, out);
+    if (!this.reduced && (amb.rain || now - this.rainAt < RAIN_MS)) this.ripples(now - this.rainAt < RAIN_MS ? now : calm, radius, out);
     if (now - this.shakeAt < SHAKE_MS * 1.6 && !this.reduced) this.swirls(now, radius, out);
     const rime = Math.max(amb.salt, amb.frost);
     if (rime > 0.02) {
@@ -139,7 +149,7 @@ export class DropFx {
       const count = 46;
       for (let i = 0; i < count; i++) {
         const rim = ((i + scatter(i, 1) * 0.8) / count) * Math.PI * 2;
-        const glint = this.reduced ? 0.8 : 0.7 + 0.3 * Math.sin(now * 0.002 + i * 1.7);
+        const glint = this.reduced ? 0.8 : 0.7 + 0.3 * Math.sin(calm * 0.002 + i * 1.7);
         const inward = 0.975 - scatter(i, 2) * 0.045;
         out.push({
           shape: "crystal",

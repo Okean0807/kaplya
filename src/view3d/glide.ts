@@ -24,6 +24,11 @@ export class Glide {
     this.bodies.clear();
   }
 
+  /** The body is moved by the hand of the person: the next place is taken as it is. */
+  forget(id: number) {
+    this.bodies.delete(id);
+  }
+
   /** Call once a frame before `show`. A model time that goes back means another drop: nothing glides into it. */
   begin(modelTime: number, dt: number) {
     if (modelTime < this.modelTime) this.bodies.clear();

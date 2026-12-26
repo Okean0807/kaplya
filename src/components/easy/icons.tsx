@@ -87,6 +87,31 @@ const ART = {
       <path d="M5 11V5h6M21 5h6v6M27 21v6h-6M11 27H5v-6" fill="none" stroke="#fff" strokeWidth="2.4" />
     </>
   ),
+  split: (
+    <>
+      <path d="M10.5 8.5c3.4 0 3.8 3 5.5 3s2.1-3 5.5-3a7.5 7.5 0 0 1 0 15c-3.4 0-3.8-3-5.5-3s-2.1 3-5.5 3a7.5 7.5 0 0 1 0-15Z" fill="#8fd8a0" />
+      <circle cx="10.2" cy="16" r="2.6" fill="#2f7a34" stroke="none" />
+      <circle cx="21.8" cy="16" r="2.6" fill="#2f7a34" stroke="none" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M8 11h16l-1.4 15.5H9.4Z" fill="#dfe9ee" />
+      <path d="M6 10.5h20M13 10.5V7h6v3.5M13.5 15l.5 7M18.5 15l-.5 7" fill="none" />
+    </>
+  ),
+  ruler: (
+    <>
+      <circle cx="9.5" cy="20.5" r="4.2" fill="#9fe7ff" />
+      <circle cx="21" cy="13" r="8" fill="#5fc4e8" />
+    </>
+  ),
+  dash: (
+    <>
+      <ellipse cx="20.5" cy="16" rx="8" ry="6" fill="#ffb95e" />
+      <path d="M4 11h7M2.5 16h8M4 21h7" fill="none" stroke="#fff" strokeWidth="2.4" />
+    </>
+  ),
   heart: (
     <>
       <path d="M16 27C6 20 4 15 5.5 11 7.5 6 13.5 6.5 16 11c2.5-4.5 8.5-5 10.5 0C28 15 26 20 16 27Z" fill="#ff6b7d" />

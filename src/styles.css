@@ -105,6 +105,53 @@
   background: var(--color-biolume);
 }
 
+/* A dial of the cell card: a thin line to look at, a tall one to touch. */
+.kaplya-dial {
+  appearance: none;
+  height: 2.5rem;
+  width: 100%;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.kaplya-dial::-webkit-slider-runnable-track {
+  height: 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: linear-gradient(90deg, var(--tone) var(--share), rgba(5, 26, 34, 0.85) var(--share));
+}
+
+.kaplya-dial::-moz-range-track {
+  height: 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: linear-gradient(90deg, var(--tone) var(--share), rgba(5, 26, 34, 0.85) var(--share));
+}
+
+.kaplya-dial::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-top: -0.5rem;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  background: radial-gradient(circle at 35% 28%, #fff, var(--tone) 60%);
+}
+
+.kaplya-dial::-moz-range-thumb {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  background: radial-gradient(circle at 35% 28%, #fff, var(--tone) 60%);
+}
+
+.kaplya-dial:focus-visible {
+  outline: 2px solid var(--color-biolume);
+  border-radius: 999px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

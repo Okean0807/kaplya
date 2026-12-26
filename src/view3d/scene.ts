@@ -59,7 +59,9 @@ import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./q
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
 import { dropFx } from "../ui/drop-fx.ts";
 import { DropFxLayer } from "./drop-fx-layer.ts";
-import { rayDropHit, SCENE_PER_UM, sceneToWorld } from "./units.ts";
+import { rayDropHit, SCENE_PER_UM, sceneToWorld, worldToScene } from "./units.ts";
+import { cellHand } from "../ui/cell-hand.ts";
+import { fpsMeter } from "../ui/fps-meter.ts";
 
 export type View3DOptions = {
   /** Current tool id of the host ("watch", "light", "nutrient", "toxin", "seed", "favor", "cross"). */
@@ -72,6 +74,11 @@ export type View3DOptions = {
   onTap?: (hits: Hit[], twice: boolean) => void;
   /** A tap in the X-ray: the part under it, or null beside all parts. */
   onPickPart?: (part: PartId | null) => void;
+  /** May a cell be picked up now? */
+  mayGrab?: () => boolean;
+  /** A cell is carried to a place of the drop; the first call picks it up. */
+  onGrab?: (id: number, x: number, y: number, zUm: number) => void;
+  onRelease?: () => void;
   /** Free pixels taken by the host's top and bottom panels. */
   getInsets: () => { top: number; bottom: number; tight?: boolean };
   quality: QualityChoice;
@@ -470,6 +477,47 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     return null;
   };
 
+  /** The cell under the finger, a tap until it moves; then it goes in the plane that faces the look. */
+  let grab: { id: number; x: number; y: number; moved: boolean } | null = null;
+  const grabPlane = new THREE.Plane();
+  const grabAt = new THREE.Vector3();
+  const grabShift = new THREE.Vector3();
+  const grabSpot = { x: 0, y: 0, z: 0 };
+  const startGrab = (e: PointerEvent) => {
+    if (e.button !== 0 || xrayOn || !opts.mayGrab?.()) return;
+    const hit = hitsUnder(e.clientX, e.clientY)[0];
+    if (!hit || hit.target.type !== "cell" || hit.off > Math.max(hit.r, 14)) return;
+    const cell = world.find(hit.target.id);
+    if (!cell) return;
+    worldToScene(cell.x, cell.y, cell.z, grabSpot);
+    grabAt.set(grabSpot.x, grabSpot.y, grabSpot.z);
+    grabPlane.setFromNormalAndCoplanarPoint(rig.camera.getWorldDirection(new THREE.Vector3()), grabAt);
+    if (!rayAt(e.clientX, e.clientY).intersectPlane(grabPlane, grabShift)) return;
+    grabShift.sub(grabAt);
+    grab = { id: cell.id, x: e.clientX, y: e.clientY, moved: false };
+    rig.controls.enabled = false;
+  };
+  const moveGrab = (e: PointerEvent): boolean => {
+    if (!grab) return false;
+    if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 6) return true;
+    grab.moved = true;
+    if (!rayAt(e.clientX, e.clientY).intersectPlane(grabPlane, grabAt)) return true;
+    grabAt.sub(grabShift);
+    const p = sceneToWorld(grabAt.x, grabAt.y, grabAt.z);
+    opts.onGrab?.(grab.id, p.x, p.y, Math.max(0, p.zUm));
+    return true;
+  };
+  const endGrab = () => {
+    if (!grab) return;
+    if (grab.moved) opts.onRelease?.();
+    grab = null;
+    rig.controls.enabled = true;
+  };
+  /** The second finger lets the cell go; it comes before the camera hears about it, so that a pinch works at once. */
+  const onSecond = () => {
+    if (pointers.size > 0) endGrab();
+  };
+
   const pickPart = (clientX: number, clientY: number, touchPx: number): PartId | null => {
     rayAt(clientX, clientY);
     return xray && xrayCell != null ? xray.pick(ndc, touchPx / height) : null;
@@ -486,6 +534,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const tool = opts.getTool();
     if (tool === "watch") {
       if (e.button === 0) tap = { x: e.clientX, y: e.clientY, t: performance.now() };
+      startGrab(e);
       return;
     }
     if (e.button !== 0) return;
@@ -500,12 +549,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const onMove = (e: PointerEvent) => {
     hover = e.pointerType === "touch" ? null : { x: e.clientX, y: e.clientY };
     if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null;
+    if (moveGrab(e)) return;
     if (!dragging || pointers.size >= 2 || panSpace) return;
     const p = worldFromRay(e.clientX, e.clientY);
     if (p) opts.onPoint(p, true);
   };
   const onUp = (e: PointerEvent) => {
-    const was = tap;
+    const was = grab?.moved ? null : tap;
+    endGrab();
     const count = pointers.size;
     pointers.delete(e.pointerId);
     if (pointers.size === 0) dragging = false;
@@ -521,6 +572,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   };
   const onCancel = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
+    endGrab();
     tap = null;
     dragging = false;
   };
@@ -530,6 +582,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     opts.onTap?.(hitsUnder(e.clientX, e.clientY), true);
   };
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
+  canvas.addEventListener("pointerdown", onSecond, true);
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", onLeave);
@@ -563,6 +616,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     acc = tick.acc;
     frameN++;
     world.noteFrame(dt * 1000, tick.steps);
+    fpsMeter.frame(now, world.paused || world.experimentHold);
     if (dt > 0) fps += (1 / dt - fps) * 0.08;
     const next = choice === "auto" ? auto.frame(dt) : null;
     if (next) {
@@ -662,6 +716,15 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     collectOrganisms(world, poses, t, orgFrame, settings.cellScale);
     glide.begin(world.time, lastDt);
     for (let i = 0; i < orgFrame.count; i++) {
+      if (orgFrame.id[i] === cellHand.id) {
+        // the cell in the hand is where the finger is, without the softening of sudden moves
+        glide.forget(cellHand.id);
+        const held = worldToScene(cellHand.x, cellHand.y, cellHand.zUm ?? 0);
+        orgFrame.x[i] = held.x;
+        if (cellHand.zUm !== undefined) orgFrame.y[i] = held.y;
+        orgFrame.z[i] = held.z;
+        continue;
+      }
       glide.show(orgFrame.id[i]!, orgFrame.x[i]!, orgFrame.y[i]!, orgFrame.z[i]!, orgFrame.radius[i]!, shownAt);
       orgFrame.x[i] = shownAt.x;
       orgFrame.y[i] = shownAt.y;
@@ -956,6 +1019,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      canvas.removeEventListener("pointerdown", onSecond, true);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
