@@ -8,7 +8,6 @@ import { COLOR, golgi, mitochondrion, tangle, type Spot } from "./organelles.ts"
 import { place, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import { bodyPoint, discGeometry, outline, rimGeometry, shellGeometry, type Body } from "./shape.ts";
-import type { Visual } from "./visual.ts";
 
 /**
  * Sections of the plasma cells (PR 22E). Every picture is a textbook drawing («форма условная»); only the things that
@@ -316,25 +315,4 @@ export function buildBlood(shop: Workshop, plan: CellPlan, kind: BloodKind): Ana
   if (kind === "neutrophil") return neutrophil(shop, plan);
   if (kind === "blast") return blast(shop, plan);
   return lymphocyte(shop, plan, kind);
-}
-
-/** Blast breaks come from the drug damage of the model (share of the lethal one), not from the water-cell DNA count. */
-export function bloodVisual(v: Visual, look: BloodLook): Visual {
-  const calm = { growth: 0, stress: 0, repair: 0, eps: 0, phage: 0 };
-  return {
-    ...v,
-    breaks: Math.max(v.breaks, Math.round(look.damage * 24)),
-    repairs: 0,
-    mrna: calm,
-    proteins: 0,
-    atp: 0,
-    ros: 0,
-    wounds: Math.round(Math.min(1, look.swelling) * 18),
-    shield: 0,
-    phages: 0,
-    prophage: 0,
-    levels: { power: 0.6, leaf: 0, ribosome: look.form === "blast" ? 1 : 0.6, peroxisome: 0, slime: 0 },
-    signs: { hunger: Math.min(1, Math.max(0, 1 - look.energy / 12)), stores: 1, strain: 0, cold: 0, squeeze: 0, murk: look.acid * 0.6, tear: Math.min(1, look.swelling) },
-    pace: 0.6,
-  };
 }

@@ -10,6 +10,7 @@ import * as climate from "./world/climate.ts";
 import * as persistence from "./world/persistence.ts";
 import * as views from "./world/views.ts";
 import * as sandbox from "./world/sandbox.ts";
+import * as surgery from "./world/surgery.ts";
 export * from "./world/shared.ts";
 import type { Domain } from "./chemistry/phase12.ts";
 import { sameKind, type CellForm } from "./chemistry/phase21.ts";
@@ -718,6 +719,10 @@ export class World {
       this.pushEvent("Циста не скрещивается");
       return;
     }
+    if (surgery.barren(a) || surgery.barren(b)) {
+      this.pushEvent("Без ДНК и рибосом клетку не скрестить");
+      return;
+    }
     if (!sameKind(a, b)) {
       this.pushEvent("Эти клетки слишком разные: скрестить их нельзя");
       return;
@@ -775,7 +780,7 @@ export class World {
 
   splitSelected() {
     const o = this.find(this.selectedId);
-    if (!o || this.living() >= this.birthCap) return;
+    if (!o || this.living() >= this.birthCap || surgery.barren(o)) return;
     o.energy = Math.max(o.energy, 36);
     const child = this.birthFrom(o);
     if (child) {
@@ -836,6 +841,15 @@ export class World {
 
   removeCell(id: number): boolean {
     return sandbox.removeCell(this, id);
+  }
+
+  /** Take one part out of a living cell in its section; the cell lives on without what the part did. */
+  removePart(id: number, part: string): boolean {
+    return surgery.removePart(this, id, part);
+  }
+
+  restorePart(id: number, part: string): boolean {
+    return surgery.restorePart(this, id, part);
   }
 
   holdSky(key: "light" | "temp" | "chem" | "vol") {
@@ -1330,6 +1344,7 @@ export class World {
       if (o.dead || isBloodForm(o.form)) continue;
       this.think(o, dt);
       this.metabolize(o, dt);
+      if (o.lost) surgery.sufferCuts(this, o, dt);
       this.contain(o);
       yield;
     }
@@ -1843,6 +1858,7 @@ export class World {
 
   /** @internal world module */
   maybeBank(o: Organism) {
+    if (surgery.barren(o)) return;
     const chance = o.spore > 0.45 ? 0.72 : o.photo > 0.55 ? 0.55 : 0;
     if (chance <= 0 || simRandom() > chance) return;
     const born = this.inherit(o, null, this.mutAmp(o) * 0.35);
@@ -2376,7 +2392,7 @@ export class World {
 export const WHOLE_STEP = [
   "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture",
   "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mutateSelected",
-  "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removeSelected", "reseed", "reset", "restore",
+  "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removePart", "removeSelected", "reseed", "reset", "restore", "restorePart",
   "setCellDial", "setMode", "shedSelected", "sow", "splitSelected", "stir", "togglePause", "uvPulse",
 ] as const satisfies readonly (keyof World)[];
 

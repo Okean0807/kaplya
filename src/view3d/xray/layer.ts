@@ -1,10 +1,7 @@
 import * as THREE from "three";
 import type { BloodLook } from "../../ui/blood-look.ts";
-import { bloodVisual } from "./blood.ts";
-import { buildCell } from "./cells.ts";
 import type { BodyState } from "../../ui/xray-rest.ts";
-import { wrapCyst } from "./cyst.ts";
-import { LiveParts } from "./live.ts";
+import { LivingCell } from "./living-cell.ts";
 import { partsIn, pickZone } from "./parts.ts";
 import type { PartId } from "../../ui/xray-parts.ts";
 import { Workshop } from "./paint.ts";
@@ -12,13 +9,11 @@ import { isWalled, zonesNow } from "./symptoms.ts";
 import { planKey, type CellPlan } from "./plan.ts";
 import { buildThing } from "./thing.ts";
 import type { ThingParts, ThingPlan, ThingVisual } from "./thing-plan.ts";
-import type { Visual } from "./visual.ts";
+import { bloodVisual, withoutParts, type Visual } from "./visual.ts";
 
 const BEHIND_SCALE = 0.4;
 const BEHIND_EVERY = 4;
 const SHADOW_EVERY = 6;
-/** Strokes of the water pump in a second. Salty water draws the water out of the cell, so there is less to pump. */
-export const pumpRate = (salt: number) => 0.4 - 0.33 * salt;
 const STING_SECONDS = 5;
 /** Moment of the sting that says most in one still picture. */
 const STILL_STING = 0.7;
@@ -39,15 +34,10 @@ export class XrayLayer {
   private readonly key = new THREE.DirectionalLight(0xfff4e2, 2.6);
   private readonly veil: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private shop: Workshop | null = null;
-  private live: LiveParts | null = null;
+  private cell: LivingCell | null = null;
   private visual: Visual | null = null;
+  private lost: readonly PartId[] = [];
   private body: BodyState | null = null;
-  private opening: ((open: number) => void) | null = null;
-  private opened = 0;
-  private pump: ((phase: number) => void) | null = null;
-  private strokes = 0;
-  private mates: ((count: number) => void) | null = null;
-  private bloodParts: ((look: BloodLook) => void) | null = null;
   private blood: BloodLook | null = null;
   private thing: ThingParts | null = null;
   private look: ThingVisual | null = null;
@@ -109,22 +99,17 @@ export class XrayLayer {
   }
 
   setPlan(plan: CellPlan) {
-    this.open(planKey(plan), (shop) => {
+    this.lost = plan.lost ?? [];
+    this.open(planKey(plan), plan.lost, (shop) => {
       this.thing = null;
-      const at = buildCell(shop, plan);
-      this.live = new LiveParts(shop, at, plan.seed);
-      this.pump = at.pump ?? null;
-      this.mates = at.mates ?? null;
-      this.bloodParts = at.blood ?? null;
-      this.opened = 0;
-      this.opening = plan.cyst ? wrapCyst(shop, plan) : null;
+      this.cell = new LivingCell(shop, plan);
     });
   }
 
   setThing(plan: ThingPlan, look: ThingVisual) {
     this.look = look;
-    this.open(JSON.stringify(plan), (shop) => {
-      this.live = null;
+    this.open(JSON.stringify(plan), undefined, (shop) => {
+      this.cell = null;
       this.thing = buildThing(shop, plan);
     });
   }
@@ -134,14 +119,14 @@ export class XrayLayer {
     this.sting ??= this.still ? STILL_STING : 0;
   }
 
-  private open(key: string, build: (shop: Workshop) => void) {
+  private open(key: string, gone: readonly PartId[] | undefined, build: (shop: Workshop) => void) {
     if (key === this.built) return;
     if (this.shop) {
       this.scene.remove(this.shop.group);
       this.shop.dispose();
     }
     this.built = key;
-    this.shop = new Workshop();
+    this.shop = new Workshop(gone);
     build(this.shop);
     this.shop.walled = isWalled(this.shop.zones);
     this.scene.add(this.shop.group);
@@ -183,7 +168,7 @@ export class XrayLayer {
   /** State of the cell to show from now on. */
   setVisual(v: Visual, body: BodyState, blood: BloodLook | null = null) {
     this.blood = blood;
-    this.visual = blood ? bloodVisual(v, blood) : v;
+    this.visual = withoutParts(blood ? bloodVisual(v, blood) : v, this.lost);
     this.body = body;
   }
 
@@ -207,18 +192,7 @@ export class XrayLayer {
     shop.group.rotation.y = this.yaw;
     shop.uniforms.uYaw.value = this.yaw;
     shop.group.scale.setScalar(0.55 + 0.45 * ease);
-    if (this.visual && !dead) this.live?.update(this.visual, paused ? 0 : dt, dt, this.still);
-    if (this.body && !dead) this.mates?.(this.body.mates);
-    if (this.blood && !dead) this.bloodParts?.(this.blood);
-    if (this.pump && this.body && this.visual && !dead) {
-      if (!this.still && !paused) this.strokes += dt * this.visual.pace * pumpRate(this.body.osmotic);
-      this.pump(this.still ? 0.4 : this.strokes);
-    }
-    if (this.opening && this.body && !dead) {
-      const want = this.body.waking;
-      this.opened = this.still ? want : this.opened + (want - this.opened) * (1 - Math.exp(-dt * 5));
-      this.opening(this.opened);
-    }
+    if (this.visual && !dead) this.cell?.update(this.visual, this.body, this.blood, paused ? 0 : dt, dt, this.still);
     if (this.thing) {
       if (!this.still && !paused && !dead) this.clock += dt;
       if (this.look) this.thing.follow?.(this.look);
@@ -230,7 +204,8 @@ export class XrayLayer {
     }
     const fade = shop.uniforms.uFade;
     fade.value = dead ? Math.min(1, fade.value + dt * 0.9) : 0;
-    shop.focus(this.part, this.still ? 1 : 1 - Math.exp(-dt * 9));
+    // nothing to light in the place of a part that was taken out
+    shop.focus(shop.zones.some((z) => z.part === this.part) ? this.part : null, this.still ? 1 : 1 - Math.exp(-dt * 9));
     if (!this.still) shop.uniforms.uPulse.value += dt;
     this.veil.material.uniforms.uAlpha!.value = ease;
 

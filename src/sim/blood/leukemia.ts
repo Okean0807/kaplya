@@ -10,6 +10,7 @@ import type { World } from "../world.ts";
 import type { Lymph } from "./adaptive.ts";
 import { addBloodCell, releaseAcid, releaseCytokine, takeAt, type BloodState } from "./blood.ts";
 import { splitCell, takeNutrients, type TreatLevel } from "./disease.ts";
+import { barren, lacks, unarmed } from "../world/surgery.ts";
 
 /**
  * Phase 22D: blasts of leukaemia and two kinds of treatment (chemotherapy, CAR-T / BiTE).
@@ -55,7 +56,7 @@ const FERMENT_SHARE = 0.85;
 const LACTATE_ACID = 1 / 3;
 /** Chance that a dividing blast loses its marker: antigen escape (A049). */
 export const ESCAPE_CHANCE = 0.03;
-const SHIELD = 0.3;
+export const SHIELD = 0.3;
 /** Drug level at which strand breaks run at half of their full rate (A050). */
 const CHEMO_HALF = 0.4;
 export const CHEMO_DOSE: Record<TreatLevel, number> = { 0: 0, 1: 0.5, 2: 1.2, 3: 3 };
@@ -214,7 +215,7 @@ function warburg(w: World, o: Organism, l: Leukemia, scale: number, dt: number) 
   const got = takeAt(env.ensureLazy("glucose"), uv.u, uv.v, uv.w, want);
   if (got > 0) {
     env.doc.addAt(uv.u, uv.v, uv.w, got);
-    const acid = got * FERMENT_SHARE * LACTATE_ACID;
+    const acid = o.lost && lacks(o, "acid") ? 0 : got * FERMENT_SHARE * LACTATE_ACID;
     releaseAcid(w, uv, acid);
     l.books.acidMade += (acid * w.geometry.volumeUl) / CELLS;
   }
@@ -223,6 +224,7 @@ function warburg(w: World, o: Organism, l: Leukemia, scale: number, dt: number) 
 
 /** A blast builds its body from the solution and divides with no brake but `birthCap` and food (A048). */
 function grow(w: World, o: Organism, l: Leukemia, st: Blast, scale: number, dt: number) {
+  if (o.lost && barren(o)) return;
   const cap = w.geometry.volumeUl / CELLS;
   const c = takeNutrients(w.chemicals, gridUv(w, o), (BLAST_GROWTH * scale * dt * o.structuralC) / cap) * cap;
   o.reduced += c;
@@ -241,7 +243,7 @@ function grow(w: World, o: Organism, l: Leukemia, st: Blast, scale: number, dt: 
 /** CAR-T / BiTE: a killer goes to the nearest blast with a marker and lyses it past its shield, as fast as the pH there allows (A051). */
 function cartStrike(w: World, o: Organism, b: BloodState, dt: number) {
   const l = b.leukemia;
-  if (l.carT === 0 || l.blasts.size === 0) return;
+  if (l.carT === 0 || l.blasts.size === 0 || (o.lost && unarmed(o))) return;
   w.collect(o.x, o.y, CART_SIGHT, w.near);
   let target: Organism | null = null;
   let best: Blast | null = null;

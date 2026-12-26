@@ -175,6 +175,8 @@ export type Organism = Genome & {
   domain: Domain;
   /** Phase 21B (A035). Present only in yeast; inherited like the domain. */
   form?: CellForm;
+  /** Parts that the person took out in the section («Чайник», `surgery.ts`). Absent in every other cell; not inherited. */
+  lost?: string[];
 };
 
 export type Mote = {
@@ -890,6 +892,8 @@ export function cloneGenome(g: Genome): Genome {
   if (typeof g.hue === "number" && g.hue >= 0 && g.hue < 360) out.hue = g.hue;
   // Phase 20: a copy in a spore or a DNA parcel must not share the profile that the living cell keeps updating
   delete (out as Partial<Organism>).mol;
+  // a daughter builds every part anew from its genes
+  delete (out as Partial<Organism>).lost;
   return out;
 }
 

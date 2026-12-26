@@ -74,6 +74,7 @@ const BACTERIUM_GROWTH = 0.02;
 const GLUCOSE_HALF = 0.1;
 export { STORM_THRESHOLD } from "./profile.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
+import { barren } from "../world/surgery.ts";
 const STORM_DRAIN = 14;
 /** Malaria stage lengths (model seconds, A045) and uptake. */
 export const STAGE_SECONDS: [number, number, number] = [30, 55, 15];
@@ -165,7 +166,7 @@ export function stepBacterium(w: World, o: Organism, b: BloodState, dt: number) 
 
 /** The parent hands half of its built matter to a child of the same form. Nothing enters or leaves the books. */
 export function splitCell(w: World, o: Organism): Organism | null {
-  if (!isBloodForm(o.form) || w.living() >= w.birthCap) return null;
+  if (!isBloodForm(o.form) || w.living() >= w.birthCap || (o.lost && barren(o))) return null;
   const sp = w.inoculate(BLOOD_SPECIES[o.form].genome, 0);
   const child = w.makeOrg(sp.traits, o.lineage, o.generation + 1, sp.genes, sp.domain, sp.form);
   child.x = o.x + simGauss() * 4;

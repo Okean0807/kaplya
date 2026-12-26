@@ -155,6 +155,8 @@ export type CellDetails = {
   domain: Domain;
   /** Yeast and plasma cells. */
   form?: CellForm;
+  /** Parts that the person took out in the section. */
+  lost?: readonly string[];
   domainLabel: string;
   hue: number;
   generation: number;
@@ -446,6 +448,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
     roleLabel: ROLE_LABEL[role],
     domain,
     ...(o.form ? { form: o.form } : {}),
+    ...(o.lost ? { lost: o.lost } : {}),
     domainLabel: o.form === "yeast" ? "Эукариот, дрожжи" : o.form && o.form in BLOOD_NAME ? BLOOD_NAME[o.form as keyof typeof BLOOD_NAME][1] : DOMAIN_LABEL[domain],
     hue: o.hue,
     generation: o.generation,

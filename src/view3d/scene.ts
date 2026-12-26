@@ -244,6 +244,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   let disposed = false;
   let xrayCell: number | null = null;
   let xrayPlanAt = -1;
+  /** Parts that the shown plan lacks. */
+  let xrayCuts = "";
   let xrayStateAt = -1;
   let xrayDead = false;
   let xrayThing: Thing | null = null;
@@ -678,7 +680,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       const details = readCellDetails(world, id);
       const state = details ? readXrayState(world, details) : null;
       const blood = details ? readBloodLook(world, id) : null;
-      if (details && (xrayPlanAt < 0 || t - xrayPlanAt > 1)) {
+      const cuts = details?.lost?.join() ?? "";
+      if (details && (xrayPlanAt < 0 || t - xrayPlanAt > 1 || cuts !== xrayCuts)) {
+        xrayCuts = cuts;
         xrayPlanAt = t;
         xrayKind ??= kindOf(details);
         xray.setPlan(planOf(details, xrayLevel, xrayKind, blood));

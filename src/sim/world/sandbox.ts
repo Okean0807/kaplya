@@ -7,6 +7,7 @@ import { defaultPhys } from "../physiology/model.ts";
 import type { World } from "../world.ts";
 import { clamp, cloneGenome, radiusOf, type Organism } from "./shared.ts";
 import { isBloodForm } from "./species22.ts";
+import { barren, cleanse, lacks } from "./surgery.ts";
 
 /**
  * The hand of the person on one cell («Чайник»): carry it, change it, copy it, take it out. Nothing here is called by
@@ -39,7 +40,7 @@ export function cellDials(w: World, id: number): CellDials | null {
   const o = w.find(id);
   if (!o) return null;
   const kind = worldOf(o);
-  return { size: share(o.size, SIZE[kind]), energy: share(o.energy, ENERGY[kind]), health: healthOf(w, o), speed: crawls(o) ? clamp(o.speed, 0, 1) : null };
+  return { size: share(o.size, SIZE[kind]), energy: share(o.energy, ENERGY[kind]), health: healthOf(w, o), speed: crawls(o) && !lacks(o, "motor") ? clamp(o.speed, 0, 1) : null };
 }
 
 /** Put a cell at a place inside the drop, at rest. `zUm` is the height above the glass; without it the height stays. */
@@ -110,21 +111,11 @@ function resize(w: World, o: Organism, s: number) {
 }
 
 function heal(w: World, o: Organism) {
-  o.infection = null;
-  o.lysogenic = false;
+  cleanse(w, o);
   o.wound = 0;
   o.toxinStress = 0;
   o.nutrientStress = 0;
   if (o.mol) o.mol.dna = 0;
-  const b = w.blood;
-  if (!b) return;
-  b.adaptive.infected.delete(o.id);
-  const parasite = b.disease.parasites.get(o.id);
-  if (parasite) {
-    w.chemicals.bury(parasite.pC, parasite.pN, 0);
-    b.disease.parasites.delete(o.id);
-    syncHeld(w);
-  }
 }
 
 function setHealth(w: World, o: Organism, s: number) {
@@ -157,10 +148,10 @@ export function setCellDial(w: World, id: number, dial: CellDial, s: number): bo
   return true;
 }
 
-/** A twin beside the cell, or null when the drop is full. Its whole body is booked as input, as for a sown cell. */
+/** A whole twin beside the cell, or null when the drop is full or the cell cannot divide. Its whole body is booked as input, as for a sown cell. */
 export function cloneCell(w: World, id: number): Organism | null {
   const o = w.find(id);
-  if (!o || w.living() >= w.birthCap) return null;
+  if (!o || w.living() >= w.birthCap || barren(o)) return null;
   bindSimRng(w.rng);
   w.ensureGenes(o);
   const twin = w.makeOrg(cloneGenome(o), o.lineage, o.generation + 1, structuredClone(o.genes), o.domain, o.form);

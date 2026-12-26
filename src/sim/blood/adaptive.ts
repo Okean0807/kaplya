@@ -8,6 +8,7 @@ import type { World } from "../world.ts";
 import { addBloodCell, cytokineTotal, isForeign, releaseCytokine, type BloodState } from "./blood.ts";
 import { splitCell, takeNutrients } from "./disease.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
+import { barren, lacks, unarmed } from "../world/surgery.ts";
 
 /**
  * Phase 22C: the adaptive answer (helpers, killers, B cells, antibody) and two abstract models of viral tropism (helperVirus, macrophageVirus).
@@ -223,6 +224,7 @@ export function coating(w: World, b: BloodState, o: Organism): number {
 
 /** An antigen in sight: a foreign cell, an infected cell of our own that shows itself, or a virus particle. */
 function antigenNear(w: World, o: Organism, b: BloodState, reach: number): boolean {
+  if (o.lost && lacks(o, "senses")) return false;
   w.collect(o.x, o.y, reach, w.near);
   for (const n of w.near) if (isForeign(n) || b.adaptive.infected.get(n.id)?.hidden === false) return true;
   for (const p of b.adaptive.particles) if (Math.hypot(p.x - o.x, p.y - o.y) <= reach) return true;
@@ -239,7 +241,7 @@ type Tick = { dt: number; help: number; cytokine: number; shown: number; count: 
 /** An activated cell builds a body from the solution and divides, up to EXPANSION_CAP of its kind. */
 function expand(w: World, o: Organism, b: BloodState, t: Tick) {
   const form = o.form as LymphForm;
-  if (t.count[form] >= EXPANSION_CAP) return;
+  if (t.count[form] >= EXPANSION_CAP || (o.lost && barren(o))) return;
   const env = w.chemicals;
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const cap = cellMass(w);
@@ -258,6 +260,7 @@ function expand(w: World, o: Organism, b: BloodState, t: Tick) {
 
 /** An activated B cell pays the carbon and nitrogen of the antibody from its own reserve (A052). */
 function secrete(w: World, o: Organism, b: BloodState, t: Tick) {
+  if (o.lost && (lacks(o, "antibodies") || lacks(o, "builder"))) return;
   const a = b.adaptive;
   const c = Math.min(o.reduced * ANTIBODY_RATE * t.help * t.dt, o.reducedN / ANTIBODY_N);
   if (c <= 1e-15) return;
@@ -272,7 +275,7 @@ function secrete(w: World, o: Organism, b: BloodState, t: Tick) {
 /** A killer lyses an infected cell it touches. Its rate follows the help of the helpers (A047). */
 function strike(w: World, o: Organism, b: BloodState, t: Tick) {
   const a = b.adaptive;
-  if (a.infected.size === 0) return;
+  if (a.infected.size === 0 || (o.lost && unarmed(o))) return;
   w.collect(o.x, o.y, KILLER_SIGHT, w.near);
   let target: Organism | null = null;
   let bestD = Infinity;

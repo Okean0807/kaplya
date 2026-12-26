@@ -5,7 +5,7 @@ import { PRESET_DOMAIN, PRESETS, roleOf } from "../../sim/world/shared.ts";
 import type { Domain } from "../../sim/chemistry/phase12.ts";
 import type { CellDetails } from "../../ui/inspect.ts";
 import { buildCell } from "./cells.ts";
-import { pumpRate } from "./layer.ts";
+import { pumpRate } from "./living-cell.ts";
 import { Workshop } from "./paint.ts";
 import { kindOf } from "../../ui/xray-kind.ts";
 import { planOf, type CellPlan } from "./plan.ts";

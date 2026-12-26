@@ -8,6 +8,7 @@ import type { World } from "../world.ts";
 import { SoftContact } from "./contact.ts";
 import { MAX_PUFFS, asEco, edibility } from "./shared.ts";
 import type { Organism, Spore } from "./shared.ts";
+import { lacks, unarmed } from "./surgery.ts";
 
 /** Working memory of one call of `resolvePairs`; empty between steps, so nothing of it belongs in a save. */
 const soft = new SoftContact();
@@ -29,8 +30,8 @@ export function resolvePairs(w: World, dt: number) {
       const dist = Math.hypot(dx, dy) || 0.001;
       if (dist < contact * 1.15) trade(w, a, b, dist, contact, dt);
       if (dist >= contact) continue;
-      const eAB = edibility(a, b);
-      const eBA = edibility(b, a);
+      const eAB = a.lost && unarmed(a) ? 0 : edibility(a, b);
+      const eBA = b.lost && unarmed(b) ? 0 : edibility(b, a);
       const eating = eAB > 0.3 || eBA > 0.3;
       const aHungry = a.energy < 60;
       const bHungry = b.energy < 60;
@@ -75,18 +76,18 @@ export function resolvePairs(w: World, dt: number) {
           w.predationSum += takeC;
         }
         prey.wound = 2.2;
-        if (prey.venom > 0.35) {
+        if (prey.venom > 0.35 && !(prey.lost && lacks(prey, "weapon"))) {
           attacker.energy -= prey.venom * (4.2 + prey.radius * 0.15) * dt;
           puff(w, prey.x, prey.y, prey.venom);
         }
         if (simRandom() < dt * 2.2) w.burst(prey.x, prey.y, prey.hue);
       } else if (dist < contact) {
-        if (a.venom > 0.6 && a.venom > b.venom + 0.15) {
+        if (a.venom > 0.6 && a.venom > b.venom + 0.15 && !(a.lost && lacks(a, "weapon"))) {
           const sting = a.venom * 1.45 * dt * (1 - b.armor * 0.45);
           b.energy -= sting;
           b.wound = Math.max(b.wound, 1.2);
           puff(w, b.x, b.y, a.venom * 0.7);
-        } else if (b.venom > 0.6 && b.venom > a.venom + 0.15) {
+        } else if (b.venom > 0.6 && b.venom > a.venom + 0.15 && !(b.lost && lacks(b, "weapon"))) {
           const sting = b.venom * 1.45 * dt * (1 - a.armor * 0.45);
           a.energy -= sting;
           a.wound = Math.max(a.wound, 1.2);
@@ -149,6 +150,7 @@ export function forage(w: World, dt: number) {
   for (const o of w.orgs) {
     if (o.dead || o.host >= 0 || o.dormant) continue;
     if (o.sated > 0) o.sated -= dt;
+    if (o.lost && lacks(o, "feeder")) continue;
     if (o.photo > 0.25 && o.minerals < 0.92) {
       const m = w.nearestIn(w.moteMap, o.x, o.y, o.radius + 16);
       if (m) {

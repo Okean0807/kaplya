@@ -24,7 +24,8 @@ import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
 import { LiveClock } from "@/ui/live-clock";
 import { softSave } from "@/ui/soft-save";
 import { cellHand } from "@/ui/cell-hand";
-import { fpsMeter } from "@/ui/fps-meter";
+import { closeup, type CloseShot, type Near } from "@/ui/closeup";
+import { codeIsSlow, fpsMeter } from "@/ui/fps-meter";
 import type { CursorPreview2D } from "@/ui/tool-preview";
 
 /** `tight`: the drop fills the free part of the screen, without the wide margin of the science view. */
@@ -439,7 +440,7 @@ export function bindCanvas(
     const insets = getInsets();
     dropFx.still = still;
     easeView(canvas, world, insets, dt);
-    if (still && !rest.needs(stillKey(canvas, world), now, dropFx.busy(now) || cellActs.busy(now) || cellHand.id !== null)) return;
+    if (still && !rest.needs(stillKey(canvas, world), now, dropFx.busy(now) || cellActs.busy(now) || closeup.busy() || cellHand.id !== null)) return;
     clock.show(world, cellHand.id, () => paint(canvas, world, insets, dt, clock.ahead));
     fpsMeter.work(clock.cost, performance.now() - began, clock.given);
   };
@@ -453,6 +454,7 @@ export function bindCanvas(
     canvas.style.filter = "";
     dropFx.still = false;
     cellActs.clear();
+    closeup.close();
   };
 }
 
@@ -465,7 +467,7 @@ function stillKey(canvas: HTMLCanvasElement, w: World): string {
     lens.cursor ? JSON.stringify(lens.cursor) : "", w.selectedId, w.highlightLineage, w.mateId, w.fieldView, w.substrate, w.weather, w.season,
     w.orgs.length, w.motes.length, w.nectar.length, w.spores.length, w.toxins.length, w.sparks.length, w.parcels.length, w.microbes.phages.length, r(w.time),
     r(w.temp), r(w.lightPower), r(w.light.x), r(w.light.y), r(w.salt), r(w.organic), r(w.silt), r(w.volume),
-    chosen ? [r(chosen.x), r(chosen.y), r(chosen.radius), chosen.favored, chosen.dormant].join() : "",
+    chosen ? [r(chosen.x), r(chosen.y), r(chosen.radius), chosen.favored, chosen.dormant, chosen.lost?.join("+")].join() : "",
   ].join("|");
 }
 
@@ -1461,7 +1463,9 @@ function bodyScale(): number {
 type Shape = Pick<Organism, "id" | "radius" | "hue" | "dormant" | "form" | "spore" | "school">;
 
 /** Halo and rings around a cell, in its own scale but not turned with it. */
-function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, halo: number) {
+function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, halo: number, close: boolean) {
+  // close up the outline follows the body itself and the viruses are seen inside
+  if (close && o.id !== cellHand.id) return;
   // plasma cells are told apart by their outline, so they have no halo
   if (halo > 0.02 && !isBloodForm(o.form)) {
     ctx.fillStyle = hsl(o.hue, 75, 62, (o.dormant ? 0.08 : 0.16) * halo);
@@ -1529,6 +1533,57 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
     ctx.stroke();
     ctx.restore();
   }
+}
+
+/** The cell with its organelles, as in its section, over the simple body while it fades in. */
+function drawClose(ctx: CanvasRenderingContext2D, o: Organism, shot: CloseShot) {
+  const half = shot.reach * o.radius;
+  ctx.save();
+  // the picture was taken with the turn of that moment
+  ctx.rotate(-shot.angle);
+  ctx.globalAlpha *= shot.alpha;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(shot.canvas, -half, -half, half * 2, half * 2);
+  ctx.restore();
+}
+
+/** A thin even line around the body of a chosen cell. `px`: one CSS pixel in the units of the drawing. */
+function drawOutline(ctx: CanvasRenderingContext2D, world: World, o: Organism, shot: CloseShot, px: number) {
+  const tone = o.id === world.mateId ? "rgba(255, 142, 199, 0.95)" : o.id === world.selectedId ? "rgba(233, 250, 255, 0.98)" : o.favored ? "rgba(214, 242, 90, 0.9)" : o.lineage === world.highlightLineage ? hsl(o.hue, 70, 75, 0.7) : null;
+  if (!tone) return;
+  const gap = 5 * px;
+  ctx.save();
+  ctx.globalAlpha *= shot.alpha;
+  ctx.beginPath();
+  const c = shot.contour;
+  if (c) {
+    // moved out by an even gap, across the line itself, and rounded between its points
+    const n = c.length / 2;
+    const at = (i: number): [number, number] => {
+      const j = ((i % n) + n) % n;
+      const before = (j + n - 1) % n;
+      const after = (j + 1) % n;
+      const dx = c[after * 2]! - c[before * 2]!;
+      const dy = c[after * 2 + 1]! - c[before * 2 + 1]!;
+      const d = Math.hypot(dx, dy) || 1;
+      return [c[j * 2]! * o.radius + (dy / d) * gap, c[j * 2 + 1]! * o.radius - (dx / d) * gap];
+    };
+    for (let i = 0; i <= n; i++) {
+      const [ax, ay] = at(i);
+      const [bx, by] = at(i + 1);
+      if (i === 0) ctx.moveTo((ax + bx) / 2, (ay + by) / 2);
+      else ctx.quadraticCurveTo(ax, ay, (ax + bx) / 2, (ay + by) / 2);
+    }
+    ctx.closePath();
+  } else ctx.arc(0, 0, o.radius + gap, 0, Math.PI * 2);
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(3, 22, 32, 0.55)";
+  ctx.lineWidth = 4 * px;
+  ctx.stroke();
+  ctx.strokeStyle = tone;
+  ctx.lineWidth = 1.8 * px;
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** A cell that is about to divide gets a waist; a yeast grows a bud on its side. `k` runs 0..1, `draw` paints one body. */
@@ -1765,6 +1820,21 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
   const x1 = (ctx.canvas.width - view.ox) / view.scale;
   const y1 = (ctx.canvas.height - view.oy) / view.scale;
 
+  // only a few large cells on the screen are opened: the crowd keeps its ready pictures
+  const near: Near[] = [];
+  const cssScale = view.scale / view.dpr;
+  if (lens.zoom > 1.5) {
+    for (const o of order) {
+      const p = placeOf(o);
+      const r = o.radius * big;
+      if (p.x < x0 - r || p.x > x1 + r || p.y < y0 - r || p.y > y1 + r) continue;
+      near.push({ o, r: r * cssScale });
+    }
+  }
+  closeup.reduced = reduceMotion;
+  if (near.length > 0) closeup.level = codeIsSlow() ? "low" : "medium";
+  closeup.frame(world, near, view.dpr, now, dropFx.still);
+
   paintUnder(ctx, cellActs.acts, cellActs.bonds, at, now, clock);
   const one = (o: Organism) => {
     const p = placeOf(o);
@@ -1773,12 +1843,13 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
     const own = o.id === world.selectedId || o.id === cellHand.id;
     const r = o.radius * big * view.scale;
     const k = cellActs.ripe.get(o.id) ?? 0;
+    const shot = closeup.shot(o.id, now);
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(big, big);
-    drawMarks(ctx, world, o, halo);
+    drawMarks(ctx, world, o, halo, shot !== null);
     ctx.rotate(o.angle);
-    if (crowd && !own && r <= STAMP_MAX_PX) {
+    if (crowd && !own && !shot && r <= STAMP_MAX_PX) {
       const extent = extentOf(o, roleOf(o));
       const stamp = stampOf(world, o, r, extent);
       const scale = o.radius * (1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035));
@@ -1789,10 +1860,14 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
       const role = roleOf(o);
       const stage = stageOf(world, o);
       drawDividing(ctx, o, k, () => {
-        ctx.save();
-        drawBody(ctx, o, role, stage, t);
-        ctx.restore();
+        if (!shot || shot.alpha < 1) {
+          ctx.save();
+          drawBody(ctx, o, role, stage, t);
+          ctx.restore();
+        }
+        if (shot) drawClose(ctx, o, shot);
       });
+      if (shot && k === 0) drawOutline(ctx, world, o, shot, 1 / (cssScale * big));
     }
     ctx.restore();
   };

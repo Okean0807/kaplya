@@ -1,7 +1,7 @@
 import { num } from "./num.ts";
 
 export const MIN_ZOOM_2D = 1;
-export const MAX_ZOOM_2D = 18;
+export const MAX_ZOOM_2D = 30;
 export const MICROSCOPE_ZOOM_2D = 6;
 export const MIN_DISTANCE_3D = 0.16;
 export const MAX_DISTANCE_3D = 120;

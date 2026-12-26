@@ -1,5 +1,7 @@
+import type { BloodLook } from "../../ui/blood-look.ts";
 import { STARVING } from "../../ui/cell-condition.ts";
 import { MRNA_POOLS, type MrnaPool, type XrayLoads, type XrayState } from "../../ui/xray-state.ts";
+import { lossOf } from "../../sim/world/surgery.ts";
 import type { Symptom } from "./symptoms.ts";
 
 /** Brightness of the organelles, 0..1. */
@@ -56,5 +58,39 @@ export function visualOf(s: XrayState & XrayLoads): Visual {
       tear: Math.max(s.damage, s.wound),
     },
     pace: s.activity * (1 - 0.6 * hunger),
+  };
+}
+
+/** Nothing comes out of a part that was taken away. */
+export function withoutParts(v: Visual, lost: readonly string[]): Visual {
+  if (lost.length === 0) return v;
+  const gone = new Set(lost.map(lossOf));
+  const none = { growth: 0, stress: 0, repair: 0, eps: 0, phage: 0 };
+  return {
+    ...v,
+    ...(gone.has("core") ? { breaks: 0, repairs: 0, prophage: 0, mrna: none } : {}),
+    ...(gone.has("builder") ? { proteins: 0, mrna: none } : {}),
+    ...(gone.has("power") ? { atp: 0 } : {}),
+  };
+}
+
+/** Blast breaks come from the drug damage of the model (share of the lethal one), not from the water-cell DNA count. */
+export function bloodVisual(v: Visual, look: BloodLook): Visual {
+  const calm = { growth: 0, stress: 0, repair: 0, eps: 0, phage: 0 };
+  return {
+    ...v,
+    breaks: Math.max(v.breaks, Math.round(look.damage * 24)),
+    repairs: 0,
+    mrna: calm,
+    proteins: 0,
+    atp: 0,
+    ros: 0,
+    wounds: Math.round(Math.min(1, look.swelling) * 18),
+    shield: 0,
+    phages: look.infected ? 10 : 0,
+    prophage: 0,
+    levels: { power: 0.6, leaf: 0, ribosome: look.form === "blast" ? 1 : 0.6, peroxisome: 0, slime: 0 },
+    signs: { hunger: Math.min(1, Math.max(0, 1 - look.energy / 12)), stores: 1, strain: 0, cold: 0, squeeze: 0, murk: look.acid * 0.6, tear: Math.min(1, look.swelling) },
+    pace: 0.6,
   };
 }

@@ -8,7 +8,7 @@ const BLOOD_KINDS: readonly string[] = ["erythrocyte", "macrophage", "neutrophil
 export const isBloodKind = (k: string): k is BloodKind => BLOOD_KINDS.includes(k);
 
 /** Which textbook cell stands for a cell of the model. It is the closest one by the way of life; the model has no species. */
-export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & { form?: CellDetails["form"] }): CellKind {
+export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & Partial<Pick<CellDetails, "form" | "lost">>): CellKind {
   const v = (key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
   if (d.domain === "archaea") return "archaeon";
   if (d.form === "yeast") return "yeast";
@@ -21,7 +21,7 @@ export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & { fo
     if (v("speed") >= 0.5) return "spirillum";
     return v("size") < 0.36 ? "coccus" : "rod";
   }
-  if (d.role === "hunt") return v("speed") < 0.45 && v("armor") > 0.35 ? "shelled" : "amoeba";
+  if (d.role === "hunt") return v("speed") < 0.45 && (v("armor") > 0.35 || d.lost?.includes("wall")) ? "shelled" : "amoeba";
   if (d.role === "filter") return "ciliate";
   if (d.role === "venom") return "stinger";
   if (d.role === "photo") return v("spore") < 0.45 ? "diatom" : "alga";
