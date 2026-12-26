@@ -13,6 +13,8 @@ export type TourStep = {
   id: string;
   title: string;
   body: string;
+  /** The same step in a drop of plasma, where the water words do not fit. */
+  blood?: string;
   /** Value of the `data-tour` attribute of the element to highlight. */
   anchor: TourAnchor;
 };
@@ -28,12 +30,14 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: "sections",
     title: "Четыре раздела",
     body: "«Вещества»: добавить еду, свет, яды и вирусы. «Капля»: погода, размер, поверхность. «Клетки»: виды, посев, скрещивание. «Опыты»: сценарии, хроника, рекорды.",
+    blood: "«Вещества»: лекарства. «Капля»: что в крови сейчас и с какой болезни начать. «Клетки»: кто здесь живёт и атлас. «Опыты»: сценарии, хроника, рекорды.",
     anchor: "dock",
   },
   {
     id: "microscope",
     title: "Слои и микроскоп",
     body: "Эта кнопка раскрашивает воду: видно, где кислород, медь или слизь. Здесь же микроскоп и вид на всю каплю.",
+    blood: "Эта кнопка раскрашивает плазму: видно, где она кислее и где больше кислорода. Здесь же микроскоп и вид на всю каплю.",
     anchor: "microscope",
   },
   {
@@ -43,6 +47,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
     anchor: "help",
   },
 ];
+
+export const tourBody = (step: TourStep, blood: boolean): string => (blood && step.blood) || step.body;
 
 export type TourStatus = "done" | "skipped";
 

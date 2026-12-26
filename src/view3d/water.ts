@@ -14,7 +14,7 @@ void main() {
 }`;
 
 const FRAG = /* glsl */ `
-uniform float uCy; uniform vec3 uTint; uniform float uBody;
+uniform float uCy; uniform vec3 uTint; uniform float uBody; uniform vec3 uEdge;
 varying vec3 vWorld;
 void main() {
   vec3 N = normalize(vWorld - vec3(0.0, uCy, 0.0));
@@ -23,7 +23,7 @@ void main() {
   float edge = 1.0 - ndv;
   edge *= edge * edge;
   float men = 1.0 - smoothstep(0.02, 0.3, vWorld.y);
-  vec3 col = mix(uTint, vec3(0.75, 0.94, 1.0), max(edge, men));
+  vec3 col = mix(uTint, uEdge, max(edge, men));
   gl_FragColor = vec4(col, clamp(uBody + edge * 0.6 + men * 0.5, 0.0, 0.85));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -31,17 +31,20 @@ void main() {
 
 const WATER_TINT = [0.2, 0.5, 0.66] as const;
 const WATER_BODY = 0.09;
+const WATER_EDGE = [0.75, 0.94, 1.0] as const;
+const PLASMA_EDGE = [1.0, 0.5, 0.56] as const;
 
-/** Plasma is a warm ruby and less clear than water. */
+/** Plasma is a clear ruby with a rosy edge and less clear than water. */
 export function tintWater(m: THREE.ShaderMaterial, plasma: boolean) {
-  if (plasma) m.uniforms.uTint!.value.set(0.34, 0.05, 0.05);
+  if (plasma) m.uniforms.uTint!.value.set(0.5, 0.035, 0.09);
   else m.uniforms.uTint!.value.set(...WATER_TINT);
-  m.uniforms.uBody!.value = plasma ? 0.42 : WATER_BODY;
+  m.uniforms.uEdge!.value.set(...(plasma ? PLASMA_EDGE : WATER_EDGE));
+  m.uniforms.uBody!.value = plasma ? 0.16 : WATER_BODY;
 }
 
 export function waterMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uCy: { value: -3 }, uTint: { value: new THREE.Vector3(...WATER_TINT) }, uBody: { value: WATER_BODY } },
+    uniforms: { uCy: { value: -3 }, uTint: { value: new THREE.Vector3(...WATER_TINT) }, uBody: { value: WATER_BODY }, uEdge: { value: new THREE.Vector3(...WATER_EDGE) } },
     vertexShader: VERT,
     fragmentShader: FRAG,
     transparent: true,

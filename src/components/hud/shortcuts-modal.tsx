@@ -83,7 +83,7 @@ export function ShortcutsModal({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs text-muted">
-          <span>Капля {VERSION}. Esc или касание вне окна закроет справку.</span>
+          <span>{`Капля ${VERSION}`}. Esc или касание вне окна закроет справку.</span>
           {onStartTour ? (
             <button
               type="button"

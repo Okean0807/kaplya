@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Dna, Droplet, FlaskConical, Pipette, X } from "lucide-react";
-import { SECTIONS, entryIsOpen, sectionOfDrawer, sectionOfTool, type SectionEntry, type SectionId } from "@/ui/sections";
+import { SECTIONS, entriesOf, entryIsOpen, sectionOfDrawer, sectionOfTool, type SectionEntry, type SectionId } from "@/ui/sections";
 import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
 
 const ICON: Record<SectionId, typeof Dna> = { substances: Pipette, drop: Droplet, cells: Dna, experiments: FlaskConical };
@@ -99,6 +99,7 @@ export function SectionTabs({
   envTab,
   eventCount,
   scenarioActive,
+  blood,
   onEntry,
 }: {
   tool: Tool;
@@ -106,14 +107,16 @@ export function SectionTabs({
   envTab: EnvTab;
   eventCount: number;
   scenarioActive: boolean;
+  blood: boolean;
   onEntry: (entry: SectionEntry) => void;
 }) {
   const section = sectionOfDrawer(activeDrawer, envTab);
-  if (!section) return null;
+  const entries = section ? entriesOf(section, blood) : [];
+  if (!section || entries.length < 2) return null;
   const mark = (id: string) => (id === "events" && eventCount > 0 ? ` (${eventCount})` : id === "scenarios" && scenarioActive ? " ●" : "");
   return (
     <div role="group" aria-label={section.label} className="kaplya-hud-surface pointer-events-auto flex max-w-full shrink-0 gap-1 overflow-x-auto rounded-2xl p-1 max-sm:flex-wrap max-sm:justify-center">
-      {section.entries.map((entry) => {
+      {entries.map((entry) => {
         const on = entry.tool ? entry.tool === tool : entryIsOpen(entry, activeDrawer, envTab);
         const Icon = entry.tool ? TOOLS.find((t) => t.id === entry.tool)?.icon : undefined;
         return (
