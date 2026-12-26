@@ -39,6 +39,8 @@ export class Workshop {
   /** Everything made from now on belongs to this part. */
   part: PartId | undefined;
   readonly zones: Zone[] = [];
+  /** Parts that the cell does not have any more: they are built, so that the rest stays where it was, but never shown. */
+  readonly gone: ReadonlySet<PartId>;
   /** The body has a firm coat; known when the section is built, before its first frame. */
   walled = false;
   readonly uniforms: XrayUniforms = {
@@ -55,9 +57,19 @@ export class Workshop {
   private readonly geoms = new Set<THREE.BufferGeometry>();
   private readonly instanced: THREE.InstancedMesh[] = [];
 
+  constructor(gone: readonly PartId[] = []) {
+    this.gone = new Set(gone);
+  }
+
+  /** On no layer at all: neither the camera nor the light sees it, whatever a builder does with `visible`. */
+  private hide(m: THREE.Object3D, p: Paint) {
+    const part = p.part ?? this.part;
+    if (part && this.gone.has(part)) m.layers.disableAll();
+  }
+
   /** Tap area of the current part, in the coordinates of the section. */
   zone(points: readonly THREE.Vector3[], r: number, kind: Pick<Zone, "closed" | "outer" | "exact" | "flat" | "rank"> = {}) {
-    if (this.part) this.zones.push({ part: this.part, points, r, ...kind });
+    if (this.part && !this.gone.has(this.part)) this.zones.push({ part: this.part, points, r, ...kind });
   }
 
   painted(): PartId[] {
@@ -181,6 +193,7 @@ export class Workshop {
     const solid = (p.opacity ?? 1) >= 1;
     m.castShadow = solid;
     m.receiveShadow = solid;
+    this.hide(m, p);
     parent.add(m);
     return m;
   }
@@ -197,6 +210,7 @@ export class Workshop {
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
     this.instanced.push(m);
+    this.hide(m, p);
     parent.add(m);
     return m;
   }

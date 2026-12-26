@@ -161,6 +161,7 @@ import { EmoteDirector } from "@/ui/cell-emotes";
 import { dropFx } from "@/ui/drop-fx";
 import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, toolName, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
+import { cloneBar, cutDeath, cutState, operate, withLost, type Cut } from "@/ui/surgery";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
 import { CellCard } from "@/components/microscope/cell-card";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
@@ -285,6 +286,7 @@ function DropletMain() {
   const [xrayOn, setXrayOn] = useState(false);
   const [xrayLoss, setXrayLoss] = useState<XrayLoss | null>(null);
   const [xrayPart, setXrayPart] = useState<PartId | null>(null);
+  const [xrayCut, setXrayCut] = useState<Cut | null>(null);
   const xrayThing = useXrayThing(worldRef);
   const xrayRef = useRef(false);
   const xrayWatchRef = useRef<XrayWatch | null>(null);
@@ -1199,7 +1201,7 @@ function DropletMain() {
     }
     if (!watch || xrayLoss) return;
     const cause = deathReason(world, watch);
-    setXrayLoss({ name: watch.name, reason: cause ? reasonText(cause, science) : null, x: watch.x, y: watch.y });
+    setXrayLoss({ name: watch.name, reason: cutDeath(watch.cell) ?? (cause ? reasonText(cause, science) : null), x: watch.x, y: watch.y });
   };
 
   function setMicroscopeActive(nextOn: boolean) {
@@ -1249,7 +1251,10 @@ function DropletMain() {
   }, [xrayPart]);
   const listed = useXrayList(xrayOn && !glOk, cellDetails, xrayThing.open?.thing ?? null, worldRef.current);
   const xrayParts = glOk ? (v3?.xrayParts ?? []) : listed;
-  useEffect(() => setXrayPart(null), [xrayOn, cellDetails?.id, xrayThing.open?.thing]);
+  useEffect(() => {
+    setXrayPart(null);
+    setXrayCut(null);
+  }, [xrayOn, cellDetails?.id, xrayThing.open?.thing]);
 
   useEffect(() => {
     refreshCursorPreviewRef.current();
@@ -1834,6 +1839,15 @@ function DropletMain() {
 
   const xrayTitle = easy && xrayOn ? easyXrayTitle(cellDetails, xrayThing.open, xrayLoss) : null;
   const xrayText = easy && xrayOn && xrayPart && worldRef.current ? easyPartText(worldRef.current, xrayPart, cellDetails, xrayThing.open?.facts ?? null) : null;
+  /** The opened living cell on which the person may operate; the samples of the atlas and the things never come here. */
+  const patient = easy && xrayOn && !xrayThing.open ? cellDetails : null;
+  const cutPart = (part: PartId) => {
+    if (!patient || !worldRef.current) return;
+    const cut = operate(worldRef.current, patient.id, part);
+    setXrayCut(cut);
+    if (cut.ok) living.cue("pop");
+    sync();
+  };
   const dockShared = {
     fan,
     onFan: openFan,
@@ -2664,7 +2678,16 @@ function DropletMain() {
           </div>
           </div>
           {easy && xrayOn && !xrayLoss && !xrayThing.open?.gone ? (
-            <EasyXrayParts parts={xrayParts} part={xrayPart} what={xrayText?.what ?? null} more={xrayText?.now ?? null} onPart={setXrayPart} />
+            <EasyXrayParts
+              parts={patient?.lost ? withLost(xrayParts, patient.lost) : xrayParts}
+              part={xrayPart}
+              what={xrayText?.what ?? null}
+              more={xrayText?.now ?? null}
+              onPart={setXrayPart}
+              lost={patient?.lost}
+              cut={patient && xrayPart ? cutState(xrayPart, patient.id, patient.lost ?? [], xrayCut) : null}
+              onCut={cutPart}
+            />
           ) : null}
           {!easy && xrayOn && xrayThing.open && activeDrawer == null ? (
             <div className="max-lg:px-0.5 lg:pointer-events-none lg:fixed lg:left-3 lg:top-[5.25rem] lg:w-64">
@@ -2693,7 +2716,7 @@ function DropletMain() {
                 cell={easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id))}
                 dials={worldRef.current.cellDials(cellDetails.id)}
                 follow={follow}
-                full={worldRef.current.living() >= worldRef.current.birthCap}
+                noClone={cloneBar(cellDetails.lost, worldRef.current.living() >= worldRef.current.birthCap)}
                 tip={mayGrab() && carryHintDue(window.localStorage) ? "Потяни клетку, чтобы перенести" : null}
                 onDial={(dial, share) => {
                   worldRef.current?.setCellDial(cellDetails.id, dial, share);

@@ -9,6 +9,7 @@ import { newLeukemia, packLeukemia, supplyBrake, tickLeukemia, unpackLeukemia, t
 import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
 import type { World } from "../world.ts";
 import { PLASMA } from "./profile.ts";
+import { lacks, sufferCuts, unarmed } from "../world/surgery.ts";
 
 /**
  * Phase 22A: plasma world. Everything here runs only when `World.blood` exists, so the water drop is untouched.
@@ -296,7 +297,7 @@ function carryOxygen(w: World, o: Organism, b: BloodState, dt: number) {
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const free = env.oxygen.sample(uv.u, uv.v, uv.w);
   const cell = cellMass(w);
-  const target = (1.5 * cell * free * oxygenFactor(b, o.id)) / (free + O2_HALF);
+  const target = o.lost && lacks(o, "carrier") ? 0 : (1.5 * cell * free * oxygenFactor(b, o.id)) / (free + O2_HALF);
   const cur = b.bound.get(o.id) ?? 0;
   const delta = (target - cur) * Math.min(1, 0.9 * dt);
   if (delta > 0) {
@@ -359,6 +360,7 @@ function phagocytose(w: World, o: Organism, b: BloodState, dt: number, vigor: nu
     if (!isForeign(n)) continue;
     seen++;
     if (Math.hypot(n.x - o.x, n.y - o.y) > o.radius + n.radius) continue;
+    if (o.lost && unarmed(o)) continue;
     if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * dt)) continue;
     const c = Math.max(0, n.structuralC) + Math.max(0, n.reduced);
     const nn = Math.max(0, n.structuralN) + Math.max(0, n.reducedN);
@@ -473,6 +475,7 @@ export function* bloodParts(w: World, dt: number): Generator<void, void> {
     } else if (o.form === "macrophage" || o.form === "neutrophil") {
       if (phagocytose(w, o, b, dt, vigor)) showing++;
     }
+    if (o.lost) sufferCuts(w, o, dt);
     const burst = o.osmoticHurt > 1;
     if (burst || o.energy <= 0 || o.age > BLOOD_LIFESPAN[o.form]) {
       releaseOxygen(w, o, b);

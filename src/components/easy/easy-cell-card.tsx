@@ -21,7 +21,7 @@ export function EasyCellCard({
   cell,
   dials,
   follow,
-  full,
+  noClone,
   tip,
   onDial,
   onClone,
@@ -34,8 +34,8 @@ export function EasyCellCard({
   cell: EasyCell;
   dials: CellDials | null;
   follow: boolean;
-  /** The drop has no room for one more cell. */
-  full: boolean;
+  /** Why this cell cannot be divided now; null when it can. */
+  noClone: string | null;
   /** Said until the person has carried a cell once. */
   tip: string | null;
   onDial: (dial: CellDial, share: number) => void;
@@ -71,7 +71,7 @@ export function EasyCellCard({
         </div>
       ) : null}
       <div className="mt-1.5 flex justify-around gap-1">
-        <Bubble size="sm" tone="#4f9a2f" icon="split" label={full ? "Поделить: в капле нет места" : "Поделить"} caption="Поделить" disabled={full} onClick={onClone} />
+        <Bubble size="sm" tone="#4f9a2f" icon="split" label={noClone ? `Поделить: ${noClone}` : "Поделить"} caption="Поделить" disabled={noClone !== null} onClick={onClone} />
         <Bubble size="sm" tone="#b8404f" icon="trash" label="Убрать" caption="Убрать" onClick={onRemove} />
         <Bubble size="sm" tone={follow ? "#7fae1f" : "#2b7f97"} icon="whole" label="Следить" caption="Следить" pressed={follow} onClick={onFollow} />
         <Bubble size="sm" tone="#8a5bd0" icon="peek" label="Внутрь (3D)" caption="Внутрь (3D)" onClick={onInside} />

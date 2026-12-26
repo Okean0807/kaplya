@@ -11,6 +11,7 @@ import {
 } from "../physiology/model.ts";
 import type { World } from "../world.ts";
 import { isBloodForm } from "./species22.ts";
+import { barren } from "./surgery.ts";
 import { GENE_KEYS, MAX_DET, MAX_NECTAR, MAX_SPORES, ROLE_LABEL, ROOTS, SPEC, clamp, cloneGenome, emptyHist, genomeDistance, radiusOf, roleOf } from "./shared.ts";
 import type { Genome, Lineage, Organism, Spore } from "./shared.ts";
 
@@ -34,6 +35,7 @@ export function reproduce(w: World) {
   const pressure = Math.max(0, (alive - eco * 0.45) / Math.max(40, eco * 0.4));
   w.mated.clear();
   for (const o of w.orgs) {
+    if (o.lost && barren(o)) continue;
     if (o.dead || isBloodForm(o.form) || o.dormant || o.physio === "persister" || (o.phys?.damage ?? 0) > 1 || o.nutrientStress > 0.85) continue;
     if (w.mated.has(o.id)) continue;
     const over = alive + w.pending.length - w.birthCap;
@@ -109,7 +111,7 @@ export function pickMate(w: World, o: Organism): Organism | null  {
   let bestD = 99;
   for (const n of w.near) {
     if (n.dead || n.id === o.id || n.dormant || n.energy < 36 || n.age < 6 || !sameKind(n, o)) continue;
-    if (w.mated.has(n.id) || n.latch > 0.7) continue;
+    if (w.mated.has(n.id) || n.latch > 0.7 || (n.lost && barren(n))) continue;
     w.ensureGenes(n);
     if (!canMate(n.genes)) continue;
     if (Math.abs(n.size - o.size) > 0.48) continue;

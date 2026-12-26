@@ -3,6 +3,7 @@ import type { BloodLook } from "../../ui/blood-look.ts";
 import { XRAY_COLOR, type MrnaPool } from "../../ui/xray-state.ts";
 import { hash01 } from "../noise.ts";
 import type { Workshop } from "./paint.ts";
+import type { CellPlan } from "./plan.ts";
 import { SYMPTOMS } from "./symptoms.ts";
 import { CAPACITY, CHANNELS, type Visual } from "./visual.ts";
 
@@ -44,7 +45,7 @@ export class LiveParts {
   private readonly at: Anatomy;
   private started = false;
 
-  constructor(shop: Workshop, at: Anatomy, seed: number) {
+  constructor(shop: Workshop, at: Anatomy, seed: number, viruses?: CellPlan["viruses"]) {
     this.shop = shop;
     this.at = at;
     const h = (i: number, k: number) => hash01(seed * 7 + i * 13 + k * 101);
@@ -120,8 +121,13 @@ export class LiveParts {
       o.position.copy(pick(at.ribosomes, h(i, 16)));
       o.position.y = 0.012;
     });
+    // the first particles are enough for a finger, wherever the model has got to with the assembly
+    const sleeper = (i: number) => at.dna[Math.min(at.dna.length - 1, Math.floor(at.dna.length * 0.3) + i)]!;
+    const nest = (i: number) => pick(at.ribosomes, (h(i, 17) + i * 0.618) % 1);
+    shop.part = "viruses";
+    if (viruses) for (let i = 0; i < CAPACITY.prophage; i++) shop.zone([viruses === "sleeping" ? sleeper(i) : nest(i)], 0.05, { rank: 0.015 });
     this.add((x) => x.prophage, CAPACITY.prophage, new THREE.SphereGeometry(0.0125, 10, 8), XRAY_COLOR.phage, (i, o) => {
-      o.position.copy(at.dna[Math.min(at.dna.length - 1, Math.floor(at.dna.length * 0.3) + i)]!);
+      o.position.copy(sleeper(i));
     });
 
     const head = new THREE.IcosahedronGeometry(0.02, 0);
@@ -129,13 +135,14 @@ export class LiveParts {
     const tail = new THREE.CylinderGeometry(0.0035, 0.006, 0.034, 6);
     tail.translate(0, -0.008, 0);
     const lay = (i: number, o: THREE.Object3D) => {
-      o.position.copy(pick(at.ribosomes, (h(i, 17) + i * 0.618) % 1));
+      o.position.copy(nest(i));
       o.position.y = 0.03;
       o.rotation.set(1.1, h(i, 18) * 6.28, 0);
       o.scale.setScalar(1.15 + 0.45 * this.shop.uniforms.signs.strain.value);
     };
     this.add((x) => x.phages, CAPACITY.phages, head, XRAY_COLOR.phage, lay, true);
     this.add((x) => x.phages, CAPACITY.phages, tail, 0xffd3e6, lay);
+    shop.part = undefined;
   }
 
   /** Number of copies on the screen now, in the order the parts were added; tests read it. */
