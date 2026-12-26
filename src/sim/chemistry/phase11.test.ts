@@ -108,7 +108,7 @@ function signTestP(wins: number, losses: number): number {
 describe("worlds without the new substances are bit-identical", () => {
   it("scientific fingerprint is the pinned literal", () => {
     // Phase 15: intentional scientific shift from 7dd09c49 to 91cf7c6d (A020 parasite/sip C/N/P transfer, isolate order, World.sow bindSimRng, DROP_RADIUS_MAX = sqrt(20)).
-    assert.equal(SCIENCE_FINGERPRINT, "4aad15a1");
+    assert.equal(SCIENCE_FINGERPRINT, "9766cee7");
     assert.equal(fingerprint(), SCIENCE_FINGERPRINT);
   });
 

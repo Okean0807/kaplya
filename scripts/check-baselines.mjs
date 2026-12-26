@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const EXPECTED = [
-  { file: "src/sim/perf/baselines.ts", name: "SCIENCE_FINGERPRINT", value: "4aad15a1" },
+  { file: "src/sim/perf/baselines.ts", name: "SCIENCE_FINGERPRINT", value: "9766cee7" },
   { file: "src/sim/validate/baselines.ts", name: "VERDICT_BASELINE", value: "0694e5b4" },
-  { file: "src/sim/blood/baselines.ts", name: "BLOOD_FINGERPRINT", value: "1995203d" },
-  { file: "src/sim/blood/baselines.ts", name: "BLOOD_DISEASE_FINGERPRINT", value: "815f8281" },
-  { file: "src/sim/blood/baselines.ts", name: "BLOOD_ADAPTIVE_FINGERPRINT", value: "bfc68045" },
-  { file: "src/sim/blood/baselines.ts", name: "BLOOD_LEUKEMIA_FINGERPRINT", value: "aa8c23ab" },
+  { file: "src/sim/blood/baselines.ts", name: "BLOOD_FINGERPRINT", value: "d6520443" },
+  { file: "src/sim/blood/baselines.ts", name: "BLOOD_DISEASE_FINGERPRINT", value: "aee9885b" },
+  { file: "src/sim/blood/baselines.ts", name: "BLOOD_ADAPTIVE_FINGERPRINT", value: "96983e4d" },
+  { file: "src/sim/blood/baselines.ts", name: "BLOOD_LEUKEMIA_FINGERPRINT", value: "8377c9b6" },
 ];
 
 let failed = false;

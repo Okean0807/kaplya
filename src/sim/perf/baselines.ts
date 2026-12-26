@@ -1,4 +1,5 @@
 /**
+ * Phase 23 (A056): touching cells part softly instead of a throw over 9 overlaps in one step. Before: "4aad15a1" (Phase 21A).
  * Phase 21A (A032): a bacteriophage and the host genes it carries are limited to bacteria. Before: "35b4b337" (Phase 16, A021).
  * Scientific fingerprint of the Phase 15 Track B model (A020 parasite/sip C/N/P transfer,
  * isolate-after-replacePopulations, World.sow bindSimRng, DROP_RADIUS_MAX = sqrt(20), GRID_NZ = 4).
@@ -6,7 +7,7 @@
  * Seed 7, laboratory, protocol lock, 8 steps of 0.15 s.
  * Performance-only changes must not drift this hash.
  */
-export const SCIENCE_FINGERPRINT = "4aad15a1";
+export const SCIENCE_FINGERPRINT = "9766cee7";
 export const FINGERPRINT_SEED = 7;
 export const FINGERPRINT_STEPS = 8;
 export const FINGERPRINT_DT = 0.15;
