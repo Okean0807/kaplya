@@ -30,7 +30,7 @@ export function LifePill({ getWorld, detail }: { getWorld: () => World | null; d
     <div role="img" aria-label="Число живых клеток и кадров в секунду" className="pointer-events-none kaplya-layer flex min-h-7 max-w-full flex-wrap items-center justify-center gap-x-1.5 rounded-2xl border border-white/20 bg-ink/80 pl-1.5 pr-3">
       <Icon id="petri" className="size-5" />
       <span ref={text} className="whitespace-nowrap text-xs font-semibold tabular-nums text-white" />
-      {detail ? <span ref={more} className="whitespace-nowrap text-xs tabular-nums text-mist" /> : null}
+      {detail ? <span ref={more} className="min-w-0 text-center text-xs tabular-nums text-mist" /> : null}
     </div>
   );
 }

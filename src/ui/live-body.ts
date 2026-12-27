@@ -63,8 +63,10 @@ export const REST: Pose = { beat: 0, swim: 0, way: 0, gape: 0, mouth: 0, reach: 
 
 /** Points of an outline; a small cell on the screen needs only half of them. */
 export const RIM = 64;
-/** Radius on the screen, in CSS pixels, from which the fine details are drawn. */
+/** Radius on the screen, in CSS pixels, from which the outline needs all its points. The details are the same at every size. */
 const FINE_PX = 19;
+/** Below this radius a grain is thinner than half a pixel and nobody can see it. */
+const GRAIN_PX = 11;
 const rim = new Float32Array(RIM * 2);
 const near = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const bump = (d: number, w: number) => Math.exp(-((d / w) ** 2));
@@ -103,16 +105,32 @@ const PLAN: Record<LiveKind, Plan> = {
 };
 const RIBBON = new Set<LiveKind>(["spirillum", "leech", "chain"]);
 
+/** Cosines and sines of the points of an outline, kept for every number of points. */
+const rounds = new Map<number, Float32Array>();
+function roundOf(n: number): Float32Array {
+  let c = rounds.get(n);
+  if (!c) {
+    c = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      c[i * 2] = Math.cos((i / n) * Math.PI * 2);
+      c[i * 2 + 1] = Math.sin((i / n) * Math.PI * 2);
+    }
+    rounds.set(n, c);
+  }
+  return c;
+}
+
 /** The outline in the radii of the cell: `n` pairs of x, y. The returned array is used again by the next call. */
 export function outlineOf(kind: LiveKind, o: { id: number }, p: Pose, n = RIM): Float32Array {
   const { a: la, b: lb } = PLAN[kind];
   const arms = MOVER[kind] === "arms";
   const swell = 1 + 0.12 * p.full;
   const lips = Math.min(1.05, Math.max(0.42, Math.asin(Math.min(0.95, p.prey / Math.max(p.prey, p.reach))) + 0.16));
+  const round = roundOf(n);
   for (let i = 0; i < n; i++) {
     const t = (i / n) * Math.PI * 2;
-    const c = Math.cos(t);
-    const s = Math.sin(t);
+    const c = round[i * 2]!;
+    const s = round[i * 2 + 1]!;
     let x = c * la;
     let y = s * lb;
     if (arms) {
@@ -218,16 +236,27 @@ export type Shade = { hue: number; sat: number; light: number };
 /** A cell painted at the origin, turned with its head along x. */
 export type LiveBody = { id: number; radius: number; hue: number; dormant: boolean; lost?: string[]; form?: Organism["form"] };
 
-const tone = (h: number, s: number, l: number, a: number) => `hsla(${((h % 360) + 360) % 360}, ${s}%, ${l}%, ${a})`;
+/** Colours are asked for thousands of times a frame, and to write one down costs more than to find it. */
+const tones = new Map<number, string>();
+function tone(h: number, s: number, l: number, a: number): string {
+  const hue = Math.round(((h % 360) + 360) % 360) % 360;
+  const key = ((hue * 101 + s) * 101 + l) * 1001 + Math.round(a * 1000);
+  let c = tones.get(key);
+  if (c === undefined) {
+    if (tones.size > 6000) tones.clear();
+    tones.set(key, (c = `hsla(${hue}, ${s}%, ${l}%, ${a.toFixed(3)})`));
+  }
+  return c;
+}
 
+const WHIP = 11;
 /** One long whip from a point backwards along `turn`, with a running wave that grows toward its end. */
 function whip(g: Ctx, x: number, y: number, turn: number, long: number, wide: number, waves: number, beat: number) {
   const c = Math.cos(turn);
   const s = Math.sin(turn);
   g.moveTo(x, y);
-  const n = 14;
-  for (let i = 1; i <= n; i++) {
-    const u = i / n;
+  for (let i = 1; i <= WHIP; i++) {
+    const u = i / WHIP;
     const side = wide * Math.min(1, u * 1.6) * Math.sin(u * waves * Math.PI * 2 - beat);
     g.lineTo(x + c * u * long - s * side, y + s * u * long + c * side);
   }
@@ -278,7 +307,6 @@ function flagella(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number) {
 function cilia(g: Ctx, kind: LiveKind, o: LiveBody, pts: Float32Array, n: number, p: Pose, px: number) {
   const r = o.radius;
   const long = kind === "lymph" ? 0.12 : kind === "whale" ? 0.16 : kind === "ciliate" ? 0.27 : 0.23;
-  if (kind === "lymph" && n < RIM) return;
   g.lineWidth = Math.max(px * 0.8, Math.min(px * 2.2, r * 0.045));
   for (const lit of [false, true]) {
     g.beginPath();
@@ -515,7 +543,7 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
 
   const plan = PLAN[kind];
   const fine = r / px > FINE_PX;
-  const n = fine ? RIM : RIM / 2;
+  const n = fine ? RIM : r / px > 13 ? RIM / 2 : 24;
   const pts = outlineOf(kind, o, p, n);
   if (!stuck && MOVER[kind] === "cilia") cilia(g, kind, o, pts, n, p, px);
   if (kind === "harpoon") paintSpike(g, { radius: r, hue: o.hue }, 0.95);
@@ -533,6 +561,8 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
   trace(g, pts, n, r);
   g.fillStyle = fill;
   g.fill();
+  // the same line serves the skin; what lies inside does not reach it
+  membrane(g, o, px, kind === "diatom" || kind === "armadillo" ? 1.35 : 1);
 
   // what is seen through the body: soft shades and nothing more
   const flow = p.beat * 0.05;
@@ -540,22 +570,20 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
     const [cx, cy, ca, cb] = plan.core;
     const apart = p.waist > 0.15 ? [-0.62 * p.waist, 0.62 * p.waist] : [0];
     for (const dx of apart)
-      for (const k of fine ? [1, 0.72] : [1]) {
+      for (const k of [1, 0.72]) {
         g.beginPath();
         g.ellipse(((p.waist > 0.15 ? 0 : cx) + dx) * r, cy * r, ca * k * r, cb * k * r, 0.2, 0, Math.PI * 2);
         g.fillStyle = tone(o.form ? 265 : o.hue + 12, 46, 24, o.form ? 0.24 : 0.17);
         g.fill();
       }
   }
-  if (fine) {
-    g.beginPath();
-    dot(g, 0.42 * plan.a * r, (0.36 + 0.04 * Math.sin(flow)) * plan.b * r, 0.15 * plan.b * r);
-    dot(g, -0.6 * plan.a * r, (-0.28 + 0.04 * Math.cos(flow)) * plan.b * r, 0.12 * plan.b * r);
-    g.fillStyle = tone(o.hue, 85, 92, 0.24);
-    g.fill();
-  }
+  g.beginPath();
+  dot(g, 0.42 * plan.a * r, (0.36 + 0.04 * Math.sin(flow)) * plan.b * r, 0.15 * plan.b * r);
+  dot(g, -0.6 * plan.a * r, (-0.28 + 0.04 * Math.cos(flow)) * plan.b * r, 0.12 * plan.b * r);
+  g.fillStyle = tone(o.hue, 85, 92, 0.24);
+  g.fill();
   signs(g, kind, o, p);
-  if (fine) {
+  if (r / px > GRAIN_PX) {
     // grains drift with the streaming of the cell
     g.beginPath();
     for (let i = 0; i < 9; i++) {
@@ -567,9 +595,6 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
     g.fill();
   }
 
-  trace(g, pts, n, r);
-  membrane(g, o, px, kind === "diatom" || kind === "armadillo" ? 1.35 : 1);
-  if (!fine) return;
   // a gleam on the wet skin
   g.beginPath();
   g.ellipse(lx * 1.05, ly * 1.05, 0.26 * plan.b * r, 0.1 * plan.b * r, -turn - 0.7, 0, Math.PI * 2);

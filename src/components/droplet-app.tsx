@@ -2080,13 +2080,13 @@ function DropletMain() {
           }
         />
         )}
-        {/* an open fan covers the corner over the dock, so the way back waits under the top panel */}
-        {fan !== null && wholeButton ? <div className="pointer-events-none relative z-10 h-0"><div className="absolute right-3 top-2">{wholeButton}</div></div> : null}
 
         <div className="relative min-h-0 flex-1">
-          {meterOn && !xrayOn ? (
-            <div className="pointer-events-none absolute inset-x-0 top-1.5 z-10 flex justify-center">
-              <LifePill getWorld={getWorld} detail={detailOn} />
+          {/* an open fan covers the corner over the dock, so the way back waits at the top: on a phone under the counter, however long that is */}
+          {!xrayOn ? (
+            <div className="pointer-events-none absolute inset-x-0 top-1.5 z-10 flex flex-col items-center gap-1.5 px-2">
+              {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} /> : null}
+              {fan !== null && wholeButton ? <div className="mr-1 self-end sm:absolute sm:right-3 sm:top-0.5 sm:mr-0">{wholeButton}</div> : null}
             </div>
           ) : null}
           {xrayOn && xrayTitle ? (
