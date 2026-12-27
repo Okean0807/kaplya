@@ -22,6 +22,7 @@ import { paintFx } from "@/ui/fx-paint";
 import { BODY_EXTENT, bodyOf, paintBeing } from "@/ui/bodies";
 import { ACT_MS, cellActs } from "@/ui/cell-acts";
 import { paintOver, paintUnder, type Spot } from "@/ui/acts-paint";
+import { cellSprites, isCrowd, MOST_BUSY, SPRITE_MAX_PX } from "@/ui/cell-sprites";
 import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
 import { LiveClock } from "@/ui/live-clock";
 import { softSave } from "@/ui/soft-save";
@@ -64,6 +65,10 @@ const lens = {
   cursor: null as CursorPreview2D | null,
   /** Frames of one model step, by the size of the crowd: 1, 2 or 3. */
   stride: 1,
+  /** The same steps for the cells on the screen alone: they decide how the picture is painted. */
+  shownStride: 1,
+  /** So many living bodies on the screen that they are copied from ready pictures. */
+  crowd: false,
   /** Clock of the bonds between cells; it stands with the drop. */
   clock: 0,
   /** How alive the cells are painted, 0..1: one number for all of them. */
@@ -203,7 +208,7 @@ function layout(canvas: HTMLCanvasElement, wanted: Insets) {
   const cssH = canvas.clientHeight;
   if (cssW < 2 || cssH < 2) return null;
   // many small cells on a small screen: a slightly softer picture instead of heat
-  const most = lens.stride >= 3 && cssW < 900 ? 1.5 : 2;
+  const most = lens.shownStride >= 3 && cssW < 900 ? 1.5 : 2;
   const dpr = Math.min(most, window.devicePixelRatio || 1);
   const availH = Math.max(120, cssH - insets.top - insets.bottom);
   const fit = (Math.min(cssW, availH) / lens.span) * 0.98;
@@ -641,7 +646,7 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
     ctx.translate(-CX, -CY);
   }
   drawRings(ctx, world);
-  drawDroplet(ctx, world, visualLod(cellsInView(ctx, world), world.performanceMode), amb, now);
+  drawDroplet(ctx, world, visualLod(cellsInView(ctx, world), world.performanceMode) === "density", amb, now);
   if (amb) {
     drawRimMood(ctx, world, amb);
     drawFx(ctx, world, amb, now);
@@ -811,16 +816,41 @@ function drawBubbles(ctx: CanvasRenderingContext2D, bubbles: NonNullable<World["
   }
 }
 
+/** All threads of the clots are one path and one stroke: a dense clot costs as much as a loose one, and crossings do not pile up. */
+function drawFibrin(ctx: CanvasRenderingContext2D, sprites: ReturnType<typeof dropFx.sprites>) {
+  let tone: readonly number[] | null = null;
+  let i = 0;
+  ctx.beginPath();
+  for (const s of sprites) {
+    if (s.shape !== "fibrin") continue;
+    tone = s.tone;
+    const x = Math.cos(s.turn) * s.size * 0.5;
+    const y = Math.sin(s.turn) * s.size * 0.5;
+    // threads sag a little, each to its own side
+    const bend = (i++ % 2 === 0 ? 1 : -1) * (0.12 + 0.05 * (i % 3));
+    ctx.moveTo(s.x - x, s.y - y);
+    ctx.quadraticCurveTo(s.x - y * bend * 2, s.y + x * bend * 2, s.x + x, s.y + y);
+  }
+  if (!tone) return;
+  ctx.lineCap = "round";
+  ctx.lineWidth = Math.max(1.05, (1.2 * view.dpr) / view.scale);
+  ctx.strokeStyle = `rgba(${tone.join()}, 0.82)`;
+  ctx.stroke();
+}
+
 /** Splashes, ripples, crystals and the signs over cells. */
 function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now: number) {
   ctx.save();
-  const sprites = dropFx.sprites(amb, now, world.membraneRadius(0), world, placeOf);
+  const screen = planeInView(ctx);
+  const sprites = dropFx.sprites(amb, now, world.membraneRadius(0), world, placeOf, (x, y) => inView(screen, x, y, 12));
   // what is dissolved stays inside the edge of the drop
   if (sprites.length > 0) {
     traceMembrane(ctx, world);
     ctx.clip();
   }
+  drawFibrin(ctx, sprites);
   for (const s of sprites) {
+    if (s.shape === "fibrin" || !inView(screen, s.x, s.y, s.size * 0.25)) continue;
     const edge = s.rim === null ? 1 : world.membraneRadius(s.rim) / world.membraneRadius(0);
     ctx.save();
     ctx.translate(CX + (s.x - CX) * edge, CY + (s.y - CY) * edge);
@@ -1174,7 +1204,7 @@ function cellsInView(ctx: CanvasRenderingContext2D, world: World): number {
   return n;
 }
 
-function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual", amb: Ambience | null, now: number) {
+function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boolean, amb: Ambience | null, now: number) {
   const t = reduceMotion ? 0 : world.time;
   const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
 
@@ -1286,16 +1316,8 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
   // only the water ends at the edge: a cell there is drawn whole, with its skin, hairs and whips, over the rim
   ctx.save();
   order.length = 0;
-  if (lod === "density") {
+  if (density) {
     drawDensity(ctx, world);
-  } else if (lod === "simple") {
-    for (const o of world.orgs) {
-      if (o.dead) continue;
-      ctx.fillStyle = hsl(o.hue, 70, 62, 0.9);
-      ctx.beginPath();
-      ctx.arc(placeOf(o).x, placeOf(o).y, Math.max(1.2, o.radius * 0.55), 0, Math.PI * 2);
-      ctx.fill();
-    }
   } else {
     for (const o of world.orgs) if (!o.dead) order.push(o);
     order.sort((a, b) => a.radius - b.radius);
@@ -1798,7 +1820,6 @@ const STAMP_MAX_PX = 40;
 
 function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: number) {
   const big = bodyScale();
-  const crowd = lens.stride >= 2;
   const halo = Math.min(1, Math.max(0, (300 - order.length) / 150));
   const beat = reduceMotion || dropFx.still ? 0 : Math.min(0.1, Math.max(0, (now - lens.clock) / 1000));
   if (!dropFx.still) lens.clock = now;
@@ -1809,24 +1830,31 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
   const px = view.dpr / view.scale;
   const screen = planeInView(ctx);
 
-  // close up the cells come alive; the crowd of the overview keeps its simple bodies
+  // only the cells on the screen count, whatever else lives in the drop
   const cssScale = view.scale / view.dpr;
   const near: LiveCell[] = [];
-  let costly = 0;
+  let bodies = 0;
   for (const o of order) {
     const p = placeOf(o);
     const r = o.radius * big;
     if (!inView(screen, p.x, p.y, r)) continue;
     near.push({ o, x: p.x, y: p.y, r });
     // a red cell has one look at every zoom
-    if (o.form !== "erythrocyte") costly++;
+    if (o.form !== "erythrocyte" && p.x > screen.x0 - r && p.x < screen.x1 + r && p.y > screen.y0 - r && p.y < screen.y1 + r) bodies++;
   }
-  const share = liveShare(lens.zoom, costly, lens.alive);
+  lens.shownStride = crowdStride(near.length, lens.shownStride);
+  lens.crowd = isCrowd(bodies, lens.crowd);
+  const many = lens.shownStride >= 2;
+  const share = liveShare(lens.zoom);
   lens.alive = reduceMotion || dropFx.still || Math.abs(share - lens.alive) < 0.02 ? share : damp(lens.alive, share, 8, beat);
   const lively = lens.alive > 0.01;
+  // blood keeps its soft bodies at every zoom; the pond of the overview has bold signs of its own
+  const soft = world.blood !== null && world.blood !== undefined;
+  cellSprites.begin(now, view.dpr);
+  let busy = 0;
   const seen = new Set(near.map((c) => c.o.id));
   const alive = (id: number) => (lively && seen.has(id) ? lens.alive : 0);
-  liveScenes.frame(world, lively ? near : [], at, cellActs.acts, cellActs.bonds, cellActs.ripe, beat, now);
+  liveScenes.frame(world, lively || soft ? near : [], at, cellActs.acts, cellActs.bonds, cellActs.ripe, beat, now);
   // prey in a living mouth is already on its way in
   for (const b of cellActs.bonds) {
     if (b.kind !== "eat" || alive(b.a) <= 0) continue;
@@ -1844,15 +1872,15 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
     const r = o.radius * big * view.scale;
     const k = cellActs.ripe.get(o.id) ?? 0;
     const k1 = alive(o.id);
-    const mood = k1 > 0 ? liveScenes.moods.get(o.id) : undefined;
-    const live = mood ? k1 : 0;
+    const mood = k1 > 0 || soft ? liveScenes.moods.get(o.id) : undefined;
+    const live = mood ? (soft ? 1 : k1) : 0;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(big, big);
     if (held?.held) ctx.scale(HELD_SIZE, HELD_SIZE);
-    drawMarks(ctx, world, o, halo * (1 - live), live > 0.5);
+    drawMarks(ctx, world, o, halo * (1 - live), mood !== undefined && k1 > 0.5);
     ctx.rotate(o.angle);
-    if (crowd && !own && live === 0 && r <= STAMP_MAX_PX) {
+    if (many && !own && live === 0 && r <= STAMP_MAX_PX) {
       const extent = extentOf(o, roleOf(o));
       const stamp = stampOf(world, o, r, extent);
       const scale = o.radius * (1 + Math.sin(t * 3 + o.id) * (o.dormant ? 0.012 : 0.035));
@@ -1873,12 +1901,30 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
         ctx.restore();
       }
       if (mood) {
-        ctx.save();
-        ctx.globalAlpha *= live;
-        ctx.rotate(mood.turn);
+        // a crowd is copied from ready pictures of the same bodies; the ones that eat or divide are painted as they are
+        const acting = mood.gape > 0.06 || mood.full > 0.06 || mood.waist > 0.06;
+        const whole = !lens.crowd || own || r > SPRITE_MAX_PX || (acting && ++busy <= MOST_BUSY);
+        const to = whole ? 1 : 0;
+        mood.solid = mood.solid < 0 || beat === 0 || Math.abs(to - mood.solid) < 0.04 ? to : damp(mood.solid, to, 12, beat);
         const unit = 1 / (cssScale * big);
-        paintLive(ctx, mood.kind, o, mood, unit, o.angle + mood.turn);
-        if (live > 0.5) drawOutline(ctx, world, o, mood, unit);
+        const turn = o.angle + mood.turn;
+        ctx.save();
+        ctx.rotate(mood.turn);
+        const base = ctx.globalAlpha * live;
+        if (mood.solid < 1) {
+          ctx.globalAlpha = base * (1 - mood.solid);
+          drawDividing(ctx, o, k, () => {
+            ctx.rotate(-turn);
+            cellSprites.draw(ctx, mood.kind, o, mood.beat, turn, r);
+            ctx.rotate(turn);
+          });
+        }
+        if (mood.solid > 0) {
+          ctx.globalAlpha = base * mood.solid;
+          paintLive(ctx, mood.kind, o, mood, unit, turn);
+        }
+        ctx.globalAlpha = base;
+        if (k1 > 0.5) drawOutline(ctx, world, o, mood, unit);
         ctx.restore();
       }
     }

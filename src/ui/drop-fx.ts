@@ -183,8 +183,8 @@ export class DropFx {
   }
 
   /** Everything except the emotes. `radius` is the outline of the drop in world units. */
-  /** `world` adds what the clinic has put into the blood. */
-  sprites(amb: Ambience, now: number, radius: number, world?: World, place?: (o: Organism) => { x: number; y: number }): Sprite[] {
+  /** `world` adds what the clinic has put into the blood; `seen` leaves out the threads that are off the screen. */
+  sprites(amb: Ambience, now: number, radius: number, world?: World, place?: (o: Organism) => { x: number; y: number }, seen?: (x: number, y: number) => boolean): Sprite[] {
     const out: Sprite[] = [];
     if (!this.still) this.stoodAt = now;
     const calm = this.stoodAt;
@@ -217,7 +217,7 @@ export class DropFx {
     if (!world?.blood) return play;
     // the clinic lies under the splashes of the finger
     const all: Sprite[] = [];
-    bloodSprites(world, calm, all, place, this.reduced);
+    bloodSprites(world, calm, all, place, this.reduced, seen);
     return all.concat(play);
   }
 

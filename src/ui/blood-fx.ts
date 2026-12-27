@@ -30,9 +30,9 @@ const RAGE: Rgb = [255, 70, 60];
 const GOLD: Rgb = [255, 214, 90];
 
 /** So many of each are drawn at most: the picture stays light on a phone. */
-export const FX_LIMIT = { patches: 14, threads: 150, tagged: 30, viruses: 90, young: 24 } as const;
+export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24 } as const;
 /** The most sprites that blood asks for in one frame. */
-export const MAX_BLOOD_SPRITES = 14 * 8 + 150 + 30 * 4 + 90 + 24 + 48 + 40;
+export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40;
 
 const EASE_MS = 260;
 /** The model steps a few times a second; the small things glide between its steps. Kept by the thing itself, never written to it. */
@@ -84,7 +84,7 @@ function patchSprites(p: Patch, time: number, out: Sprite[]) {
 }
 
 /** Puts the sprites of the blood into `out`. `place` is where a cell is drawn now. */
-export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Organism) => { x: number; y: number } = (o) => o, quiet = false) {
+export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Organism) => { x: number; y: number } = (o) => o, quiet = false, seen: (x: number, y: number) => boolean = () => true) {
   const b = w.blood;
   if (!b) return;
   const c = b.clinic;
@@ -93,24 +93,32 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
     for (const p of c.patches.slice(-FX_LIMIT.patches)) patchSprites(p, time, out);
     const at = new Map<number, Organism>();
     for (const o of w.orgs) if (!o.dead) at.set(o.id, o);
-    for (const t of c.threads.slice(0, FX_LIMIT.threads)) {
-      const a = at.get(t.a);
-      const d = at.get(t.b);
-      if (!a || !d) continue;
-      const p = place(a);
-      const q = place(d);
-      out.push({
-        shape: t.kind === "fibrin" ? "fibrin" : "hypha",
-        x: (p.x + q.x) / 2,
-        y: (p.y + q.y) / 2,
-        size: Math.max(12, Math.hypot(q.x - p.x, q.y - p.y) * 1.16),
-        tone: t.kind === "fibrin" ? FIBRIN : HYPHA,
-        alpha: 0.95,
-        turn: Math.atan2(q.y - p.y, q.x - p.x),
-        rim: null,
-        zUm: (a.z + d.z) / 2,
-      });
-    }
+    // a dense clot looks the same with a part of its threads; those that hold a red cell are shown first
+    let strung = 0;
+    for (const holds of [true, false])
+      for (const t of c.threads) {
+        if (strung >= FX_LIMIT.threads) break;
+        const a = at.get(t.a);
+        const d = at.get(t.b);
+        if (!a || !d || (t.kind === "hypha" || a.form === "erythrocyte" || d.form === "erythrocyte") !== holds) continue;
+        const p = place(a);
+        const q = place(d);
+        const x = (p.x + q.x) / 2;
+        const y = (p.y + q.y) / 2;
+        if (!seen(x, y)) continue;
+        strung++;
+        out.push({
+          shape: t.kind === "fibrin" ? "fibrin" : "hypha",
+          x,
+          y,
+          size: Math.max(12, Math.hypot(q.x - p.x, q.y - p.y) * 1.16),
+          tone: t.kind === "fibrin" ? FIBRIN : HYPHA,
+          alpha: 0.95,
+          turn: Math.atan2(q.y - p.y, q.x - p.x),
+          rim: null,
+          zUm: (a.z + d.z) / 2,
+        });
+      }
     let tagged = 0;
     for (const id of c.tags.keys()) {
       const o = at.get(id);

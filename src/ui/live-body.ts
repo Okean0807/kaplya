@@ -439,6 +439,27 @@ function signs(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
     g.beginPath();
     for (const [x, y] of [[-0.42, -0.16], [0.36, -0.2], [0.02, 0.4]] as const) dot(g, x * r, y * r, 0.3 * r);
     g.fill();
+  } else if (kind === "lymph" && o.form === "killer") {
+    // the grains with which it kills
+    veil(48, 95, 78, 0.9);
+    g.beginPath();
+    for (const k of [-1, 0, 1]) dot(g, (0.8 - 0.1 * Math.abs(k)) * r, k * 0.34 * r, 0.1 * r);
+    g.fill();
+  } else if (kind === "lymph" && o.form === "bcell") {
+    // it wears the marks that it makes
+    g.beginPath();
+    for (const a of [-2.3, -0.6, 1.1]) {
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      g.moveTo(c * 0.98 * r, s * 0.98 * r);
+      g.lineTo(c * 1.14 * r, s * 1.14 * r);
+      g.lineTo((c * 1.24 - s * 0.1) * r, (s * 1.24 + c * 0.1) * r);
+      g.moveTo(c * 1.14 * r, s * 1.14 * r);
+      g.lineTo((c * 1.24 + s * 0.1) * r, (s * 1.24 - c * 0.1) * r);
+    }
+    g.lineWidth = r * 0.07;
+    g.strokeStyle = tone(o.hue, 85, 90, 0.95);
+    g.stroke();
   } else if (kind === "ciliate" || kind === "grazer") {
     // the furrow that leads to the mouth
     g.beginPath();
@@ -507,13 +528,13 @@ function paintRibbon(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number) {
   }
 }
 
-/** Paints the cell at the origin, looking along x. `px`: one screen pixel in units of the drawing; `turn`: the turn of the body on the screen. */
-export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number, turn: number) {
+/** Paints the cell at the origin, looking along x. `px`: one screen pixel in units of the drawing; `turn`: the turn of the body on the screen; `trail`: with the ripples behind a swimmer. */
+export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number, turn: number, trail = true) {
   const r = o.radius;
   g.lineCap = g.lineJoin = "round";
   const stuck = o.dormant || (o.lost !== undefined && lacks(o, "motor"));
   if (!stuck && MOVER[kind] === "flagella") {
-    wake(g, o, p, px);
+    if (trail) wake(g, o, p, px);
     flagella(g, kind, o, p, px);
   }
   if (!stuck && MOVER[kind] === "tentacles") {
