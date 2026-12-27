@@ -8,7 +8,7 @@ import type { World } from "../world.ts";
 import { SoftContact } from "./contact.ts";
 import { MAX_PUFFS, asEco, edibility } from "./shared.ts";
 import type { Organism, Spore } from "./shared.ts";
-import { lacks, unarmed } from "./surgery.ts";
+import { lacks, shareLeft, unarmed } from "./surgery.ts";
 
 /** Working memory of one call of `resolvePairs`; empty between steps, so nothing of it belongs in a save. */
 const soft = new SoftContact();
@@ -45,6 +45,7 @@ export function resolvePairs(w: World, dt: number) {
         const e = aAtt ? eAB : eBA;
         let dps = e * (6.4 + attacker.radius * 0.35);
         if (prey.photo >= 0.45 && w.producers < 40) dps *= 0.35 + w.producers / 70;
+        if (attacker.cuts) dps *= shareLeft(attacker, "feeder");
         const flow = w.flowAt(attacker.x, attacker.y);
         const enc = encounterWeight(
           Math.max(0, dist - contact),

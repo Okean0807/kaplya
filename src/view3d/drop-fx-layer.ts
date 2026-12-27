@@ -4,24 +4,28 @@ import type { World } from "../sim/world.ts";
 import { MAX_BUBBLES } from "../sim/world/toys.ts";
 import { dropFx, MAX_EMOTES, MAX_SPRITES, type Ambience, type FxShape, type Rgb } from "../ui/drop-fx.ts";
 import { FX_SHAPES, paintFx } from "../ui/fx-paint.ts";
-import type { OrgFrame } from "./data.ts";
+import { placeParticle, type OrgFrame } from "./data.ts";
 import { capHeightAt } from "./dose-preview.ts";
 import type { DropletMesh } from "./droplet.ts";
 import { SCENE_PER_UM, worldToScene } from "./units.ts";
 
 const CELL_PX = 128;
 const COLS = 4;
+const ROWS = Math.ceil(FX_SHAPES.length / COLS);
 /** Soft discs that stand one over another as a shaft of light. */
 const SHAFT = 12;
 const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + SHAFT;
 const WORLD_TO_SCENE = UM_PER_WORLD * SCENE_PER_UM;
 /** Lie on the water; the others turn to the camera. */
-const FLAT: ReadonlySet<FxShape> = new Set(["ring", "swirl", "crystal", "bolt"]);
+const FLAT: ReadonlySet<FxShape> = new Set(["ring", "swirl", "crystal", "bolt", "fibrin", "hypha"]);
+/** Lie between two cells, so their direction counts. */
+const JOINED: ReadonlySet<FxShape> = new Set(["fibrin", "hypha"]);
 const WHITE: Rgb = [255, 255, 255];
 
 function atlasTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
-  c.width = c.height = CELL_PX * COLS;
+  c.width = CELL_PX * COLS;
+  c.height = CELL_PX * ROWS;
   const g = c.getContext("2d")!;
   FX_SHAPES.forEach((shape, i) => {
     g.save();
@@ -95,7 +99,7 @@ export class DropFxLayer {
           gl_Position = projectionMatrix * mv;
           float col = mod(aLook.x, ${COLS}.0);
           float row = floor(aLook.x / ${COLS}.0);
-          vUv = (vec2(col, row) + vec2(position.x + 0.5, 0.5 - position.y)) / ${COLS}.0;
+          vUv = (vec2(col, row) + vec2(position.x + 0.5, 0.5 - position.y)) / vec2(${COLS}.0, ${ROWS}.0);
           vTone = aTone;
         }`,
       fragmentShader: /* glsl */ `
@@ -135,19 +139,25 @@ export class DropFxLayer {
   }
 
   /** `unitsPerPixel` at the middle of the drop keeps the signs readable at any distance. */
-  update(orgs: OrgFrame, droplet: DropletMesh, amb: Ambience, now: number, unitsPerPixel: number, bubbles: World["bubbles"] = null) {
+  update(orgs: OrgFrame, droplet: DropletMesh, amb: Ambience, now: number, unitsPerPixel: number, world: World) {
     this.count = 0;
-    for (const b of bubbles ?? []) {
+    for (const b of world.bubbles ?? []) {
       const p = worldToScene(b.x, b.y, 0, this.p);
       const r = b.r * WORLD_TO_SCENE;
       const top = capHeightAt(droplet.cap, p.x / SCENE_PER_UM, p.z / SCENE_PER_UM) * SCENE_PER_UM;
       this.put("air", p.x, Math.max(r, top * 0.5), p.z, r * 2.13, [178, 236, 255], 1, 0);
     }
     const radius = (droplet.cap.a * SCENE_PER_UM) / WORLD_TO_SCENE;
-    for (const s of dropFx.sprites(amb, now, radius)) {
+    for (const s of dropFx.sprites(amb, now, radius, world)) {
+      if (s.thing) {
+        const p = placeParticle(droplet.cap, "phage", s.x, s.y, this.p);
+        this.put(s.shape, p.x, p.y, p.z, s.size * WORLD_TO_SCENE, s.tone, s.alpha, s.turn);
+        continue;
+      }
       const p = worldToScene(s.x, s.y, 0, this.p);
       const top = s.rim === null ? capHeightAt(droplet.cap, p.x / SCENE_PER_UM, p.z / SCENE_PER_UM) * SCENE_PER_UM : 0.02;
-      this.put(s.shape, p.x, s.lift !== undefined ? Math.max(0.03, top * s.lift) : FLAT.has(s.shape) ? top : top * 0.75, p.z, s.size * WORLD_TO_SCENE, s.tone, s.alpha, s.turn);
+      const height = s.zUm !== undefined ? Math.max(0.03, Math.min(top, s.zUm * SCENE_PER_UM)) : s.lift !== undefined ? Math.max(0.03, top * s.lift) : FLAT.has(s.shape) ? top : top * 0.75;
+      this.put(s.shape, p.x, height, p.z, s.size * WORLD_TO_SCENE, s.tone, s.alpha, JOINED.has(s.shape) ? -s.turn : s.turn);
     }
     const shaft = dropFx.shaft(now);
     if (shaft) {

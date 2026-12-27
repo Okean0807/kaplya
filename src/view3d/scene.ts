@@ -43,6 +43,7 @@ import { ParticleLayer } from "./particles.ts";
 import { readCellDetails } from "../ui/inspect.ts";
 import { xrayDistance } from "../ui/xray.ts";
 import type { XrayLayer, XrayPose } from "./xray/layer.ts";
+import type { PartHit } from "./xray/parts.ts";
 import { planOf } from "./xray/plan.ts";
 import { kindOf, type CellKind } from "../ui/xray-kind.ts";
 import { visualOf } from "./xray/visual.ts";
@@ -82,7 +83,7 @@ export type View3DOptions = {
   /** A tap or a double click with an empty hand: the objects near it, the best first. */
   onTap?: (hits: Hit[], twice: boolean) => void;
   /** A tap in the X-ray: the part under it, or null beside all parts. */
-  onPickPart?: (part: PartId | null) => void;
+  onPickPart?: (part: PartId | null, piece: number | null) => void;
   /** May a cell be picked up now? */
   mayGrab?: () => boolean;
   /** A cell is carried to a place of the drop; the first call picks it up. */
@@ -130,6 +131,8 @@ export type View3DState = {
   xray: boolean;
   /** Parts of the opened section that can be picked. */
   xrayParts: PartId[];
+  /** Parts that lie in the cell as several pieces, and how many of them a whole cell has. */
+  xrayPieces: Partial<Record<PartId, number>>;
   /** Look of the opened cell. */
   xrayKind: CellKind;
 };
@@ -156,7 +159,7 @@ export type View3D = {
   /** The opened thing is gone: play the sting of the virus, or let the picture fade. */
   endXrayThing(how: "sting" | "fade"): void;
   /** Light one part of the section, or none. */
-  setXrayPart(part: PartId | null): void;
+  setXrayPart(part: PartId | null, piece?: number | null): void;
   photo(): void;
   startClip(seconds: number): boolean;
   stopClip(): void;
@@ -268,6 +271,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   /** Detail of the open section; the automatic quality must not rebuild it under the eyes of the reader. */
   let xrayLevel: QualityLevel = "medium";
   let xrayPart: PartId | null = null;
+  let xrayPiece: number | null = null;
   const xrayPose: XrayPose = { x: 0, y: 0, z: 0, yaw: 0, radius: 0 };
   const thingAt = { x: 0, y: 0, z: 0 };
   let thingSeed = 0;
@@ -506,7 +510,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (pointers.size > 0) endGrab();
   };
 
-  const pickPart = (clientX: number, clientY: number, touchPx: number): PartId | null => {
+  const pickPart = (clientX: number, clientY: number, touchPx: number): PartHit | null => {
     rayAt(clientX, clientY);
     return xray && xrayCell != null ? xray.pick(ndc, touchPx / height) : null;
   };
@@ -551,7 +555,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     tap = null;
     if (was && count === 1 && !panSpace && xrayOn && performance.now() - was.t < 600) {
       const part = pickPart(e.clientX, e.clientY, e.pointerType === "touch" ? 14 : 6);
-      opts.onPickPart?.(part);
+      opts.onPickPart?.(part?.part ?? null, part?.piece ?? null);
       // past every part: the tap may mean another object of the drop
       if (!part) opts.onTap?.(hitsUnder(e.clientX, e.clientY).filter((h) => !(h.target.type === "cell" && h.target.id === xrayCell)), false);
     } else if (was && count === 1 && !panSpace && !xrayOn && performance.now() - was.t < 600) {
@@ -658,6 +662,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (id !== xrayCell) {
       xrayCell = id;
       xrayPart = null;
+      xrayPiece = null;
       xrayPlanAt = -1;
       xrayKind = null;
       xrayLevel = level;
@@ -670,14 +675,14 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       const details = readCellDetails(world, id);
       const state = details ? readXrayState(world, details) : null;
       const blood = details ? readBloodLook(world, id) : null;
-      const cuts = details?.lost?.join() ?? "";
+      const cuts = JSON.stringify([details?.lost, details?.cuts, blood?.brood, blood?.stage]);
       if (details && (xrayPlanAt < 0 || t - xrayPlanAt > 1 || cuts !== xrayCuts)) {
         xrayCuts = cuts;
         xrayPlanAt = t;
         xrayKind ??= kindOf(details);
         xray.setPlan(planOf(details, xrayLevel, xrayKind, blood));
       }
-      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!, details!.position.neighbors42), blood);
+      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!, details!.position.neighbors42), blood, details!);
     }
   };
 
@@ -687,6 +692,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (xrayCell !== THING_SLOT) {
       xrayCell = THING_SLOT;
       xrayPart = null;
+      xrayPiece = null;
       xrayStateAt = -1;
       xrayLevel = level;
       xrayDead = false;
@@ -763,7 +769,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const amb = md.bg ? null : dropFx.ambience(world, now);
     glow.visible = bulb.visible = !blood && aside > 0.02;
     fxLayer.group.visible = false;
-    if ((amb || world.bubbles) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world.bubbles);
+    if ((amb || world.bubbles || world.blood) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world);
     const wobble = xrayOn ? null : dropFx.wobble(now);
     scene.scale.set(wobble?.sx ?? 1, wobble?.sy ?? 1, wobble?.sx ?? 1);
     const night = Math.round((amb?.night ?? 0) * 6) / 6;
@@ -887,6 +893,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     if (xrayOn && xray && xrayCell != null) {
       renderer.clippingPlanes = [];
       xray.part = xrayPart;
+      xray.piece = xrayPiece;
       xray.render(renderer, rig.camera, xrayPose, lastDt, xrayDead, world.paused);
     }
     capture.afterRender(t, canvas.style.filter || "none");
@@ -1013,8 +1020,9 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         });
       }
     },
-    setXrayPart(part) {
+    setXrayPart(part, piece = null) {
       xrayPart = part;
+      xrayPiece = piece;
     },
     photo() {
       capture.photo();
@@ -1058,6 +1066,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         xray: xrayOn,
         xrayKind: xrayKind ?? "rod",
         xrayParts: xrayOn && xray && xrayCell != null ? xray.parts() : [],
+        xrayPieces: xrayOn && xray && xrayCell != null ? xray.pieces() : {},
       };
     },
     dispose() {

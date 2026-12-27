@@ -309,6 +309,90 @@
   }
 }
 
+/* A shelf of the blood dock: pages of six whole cards. A wide screen shows all pages side by side. */
+.kaplya-shelf {
+  left: 50%;
+  width: max-content;
+  max-width: 100vw;
+  transform: translateX(-50%);
+}
+
+.kaplya-shelf-pages {
+  display: flex;
+  gap: 6px;
+}
+
+.kaplya-shelf-page {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  gap: 6px;
+}
+
+.kaplya-shelf-note {
+  margin-top: 2px;
+  text-align: center;
+  font-size: 0.6875rem;
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.95);
+}
+
+.kaplya-shelf-turn {
+  display: none;
+}
+
+@media (max-width: 879.98px) {
+  .kaplya-shelf {
+    left: -0.75rem;
+    right: -0.75rem;
+    width: auto;
+    transform: none;
+  }
+  .kaplya-shelf-pages {
+    gap: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .kaplya-shelf-pages::-webkit-scrollbar {
+    display: none;
+  }
+  .kaplya-shelf-page {
+    flex: 0 0 100%;
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: none;
+    align-content: end;
+    padding: 0 0.5rem;
+    scroll-snap-align: start;
+  }
+  .kaplya-shelf .kaplya-resident {
+    min-width: 0;
+    padding-right: 8px;
+    white-space: normal;
+  }
+  .kaplya-shelf-turn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #fff;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.95);
+  }
+  .kaplya-shelf-turn button {
+    width: 3.5rem;
+    height: 2.5rem;
+    font-size: 1.6rem;
+    line-height: 1;
+  }
+  .kaplya-shelf-turn button:disabled {
+    opacity: 0.3;
+  }
+}
+
 .kaplya-switch {
   gap: 2px;
   padding: 3px;

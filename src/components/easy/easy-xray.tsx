@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bubble } from "@/components/easy/bubble";
-import type { CutState } from "@/ui/surgery";
+import type { Act, CutState, Pieces } from "@/ui/surgery";
 import { partName, type PartId } from "@/ui/xray-parts";
 
 /** Name of the opened object between two arrows; the table of readings stays in «Наука». */
@@ -34,6 +34,7 @@ export function EasyXrayParts({
   lost = [],
   cut = null,
   onCut,
+  counts = {},
 }: {
   parts: readonly PartId[];
   part: PartId | null;
@@ -44,7 +45,9 @@ export function EasyXrayParts({
   lost?: readonly string[];
   /** Taking the chosen part out or putting it back; null where nothing can be taken. */
   cut?: CutState | null;
-  onCut?: (p: PartId) => void;
+  onCut?: (p: PartId, act?: Act) => void;
+  /** Parts of which only some pieces are left. */
+  counts?: Partial<Record<PartId, Pieces>>;
 }) {
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLUListElement>(null);
@@ -62,14 +65,14 @@ export function EasyXrayParts({
     <section aria-label="Части клетки" className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col gap-2">
       {part && what ? (
         <div className="kaplya-panel kaplya-pop mx-auto w-full max-w-md px-4 py-2.5 text-center">
-          <h3 className="font-display text-lg leading-tight text-white">{partName(part, false)}</h3>
+          <h3 className="font-display text-lg leading-tight text-white">{cut?.title ?? partName(part, false)}</h3>
           <p className="mt-0.5 text-sm leading-snug text-mist">{what}</p>
           {more && open ? <p className="mt-1 text-xs leading-snug text-muted">{more}</p> : null}
           <p role="status" className={cut?.note ? `mt-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold leading-snug ${cut.can === "mend" ? "bg-coral/20 text-[#ffd3c9]" : "bg-biolume/15 text-biolume"}` : "sr-only"}>
             {cut?.note}
           </p>
-          <div className="mt-1 flex items-center justify-center gap-3">
-            {more && (!cut || cut.can === "cut") ? (
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
+            {more && (!cut || (cut.can === "cut" && !cut.more?.length)) ? (
               <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="h-10 px-1 text-xs font-medium text-biolume">
                 {open ? "Короче" : "Что с ней сейчас?"}
               </button>
@@ -77,12 +80,19 @@ export function EasyXrayParts({
             {cut?.can && onCut ? (
               <button
                 type="button"
-                onClick={() => onCut(part)}
+                onClick={() => onCut(part, cut.act)}
                 className={`h-10 rounded-full px-4 text-sm font-semibold ${cut.can === "mend" ? "bg-biolume text-biolume-ink" : "bg-[#b8453a] text-white"}`}
               >
                 {cut.label}
               </button>
             ) : null}
+            {onCut
+              ? cut?.more?.map((m) => (
+                  <button key={m.act} type="button" onClick={() => onCut(part, m.act)} className="h-10 rounded-full bg-[#1d566a] px-3 text-xs font-semibold text-white">
+                    {m.label}
+                  </button>
+                ))
+              : null}
           </div>
         </div>
       ) : null}
@@ -97,6 +107,7 @@ export function EasyXrayParts({
               aria-label={lost.includes(id) ? `${partName(id, false)}, удалено` : undefined}
             >
               {partName(id, false)}
+              {counts[id] ? ` ${counts[id].left}/${counts[id].of}` : ""}
             </button>
           </li>
         ))}

@@ -52,6 +52,7 @@ export const MOVE_OF: Record<OrgBucket, Move> = {
   lymphocyte: MOVE.still,
   blast: MOVE.still,
   germ: MOVE.tail,
+  platelet: MOVE.still,
   amoeba: MOVE.arms,
   ciliate: MOVE.cilia,
   whale: MOVE.tail,

@@ -1,4 +1,10 @@
 /**
+ * A057: a bacterium of the plasma swims by itself instead of being carried by the flow only. The two scenarios that live
+ * long with bacteria moved: disease "aee9885b" -> "4b40c5f9", adaptive "96983e4d" -> "6089cc5b". The plasma fingerprint,
+ * the leukaemia one (no bacteria), the pond and the verdict did not move. The sandbox (A058) moves none of them.
+ */
+
+/**
  * Phase 23 (A056): the soft contact of cells is one rule for the pond and the plasma, so all four hashes below moved.
  * Before: "1995203d", "815f8281", "bfc68045", "aa8c23ab". The verdict did not move.
  */
@@ -18,7 +24,7 @@ export const BLOOD_FINGERPRINT_DT = 0.1;
 /**
  * Phase 22B: fingerprint of the sepsis + malaria scenario (`diseaseScenario`), 1200 steps of 0.1 s.
  */
-export const BLOOD_DISEASE_FINGERPRINT = "aee9885b";
+export const BLOOD_DISEASE_FINGERPRINT = "4b40c5f9";
 export const BLOOD_DISEASE_STEPS = 1200;
 
 /**
@@ -27,7 +33,7 @@ export const BLOOD_DISEASE_STEPS = 1200;
  * In 22D all three moved: a blood cell no longer goes through the pond's dormancy step (its random draws are gone),
  * plasma no longer nitrifies, and the two virus kinds were renamed. Before 22D: "d85488f2", "e3513cf2", "4548a139".
  */
-export const BLOOD_ADAPTIVE_FINGERPRINT = "96983e4d";
+export const BLOOD_ADAPTIVE_FINGERPRINT = "6089cc5b";
 export const BLOOD_ADAPTIVE_STEPS = 600;
 
 /**

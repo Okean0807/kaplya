@@ -9,7 +9,7 @@ import { MicrobialProcesses } from "../microbial/processes.ts";
 import { substrateOf, type SubstrateId } from "../physics/surface.ts";
 import { normalizePhys } from "../physiology/model.ts";
 import { normalizeMol } from "./molecular.ts";
-import { normalizeLost } from "./surgery.ts";
+import { normalizeCuts, normalizeLost } from "./surgery.ts";
 import { normalizeBubbles } from "./toys.ts";
 import type { World } from "../world.ts";
 import { CX, CY, DROP_RADIUS_MAX, SAVE_KEY, SAVE_KEY_V1, VOL_MIN, WEATHER_LABEL, bodyStores, clamp, emptyHgt, finishGenome, inferDomain, nearestSpeed, radiusOf, seasonOf } from "./shared.ts";
@@ -430,8 +430,8 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
  * Cells that never met copper or a drug are passed through untouched (same object, same bytes as before).
  */
 function canonicalExtras(o: Organism): Organism {
-  if (o.cu === undefined && o.growthMult === undefined && o.drugHold === undefined && o.mol === undefined && o.lost === undefined) return o;
-  const { cu, growthMult, drugHold, mol, lost, ...rest } = o;
+  if (o.cu === undefined && o.growthMult === undefined && o.drugHold === undefined && o.mol === undefined && o.lost === undefined && o.cuts === undefined) return o;
+  const { cu, growthMult, drugHold, mol, lost, cuts, ...rest } = o;
   return {
     ...rest,
     ...(cu !== undefined ? { cu } : {}),
@@ -439,12 +439,14 @@ function canonicalExtras(o: Organism): Organism {
     ...(drugHold !== undefined ? { drugHold } : {}),
     ...(mol !== undefined ? { mol: { ...mol } } : {}),
     ...(lost !== undefined ? { lost: [...lost] } : {}),
+    ...(cuts !== undefined ? { cuts: Object.fromEntries(Object.entries(cuts).map(([part, c]) => [part, { of: c.of, gone: [...c.gone] }])) } : {}),
   };
 }
 
 export function revive(w: World, raw: Partial<Organism>): Organism  {
   const mol = normalizeMol(raw.mol);
   const lost = normalizeLost(raw.lost);
+  const cuts = normalizeCuts(raw.cuts, lost);
   const g = exactGenome(raw);
   return {
     ...g,
@@ -507,7 +509,7 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     phys: normalizePhys(raw.phys),
     // Phase 12 (A017): an old save has no domain; it is derived once from the founder's traits of the lineage
     domain: isDomain(raw.domain) ? raw.domain : inferDomain(w.lineages.get(raw.lineage ?? 1)?.proto ?? g),
-    ...(raw.form === "yeast" || raw.form === "erythrocyte" || raw.form === "macrophage" || raw.form === "neutrophil" || raw.form === "bacterium" || raw.form === "helper" || raw.form === "killer" || raw.form === "bcell" || raw.form === "blast" ? { form: raw.form } : {}),
+    ...(raw.form === "yeast" || raw.form === "erythrocyte" || raw.form === "macrophage" || raw.form === "neutrophil" || raw.form === "bacterium" || raw.form === "helper" || raw.form === "killer" || raw.form === "bcell" || raw.form === "blast" || raw.form === "candida" || raw.form === "platelet" ? { form: raw.form } : {}),
     // Phase 11: only present in worlds that had copper / a drug
     ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
     ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),
@@ -516,5 +518,6 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     ...(mol ? { mol } : {}),
     // only present in cells that the person operated on
     ...(lost ? { lost } : {}),
+    ...(cuts ? { cuts } : {}),
   };
 }

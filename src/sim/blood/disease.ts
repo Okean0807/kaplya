@@ -3,6 +3,7 @@ import { CX, CY, type Organism } from "../world/shared.ts";
 import { BLOOD_SPECIES, isBloodForm } from "../world/species22.ts";
 import { kill } from "../world/reproduction.ts";
 import type { World } from "../world.ts";
+import { germRoom, inheritResistance, PACE } from "./clinic.ts";
 import { addBloodCell, countForm, cytokineTotal, releaseAcid, takeAt, type BloodState } from "./blood.ts";
 
 /**
@@ -16,7 +17,7 @@ export const ANTIBIOTIC_EFFECT: Record<TreatLevel, number> = { 0: 0, 1: 0.4, 2: 
 /** Chance per second that a young parasite is cleared (A044). */
 export const ANTIMALARIAL_RATE: Record<TreatLevel, number> = { 0: 0, 1: 0.012, 2: 0.04, 3: 0.12 };
 
-export type Parasite = { stage: 0 | 1 | 2; t: number; pC: number; pN: number };
+export type Parasite = { stage: 0 | 1 | 2; t: number; pC: number; pN: number; /** Young ones of the last stage that the person pulled out. */ gone?: number[] };
 export type Merozoites = { x: number; y: number; n: number; life: number };
 export type DiseaseBooks = { bacteriaBorn: number; infections: number; bursts: number; cleared: number; acidMade: number; stormDrain: number };
 
@@ -74,13 +75,13 @@ const BACTERIUM_GROWTH = 0.02;
 const GLUCOSE_HALF = 0.1;
 export { STORM_THRESHOLD } from "./profile.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
-import { barren } from "../world/surgery.ts";
+import { barren, shareLeft } from "../world/surgery.ts";
 const STORM_DRAIN = 14;
 /** Malaria stage lengths (model seconds, A045) and uptake. */
 export const STAGE_SECONDS: [number, number, number] = [30, 55, 15];
 /** Body carbon of the host that the parasite gathers per second of its growth stage (A045): about 0.8 of the host over the stage. */
 const PARASITE_GROWTH = 0.8 / 55;
-const MEROZOITES_PER_BURST = 6;
+export const BROOD = 6;
 const ACID_PER_PARASITE = 2e-6;
 const INFECT_REACH = 90;
 
@@ -150,9 +151,10 @@ export function stepBacterium(w: World, o: Organism, b: BloodState, dt: number) 
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const glucose = env.ensureLazy("glucose");
   const g = glucose.sample(uv.u, uv.v, uv.w);
+  const pace = b.clinic ? PACE.germ : 1;
   const open = 1 - ANTIBIOTIC_EFFECT[b.disease.antibiotic];
   const cap = w.geometry.volumeUl / (env.nx * env.ny * env.nz);
-  const wantC = (BACTERIUM_GROWTH * open * dt * (g / (g + GLUCOSE_HALF)) * o.structuralC) / cap;
+  const wantC = (BACTERIUM_GROWTH * pace * open * dt * (g / (g + GLUCOSE_HALF)) * o.structuralC * (o.lost || o.cuts ? shareLeft(o, "builder") : 1)) / cap;
   const amount = takeNutrients(env, uv, wantC);
   if (amount > 0) {
     o.reduced += amount * cap;
@@ -160,8 +162,12 @@ export function stepBacterium(w: World, o: Organism, b: BloodState, dt: number) 
     o.reducedP += amount * cap * 0.03;
   }
   const fed = wantC > 0 ? Math.min(1, amount / wantC) : 0;
-  o.energy = Math.min(60, o.energy + (fed * 1.2 - 0.7 * (b.disease.antibiotic > 0 ? 0.6 : 1)) * dt * 2);
-  if (o.reduced >= o.structuralC && o.energy > 8 && splitCell(w, o)) b.disease.books.bacteriaBorn++;
+  o.energy = Math.min(60, o.energy + (fed * (b.clinic ? 2 : 1.2) - 0.7 * (b.disease.antibiotic > 0 ? 0.6 : 1)) * dt * 2);
+  if (o.reduced < o.structuralC || o.energy <= 8 || !germRoom(b.clinic)) return;
+  const child = splitCell(w, o);
+  if (!child) return;
+  b.disease.books.bacteriaBorn++;
+  if (b.clinic) inheritResistance(b.clinic, o, child);
 }
 
 /** The parent hands half of its built matter to a child of the same form. Nothing enters or leaves the books. */
@@ -228,7 +234,7 @@ export function stepParasites(w: World, b: BloodState, dt: number) {
         p.t = 0;
       } else {
         env.bury(p.pC, p.pN, 0);
-        d.free.push({ x: host.x, y: host.y, n: MEROZOITES_PER_BURST, life: 25 });
+        d.free.push({ x: host.x, y: host.y, n: BROOD - (p.gone?.length ?? 0), life: 25 });
         d.parasites.delete(id);
         d.books.bursts++;
         kill(w, host, true, "predation");

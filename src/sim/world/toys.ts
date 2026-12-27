@@ -12,7 +12,7 @@ import { barren, dull } from "./surgery.ts";
  * Toys of «Чайник»: stir, gather, mutate, cut, fence off, heal and freeze with a finger. All of them are called by the
  * hand of the person only. The step knows one of them, the bubbles, and a drop without bubbles never reaches that line,
  * so it runs bit for bit as before. Matter that appears or goes is written in the books, as in `sandbox.ts`.
- * None of them acts in a drop of plasma.
+ * In a drop of plasma only the stream and the laser act (the procedures of the clinic, `src/sim/blood/clinic.ts`).
  */
 export type Churn = "whirl" | "pull" | "push";
 /** How far a toy reaches from the finger, world units. */
@@ -35,7 +35,7 @@ const crowd: { o: Organism; d: number }[] = [];
  * Places and speeds change, no matter and no genes. Uses no random numbers. Returns the number of cells that it moved.
  */
 export function churn(w: World, kind: Churn, x: number, y: number, seconds: number): number {
-  if (w.blood || !(seconds > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return 0;
+  if (!(seconds > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return 0;
   const dt = Math.min(0.1, seconds);
   const reach = CHURN_REACH[kind];
   /** Moves one thing; `core`: a gathered cell comes no closer than this. Returns the angle that it went around the point. */
@@ -89,6 +89,19 @@ export function churn(w: World, kind: Churn, x: number, y: number, seconds: numb
         m.y = fromY;
       }
     }
+  if (w.blood) {
+    const { adaptive, disease, clinic } = w.blood;
+    for (const list of [adaptive.particles, disease.free, clinic?.phages ?? []])
+      for (const p of list) {
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d >= reach) continue;
+        const to = { x: p.x, y: p.y, vx: 0, vy: 0 };
+        carry(to, d, 0, 1);
+        if (!w.contains(to.x, to.y, 8)) continue;
+        p.x = to.x;
+        p.y = to.y;
+      }
+  }
   const moved = crowd.length;
   crowd.length = 0;
   return moved;
@@ -156,7 +169,6 @@ const CUT_BODY = 0.6;
 
 /** One shot of the laser at the cell under the point. The halves share the matter of the cell; a burst one goes to the dead matter. */
 export function zap(w: World, x: number, y: number): Zapped | null {
-  if (w.blood) return null;
   let o: Organism | null = null;
   let best = Infinity;
   for (const n of w.orgs) {
@@ -169,7 +181,8 @@ export function zap(w: World, x: number, y: number): Zapped | null {
   if (!o) return null;
   bindSimRng(w.rng);
   const at = { x: o.x, y: o.y, hue: o.hue };
-  const grown = o.structuralC >= poolCarbon(biomassPg(radiusOf(o.size))) * CUT_BODY;
+  // a cell of the blood is burnt, not cut: its halves would have no part in the plasma step
+  const grown = !w.blood && o.structuralC >= poolCarbon(biomassPg(radiusOf(o.size))) * CUT_BODY;
   const child = grown && !o.dormant && !barren(o) && w.living() < w.birthCap ? birthFrom(w, o, o.energy / 2) : null;
   if (!child) {
     w.kill(o, true, "predation");

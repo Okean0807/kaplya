@@ -3,8 +3,8 @@ import type { CellDetails } from "./inspect.ts";
 
 export type CellKind = "rod" | "coccus" | "spirillum" | "cyano" | "parasite" | "scavenger" | "amoeba" | "shelled" | "ciliate" | "diatom" | "alga" | "flagellate" | "stinger" | "archaeon" | "yeast" | BloodKind;
 /** Plasma cells (PR 22E); a bacterium of the blood is drawn as a rod. */
-export type BloodKind = "erythrocyte" | "macrophage" | "neutrophil" | "helper" | "killer" | "bcell" | "blast";
-const BLOOD_KINDS: readonly string[] = ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast"];
+export type BloodKind = "erythrocyte" | "macrophage" | "neutrophil" | "helper" | "killer" | "bcell" | "blast" | "platelet";
+const BLOOD_KINDS: readonly string[] = ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast", "platelet"];
 export const isBloodKind = (k: string): k is BloodKind => BLOOD_KINDS.includes(k);
 
 export const isHarpoon = (v: (key: "speed" | "size" | "venom") => number): boolean => v("speed") >= 0.85 && v("size") < 0.6 && v("venom") >= 0.24;
@@ -13,7 +13,7 @@ export const isHarpoon = (v: (key: "speed" | "size" | "venom") => number): boole
 export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & Partial<Pick<CellDetails, "form" | "lost">>): CellKind {
   const v = (key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
   if (d.domain === "archaea") return "archaeon";
-  if (d.form === "yeast") return "yeast";
+  if (d.form === "yeast" || d.form === "candida") return "yeast";
   if (d.form && isBloodKind(d.form)) return d.form;
   if (d.domain !== "eukaryote") {
     if (d.role === "latch") return "parasite";
@@ -41,6 +41,7 @@ export const KIND_NOTE: Record<CellKind, readonly [plain: string, science: strin
   killer: BLOOD_NOTE.killer,
   bcell: BLOOD_NOTE.bcell,
   blast: BLOOD_NOTE.blast,
+  platelet: BLOOD_NOTE.platelet,
   rod: ["Нарисована палочкой. Формы бактерий в модели нет", "Образец: палочка. Гена формы в модели нет"],
   coccus: ["Нарисована шариком: она мелкая и медленная", "Образец: кокк (малый размер, низкая скорость). Гена формы в модели нет"],
   spirillum: ["Нарисована волной: она гладкая и быстрая", "Образец: спирилла (высокая скорость). Гена формы в модели нет"],

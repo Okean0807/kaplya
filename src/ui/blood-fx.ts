@@ -1,0 +1,170 @@
+import type { Organism, World } from "../sim/world.ts";
+import type { Patch, PatchKind } from "../sim/blood/clinic.ts";
+import type { FxShape, Rgb, Sprite } from "./drop-fx.ts";
+
+/**
+ * What the clinic (A058) looks like over the cells: clouds of drugs, antibodies, fibrin, hyphae, phages and viruses.
+ * Reads the world only. Both views draw the same list of sprites, so nothing here knows about a canvas or a camera.
+ */
+const DRUG_TONE: Record<PatchKind, Rgb> = {
+  antibiotic: [255, 132, 150],
+  antiviral: [120, 196, 255],
+  antiparasite: [255, 196, 92],
+  antifungal: [150, 240, 170],
+  chemo: [196, 130, 255],
+  lytic: [120, 246, 230],
+  steroid: [150, 176, 255],
+  cooler: [176, 232, 255],
+  serum: [255, 236, 150],
+  vaccine: [190, 255, 150],
+  filter: [226, 250, 255],
+  drip: [150, 230, 255],
+  toxin: [166, 214, 60],
+};
+const WHITE: Rgb = [255, 255, 255];
+const FIBRIN: Rgb = [255, 236, 196];
+const HYPHA: Rgb = [246, 222, 150];
+const SPY: Rgb = [150, 150, 255];
+const STORM: Rgb = [255, 146, 60];
+const RAGE: Rgb = [255, 70, 60];
+const GOLD: Rgb = [255, 214, 90];
+
+/** So many of each are drawn at most: the picture stays light on a phone. */
+export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24 } as const;
+/** The most sprites that blood asks for in one frame. */
+export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40;
+
+const EASE_MS = 260;
+/** The model steps a few times a second; the small things glide between its steps. Kept by the thing itself, never written to it. */
+let glides = new WeakMap<object, { x: number; y: number; at: number }>();
+export const forgetGlides = () => {
+  glides = new WeakMap();
+};
+
+function glide(p: { x: number; y: number }, now: number): { x: number; y: number } {
+  const g = glides.get(p);
+  if (!g || Math.hypot(g.x - p.x, g.y - p.y) > 60) {
+    const fresh = { x: p.x, y: p.y, at: now };
+    glides.set(p, fresh);
+    return fresh;
+  }
+  const k = 1 - Math.exp(-Math.min(200, Math.max(0, now - g.at)) / EASE_MS);
+  g.x += (p.x - g.x) * k;
+  g.y += (p.y - g.y) * k;
+  g.at = now;
+  return g;
+}
+
+/** Even spread without random numbers. */
+const spread = (i: number, salt: number) => {
+  const v = Math.sin(i * 91.7 + salt * 47.3) * 9631.7;
+  return v - Math.floor(v);
+};
+
+function patchSprites(p: Patch, time: number, out: Sprite[]) {
+  const tone = DRUG_TONE[p.kind];
+  const alpha = Math.min(1, p.life / 1.2);
+  const add = (shape: FxShape, dx: number, dy: number, size: number, a: number, turn = 0, colour = tone, lift = 0.6) => out.push({ shape, x: p.x + dx, y: p.y + dy, size, tone: colour, alpha: a * alpha, turn, rim: null, lift });
+  add("cloud", 0, 0, p.r * (p.kind === "toxin" ? 2.4 : 2.2), p.kind === "toxin" ? 0.6 : 0.42, time * 0.12 + p.x, tone, 0.45);
+  if (p.kind === "toxin") return;
+  if (p.kind === "filter") {
+    for (let i = 0; i < 3; i++) {
+      const t = (time * 0.7 + i / 3) % 1;
+      add("ring", 0, 0, p.r * 2 * (1 - t), Math.sin(t * Math.PI) * 0.8);
+    }
+    return;
+  }
+  const small: FxShape = p.kind === "serum" ? "antibody" : p.kind === "vaccine" ? "plus" : p.kind === "drip" ? "bubble" : "grain";
+  const many = p.kind === "serum" ? 7 : 5;
+  for (let i = 0; i < many; i++) {
+    const a = i * 2.4 + p.x + time * (0.1 + 0.1 * spread(i, 1));
+    const far = p.r * (0.2 + 0.68 * spread(i, 2)) + Math.sin(time + i) * 4;
+    add(small, Math.cos(a) * far, Math.sin(a) * far, small === "antibody" ? 19 : small === "grain" ? 11 : 13, 0.95, a + time * 0.5, small === "bubble" ? WHITE : tone, 0.3 + 0.5 * spread(i, 3));
+  }
+}
+
+/** Puts the sprites of the blood into `out`. `place` is where a cell is drawn now. */
+export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Organism) => { x: number; y: number } = (o) => o, quiet = false, seen: (x: number, y: number) => boolean = () => true) {
+  const b = w.blood;
+  if (!b) return;
+  const c = b.clinic;
+  const time = quiet ? 0 : now / 1000;
+  if (c) {
+    for (const p of c.patches.slice(-FX_LIMIT.patches)) patchSprites(p, time, out);
+    const at = new Map<number, Organism>();
+    for (const o of w.orgs) if (!o.dead) at.set(o.id, o);
+    // a dense clot looks the same with a part of its threads; those that hold a red cell are shown first
+    let strung = 0;
+    for (const holds of [true, false])
+      for (const t of c.threads) {
+        if (strung >= FX_LIMIT.threads) break;
+        const a = at.get(t.a);
+        const d = at.get(t.b);
+        if (!a || !d || (t.kind === "hypha" || a.form === "erythrocyte" || d.form === "erythrocyte") !== holds) continue;
+        const p = place(a);
+        const q = place(d);
+        const x = (p.x + q.x) / 2;
+        const y = (p.y + q.y) / 2;
+        if (!seen(x, y)) continue;
+        strung++;
+        out.push({
+          shape: t.kind === "fibrin" ? "fibrin" : "hypha",
+          x,
+          y,
+          size: Math.max(12, Math.hypot(q.x - p.x, q.y - p.y) * 1.16),
+          tone: t.kind === "fibrin" ? FIBRIN : HYPHA,
+          alpha: 0.95,
+          turn: Math.atan2(q.y - p.y, q.x - p.x),
+          rim: null,
+          zUm: (a.z + d.z) / 2,
+        });
+      }
+    let tagged = 0;
+    for (const id of c.tags.keys()) {
+      const o = at.get(id);
+      if (!o || ++tagged > FX_LIMIT.tagged) continue;
+      const p = place(o);
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.571 + o.id + time * 0.25;
+        out.push({ shape: "antibody", x: p.x + Math.cos(a) * (o.radius * 1.15 + 4), y: p.y + Math.sin(a) * (o.radius * 1.15 + 4), size: 12, tone: DRUG_TONE.serum, alpha: 1, turn: a - Math.PI / 2, rim: null, zUm: o.z });
+      }
+    }
+    for (const id of c.cart) {
+      const o = at.get(id);
+      if (!o) continue;
+      const p = place(o);
+      out.push({ shape: "star", x: p.x, y: p.y, size: o.radius * 1.5, tone: GOLD, alpha: 1, turn: 0, rim: null, zUm: o.z });
+    }
+    for (const id of c.resistant) {
+      const o = at.get(id);
+      if (!o) continue;
+      const p = place(o);
+      out.push({ shape: "ring", x: p.x, y: p.y, size: o.radius * 3.4, tone: [255, 150, 60], alpha: 0.85, turn: 0, rim: null, zUm: o.z });
+    }
+    if (c.rage > 0) {
+      const beat = 0.6 + 0.35 * Math.sin(time * 6);
+      for (const o of at.values()) {
+        if (o.form !== "macrophage" && o.form !== "neutrophil" && o.form !== "killer") continue;
+        const p = place(o);
+        out.push({ shape: "ring", x: p.x, y: p.y, size: o.radius * 3.2, tone: RAGE, alpha: beat * Math.min(1, c.rage / 2), turn: 0, rim: null, zUm: o.z });
+      }
+    }
+    for (const ph of c.phages) {
+      const p = glide(ph, now);
+      out.push({ shape: "phage", x: p.x, y: p.y, size: 17, tone: [120, 246, 220], alpha: Math.min(1, ph.life), turn: p.x === ph.x ? 0 : Math.atan2(ph.y - p.y, ph.x - p.x) - Math.PI / 2, rim: null, lift: 0.6 });
+    }
+  }
+  for (const v of b.adaptive.particles.slice(0, FX_LIMIT.viruses)) {
+    const p = glide(v, now);
+    const spy = v.kind === "helperVirus";
+    out.push({ shape: spy ? "spiky" : "worm", x: p.x, y: p.y, size: spy ? 13 : 19, tone: spy ? SPY : STORM, alpha: 1, turn: time * (spy ? 0.6 : 0.35) + v.life * 0.01, rim: null, thing: true });
+  }
+  let young = 0;
+  for (const f of b.disease.free) {
+    const p = glide(f, now);
+    for (let i = 0; i < Math.min(4, Math.ceil(f.n)) && young < FX_LIMIT.young; i++, young++) {
+      const a = i * 1.7 + time;
+      out.push({ shape: "seedling", x: p.x + Math.cos(a) * 7, y: p.y + Math.sin(a) * 7, size: 10, tone: [206, 140, 255], alpha: 1, turn: a, rim: null, lift: 0.6 });
+    }
+  }
+}

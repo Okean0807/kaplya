@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { BloodLook } from "../../ui/blood-look.ts";
 import type { BodyState } from "../../ui/xray-rest.ts";
+import type { Cuts } from "../../sim/world/surgery.ts";
 import { LivingCell } from "./living-cell.ts";
-import { partsIn, pickZone } from "./parts.ts";
+import { hitZone, partsIn, type PartHit } from "./parts.ts";
 import type { PartId } from "../../ui/xray-parts.ts";
-import { Workshop } from "./paint.ts";
+import { Workshop, type PieceCuts } from "./paint.ts";
 import { isWalled, zonesNow } from "./symptoms.ts";
 import { planKey, type CellPlan } from "./plan.ts";
 import { buildThing } from "./thing.ts";
@@ -36,7 +37,8 @@ export class XrayLayer {
   private shop: Workshop | null = null;
   private cell: LivingCell | null = null;
   private visual: Visual | null = null;
-  private lost: readonly PartId[] = [];
+  private lost: readonly string[] = [];
+  private cuts: Cuts | undefined;
   private body: BodyState | null = null;
   private blood: BloodLook | null = null;
   private thing: ThingParts | null = null;
@@ -52,6 +54,8 @@ export class XrayLayer {
   private count = 0;
   /** Part on show; the others are dimmed. */
   part: PartId | null = null;
+  /** One piece of that part; null lights all of them. */
+  piece: number | null = null;
   private readonly still: boolean;
   private readonly raycaster = new THREE.Raycaster();
   private readonly inverse = new THREE.Matrix4();
@@ -99,8 +103,7 @@ export class XrayLayer {
   }
 
   setPlan(plan: CellPlan) {
-    this.lost = plan.lost ?? [];
-    this.open(planKey(plan), plan.lost, (shop) => {
+    this.open(planKey(plan), plan, (shop) => {
       this.thing = null;
       this.cell = new LivingCell(shop, plan);
     });
@@ -108,7 +111,7 @@ export class XrayLayer {
 
   setThing(plan: ThingPlan, look: ThingVisual) {
     this.look = look;
-    this.open(JSON.stringify(plan), undefined, (shop) => {
+    this.open(JSON.stringify(plan), {}, (shop) => {
       this.cell = null;
       this.thing = buildThing(shop, plan);
     });
@@ -119,14 +122,14 @@ export class XrayLayer {
     this.sting ??= this.still ? STILL_STING : 0;
   }
 
-  private open(key: string, gone: readonly PartId[] | undefined, build: (shop: Workshop) => void) {
+  private open(key: string, cut: { lost?: readonly PartId[]; cuts?: PieceCuts }, build: (shop: Workshop) => void) {
     if (key === this.built) return;
     if (this.shop) {
       this.scene.remove(this.shop.group);
       this.shop.dispose();
     }
     this.built = key;
-    this.shop = new Workshop(gone);
+    this.shop = new Workshop(cut.lost, cut.cuts);
     build(this.shop);
     this.shop.walled = isWalled(this.shop.zones);
     this.scene.add(this.shop.group);
@@ -154,21 +157,28 @@ export class XrayLayer {
     return this.shop ? partsIn(this.shop.zones) : [];
   }
 
+  /** How many pieces the parts have that can be taken out one by one. */
+  pieces(): Partial<Record<PartId, number>> {
+    return this.shop ? Object.fromEntries(this.shop.pieces) : {};
+  }
+
   /** Part under a point of the screen; `touch` is the half-width of a finger, share of the screen height. */
-  pick(ndc: THREE.Vector2, touch: number): PartId | null {
+  pick(ndc: THREE.Vector2, touch: number): PartHit | null {
     if (!this.shop) return null;
     const c = this.raycaster;
     c.setFromCamera(ndc, this.camera);
     this.shop.group.updateMatrixWorld();
     const slack = touch * 2 * c.ray.origin.length() * Math.tan((this.camera.fov * Math.PI) / 360);
     c.ray.applyMatrix4(this.inverse.copy(this.shop.group.matrixWorld).invert());
-    return pickZone(zonesNow(this.shop.zones, this.shop.uniforms.signs), c.ray.origin, c.ray.direction.normalize(), slack);
+    return hitZone(zonesNow(this.shop.zones, this.shop.uniforms.signs), c.ray.origin, c.ray.direction.normalize(), slack);
   }
 
   /** State of the cell to show from now on. */
-  setVisual(v: Visual, body: BodyState, blood: BloodLook | null = null) {
+  setVisual(v: Visual, body: BodyState, blood: BloodLook | null = null, cell: { lost?: readonly string[]; cuts?: Cuts } = {}) {
+    this.lost = cell.lost ?? [];
+    this.cuts = cell.cuts;
     this.blood = blood;
-    this.visual = withoutParts(blood ? bloodVisual(v, blood) : v, this.lost);
+    this.visual = withoutParts(blood ? bloodVisual(v, blood) : v, this.lost, this.cuts);
     this.body = body;
   }
 
@@ -205,7 +215,8 @@ export class XrayLayer {
     const fade = shop.uniforms.uFade;
     fade.value = dead ? Math.min(1, fade.value + dt * 0.9) : 0;
     // nothing to light in the place of a part that was taken out
-    shop.focus(shop.zones.some((z) => z.part === this.part) ? this.part : null, this.still ? 1 : 1 - Math.exp(-dt * 9));
+    const left = shop.zones.filter((z) => z.part === this.part);
+    shop.focus(left.length ? this.part : null, this.still ? 1 : 1 - Math.exp(-dt * 9), left.some((z) => z.piece === this.piece) ? this.piece : null);
     if (!this.still) shop.uniforms.uPulse.value += dt;
     this.veil.material.uniforms.uAlpha!.value = ease;
 

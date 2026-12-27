@@ -101,7 +101,8 @@ import { BookmarksPanel } from "@/components/hud/bookmarks-panel";
 import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
-import { applyTreatment, startBlood, treatmentLevel, type BloodScenarioId } from "@/ui/blood";
+import { startBlood, type BloodScenarioId } from "@/ui/blood";
+import { EASY_BLOOD_PACE, livePace } from "@/ui/live-clock";
 import { bloodFamilies, bloodLineageName, readBloodLook } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
@@ -162,7 +163,7 @@ import { dropFx } from "@/ui/drop-fx";
 import { isAway } from "@/ui/lens-2d";
 import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, ToyHand, touchWithToy, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
-import { cloneBar, cutDeath, cutState, operate, withLost, type Cut } from "@/ui/surgery";
+import { cloneBar, cutDeath, cutState, operate, operatePiece, piecesOf, withLost, type Act, type Cut } from "@/ui/surgery";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
 import { CellCard } from "@/components/microscope/cell-card";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
@@ -307,6 +308,7 @@ function DropletMain() {
   const [xrayOn, setXrayOn] = useState(false);
   const [xrayLoss, setXrayLoss] = useState<XrayLoss | null>(null);
   const [xrayPart, setXrayPart] = useState<PartId | null>(null);
+  const [xrayPiece, setXrayPiece] = useState<number | null>(null);
   const [xrayCut, setXrayCut] = useState<Cut | null>(null);
   const xrayThing = useXrayThing(worldRef);
   const xrayRef = useRef(false);
@@ -385,6 +387,7 @@ function DropletMain() {
   const letGoRef = useRef<() => void>(() => undefined);
 
   easyRef.current = easy;
+  livePace.blood = easy ? EASY_BLOOD_PACE : 1;
   easyToolRef.current = easyTool;
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
@@ -825,7 +828,10 @@ function DropletMain() {
               radiusUm: spread * UM_PER_WORLD * (load.reagent?.cells ? 1.5 : 1),
             };
           },
-          onPickPart: setXrayPart,
+          onPickPart: (part, piece) => {
+            setXrayPart(part);
+            setXrayPiece(piece);
+          },
           onGrab: (id, x, y, zUm) => grabRef.current(id, x, y, zUm),
           onRelease: () => letGoRef.current(),
           mayGrab: () => mayGrabRef.current(),
@@ -1298,12 +1304,15 @@ function DropletMain() {
   };
 
   useEffect(() => {
-    view3dRef.current?.setXrayPart(xrayPart);
-  }, [xrayPart]);
+    // in «Наука» a part is always shown as a whole
+    view3dRef.current?.setXrayPart(xrayPart, easy ? xrayPiece : null);
+  }, [xrayPart, xrayPiece, easy]);
   const listed = useXrayList(xrayOn && !glOk, cellDetails, xrayThing.open?.thing ?? null, worldRef.current);
-  const xrayParts = glOk ? (v3?.xrayParts ?? []) : listed;
+  const xrayParts = glOk ? (v3?.xrayParts ?? []) : listed.parts;
+  const xrayPieces = glOk ? (v3?.xrayPieces ?? {}) : listed.pieces;
   useEffect(() => {
     setXrayPart(null);
+    setXrayPiece(null);
     setXrayCut(null);
   }, [xrayOn, cellDetails?.id, xrayThing.open?.thing]);
 
@@ -1390,12 +1399,13 @@ function DropletMain() {
     const world = worldRef.current;
     if (!world) return;
     const current = toolRef.current;
-    // the water tools do not act in a drop of plasma: nothing is poured, sown or lit there
-    if (world.blood) return;
+    // the tools of «Чайник» know themselves in which drop they act
     if (current === "easy") {
       applyEasy(world, p, fromMove);
       return;
     }
+    // the water tools do not act in a drop of plasma: nothing is poured, sown or lit there
+    if (world.blood) return;
     if (current === "light") world.moveLight(p.x, p.y);
     else if (current === "nutrient") world.dropNutrients(p.x, p.y);
     else if (current === "toxin") world.dropToxin(p.x, p.y);
@@ -1892,9 +1902,12 @@ function DropletMain() {
   const xrayText = easy && xrayOn && xrayPart && worldRef.current ? easyPartText(worldRef.current, xrayPart, cellDetails, xrayThing.open?.facts ?? null) : null;
   /** The opened living cell on which the person may operate; the samples of the atlas and the things never come here. */
   const patient = easy && xrayOn && !xrayThing.open ? cellDetails : null;
-  const cutPart = (part: PartId) => {
+  const pieces = (part: PartId) => (patient && worldRef.current ? piecesOf(worldRef.current, patient.id, part, xrayPieces[part]) : null);
+  const cutPart = (part: PartId, act?: Act) => {
     if (!patient || !worldRef.current) return;
-    const cut = operate(worldRef.current, patient.id, part);
+    const now = act ? pieces(part) : null;
+    const cut = act && now ? operatePiece(worldRef.current, patient.id, part, act, xrayPiece, now.of) : operate(worldRef.current, patient.id, part);
+    setXrayPiece(null);
     setXrayCut(cut);
     if (cut.ok) living.cue("pop");
     sync();
@@ -1905,7 +1918,7 @@ function DropletMain() {
     hint:
       easyTool || fan === "peek" ? (
         <div className="kaplya-panel pointer-events-auto flex max-w-full items-center gap-1 py-1 pl-4 pr-1 text-sm font-medium text-white" role="status">
-          {easyTool ? <ToolHint tool={easyTool} onSide={(alt) => easyTool.kind === "toy" && holdEasy({ ...easyTool, alt })} /> : "Нажмите на любую клетку"}
+          {easyTool ? <ToolHint tool={easyTool} blood={kind === "blood"} onSide={(alt) => easyTool.kind === "toy" && holdEasy({ ...easyTool, alt })} /> : "Нажмите на любую клетку"}
           <Bubble
             size="sm"
             tone="#24515f"
@@ -2740,9 +2753,13 @@ function DropletMain() {
               part={xrayPart}
               what={xrayText?.what ?? null}
               more={xrayText?.now ?? null}
-              onPart={setXrayPart}
+              onPart={(p) => {
+                setXrayPart(p);
+                setXrayPiece(null);
+              }}
               lost={patient?.lost}
-              cut={patient && xrayPart ? cutState(xrayPart, patient.id, patient.lost ?? [], xrayCut) : null}
+              counts={patient?.cuts ? Object.fromEntries(Object.keys(patient.cuts).map((p) => [p, pieces(p as PartId)!])) : undefined}
+              cut={patient && xrayPart ? cutState(xrayPart, patient.id, patient.lost ?? [], xrayCut, pieces(xrayPart), xrayPiece !== null) : null}
               onCut={cutPart}
             />
           ) : null}
@@ -2859,14 +2876,9 @@ function DropletMain() {
               kind === "blood" ? (
                 <BloodDock
                   {...dockShared}
-                  levelOf={(id) => (worldRef.current ? treatmentLevel(worldRef.current, id) : 0)}
-                  onScenario={handleBloodScenario}
-                  onTreat={(id, level) => {
-                    if (worldRef.current) applyTreatment(worldRef.current, id, level);
-                    if (level > 0) splashAt(dropFx, id === "antimalarial" ? "acid" : id === "carT" ? "copper" : id, CX, CY, performance.now(), true);
-                    living.cue("fizz");
-                    sync();
-                  }}
+                  tool={easyTool}
+                  onTool={holdEasy}
+                  onFresh={() => handleBloodScenario("healthy")}
                 />
               ) : (
                 <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} />

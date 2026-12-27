@@ -1,7 +1,7 @@
 import type { BloodLook } from "../../ui/blood-look.ts";
 import { STARVING } from "../../ui/cell-condition.ts";
 import { MRNA_POOLS, type MrnaPool, type XrayLoads, type XrayState } from "../../ui/xray-state.ts";
-import { lossOf } from "../../sim/world/surgery.ts";
+import { shareLeft, VIRUS_CROWD, type Cuts } from "../../sim/world/surgery.ts";
 import type { Symptom } from "./symptoms.ts";
 
 /** Brightness of the organelles, 0..1. */
@@ -28,7 +28,7 @@ export type Visual = {
 };
 
 /** Most items of a kind that can be on the screen. */
-export const CAPACITY = { breaks: 40, repairs: 8, mrna: 14, proteins: 26, atp: 28, ros: 36, wounds: 18, shield: 14, phages: 24, prophage: 8 } as const;
+export const CAPACITY = { breaks: 40, repairs: 8, mrna: 14, proteins: 26, atp: 28, ros: 36, wounds: 18, shield: 14, phages: VIRUS_CROWD, prophage: 8 } as const;
 
 export function visualOf(s: XrayState & XrayLoads): Visual {
   const mrna = {} as Record<MrnaPool, number>;
@@ -45,7 +45,7 @@ export function visualOf(s: XrayState & XrayLoads): Visual {
     ros: Math.round(s.ros * CAPACITY.ros),
     wounds: Math.round(s.damage * CAPACITY.wounds),
     shield: Math.round(s.catalase * CAPACITY.shield),
-    phages: Math.floor(s.phage * CAPACITY.phages),
+    phages: s.phage > 0 ? Math.max(1, Math.floor(s.phage * CAPACITY.phages)) : 0,
     prophage: s.prophage ? CAPACITY.prophage : 0,
     levels: { power: s.respiration, leaf: s.light ?? 0, ribosome: s.translation * (1 - 0.5 * s.toxin), peroxisome: s.catalase, slime: s.mrna.eps },
     signs: {
@@ -61,16 +61,18 @@ export function visualOf(s: XrayState & XrayLoads): Visual {
   };
 }
 
-/** Nothing comes out of a part that was taken away. */
-export function withoutParts(v: Visual, lost: readonly string[]): Visual {
-  if (lost.length === 0) return v;
-  const gone = new Set(lost.map(lossOf));
+/** Nothing comes out of a part that was taken away, and less out of one that lost some pieces. */
+export function withoutParts(v: Visual, lost: readonly string[], cuts?: Cuts): Visual {
+  if (lost.length === 0 && !cuts) return v;
+  const cell = { lost: [...lost], cuts };
+  const builders = shareLeft(cell, "builder");
   const none = { growth: 0, stress: 0, repair: 0, eps: 0, phage: 0 };
   return {
     ...v,
-    ...(gone.has("core") ? { breaks: 0, repairs: 0, prophage: 0, mrna: none } : {}),
-    ...(gone.has("builder") ? { proteins: 0, mrna: none } : {}),
-    ...(gone.has("power") ? { atp: 0 } : {}),
+    ...(shareLeft(cell, "core") === 0 ? { breaks: 0, repairs: 0, prophage: 0, mrna: none } : {}),
+    proteins: Math.round(v.proteins * builders),
+    ...(builders === 0 ? { mrna: none } : {}),
+    ...(shareLeft(cell, "power") === 0 ? { atp: 0 } : {}),
   };
 }
 
@@ -87,7 +89,7 @@ export function bloodVisual(v: Visual, look: BloodLook): Visual {
     ros: 0,
     wounds: Math.round(Math.min(1, look.swelling) * 18),
     shield: 0,
-    phages: look.infected ? 10 : 0,
+    phages: look.viruses,
     prophage: 0,
     levels: { power: 0.6, leaf: 0, ribosome: look.form === "blast" ? 1 : 0.6, peroxisome: 0, slime: 0 },
     signs: { hunger: Math.min(1, Math.max(0, 1 - look.energy / 12)), stores: 1, strain: 0, cold: 0, squeeze: 0, murk: look.acid * 0.6, tear: Math.min(1, look.swelling) },

@@ -8,7 +8,13 @@ import { liveKindOf, paintLive, paintVacuole, REST, type LiveKind, type Pose } f
  * water. One mood per cell on the screen, moved softly from frame to frame. Everything is read from the drop and from
  * `cellActs`; nothing here writes to World and no random numbers are used.
  */
-export type Mood = Pose & { kind: LiveKind; /** Extra turn of a parasite toward its host. */ turn: number };
+export type Mood = Pose & {
+  kind: LiveKind;
+  /** Extra turn of a parasite toward its host. */
+  turn: number;
+  /** Painted line by line (1) or copied from its ready picture (0), moved softly between them. */
+  solid: number;
+};
 /** A crumb on its way into a mouth. */
 export type Gulp = { cell: number; x: number; y: number; hue: number; at: number };
 export type LiveCell = { o: Organism; x: number; y: number; r: number };
@@ -16,8 +22,6 @@ export type LiveCell = { o: Organism; x: number; y: number; r: number };
 /** Zoom at which the bodies begin to come alive, and at which they are fully alive. */
 export const LIVE_FROM = 1.35;
 export const LIVE_FULL = 1.7;
-/** With more cells than this on the screen the whole picture keeps its simple bodies. */
-export const MOST_LIVE = 220;
 export const GULP_MS = 1500;
 /** Part of the time of a swallow after which the prey is inside. */
 export const SWALLOWED = 0.36;
@@ -33,14 +37,10 @@ const smooth = (v: number) => clamp01(v) ** 2 * (3 - 2 * clamp01(v));
 const turnOf = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * How alive the picture is, 0..1: one number for all cells on the screen, so that a living cell never swims beside a
- * flat one. `seen`: cells on the screen, not in the drop; `before`: the last answer, so that a crowd at the border does
- * not switch back and forth.
+ * How alive the picture is, 0..1: one number for all cells on the screen. It follows the zoom only. A crowd never makes the
+ * picture simple: it is copied from ready pictures of the same bodies, see `cell-sprites.ts`.
  */
-export function liveShare(zoom: number, seen: number, before = 0): number {
-  if (seen > (before > 0 ? MOST_LIVE : MOST_LIVE * 0.85)) return 0;
-  return clamp01((zoom - LIVE_FROM) / (LIVE_FULL - LIVE_FROM));
-}
+export const liveShare = (zoom: number): number => clamp01((zoom - LIVE_FROM) / (LIVE_FULL - LIVE_FROM));
 
 export class LiveScenes {
   readonly moods = new Map<number, Mood>();
@@ -103,7 +103,7 @@ export class LiveScenes {
       const way = speed > 0.03 ? turnOf(Math.atan2(o.vy, o.vx) - o.angle) : 0;
       let m = this.moods.get(o.id);
       const fresh = !m;
-      if (!m) this.moods.set(o.id, (m = { ...REST, kind, beat: o.id * 1.3, swim: speed, way, turn: 0 }));
+      if (!m) this.moods.set(o.id, (m = { ...REST, kind, beat: o.id * 1.3, swim: speed, way, turn: 0, solid: -1 }));
       m.kind = kind;
       const soft = (rate: number) => (fresh ? 1 : 1 - Math.exp(-rate * dt));
       m.beat += dt * (o.dormant ? 0 : 2.4 + 9.5 * m.swim);

@@ -100,6 +100,13 @@ function bloodMood(b: BloodLook): { face: Face; text: string } {
   if (b.stage === 2) return { face: "sick", text: "Паразит вот-вот вырвется" };
   if (b.stage !== null) return { face: "sick", text: "Внутри растёт паразит" };
   if (b.infected) return { face: "sick", text: "Внутри вирус" };
+  if (b.tagged) return { face: "sad", text: "Облеплена метками, её скоро съедят" };
+  if (b.tied && b.form === "erythrocyte") return { face: "sad", text: "Застряла в сгустке" };
+  if (b.raging) return { face: "sick", text: "Сбилась и бьёт своих" };
+  if (b.trained) return { face: "happy", text: "Боец: ищет раковые клетки" };
+  if (b.form === "platelet") return b.tied ? { face: "calm", text: "Держит липкую сеть" } : { face: "calm", text: "Плывёт и ищет сгусток" };
+  if (b.form === "candida") return { face: "calm", text: "Пускает почки и нити" };
+  if (b.tough) return { face: "happy", text: "Не боится антибиотика" };
   if (b.form === "blast") return b.damage > 0.3 ? { face: "sick", text: "Ранена лекарством" } : { face: "calm", text: "Растёт без остановки" };
   if (b.swelling > 0.5) return { face: "sad", text: "Раздулась от воды" };
   if (b.damage > 0.3) return { face: "sick", text: "Лекарство задело и её" };
