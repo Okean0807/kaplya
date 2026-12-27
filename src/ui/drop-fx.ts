@@ -1,6 +1,7 @@
 import { CX, CY } from "../sim/world/shared.ts";
 import type { Organism, World } from "../sim/world.ts";
 import { bloodSprites, MAX_BLOOD_SPRITES } from "./blood-fx.ts";
+import { EnvLook } from "./drop-env.ts";
 
 /**
  * Short pictures over the drop: a cloud where a flask was poured, ripples of rain, a shiver, signs over cells.
@@ -47,6 +48,7 @@ export const RAIN_MS = 4200;
 export const MAX_SPLASHES = 28;
 export const MAX_EMOTES = 8;
 const MAX_PLAY = 256;
+const AIR_BUBBLES = 9;
 /** The most sprites that one frame can ask for; the 3D layer keeps buffers of this size. */
 export const MAX_SPRITES = MAX_PLAY + MAX_BLOOD_SPRITES;
 
@@ -74,10 +76,11 @@ export function ambienceOf(w: Pick<World, "temp" | "lightPower" | "salt" | "weat
   if (w.blood) return { warm: share(w.blood.clinic?.fever ?? 0, 0.15, 1) * 0.85, frost: 0, night: 0, sun: 0, salt: 0, rain: false, blood: true };
   return {
     warm: share(w.temp, 1.12, 1.42),
-    frost: share(-w.temp, -0.85, -0.58),
+    // in the weather of frost the water is still mild, but the cells already hide from it
+    frost: Math.max(share(-w.temp, -0.85, -0.58), w.weather === "frost" || w.weather === "snow" ? 0.6 : 0),
     night: share(-w.lightPower, -0.62, -0.25),
     sun: share(w.lightPower, 1.04, 1.2),
-    salt: share(w.salt, 0.3, 0.55),
+    salt: share(w.salt, 0.3, 0.62),
     rain: w.weather === "rain",
     blood: false,
   };
@@ -89,6 +92,8 @@ export class DropFx {
   reduced = false;
   /** The drop stands: glints and rain stand with it, so that no frame has to be painted for them. */
   still = false;
+  /** Acid, poison and oxygen of the drop, see `drop-env.ts`. */
+  readonly env = new EnvLook();
   private stoodAt = 0;
   private splashes: Splash[] = [];
   private stream: Stream | null = null;
@@ -193,6 +198,7 @@ export class DropFx {
     if (this.stream) this.streamSprites(this.stream, now, out);
     if (!this.reduced && (amb.rain || now - this.rainAt < RAIN_MS)) this.ripples(now - this.rainAt < RAIN_MS ? now : calm, radius, out);
     if (now - this.shakeAt < SHAKE_MS * 1.6 && !this.reduced) this.swirls(now, radius, out);
+    if (this.env.air > 0.02 && !this.reduced) this.airSprites(calm, radius, out);
     const rime = Math.max(amb.salt, amb.frost);
     if (rime > 0.02) {
       const cold = amb.frost > amb.salt;
@@ -200,14 +206,17 @@ export class DropFx {
       for (let i = 0; i < count; i++) {
         const rim = ((i + scatter(i, 1) * 0.8) / count) * Math.PI * 2;
         const glint = this.reduced ? 0.8 : 0.7 + 0.3 * Math.sin(calm * 0.002 + i * 1.7);
-        const inward = 0.975 - scatter(i, 2) * 0.045;
+        // salt grows crystal by crystal, frost comes all along the edge
+        const grown = cold ? 1 : Math.min(1, Math.max(0, (rime * 1.15 - scatter(i, 20)) * 6));
+        if (grown <= 0) continue;
+        const inward = 0.975 - scatter(i, 2) * (cold ? 0.045 : 0.03 + 0.07 * rime);
         out.push({
           shape: "crystal",
           x: CX + Math.cos(rim) * radius * inward,
           y: CY + Math.sin(rim) * radius * inward,
-          size: (cold ? 24 : 17) + scatter(i, 3) * 18,
+          size: ((cold ? 24 : 15 + 7 * rime) + scatter(i, 3) * 18) * (0.5 + 0.5 * grown),
           tone: cold ? [190, 232, 255] : [255, 252, 240],
-          alpha: Math.min(1, rime * 1.3) * glint * 0.95,
+          alpha: (cold ? Math.min(1, rime * 1.3) : grown) * glint * 0.95,
           turn: scatter(i, 4) * Math.PI,
           rim,
         });
@@ -334,6 +343,22 @@ export class DropFx {
       put("ring", 0, 0, s.reach * 2 * (0.08 + 0.9 * wide), tone, Math.sin(life * Math.PI) * 0.9);
     }
     put("cloud", 0, 0, s.reach * (s.look === "pull" ? 0.7 : 1.1), tone, 0.35);
+  }
+
+  /** A few bubbles rise now and then in a water rich in oxygen. */
+  private airSprites(now: number, radius: number, out: Sprite[]) {
+    const count = Math.ceil(this.env.air * AIR_BUBBLES);
+    for (let i = 0; i < count; i++) {
+      const every = 9000 + 5000 * scatter(i, 21);
+      const run = now / every + scatter(i, 22);
+      const n = Math.floor(run) % 4093;
+      // each one is in sight for less than half of its time
+      const t = (run - Math.floor(run)) / 0.45;
+      if (t >= 1) continue;
+      const a = scatter(n, 23 + i) * Math.PI * 2;
+      const r = Math.sqrt(scatter(n, 41 + i)) * radius * 0.72;
+      out.push({ shape: "bubble", x: CX + Math.cos(a) * r + Math.sin(t * 9 + i) * 3, y: CY + Math.sin(a) * r - 46 * t, size: 9 + 9 * scatter(n, 60 + i), tone: WHITE, alpha: Math.sin(t * Math.PI) * 0.6 * Math.min(1, this.env.air * 3), turn: 0, rim: null, lift: 0.06 + 0.9 * t });
+    }
   }
 
   private ripples(now: number, radius: number, out: Sprite[]) {

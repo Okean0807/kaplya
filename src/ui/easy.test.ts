@@ -81,7 +81,7 @@ describe("the small cell card", () => {
       [{ ...calm, readyToDivide: true }, "happy", "Сытая, скоро поделится"],
       [{ ...calm, stresses: { ...calm.stresses, osmotic: 0.9 } }, "sad", "Щиплет от соли"],
       [{ ...calm, stresses: { ...calm.stresses, toxin: 0.9 } }, "sick", "Тошнит от яда"],
-      [{ ...calm, physio: "dormant" as const }, "sleepy", "Спит и ждёт лучших времён"],
+      [{ ...calm, physio: "dormant" as const }, "sleepy", "Спит: среда наладилась, скоро проснётся"],
       [{ ...calm, energy: 10 }, "sad", "Очень хочет есть"],
       [{ ...calm, physio: "stressed" as const, stresses: { ...calm.stresses, ph: 0.4 }, medium: { ...calm.medium, pH: 5 } }, "sad", "Щиплет от кислоты"],
       [{ ...calm, infection: { lysogenic: false, latent: false, elapsed: 1 } }, "sick", "Внутри вирус"],

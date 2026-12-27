@@ -62,6 +62,7 @@ import type { PartId } from "../ui/xray-parts.ts";
 import { AutoQuality, QUALITY, type QualityChoice, type QualityLevel } from "./quality.ts";
 import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
 import { dropFx, NO_WEATHER } from "../ui/drop-fx.ts";
+import { showMedium } from "./water.ts";
 import { DropFxLayer } from "./drop-fx-layer.ts";
 import { UM_PER_WORLD } from "../sim/physics/units.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld, worldToScene } from "./units.ts";
@@ -769,6 +770,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     dropFx.reduced = still;
     const blood = world.blood !== null;
     const amb = md.bg ? null : dropFx.ambience(world, now);
+    if (amb) dropFx.env.update(world, now, still);
     glow.visible = bulb.visible = !blood && aside > 0.02;
     fxLayer.group.visible = false;
     if ((amb || world.bubbles || world.blood) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world);
@@ -793,6 +795,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     u.uNight.value = dark;
     u.uWarm.value = amb?.warm ?? 0;
     u.uFrost.value = amb?.frost ?? 0;
+    u.uSalt.value = amb?.salt ?? 0;
+    showMedium(u, amb ? dropFx.env : null);
     u.uGrid.value = settings.grid && !opts.getInsets().tight ? 1 : 0;
     // the steepest part of the wall in sight, for the glint at the edge
     const lookDown = Math.acos(Math.min(1, Math.max(-1, (rig.camera.position.y - rig.controls.target.y) / Math.max(1e-3, rig.camera.position.distanceTo(rig.controls.target)))));

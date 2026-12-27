@@ -103,6 +103,7 @@ export class DropletMesh {
     this.shell.geometry.dispose();
     (this.shell.material as THREE.Material).dispose();
     (this.body.material as THREE.Material).dispose();
+    this.water.uHaze.value.dispose();
     this.specks.dispose();
     this.rim.geometry.dispose();
     (this.rim.material as THREE.Material).dispose();

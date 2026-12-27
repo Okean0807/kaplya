@@ -53,7 +53,7 @@ export function EasyCellCard({
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-display text-lg leading-tight text-white">{name}</h2>
-          <p role="status" className="truncate text-xs font-medium leading-snug text-mist">
+          <p role="status" className="text-xs font-medium leading-snug text-mist">
             {cell.mood.text}
           </p>
         </div>

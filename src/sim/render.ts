@@ -16,6 +16,7 @@ import {
   resolve2DSubstrateStyle,
   type SubstratePattern2D,
 } from "@/view3d/substrate-visuals";
+import { HAZE_SIDE } from "@/ui/drop-env";
 import { dropFx, type Ambience, type FxShape } from "@/ui/drop-fx";
 import { lightLevelAt } from "@/sim/world/views";
 import { paintFx } from "@/ui/fx-paint";
@@ -649,6 +650,7 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
   // the microscope modes have light of their own, so the weather is painted only in the usual view
   dropFx.reduced = reduceMotion;
   const amb = md.bg ? null : dropFx.ambience(world, now);
+  if (amb) dropFx.env.update(world, now, reduceMotion);
   const [skyNear, skyFar] = md.bg ?? skyColors(world);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(skyLayer(skyNear, skyFar, subStyle.stageFill, amb, bw, bh), 0, 0, bw, bh);
@@ -784,20 +786,42 @@ function skyLayer(near: string, far: string, stage: string | null, amb: Ambience
   });
 }
 
-/** The light of heat and the rime of frost along the edge. Wide pale strokes stand for a blur, which is slow on a phone. */
+const GLOW_STROKES = [[64, 0.07], [44, 0.1], [28, 0.16], [14, 0.3], [5, 0.75]] as const;
+/** The light of heat, the rime of frost and the pale crust of salt along the edge. Wide pale strokes stand for a blur, which is slow on a phone. */
 function drawRimMood(ctx: CanvasRenderingContext2D, world: World, amb: Ambience) {
-  const glow = Math.max(amb.warm, amb.frost);
+  const salt = amb.salt * 0.6;
+  const glow = Math.max(amb.warm, amb.frost, salt);
   if (glow <= 0.02) return;
-  const tone = amb.warm >= amb.frost ? "255, 160, 60" : "176, 228, 255";
+  const tone = glow === amb.warm ? "255, 160, 60" : glow === amb.frost ? "176, 228, 255" : "255, 252, 240";
   ctx.save();
   ctx.lineJoin = "round";
   traceMembrane(ctx, world);
-  for (const [width, alpha] of [[64, 0.07], [44, 0.1], [28, 0.16], [14, 0.3], [5, 0.75]] as const) {
+  // the crust of salt is only a light one
+  const strokes = glow === amb.warm || glow === amb.frost ? GLOW_STROKES : GLOW_STROKES.slice(3);
+  for (const [width, alpha] of strokes) {
     ctx.strokeStyle = `rgba(${tone}, ${alpha * glow})`;
     ctx.lineWidth = width;
     ctx.stroke();
   }
   ctx.restore();
+}
+
+let hazeCanvas: HTMLCanvasElement | null = null;
+let hazeStamp = -1;
+/** Poison, drugs and cytokines over the plane: one tiny picture of the grid, stretched softly over the drop. */
+function drawHaze(ctx: CanvasRenderingContext2D, world: World) {
+  const env = dropFx.env;
+  if (!env.hazy) return;
+  if (!hazeCanvas) {
+    hazeCanvas = document.createElement("canvas");
+    hazeCanvas.width = hazeCanvas.height = HAZE_SIDE;
+  }
+  if (hazeStamp !== env.stamp) {
+    hazeStamp = env.stamp;
+    hazeCanvas.getContext("2d")!.putImageData(new ImageData(env.haze, HAZE_SIDE, HAZE_SIDE), 0, 0);
+  }
+  const reach = world.geometry.footprintRadiusWorld;
+  ctx.drawImage(hazeCanvas, CX - reach, CY - reach, reach * 2, reach * 2);
 }
 
 const clouds = new Map<string, HTMLCanvasElement>();
@@ -1122,9 +1146,10 @@ function traceMembrane(ctx: CanvasRenderingContext2D, world: World) {
 
 /** Water, its tints and the beam of the lamp in one picture of the square around the drop. */
 function waterLayer(world: World, underlay: string | null, amb: Ambience | null, reach: number): HTMLCanvasElement {
+  const env = dropFx.env;
   const lightX = stepped(world.light.x, 3);
   const lightY = stepped(world.light.y, 3);
-  const key = [reach, world.blood !== null, world.weather, underlay, stepped(world.silt), stepped(world.organic), stepped(world.salt), stepped(world.sediment, 0.01), stepped(world.volume, 0.01), stepped(world.lightPower), lightX, lightY, stepped(amb?.night ?? 0), stepped(amb?.warm ?? 0), stepped(amb?.frost ?? 0)].join();
+  const key = [reach, world.blood !== null, world.weather, underlay, stepped(world.silt), stepped(world.organic), stepped(world.salt), stepped(world.sediment, 0.01), stepped(world.volume, 0.01), stepped(world.lightPower), lightX, lightY, stepped(amb?.night ?? 0), stepped(amb?.warm ?? 0), stepped(amb?.frost ?? 0), amb && [stepped(env.acid, 0.05), stepped(env.base, 0.05), stepped(env.dim, 0.05)]].join();
   const side = 512;
   return baked(bakedWater, key, side, side, (ctx) => {
     ctx.setTransform(side / (reach * 2), 0, 0, side / (reach * 2), side / 2 - (CX * side) / (reach * 2), side / 2 - (CY * side) / (reach * 2));
@@ -1187,6 +1212,18 @@ function waterLayer(world: World, underlay: string | null, amb: Ambience | null,
       ctx.fillStyle = `rgba(150, 214, 255, ${amb.frost * 0.2})`;
       cover();
     }
+    if (amb && env.acid > 0) {
+      ctx.fillStyle = `rgba(240, 212, 36, ${env.acid * 0.32})`;
+      cover();
+    }
+    if (amb && env.base > 0) {
+      ctx.fillStyle = `rgba(142, 98, 222, ${env.base * 0.42})`;
+      cover();
+    }
+    if (amb && env.dim > 0) {
+      ctx.fillStyle = `rgba(6, 12, 20, ${env.dim * 0.36})`;
+      cover();
+    }
     const beamR = (280 + world.lightPower * 40) * (0.75 + 0.18 * Math.min(world.volume, 2.6));
     const beam = ctx.createRadialGradient(lightX, lightY, 8, lightX, lightY, beamR);
     const glow = 0.16 + world.lightPower * 0.22;
@@ -1238,6 +1275,7 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
 
   const reach = stepped(world.membraneRadius(0) + 40, 4);
   ctx.drawImage(waterLayer(world, subStyle.underlayTint, amb, reach), CX - reach, CY - reach, reach * 2, reach * 2);
+  if (amb) drawHaze(ctx, world);
   drawField(ctx, world);
 
   ctx.strokeStyle = "rgba(190, 255, 246, 0.07)";
@@ -1357,7 +1395,8 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
     ctx.stroke();
   }
 
-  for (const b of bubbles) {
+  // in the usual view bubbles tell of oxygen and come with the other sprites
+  for (const b of amb ? [] : bubbles) {
     const rise = reduceMotion ? 0.4 : (t * b.s + b.p) % 1;
     const a = b.a + t * 0.05;
     const rr = world.membraneRadius(a) * (0.25 + rise * 0.6);
