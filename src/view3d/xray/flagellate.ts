@@ -19,15 +19,15 @@ export function buildFlagellate(shop: Workshop, plan: CellPlan): Anatomy {
 
   // at rest the flagella are drawn in
   if (!plan.cyst) {
-    shop.part = "flagellum";
     const front = Array.from({ length: 12 }, (_, i) => new THREE.Vector3(0.97 + i * 0.055, -0.03, i * i * 0.0035));
     const rear = Array.from({ length: 18 }, (_, i) => new THREE.Vector3(-0.82 - i * 0.07, -0.05, 0.02));
-    for (const pts of [front, rear]) {
+    const roots = [new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0.88, -0.02, 0), new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(-0.78, -0.03, 0.02)];
+    for (const [i, pts] of [front, rear].entries()) {
+      shop.startPiece("flagellum", i);
       shop.zone(pts, 0.07, { outer: true });
       shop.tube(pts, 0.02, { color: COLOR.membrane, wave: 0.13, rim: 0.5 }, undefined, false, 6);
+      shop.many(new THREE.CylinderGeometry(0.034, 0.034, 0.09, 14), { color: COLOR.golgiLight, glow: 0.12 }, [roots[i]!]);
     }
-    const roots = [new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0.88, -0.02, 0), new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(-0.78, -0.03, 0.02)];
-    shop.many(new THREE.CylinderGeometry(0.034, 0.034, 0.09, 14), { color: COLOR.golgiLight, glow: 0.12 }, roots);
   }
 
   const core = nucleus(shop, NUC, s, small);

@@ -856,6 +856,15 @@ export class World {
     return surgery.restorePart(this, id, part);
   }
 
+  /** The same for one piece of a part that the section draws as `of` pieces; `null` takes the next one. */
+  removePiece(id: number, part: string, piece: number | null, of: number): boolean {
+    return surgery.removePiece(this, id, part, piece, of);
+  }
+
+  restorePiece(id: number, part: string, of: number): boolean {
+    return surgery.restorePiece(this, id, part, of);
+  }
+
   // --- toys of «Чайник»; `step` knows only the bubbles, and only while there are some ---
   /** Stir, gather or scatter what swims near a point for `seconds` of the person's time. Moves things and nothing else. */
   churn(kind: toys.Churn, x: number, y: number, seconds: number): number {
@@ -1377,7 +1386,7 @@ export class World {
       if (o.dead || isBloodForm(o.form)) continue;
       this.think(o, dt);
       this.metabolize(o, dt);
-      if (o.lost) surgery.sufferCuts(this, o, dt);
+      if (o.lost || o.cuts) surgery.sufferCuts(this, o, dt);
       this.contain(o);
       yield;
     }
@@ -2426,7 +2435,7 @@ export class World {
 export const WHOLE_STEP = [
   "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture", "chill",
   "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mutateNear", "mutateSelected",
-  "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removePart", "removeSelected", "reseed", "reset", "restore", "restorePart",
+  "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removePart", "removePiece", "restorePiece", "removeSelected", "reseed", "reset", "restore", "restorePart",
   "setCellDial", "setMode", "shedSelected", "soothe", "sow", "splitSelected", "stir", "toggleBubble", "togglePause", "uvPulse", "zap",
 ] as const satisfies readonly (keyof World)[];
 

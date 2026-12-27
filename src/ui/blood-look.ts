@@ -1,3 +1,4 @@
+import { guestsOf } from "../sim/world/surgery.ts";
 import { num } from "./num.ts";
 import { antibodyTotal, entryFactor, type LymphState } from "../sim/blood/adaptive.ts";
 import { STAGE_SECONDS } from "../sim/blood/disease.ts";
@@ -64,6 +65,10 @@ export type BloodLook = {
   load: number;
   state: LymphState | null;
   infected: boolean;
+  /** Virus particles inside, as many as the section shows. */
+  viruses: number;
+  /** Young parasites that were pulled out, by their numbers. */
+  brood: readonly number[];
   /** Blast only. */
   marker: boolean | null;
   shield: number;
@@ -104,6 +109,8 @@ export function readBloodLook(world: World, id: number): BloodLook | null {
     load: b.load.get(id) ?? 0,
     state: b.adaptive.lymph.get(id)?.state ?? null,
     infected: b.adaptive.infected.has(id),
+    viruses: guestsOf(world, id, "viruses")?.left ?? 0,
+    brood: parasite?.gone ?? [],
     marker: blast ? blast.marker > 0 : null,
     shield: blast?.shield ?? 0,
     stem: blast?.stem ?? false,

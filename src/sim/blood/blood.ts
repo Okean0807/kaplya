@@ -9,7 +9,7 @@ import { newLeukemia, packLeukemia, supplyBrake, tickLeukemia, unpackLeukemia, t
 import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
 import type { World } from "../world.ts";
 import { PLASMA } from "./profile.ts";
-import { lacks, sufferCuts, unarmed } from "../world/surgery.ts";
+import { lacks, shareLeft, sufferCuts, unarmed } from "../world/surgery.ts";
 
 /**
  * Phase 22A: plasma world. Everything here runs only when `World.blood` exists, so the water drop is untouched.
@@ -288,7 +288,7 @@ function glycolysis(w: World, o: Organism, dt: number) {
   }
   const fed = want > 0 ? got / want : 1;
   const upkeep = o.form === "neutrophil" ? 0.9 : 0.7;
-  o.energy = Math.min(60, o.energy + (fed * 1.3 * upkeep - upkeep) * dt * 3);
+  o.energy = Math.min(60, o.energy + (fed * 1.3 * upkeep * (o.lost || o.cuts ? shareLeft(o, "power") : 1) - upkeep) * dt * 3);
 }
 
 /** Bound oxygen follows the local free oxygen (A039): loaded where it is high, released where it is low. Mass moves between field and cell. */
@@ -361,7 +361,7 @@ function phagocytose(w: World, o: Organism, b: BloodState, dt: number, vigor: nu
     seen++;
     if (Math.hypot(n.x - o.x, n.y - o.y) > o.radius + n.radius) continue;
     if (o.lost && unarmed(o)) continue;
-    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * dt)) continue;
+    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * (o.cuts ? shareLeft(o, "feeder") : 1) * dt)) continue;
     const c = Math.max(0, n.structuralC) + Math.max(0, n.reduced);
     const nn = Math.max(0, n.structuralN) + Math.max(0, n.reducedN);
     const p = Math.max(0, n.structuralP) + Math.max(0, n.reducedP);
@@ -475,7 +475,7 @@ export function* bloodParts(w: World, dt: number): Generator<void, void> {
     } else if (o.form === "macrophage" || o.form === "neutrophil") {
       if (phagocytose(w, o, b, dt, vigor)) showing++;
     }
-    if (o.lost) sufferCuts(w, o, dt);
+    if (o.lost || o.cuts) sufferCuts(w, o, dt);
     const burst = o.osmoticHurt > 1;
     if (burst || o.energy <= 0 || o.age > BLOOD_LIFESPAN[o.form]) {
       releaseOxygen(w, o, b);

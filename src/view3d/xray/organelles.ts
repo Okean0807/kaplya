@@ -63,7 +63,8 @@ function cutBody(shop: Workshop, parent: THREE.Object3D, b: Body, c: { shell: nu
 }
 
 export function mitochondrion(shop: Workshop, s: Spot, seed: number, seg: number): THREE.Group {
-  shop.part = "mitochondria";
+  shop.startPiece("mitochondria");
+  if (!shop.absent) shop.stations.push(new THREE.Vector3(s.x, 0.02, s.z));
   shop.zone(span(s, 0.1), 0.1 * (s.size ?? 1));
   const g = seat(shop, s);
   const b: Body = { x: 0.2, y: 0.095, z: 0.095, rod: 0.09, uneven: 0.05, seed };
@@ -82,7 +83,7 @@ export function mitochondrion(shop: Workshop, s: Spot, seed: number, seg: number
 }
 
 export function chloroplast(shop: Workshop, s: Spot, seed: number, seg: number): THREE.Group {
-  shop.part = "chloroplast";
+  shop.startPiece("chloroplast");
   shop.zone(span(s, 0.1), 0.135 * (s.size ?? 1));
   const g = seat(shop, s);
   const b: Body = { x: 0.23, y: 0.11, z: 0.135, rod: 0.04, uneven: 0.03, seed };
@@ -107,7 +108,7 @@ export function chloroplast(shop: Workshop, s: Spot, seed: number, seg: number):
 }
 
 export function peroxisome(shop: Workshop, s: Spot): void {
-  shop.part = "peroxisome";
+  shop.startPiece("peroxisome");
   shop.zone(span(s, 0), 0.055);
   const g = seat(shop, s);
   shop.mesh(new THREE.SphereGeometry(0.052, 20, 14), { color: COLOR.peroxisome, opacity: 0.5, rim: 0.7, channel: "peroxisome" }, g);
@@ -144,7 +145,7 @@ export function golgi(shop: Workshop, s: Spot, seed: number, detail: number): TH
 }
 
 export function vacuole(shop: Workshop, s: Spot, seed: number): void {
-  shop.part = "foodVacuole";
+  shop.startPiece("foodVacuole");
   shop.zone(span(s, 0), 0.105 * (s.size ?? 1));
   const g = seat(shop, s);
   shop.mesh(new THREE.SphereGeometry(0.105, 28, 20), { color: COLOR.vacuole, opacity: 0.32, rim: 0.9, rough: 0.15 }, g);

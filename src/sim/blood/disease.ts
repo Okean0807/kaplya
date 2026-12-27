@@ -16,7 +16,7 @@ export const ANTIBIOTIC_EFFECT: Record<TreatLevel, number> = { 0: 0, 1: 0.4, 2: 
 /** Chance per second that a young parasite is cleared (A044). */
 export const ANTIMALARIAL_RATE: Record<TreatLevel, number> = { 0: 0, 1: 0.012, 2: 0.04, 3: 0.12 };
 
-export type Parasite = { stage: 0 | 1 | 2; t: number; pC: number; pN: number };
+export type Parasite = { stage: 0 | 1 | 2; t: number; pC: number; pN: number; /** Young ones of the last stage that the person pulled out. */ gone?: number[] };
 export type Merozoites = { x: number; y: number; n: number; life: number };
 export type DiseaseBooks = { bacteriaBorn: number; infections: number; bursts: number; cleared: number; acidMade: number; stormDrain: number };
 
@@ -74,13 +74,13 @@ const BACTERIUM_GROWTH = 0.02;
 const GLUCOSE_HALF = 0.1;
 export { STORM_THRESHOLD } from "./profile.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
-import { barren } from "../world/surgery.ts";
+import { barren, shareLeft } from "../world/surgery.ts";
 const STORM_DRAIN = 14;
 /** Malaria stage lengths (model seconds, A045) and uptake. */
 export const STAGE_SECONDS: [number, number, number] = [30, 55, 15];
 /** Body carbon of the host that the parasite gathers per second of its growth stage (A045): about 0.8 of the host over the stage. */
 const PARASITE_GROWTH = 0.8 / 55;
-const MEROZOITES_PER_BURST = 6;
+export const BROOD = 6;
 const ACID_PER_PARASITE = 2e-6;
 const INFECT_REACH = 90;
 
@@ -152,7 +152,7 @@ export function stepBacterium(w: World, o: Organism, b: BloodState, dt: number) 
   const g = glucose.sample(uv.u, uv.v, uv.w);
   const open = 1 - ANTIBIOTIC_EFFECT[b.disease.antibiotic];
   const cap = w.geometry.volumeUl / (env.nx * env.ny * env.nz);
-  const wantC = (BACTERIUM_GROWTH * open * dt * (g / (g + GLUCOSE_HALF)) * o.structuralC) / cap;
+  const wantC = (BACTERIUM_GROWTH * open * dt * (g / (g + GLUCOSE_HALF)) * o.structuralC * (o.lost || o.cuts ? shareLeft(o, "builder") : 1)) / cap;
   const amount = takeNutrients(env, uv, wantC);
   if (amount > 0) {
     o.reduced += amount * cap;
@@ -228,7 +228,7 @@ export function stepParasites(w: World, b: BloodState, dt: number) {
         p.t = 0;
       } else {
         env.bury(p.pC, p.pN, 0);
-        d.free.push({ x: host.x, y: host.y, n: MEROZOITES_PER_BURST, life: 25 });
+        d.free.push({ x: host.x, y: host.y, n: BROOD - (p.gone?.length ?? 0), life: 25 });
         d.parasites.delete(id);
         d.books.bursts++;
         kill(w, host, true, "predation");

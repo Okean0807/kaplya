@@ -10,7 +10,7 @@ import type { World } from "../world.ts";
 import type { Lymph } from "./adaptive.ts";
 import { addBloodCell, releaseAcid, releaseCytokine, takeAt, type BloodState } from "./blood.ts";
 import { splitCell, takeNutrients, type TreatLevel } from "./disease.ts";
-import { barren, lacks, unarmed } from "../world/surgery.ts";
+import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
 
 /**
  * Phase 22D: blasts of leukaemia and two kinds of treatment (chemotherapy, CAR-T / BiTE).
@@ -219,14 +219,14 @@ function warburg(w: World, o: Organism, l: Leukemia, scale: number, dt: number) 
     releaseAcid(w, uv, acid);
     l.books.acidMade += (acid * w.geometry.volumeUl) / CELLS;
   }
-  o.energy = Math.min(60, o.energy + ((want > 0 ? got / want : 1) * 1.6 - 0.8) * scale * dt * 3);
+  o.energy = Math.min(60, o.energy + ((want > 0 ? got / want : 1) * 1.6 * (o.lost || o.cuts ? shareLeft(o, "power") : 1) - 0.8) * scale * dt * 3);
 }
 
 /** A blast builds its body from the solution and divides with no brake but `birthCap` and food (A048). */
 function grow(w: World, o: Organism, l: Leukemia, st: Blast, scale: number, dt: number) {
   if (o.lost && barren(o)) return;
   const cap = w.geometry.volumeUl / CELLS;
-  const c = takeNutrients(w.chemicals, gridUv(w, o), (BLAST_GROWTH * scale * dt * o.structuralC) / cap) * cap;
+  const c = takeNutrients(w.chemicals, gridUv(w, o), (BLAST_GROWTH * scale * dt * o.structuralC * (o.cuts ? shareLeft(o, "builder") : 1)) / cap) * cap;
   o.reduced += c;
   o.reducedN += c * 0.16;
   o.reducedP += c * 0.03;

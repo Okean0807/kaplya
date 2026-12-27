@@ -8,7 +8,7 @@ import type { World } from "../world.ts";
 import { addBloodCell, cytokineTotal, isForeign, releaseCytokine, type BloodState } from "./blood.ts";
 import { splitCell, takeNutrients } from "./disease.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
-import { barren, lacks, unarmed } from "../world/surgery.ts";
+import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
 
 /**
  * Phase 22C: the adaptive answer (helpers, killers, B cells, antibody) and two abstract models of viral tropism (helperVirus, macrophageVirus).
@@ -246,7 +246,7 @@ function expand(w: World, o: Organism, b: BloodState, t: Tick) {
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const cap = cellMass(w);
   const g = env.ensureLazy("glucose").sample(uv.u, uv.v, uv.w);
-  const c = takeNutrients(env, uv, (EXPANSION_GROWTH * t.dt * t.help * (g / (g + 0.1)) * o.structuralC) / cap) * cap;
+  const c = takeNutrients(env, uv, (EXPANSION_GROWTH * t.dt * t.help * (g / (g + 0.1)) * o.structuralC * (o.cuts ? shareLeft(o, "builder") : 1)) / cap) * cap;
   o.reduced += c;
   o.reducedN += c * 0.16;
   o.reducedP += c * 0.03;

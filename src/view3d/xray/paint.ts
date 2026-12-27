@@ -23,7 +23,11 @@ export type Paint = {
   channel?: Channel | "life";
   /** Part of the list that this belongs to; by default the current one of the workshop. */
   part?: PartId;
+  piece?: number;
 };
+
+/** Pieces that were taken out of the cell, by part. */
+export type PieceCuts = Partial<Record<PartId, readonly number[]>>;
 
 const LEVEL = {
   none: "",
@@ -36,8 +40,16 @@ const LEVEL = {
 /** Collects geometry and materials of a section, so that all of it is released together. */
 export class Workshop {
   readonly group = new THREE.Group();
-  /** Everything made from now on belongs to this part. */
-  part: PartId | undefined;
+  private current: PartId | undefined;
+  /** Piece of the current part, when the part lies in the cell as several pieces that can be taken out one by one. */
+  private piece: number | undefined;
+  /** How many pieces each such part has, those that were taken out included. */
+  readonly pieces = new Map<PartId, number>();
+  /** Middles of the power stations and places of the protein makers that are still in the cell. */
+  readonly stations: THREE.Vector3[] = [];
+  readonly makers: THREE.Vector3[] = [];
+  /** What is lit now; `last` stays for a moment after the choice is gone. */
+  readonly chosen: { part: PartId | null; piece: number | null; last: number | null } = { part: null, piece: null, last: null };
   readonly zones: Zone[] = [];
   /** Parts that the cell does not have any more: they are built, so that the rest stays where it was, but never shown. */
   readonly gone: ReadonlySet<PartId>;
@@ -52,47 +64,78 @@ export class Workshop {
     signs: healthy(),
     levels: { power: { value: 1 }, leaf: { value: 1 }, ribosome: { value: 1 }, peroxisome: { value: 1 }, slime: { value: 1 }, life: { value: 1 } },
   };
-  private readonly picks = new Map<PartId, { value: number }>();
+  private readonly picks = new Map<string, { part: PartId; piece: number | undefined; value: number }>();
   private readonly paints = new Map<string, THREE.Material>();
   private readonly geoms = new Set<THREE.BufferGeometry>();
   private readonly instanced: THREE.InstancedMesh[] = [];
 
-  constructor(gone: readonly PartId[] = []) {
+  private readonly cuts: PieceCuts;
+
+  constructor(gone: readonly PartId[] = [], cuts: PieceCuts = {}) {
     this.gone = new Set(gone);
+    this.cuts = cuts;
+  }
+
+  /** Everything made from now on belongs to this part. */
+  get part(): PartId | undefined {
+    return this.current;
+  }
+  set part(p: PartId | undefined) {
+    this.current = p;
+    this.piece = undefined;
+  }
+
+  /** The same for one piece of a part; without a number the next one. The numbers follow the order of building and never change. */
+  startPiece(part: PartId, piece = this.pieces.get(part) ?? 0) {
+    this.current = part;
+    this.piece = piece;
+    this.pieces.set(part, Math.max(this.pieces.get(part) ?? 0, piece + 1));
+  }
+
+  /** Was the current piece, or the whole part, taken out? */
+  get absent(): boolean {
+    return this.isGone(this.current, this.piece);
+  }
+  private isGone(part: PartId | undefined, piece: number | undefined): boolean {
+    return part !== undefined && (this.gone.has(part) || (piece !== undefined && this.cuts[part]?.includes(piece) === true));
   }
 
   /** On no layer at all: neither the camera nor the light sees it, whatever a builder does with `visible`. */
   private hide(m: THREE.Object3D, p: Paint) {
     const part = p.part ?? this.part;
-    if (part && this.gone.has(part)) m.layers.disableAll();
+    if (this.isGone(part, p.piece ?? this.piece)) m.layers.disableAll();
   }
 
   /** Tap area of the current part, in the coordinates of the section. */
-  zone(points: readonly THREE.Vector3[], r: number, kind: Pick<Zone, "closed" | "outer" | "exact" | "flat" | "rank"> = {}) {
-    if (this.part && !this.gone.has(this.part)) this.zones.push({ part: this.part, points, r, ...kind });
+  zone(points: readonly THREE.Vector3[], r: number, kind: Pick<Zone, "closed" | "outer" | "exact" | "flat" | "rank" | "shown"> = {}) {
+    if (this.part && !this.absent) this.zones.push({ part: this.part, points, r, ...(this.piece !== undefined ? { piece: this.piece } : {}), ...kind });
   }
 
   painted(): PartId[] {
-    return [...this.picks.keys()];
+    return [...new Set([...this.picks.values()].map((p) => p.part))];
   }
 
-  /** Lights one part and dims the others; `k` is the share of the way done in this frame. */
-  focus(part: PartId | null, k: number) {
+  /** Lights one part, or one piece of it, and dims the others; `k` is the share of the way done in this frame. */
+  focus(part: PartId | null, k: number, piece: number | null = null) {
     const u = this.uniforms;
+    this.chosen.part = part;
+    this.chosen.piece = piece;
+    if (piece !== null || part === null) this.chosen.last = piece;
     u.uDim.value += ((part ? 1 : 0) - u.uDim.value) * k;
     if (!part) return;
-    for (const [id, pick] of this.picks) pick.value += ((id === part ? 1 : 0) - pick.value) * k;
+    for (const pick of this.picks.values()) pick.value += ((pick.part === part && (piece === null || pick.piece === undefined || pick.piece === piece) ? 1 : 0) - pick.value) * k;
   }
 
-  private pickOf(part: PartId | undefined) {
+  private pickOf(part: PartId | undefined, piece: number | undefined) {
     if (!part) return { value: 1 };
-    let u = this.picks.get(part);
-    if (!u) this.picks.set(part, (u = { value: 0 }));
+    const key = `${part}/${piece}`;
+    let u = this.picks.get(key);
+    if (!u) this.picks.set(key, (u = { part, piece, value: 0 }));
     return u;
   }
 
   material(paint: Paint): THREE.Material {
-    const p = { part: this.part, ...paint };
+    const p = { part: this.part, piece: this.piece, ...paint };
     const key = JSON.stringify(p);
     const known = this.paints.get(key);
     if (known) return known;
@@ -114,7 +157,7 @@ export class Workshop {
     const wave = p.wave ?? 0;
     const beat = p.beat ?? 0;
     const channel = p.channel;
-    const pick = this.pickOf(p.part);
+    const pick = this.pickOf(p.part, p.piece);
     const role = roleOf(p.part);
     const none = { value: 0 };
     m.onBeforeCompile = (sh) => {

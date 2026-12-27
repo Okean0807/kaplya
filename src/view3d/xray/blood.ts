@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { BROOD } from "../../sim/blood/disease.ts";
 import type { BloodLook } from "../../ui/blood-look.ts";
 import type { BloodKind } from "../../ui/xray-kind.ts";
 import { hash01 } from "../noise.ts";
@@ -99,7 +100,8 @@ function erythrocyte(shop: Workshop, plan: CellPlan): Anatomy {
   if (plan.blood?.parasite) {
     shop.part = "parasite";
     const at = new THREE.Vector3(0.28, 0.02, 0.1);
-    shop.zone([at], 0.24, { rank: 0.02 });
+    const brood = plan.blood.brood === true;
+    if (!brood) shop.zone([at], 0.24, { rank: 0.02 });
     const ring = new THREE.Group();
     ring.position.copy(at);
     shop.group.add(ring);
@@ -113,12 +115,15 @@ function erythrocyte(shop: Workshop, plan: CellPlan): Anatomy {
     const split = new THREE.Group();
     split.position.copy(at);
     shop.group.add(split);
-    const bits = Array.from({ length: 10 }, (_, i) => {
-      const a = (i / 10) * Math.PI * 2;
-      const r = i % 2 ? 0.06 : 0.14;
-      return place(Math.cos(a) * r, 0.02, Math.sin(a) * r);
-    });
-    shop.many(new THREE.SphereGeometry(0.052, 12, 10), { color: 0xa983ff, glow: 0.3 }, bits, split);
+    // as many young ones as the burst sets free: one in the middle and a ring
+    for (let i = 0; i < BROOD; i++) {
+      const a = (i / (BROOD - 1)) * Math.PI * 2;
+      const r = i === 0 ? 0 : 0.14;
+      const bit = new THREE.Vector3(Math.cos(a) * r, 0.02, Math.sin(a) * r);
+      if (brood) shop.startPiece("parasite", i);
+      shop.zone([bit.clone().add(at)], 0.075, { rank: 0.02 });
+      shop.many(new THREE.SphereGeometry(0.058, 14, 10), { color: 0xa983ff, glow: 0.3 }, [place(bit.x, bit.y, bit.z)], split);
+    }
     update = (look: BloodLook) => {
       const stage = look.stage ?? 0;
       ring.visible = stage === 0;
@@ -199,7 +204,6 @@ function macrophage(shop: Workshop, plan: CellPlan): Anatomy {
   const core = nucleus(shop, { x: -0.18, z: -0.14, r: 0.28 }, plan.seed, small);
   const power = spots(shop, [{ x: 0.42, z: -0.34, turn: 0.4, size: 0.7 }, { x: -0.5, z: 0.3, turn: 1.1, size: 0.7 }, { x: 0.1, z: 0.45, turn: 0.1, size: 0.7 }], plan.seed, small);
   golgi(shop, { x: 0.22, z: -0.04, turn: 0.7, size: 0.6 }, plan.seed, plan.detail);
-  shop.part = "foodVacuole";
   const bags: [number, number, number][] = [
     [0.45, 0.14, 0.17],
     [0.2, 0.28, 0.12],
@@ -207,6 +211,7 @@ function macrophage(shop: Workshop, plan: CellPlan): Anatomy {
   ];
   const meals: THREE.Object3D[] = [];
   for (const [x, z, r] of bags) {
+    shop.startPiece("foodVacuole");
     shop.zone([new THREE.Vector3(x, 0, z)], r);
     shop.mesh(new THREE.SphereGeometry(r, 20, 14).scale(1, 0.5, 1), { color: COLOR.vacuole, opacity: 0.45, rim: 0.8 }).position.set(x, 0, z);
     const meal = shop.mesh(new THREE.CapsuleGeometry(r * 0.25, r * 0.55, 4, 8).rotateZ(Math.PI / 2), { color: 0x9fe36b, glow: 0.2 });

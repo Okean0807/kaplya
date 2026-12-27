@@ -1,4 +1,6 @@
+import { VIRUS } from "../blood/adaptive.ts";
 import { syncHeld } from "../blood/blood.ts";
+import { BROOD } from "../blood/disease.ts";
 import { SHIELD } from "../blood/leukemia.ts";
 import { OXIDATIVE_LETHAL_DAMAGE } from "../chemistry/phase17.ts";
 import { bindSimRng } from "../physics/rng.ts";
@@ -9,6 +11,9 @@ import type { Organism } from "./shared.ts";
  * Parts that the person takes out of one cell in its section («Чайник»). A cell without `lost` never reaches any line
  * that acts here, so a drop that nobody operated on runs bit for bit as before. The model keeps no mass for a single
  * organelle: a cut changes what the cell can do and moves no matter, except for the stores, which are booked as output.
+ *
+ * `lost` names the parts that are gone as a whole. `cuts` keeps the parts of which only some pieces are gone, by the
+ * index that a piece has in the section: what such a part does goes on at the share of the pieces that are left.
  */
 export type Loss =
   | "motor" | "power" | "leaf" | "core" | "builder" | "membrane" | "shield" | "guard" | "feeder" | "grip" | "pump" | "stores"
@@ -45,6 +50,22 @@ export const canMend = (part: string): boolean => {
   return loss !== null && !FOR_GOOD.has(loss);
 };
 
+/** Parts that lie in a cell as several pieces, each of which can be taken out on its own. */
+const COUNTED = new Set(["mitochondria", "chloroplast", "ribosomes", "foodVacuole", "flagellum", "archaellum", "pseudopods", "peroxisome", "contractile"]);
+export const isCounted = (part: string): boolean => COUNTED.has(part);
+/** `of` pieces in the whole cell, `gone`: which of them were taken out, the latest at the end. */
+export type PieceCut = { of: number; gone: number[] };
+export type Cuts = Record<string, PieceCut>;
+type Marks = Pick<Organism, "lost" | "cuts">;
+
+/** How much of a kind of work the cell can still do: 1 whole, 0 nothing. */
+export function shareLeft(o: Marks, loss: Loss): number {
+  if (o.lost !== undefined && lacks(o, loss)) return 0;
+  let share = 1;
+  if (o.cuts) for (const [part, c] of Object.entries(o.cuts)) if (LOSS[part] === loss) share = Math.min(share, (c.of - c.gone.length) / c.of);
+  return share;
+}
+
 export const lacks = (o: Pick<Organism, "lost">, loss: Loss): boolean => o.lost !== undefined && o.lost.some((p) => LOSS[p] === loss);
 /** Without the DNA or the makers of proteins there is nothing to build a daughter with. */
 export const barren = (o: Pick<Organism, "lost">): boolean => o.lost !== undefined && (lacks(o, "core") || lacks(o, "builder"));
@@ -59,8 +80,6 @@ const CORE_AGE = 4;
 const LEAK = 8;
 const PUMP_LEAK = 0.4;
 const GUARD_BURN = 0.1;
-/** Share of the usual intake that a cell without its power stations still turns into energy. */
-export const POWER_LEFT = 0.1;
 /** Growth of a cell without ribosomes; not zero, because the intake of energy is counted as a share of it. */
 export const STALLED_SYNTHESIS = 1e-3;
 
@@ -72,13 +91,17 @@ export function dull(o: Organism) {
 /** One step of a cell with cuts, after its usual metabolism. Uses no random numbers. */
 export function sufferCuts(w: World, o: Organism, dt: number) {
   if (lacks(o, "membrane")) o.osmoticHurt += LEAK * dt;
-  else if (lacks(o, "pump")) o.osmoticHurt += PUMP_LEAK * Math.max(0, 1 - w.salt) * dt;
+  else {
+    const pump = shareLeft(o, "pump");
+    if (pump < 1) o.osmoticHurt += PUMP_LEAK * (1 - pump) * Math.max(0, 1 - w.salt) * dt;
+  }
   if (lacks(o, "power")) o.energy = Math.max(0, o.energy - POWER_DRAIN * dt);
   if (lacks(o, "core")) {
     o.energy = Math.max(0, o.energy - CORE_DRAIN * dt);
     o.age += CORE_AGE * dt;
   }
-  if (lacks(o, "guard") && o.phys) o.phys = { ...o.phys, damage: o.phys.damage + OXIDATIVE_LETHAL_DAMAGE * GUARD_BURN * dt };
+  const guard = shareLeft(o, "guard");
+  if (guard < 1 && o.phys) o.phys = { ...o.phys, damage: o.phys.damage + OXIDATIVE_LETHAL_DAMAGE * GUARD_BURN * (1 - guard) * dt };
   if (lacks(o, "stores")) emptyStores(w, o);
   if (lacks(o, "grip")) letGo(w, o);
 }
@@ -136,6 +159,7 @@ export function removePart(w: World, id: number, part: string): boolean {
     o.revivalLeft = 0;
     return true;
   }
+  setCut(o, part, null);
   // a new list: a spore or a gene parcel may still hold a copy of the cell
   o.lost = [...(o.lost ?? []), part];
   if (loss === "stores") emptyStores(w, o);
@@ -154,7 +178,10 @@ export function removePart(w: World, id: number, part: string): boolean {
 /** Put a part back. The harm that is done stays, except for the leak of an open membrane. */
 export function restorePart(w: World, id: number, part: string): boolean {
   const o = w.find(id);
-  if (!o || o.dead || !o.lost?.includes(part)) return false;
+  if (!o || o.dead) return false;
+  const some = o.cuts !== undefined && Object.hasOwn(o.cuts, part);
+  setCut(o, part, null);
+  if (!o.lost?.includes(part)) return some;
   bindSimRng(w.rng);
   const loss = lossOf(part);
   const left = o.lost.filter((p) => p !== part);
@@ -166,6 +193,113 @@ export function restorePart(w: World, id: number, part: string): boolean {
   if (blast && loss === "tags") blast.marker = 1;
   if (blast && loss === "coat") blast.shield = SHIELD;
   return true;
+}
+
+/** Always a new object, for the same reason as `lost`. */
+function setCut(o: Organism, part: string, cut: PieceCut | null) {
+  if (!cut && !o.cuts) return;
+  const { [part]: _, ...rest } = o.cuts ?? {};
+  if (cut) rest[part] = cut;
+  if (Object.keys(rest).length) o.cuts = rest;
+  else delete o.cuts;
+}
+
+/** Virus particles drawn in a cell when the assembly is over: in water and in the plasma. */
+export const VIRUS_CROWD = 24;
+export const BLOOD_CROWD = 10;
+
+/** Foreign bodies in a cell now, `of`: the most there can be; null without any. A sleeping virus is one, whatever its drawing. */
+export function guestsOf(w: World, id: number, part: string): { left: number; of: number } | null {
+  const o = w.find(id);
+  if (!o || o.dead) return null;
+  const b = w.blood;
+  if (part === "parasite") {
+    const p = b?.disease.parasites.get(id);
+    return p ? (p.stage === 2 ? { left: BROOD - (p.gone?.length ?? 0), of: BROOD } : { left: 1, of: 1 }) : null;
+  }
+  if (part !== "viruses") return null;
+  const v = b?.adaptive.infected.get(id);
+  if (v) return v.hidden ? { left: 1, of: 1 } : crowd(v.elapsed / VIRUS[v.kind].latent, BLOOD_CROWD);
+  if (o.lysogenic || o.infection?.lysogenic) return { left: 1, of: 1 };
+  return o.infection ? crowd(o.infection.elapsed / o.infection.genome.latent, VIRUS_CROWD) : null;
+}
+const crowd = (share: number, of: number) => ({ left: Math.max(1, Math.floor(Math.min(1, share) * of)), of });
+
+/** One virus or one young parasite less: the assembly is set back by one particle, a burst sets free one parasite less. */
+function pullGuest(w: World, o: Organism, part: string, piece: number | null): boolean {
+  const now = guestsOf(w, o.id, part);
+  if (!now) return false;
+  if (now.left <= 1) return cleanse(w, o);
+  const b = w.blood;
+  if (part === "parasite") {
+    const p = b!.disease.parasites.get(o.id)!;
+    const gone = take(p.gone ?? [], piece, BROOD);
+    if (!gone) return false;
+    const part1 = 1 / now.left;
+    w.chemicals.bury(p.pC * part1, p.pN * part1, 0);
+    b!.disease.parasites.set(o.id, { ...p, pC: p.pC * (1 - part1), pN: p.pN * (1 - part1), gone });
+    syncHeld(w);
+    return true;
+  }
+  // the middle of the step, so that rounding cannot take two
+  const share = (now.left - 0.5) / now.of;
+  const v = b?.adaptive.infected.get(o.id);
+  if (v) b!.adaptive.infected.set(o.id, { ...v, elapsed: VIRUS[v.kind].latent * share });
+  else if (o.infection) o.infection = { ...o.infection, elapsed: o.infection.genome.latent * share };
+  return true;
+}
+
+/** The list with one piece more: the named one, or the first that is still there. */
+function take(gone: readonly number[], piece: number | null, of: number): number[] | null {
+  let at = piece ?? 0;
+  if (piece === null) while (gone.includes(at)) at++;
+  return Number.isInteger(at) && at >= 0 && at < of && !gone.includes(at) ? [...gone, at] : null;
+}
+
+/** Take out one piece of a part that the section draws as `of` pieces. Without a number the first that is left goes. */
+export function removePiece(w: World, id: number, part: string, piece: number | null, of: number): boolean {
+  const o = w.find(id);
+  if (!o || o.dead) return false;
+  if (lossOf(part) === "guest") {
+    bindSimRng(w.rng);
+    return pullGuest(w, o, part, piece);
+  }
+  if (!isCounted(part) || !(of > 1)) return removePart(w, id, part);
+  if (o.lost?.includes(part)) return false;
+  const gone = take((o.cuts?.[part]?.gone ?? []).filter((i) => i < of), piece, of);
+  if (!gone) return false;
+  if (gone.length >= of) return removePart(w, id, part);
+  setCut(o, part, { of, gone });
+  return true;
+}
+
+/** Put one piece back, the one that was taken out last. */
+export function restorePiece(w: World, id: number, part: string, of: number): boolean {
+  const o = w.find(id);
+  if (!o || o.dead || !isCounted(part) || !(of > 1)) return restorePart(w, id, part);
+  if (o.lost?.includes(part)) {
+    restorePart(w, id, part);
+    setCut(o, part, { of, gone: Array.from({ length: of - 1 }, (_, i) => i + 1) });
+    return true;
+  }
+  const cut = o.cuts?.[part];
+  if (!cut) return false;
+  const gone = cut.gone.slice(0, -1);
+  setCut(o, part, gone.length ? { of: cut.of, gone } : null);
+  return true;
+}
+
+/** From a save: only counted parts, only whole numbers that a piece can have, and never a part that is gone as a whole. */
+export function normalizeCuts(raw: unknown, lost: readonly string[] = []): Cuts | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Cuts = {};
+  for (const [part, c] of Object.entries(raw as Record<string, Partial<PieceCut> | null>)) {
+    const of = c?.of;
+    if (!isCounted(part) || lost.includes(part) || typeof of !== "number" || !Number.isInteger(of) || of < 2 || of > 64 || !Array.isArray(c?.gone)) continue;
+    const gone = [...new Set(c.gone.filter((i) => Number.isInteger(i) && i >= 0 && i < of))];
+    if (gone.length > 0 && gone.length < of) out[part] = { of, gone };
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** From a save: only known parts, each once; undefined when nothing is missing. */

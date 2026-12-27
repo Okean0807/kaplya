@@ -38,7 +38,7 @@ import {
   planPhysiology,
 } from "../physiology/model.ts";
 import type { World } from "../world.ts";
-import { POWER_LEFT, STALLED_SYNTHESIS, dull, lacks } from "./surgery.ts";
+import { STALLED_SYNTHESIS, dull, shareLeft } from "./surgery.ts";
 import { CX, CY, GENE_KEYS, MAX_NECTAR, MAX_PARCELS, clamp, edibility, radiusOf, traitLabel } from "./shared.ts";
 import type { GeneParcel, Mote, Organism, Spore, Toxin } from "./shared.ts";
 
@@ -345,7 +345,7 @@ export function think(w: World, o: Organism, dt: number) {
   else if (ambush && o.dash <= 0) spd *= 0.16;
   else if (o.dash > 0) spd *= 2.7;
   // without a flagellum the cell only drifts with the water
-  if (o.lost && lacks(o, "motor")) spd = 0;
+  if (o.lost || o.cuts) spd *= shareLeft(o, "motor");
   const flow = w.flowAt(o.x, o.y);
   const dvx = (fx / mag) * spd + flow.x * (o.dormant ? 0.15 : 0.72);
   const dvy = (fy / mag) * spd + flow.y * (o.dormant ? 0.15 : 0.72);
@@ -436,7 +436,8 @@ export function metabolize(w: World, o: Organism, dt: number) {
     pH: sample.pH,
   });
   if (o.lost) dull(o);
-  const stalled = o.lost !== undefined && lacks(o, "builder");
+  const builders = o.lost || o.cuts ? shareLeft(o, "builder") : 1;
+  const stalled = builders === 0;
   const localSalt = sample.solids;
   const wasDormant = o.dormant;
   if (w.weather === "snow" && (o.spore > 0.32 || (o.photo > 0.5 && o.life > 0.5))) o.dormant = true;
@@ -523,11 +524,12 @@ export function metabolize(w: World, o: Organism, dt: number) {
     if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;
     if (o.photo < 0.5) glucose *= uptakeCapacity(o);
   }
-  if (o.lost) {
-    const left = lacks(o, "power") ? POWER_LEFT : 1;
-    photo *= lacks(o, "leaf") ? 0 : left;
-    hetero *= lacks(o, "feeder") ? 0 : left;
-    glucose *= lacks(o, "feeder") ? 0 : left;
+  if (o.lost || o.cuts) {
+    const power = shareLeft(o, "power");
+    const food = shareLeft(o, "feeder") * power;
+    photo *= shareLeft(o, "leaf") * power;
+    hetero *= food;
+    glucose *= food;
   }
   // Phase 18 (A027): the catalase allele starts to matter, and to be tracked, at the first contact with H₂O₂
   const ancestral = peroxideHere > 0 || o.genes?.catalase !== undefined ? antioxidantOf(o) : 0;
@@ -614,6 +616,10 @@ export function metabolize(w: World, o: Organism, dt: number) {
     // nobody builds the proteins of repair: the harm only grows
     plan.phys.damage = Math.max(plan.phys.damage, o.phys?.damage ?? 0);
     plan.repair = { ...plan.repair, carbon: 0, nitrogen: 0, phosphorus: 0 };
+  } else if (builders < 1) {
+    const mended = Math.max(0, (o.phys?.damage ?? 0) - plan.phys.damage);
+    plan.phys.damage += mended * (1 - builders);
+    plan.repair = { ...plan.repair, carbon: plan.repair.carbon * builders, nitrogen: plan.repair.nitrogen * builders, phosphorus: plan.repair.phosphorus * builders };
   }
   o.phys = plan.phys;
   plan.energyDelta -= stepMolecular(o, plan.damageAdded, dt);
@@ -644,7 +650,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
     ferment: plan.ferment,
     ...(glucose > 0 ? { heteroGlucose: glucose } : {}),
     ...(o.growthMult !== undefined && o.growthMult < 1 ? { synthesisScale: o.growthMult } : {}),
-    ...(stalled ? { synthesisScale: STALLED_SYNTHESIS } : {}),
+    ...(builders < 1 ? { synthesisScale: stalled ? STALLED_SYNTHESIS : Math.min(1, o.growthMult ?? 1) * builders } : {}),
   });
   const repairC = Math.min(Math.max(0, paid.reduced), Math.max(0, plan.repair.carbon));
   const repairN = Math.min(Math.max(0, paid.reducedN), Math.max(0, plan.repair.nitrogen));
@@ -659,7 +665,7 @@ export function metabolize(w: World, o: Organism, dt: number) {
   // from already-synthesized C/N/P reserves in strict 1 : 0.16 : 0.03 stoichiometry (only when undamaged so Phase 10 repair is untouched).
   const targetC = poolCarbon(o.biomass || 0);
   if (!stalled && !(o.phys && o.phys.damage > 1e-6) && o.structuralC < targetC && o.reduced > 0 && o.reducedN > 0 && o.reducedP > 0) {
-    const matureC = Math.min(targetC - o.structuralC, o.reduced, o.reducedN / 0.16, o.reducedP / 0.03);
+    const matureC = Math.min(targetC - o.structuralC, o.reduced, o.reducedN / 0.16, o.reducedP / 0.03) * builders;
     if (matureC > 0) {
       const matureN = matureC * 0.16;
       const matureP = matureC * 0.03;

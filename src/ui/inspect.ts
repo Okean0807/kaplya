@@ -1,3 +1,4 @@
+import type { Cuts } from "../sim/world/surgery.ts";
 import { num } from "./num.ts";
 import { poolCarbon } from "../sim/chemistry/environment.ts";
 import type { Domain } from "../sim/chemistry/phase12.ts";
@@ -157,6 +158,7 @@ export type CellDetails = {
   form?: CellForm;
   /** Parts that the person took out in the section. */
   lost?: readonly string[];
+  cuts?: Cuts;
   domainLabel: string;
   hue: number;
   generation: number;
@@ -449,6 +451,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
     domain,
     ...(o.form ? { form: o.form } : {}),
     ...(o.lost ? { lost: o.lost } : {}),
+    ...(o.cuts ? { cuts: o.cuts } : {}),
     domainLabel: o.form === "yeast" ? "Эукариот, дрожжи" : o.form && o.form in BLOOD_NAME ? BLOOD_NAME[o.form as keyof typeof BLOOD_NAME][1] : DOMAIN_LABEL[domain],
     hue: o.hue,
     generation: o.generation,
