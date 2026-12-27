@@ -6,6 +6,7 @@ import { kill } from "../world/reproduction.ts";
 import { isLymphForm, type LymphForm } from "../world/species22.ts";
 import type { World } from "../world.ts";
 import { addBloodCell, cytokineTotal, isForeign, releaseCytokine, type BloodState } from "./blood.ts";
+import { viralPace } from "./clinic.ts";
 import { splitCell, takeNutrients } from "./disease.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
 import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
@@ -141,6 +142,18 @@ export function antibodyTotal(a: Adaptive): number {
 export function adaptiveMatter(a: Adaptive) {
   const c = antibodyTotal(a);
   return { c, n: c * ANTIBODY_N };
+}
+
+/** Serum from outside: `c` of antibody carbon at a point, with its nitrogen, booked as input (A058). */
+export function addAntibody(w: World, b: BloodState, x: number, y: number, c: number) {
+  const a = b.adaptive;
+  a.active = true;
+  a.anti ??= newAntibodyField();
+  const uv = w.chemicals.coords(x, y, w.geometry.heightUm * 0.5, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
+  a.anti.addAt(uv.u, uv.v, uv.w, c);
+  w.chemicals.books.carbonIn += c;
+  w.chemicals.books.nitrogenIn += c * ANTIBODY_N;
+  a.books.antibodyMadeC += c;
 }
 
 /** A lymphocyte of the given kind arrives. Its state is resting until an antigen and the cytokines wake it. */
@@ -484,7 +497,7 @@ export function tickAdaptive(w: World, b: BloodState, dt: number, showing: numbe
   }
   for (const o of lymph) if (!o.dead) stepLymph(w, o, b, t);
   stepParticles(w, b, dt);
-  stepInfections(w, b, dt);
+  stepInfections(w, b, dt * viralPace(b.clinic));
   if (a.anti) {
     decayAntibody(w, b, dt);
     const spacing = (w.geometry.footprintRadiusUm * 2) / w.chemicals.nx;

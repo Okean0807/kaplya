@@ -16,7 +16,7 @@ import {
   resolve2DSubstrateStyle,
   type SubstratePattern2D,
 } from "@/view3d/substrate-visuals";
-import { dropFx, type Ambience } from "@/ui/drop-fx";
+import { dropFx, type Ambience, type FxShape } from "@/ui/drop-fx";
 import { lightLevelAt } from "@/sim/world/views";
 import { paintFx } from "@/ui/fx-paint";
 import { BODY_EXTENT, bodyOf, paintBeing } from "@/ui/bodies";
@@ -782,8 +782,8 @@ function drawRimMood(ctx: CanvasRenderingContext2D, world: World, amb: Ambience)
 
 const clouds = new Map<string, HTMLCanvasElement>();
 /** A cloud is made of gradients, so each colour is painted once and then copied. */
-function cloudOf(tone: readonly [number, number, number]): HTMLCanvasElement {
-  const key = tone.join();
+function cloudOf(tone: readonly [number, number, number], shape: FxShape = "cloud"): HTMLCanvasElement {
+  const key = `${shape}${tone.join()}`;
   const ready = clouds.get(key);
   if (ready) return ready;
   const c = document.createElement("canvas");
@@ -791,10 +791,13 @@ function cloudOf(tone: readonly [number, number, number]): HTMLCanvasElement {
   const g = c.getContext("2d")!;
   g.translate(64, 64);
   g.scale(128, 128);
-  paintFx(g, "cloud", tone);
+  paintFx(g, shape, tone);
   clouds.set(key, c);
   return c;
 }
+
+/** Shapes that are many at once and keep their colours: drawn once and then copied. */
+const READY: ReadonlySet<FxShape> = new Set(["cloud", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain"]);
 
 /** Air bubbles that the person has put into the drop. */
 function drawBubbles(ctx: CanvasRenderingContext2D, bubbles: NonNullable<World["bubbles"]>, now: number) {
@@ -811,7 +814,7 @@ function drawBubbles(ctx: CanvasRenderingContext2D, bubbles: NonNullable<World["
 /** Splashes, ripples, crystals and the signs over cells. */
 function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now: number) {
   ctx.save();
-  const sprites = dropFx.sprites(amb, now, world.membraneRadius(0));
+  const sprites = dropFx.sprites(amb, now, world.membraneRadius(0), world, placeOf);
   // what is dissolved stays inside the edge of the drop
   if (sprites.length > 0) {
     traceMembrane(ctx, world);
@@ -824,7 +827,7 @@ function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now:
     ctx.rotate(s.turn);
     ctx.scale(s.size, s.size);
     ctx.globalAlpha = s.alpha;
-    if (s.shape === "cloud") ctx.drawImage(cloudOf(s.tone), -0.5, -0.5, 1, 1);
+    if (READY.has(s.shape)) ctx.drawImage(cloudOf(s.tone, s.shape), -0.5, -0.5, 1, 1);
     else paintFx(ctx, s.shape, s.tone);
     ctx.restore();
   }
@@ -1602,7 +1605,7 @@ function drawBody(ctx: CanvasRenderingContext2D, o: Shape, role: ReturnType<type
   ctx.strokeStyle = hsl(o.hue, 40, 18, 0.35);
   ctx.lineWidth = 0.7;
 
-  if (isBloodForm(o.form) && o.form !== "bacterium") {
+  if (isBloodForm(o.form) && o.form !== "bacterium" && o.form !== "candida") {
     drawBloodCell(ctx, o, o.form, stage, t);
   } else if (body) {
     paintBeing(ctx, body, o, t);
@@ -1757,7 +1760,7 @@ const STAMP_LIMIT = 256;
 /** Half width and half height of a body in its radii. A tight picture matters: every empty pixel of it is paid for as well. */
 const EXTENT: Partial<Record<string, readonly [number, number]>> = {
   venom: [1.9, 1.05], filter: [1.36, 0.92], sip: [2, 0.5], hunt: [1.64, 0.6], graze: [1.65, 1.05], scavenge: [1.45, 1.2], latch: [1, 1],
-  erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08],
+  erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08], platelet: [1.72, 1.72],
 };
 function extentOf(o: Organism, role: string): readonly [number, number] {
   const body = bodyOf(o);
@@ -1897,7 +1900,7 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
  * Plasma cells of the flat view: schematic silhouettes told apart by kind. Drawing only: the parasite stage is
  * read from the model, and the picking radius stays `o.radius`.
  */
-function drawBloodCell(ctx: CanvasRenderingContext2D, o: Shape, form: Exclude<BloodForm, "bacterium">, stage: number | null, t: number) {
+function drawBloodCell(ctx: CanvasRenderingContext2D, o: Shape, form: Exclude<BloodForm, "bacterium" | "candida">, stage: number | null, t: number) {
   const r = o.radius;
   const disc = (x: number, y: number, radius: number, fill: string) => {
     ctx.fillStyle = fill;
@@ -1991,6 +1994,23 @@ function drawBloodCell(ctx: CanvasRenderingContext2D, o: Shape, form: Exclude<Bl
     ctx.stroke();
     disc(r * 0.12, 0, r * 1.05, nucleus);
     disc(r * 0.4, -r * 0.3, r * 0.26, hsl(280, 60, 72, 0.9));
+    return;
+  }
+
+  if (form === "platelet") {
+    // a small shard with sharp feelers and no nucleus
+    ctx.beginPath();
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const reach = r * (i % 2 === 0 ? 1.62 : 0.8);
+      ctx.lineTo(Math.cos(a) * reach, Math.sin(a) * reach);
+    }
+    ctx.closePath();
+    ctx.fillStyle = hsl(o.hue, 72, 78, 0.97);
+    ctx.fill();
+    ctx.stroke();
+    disc(-r * 0.2, -r * 0.1, r * 0.24, hsl(300, 50, 44, 0.8));
+    disc(r * 0.3, r * 0.2, r * 0.18, hsl(300, 50, 44, 0.7));
     return;
   }
 

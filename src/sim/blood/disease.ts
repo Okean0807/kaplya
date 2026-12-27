@@ -3,6 +3,7 @@ import { CX, CY, type Organism } from "../world/shared.ts";
 import { BLOOD_SPECIES, isBloodForm } from "../world/species22.ts";
 import { kill } from "../world/reproduction.ts";
 import type { World } from "../world.ts";
+import { germRoom, inheritResistance, PACE } from "./clinic.ts";
 import { addBloodCell, countForm, cytokineTotal, releaseAcid, takeAt, type BloodState } from "./blood.ts";
 
 /**
@@ -150,9 +151,10 @@ export function stepBacterium(w: World, o: Organism, b: BloodState, dt: number) 
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const glucose = env.ensureLazy("glucose");
   const g = glucose.sample(uv.u, uv.v, uv.w);
+  const pace = b.clinic ? PACE.germ : 1;
   const open = 1 - ANTIBIOTIC_EFFECT[b.disease.antibiotic];
   const cap = w.geometry.volumeUl / (env.nx * env.ny * env.nz);
-  const wantC = (BACTERIUM_GROWTH * open * dt * (g / (g + GLUCOSE_HALF)) * o.structuralC * (o.lost || o.cuts ? shareLeft(o, "builder") : 1)) / cap;
+  const wantC = (BACTERIUM_GROWTH * pace * open * dt * (g / (g + GLUCOSE_HALF)) * o.structuralC * (o.lost || o.cuts ? shareLeft(o, "builder") : 1)) / cap;
   const amount = takeNutrients(env, uv, wantC);
   if (amount > 0) {
     o.reduced += amount * cap;
@@ -160,8 +162,12 @@ export function stepBacterium(w: World, o: Organism, b: BloodState, dt: number) 
     o.reducedP += amount * cap * 0.03;
   }
   const fed = wantC > 0 ? Math.min(1, amount / wantC) : 0;
-  o.energy = Math.min(60, o.energy + (fed * 1.2 - 0.7 * (b.disease.antibiotic > 0 ? 0.6 : 1)) * dt * 2);
-  if (o.reduced >= o.structuralC && o.energy > 8 && splitCell(w, o)) b.disease.books.bacteriaBorn++;
+  o.energy = Math.min(60, o.energy + (fed * (b.clinic ? 2 : 1.2) - 0.7 * (b.disease.antibiotic > 0 ? 0.6 : 1)) * dt * 2);
+  if (o.reduced < o.structuralC || o.energy <= 8 || !germRoom(b.clinic)) return;
+  const child = splitCell(w, o);
+  if (!child) return;
+  b.disease.books.bacteriaBorn++;
+  if (b.clinic) inheritResistance(b.clinic, o, child);
 }
 
 /** The parent hands half of its built matter to a child of the same form. Nothing enters or leaves the books. */

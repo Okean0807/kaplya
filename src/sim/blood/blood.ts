@@ -7,6 +7,7 @@ import { kill } from "../world/reproduction.ts";
 import { adaptiveMatter, coating, VIRUS_SIGNAL, newAdaptive, packAdaptive, phagocyteVigor, silenced, virusInSight, tickAdaptive, unpackAdaptive, type Adaptive, type AdaptivePack } from "./adaptive.ts";
 import { newLeukemia, packLeukemia, supplyBrake, tickLeukemia, unpackLeukemia, type Leukemia, type LeukemiaPack } from "./leukemia.ts";
 import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
+import { appetite, beginClinic, clinicVigor, DART, heldStill, packClinic, stepCandida, tickClinic, unpackClinic, type Clinic, type ClinicPack } from "./clinic.ts";
 import type { World } from "../world.ts";
 import { PLASMA } from "./profile.ts";
 import { lacks, shareLeft, sufferCuts, unarmed } from "../world/surgery.ts";
@@ -15,12 +16,12 @@ import { lacks, shareLeft, sufferCuts, unarmed } from "../world/surgery.ts";
  * Phase 22A: plasma world. Everything here runs only when `World.blood` exists, so the water drop is untouched.
  * Cells are representative: one model cell stands for `BLOOD_WEIGHT[form]` real ones (A036).
  */
-export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000, helper: 300, killer: 300, bcell: 300, blast: 600 };
+export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000, helper: 300, killer: 300, bcell: 300, blast: 600, candida: 200, platelet: 5000 };
 /** Nitrogen share of the cytokine carbon (protein-like, same ratio as the cell body). */
 export const CYTOKINE_N = 0.16;
 export const CYTOKINE_DECAY = 0.06;
 /** Model seconds of life (A037: time is compressed, each figure is labelled in the mode card). */
-export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900, blast: 1500 };
+export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900, blast: 1500, candida: 1200, platelet: 600 };
 /**
  * Phase 22C (A055). T helpers prime the phagocytes. `vigor` 0..1 follows the able helpers (adaptive.ts). At 0 (no helpers: the
  * depleted blood of 22B, or late helperVirus) a phagocyte crawls by the cytokine gradient and meets its prey by chance, exactly as in 22B.
@@ -57,6 +58,8 @@ export type BloodState = {
   disease: Disease;
   adaptive: Adaptive;
   leukemia: Leukemia;
+  /** Only after a touch of a tool of the clinic (A058). */
+  clinic?: Clinic;
 };
 
 export type BloodPack = {
@@ -68,6 +71,7 @@ export type BloodPack = {
   disease?: DiseasePack;
   adaptive?: AdaptivePack;
   leukemia?: LeukemiaPack;
+  clinic?: ClinicPack;
 };
 
 export function newBlood(): BloodState {
@@ -84,7 +88,7 @@ export function newBlood(): BloodState {
 }
 
 export function packBlood(b: BloodState): BloodPack {
-  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}), ...(b.leukemia.active ? { leukemia: packLeukemia(b.leukemia) } : {}) };
+  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}), ...(b.leukemia.active ? { leukemia: packLeukemia(b.leukemia) } : {}), ...(b.clinic ? { clinic: packClinic(b.clinic) } : {}) };
 }
 
 export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
@@ -98,6 +102,7 @@ export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
   if (raw.disease) b.disease = unpackDisease(raw.disease);
   if (raw.adaptive) b.adaptive = unpackAdaptive(raw.adaptive);
   if (raw.leukemia) b.leukemia = unpackLeukemia(raw.leukemia);
+  if (raw.clinic && typeof raw.clinic === "object") b.clinic = unpackClinic(raw.clinic);
   return b;
 }
 
@@ -221,7 +226,35 @@ function nearestForeign(w: World, o: Organism, sight: number): Organism | null {
   return best;
 }
 
+/** Pull of the flagella (A057), world units per second of the model: a constant and a share that follows the speed gene. */
+const SWIM_BASE = 30;
+const SWIM_GENE = 150;
+/** Turns per second: between two of them the bacterium runs straight. */
+const TUMBLE_RATE = 0.9;
+const WALL_MARGIN = 14;
+
+/** A bacterium runs and tumbles. It turns away from the edge of the drop; without its motor it only drifts. */
+function swim(w: World, o: Organism, dt: number) {
+  const motor = o.lost && lacks(o, "motor") ? 0 : o.cuts ? shareLeft(o, "motor") : 1;
+  if (!w.contains(o.x, o.y, WALL_MARGIN + o.radius)) o.wander = Math.atan2(CY - o.y, CX - o.x) + (simRandom() - 0.5) * 1.6;
+  else if (simRandom() < TUMBLE_RATE * dt) o.wander += (simRandom() - 0.5) * Math.PI * 1.5;
+  else o.wander += simGauss() * 0.35 * Math.sqrt(dt);
+  // a hungry one is slower
+  const push = (SWIM_BASE + SWIM_GENE * o.speed) * motor * (0.4 + 0.6 * Math.min(1, Math.max(0, o.energy) / 12)) * (w.blood?.clinic ? DART : 1);
+  const flow = w.flowAt(o.x, o.y);
+  o.vx += (Math.cos(o.wander) * push + flow.x * 0.6 - o.vx) * Math.min(1, dt * 5);
+  o.vy += (Math.sin(o.wander) * push + flow.y * 0.6 - o.vy) * Math.min(1, dt * 5);
+  if (motor > 0) o.angle += Math.atan2(Math.sin(o.wander - o.angle), Math.cos(o.wander - o.angle)) * Math.min(1, dt * 7);
+  o.x += o.vx * dt + simGauss() * 0.9 * Math.sqrt(dt);
+  o.y += o.vy * dt + simGauss() * 0.9 * Math.sqrt(dt);
+  o.z = Math.min(w.geometry.heightUm, Math.max(0, o.z + simGauss() * 3 * Math.sqrt(dt)));
+  o.age += dt;
+  w.contain(o);
+}
+
 function move(w: World, o: Organism, b: BloodState, dt: number, vigor: number) {
+  if (b.clinic && heldStill(w, b.clinic, o, dt)) return;
+  if (o.form === "bacterium") return swim(w, o, dt * (b.clinic?.tags.has(o.id) ? 0.5 : 1));
   const crawls = o.form === "macrophage" || o.form === "neutrophil" || isLymphForm(o.form);
   let vx = 0;
   let vy = 0;
@@ -340,7 +373,7 @@ function releaseOxygen(w: World, o: Organism, b: BloodState) {
   env.oxygen.addAt(uv.u, uv.v, uv.w, held / cellMass(w));
 }
 
-const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast"]);
+const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast", "platelet"]);
 /** A041: any cell without a blood form is foreign. */
 export function isForeign(o: Organism): boolean {
   return !o.dead && !(o.form && SELF_FORMS.has(o.form));
@@ -361,7 +394,7 @@ function phagocytose(w: World, o: Organism, b: BloodState, dt: number, vigor: nu
     seen++;
     if (Math.hypot(n.x - o.x, n.y - o.y) > o.radius + n.radius) continue;
     if (o.lost && unarmed(o)) continue;
-    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * (o.cuts ? shareLeft(o, "feeder") : 1) * dt)) continue;
+    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * (o.cuts ? shareLeft(o, "feeder") : 1) * (b.clinic ? appetite(b.clinic, n) : 1) * dt)) continue;
     const c = Math.max(0, n.structuralC) + Math.max(0, n.reduced);
     const nn = Math.max(0, n.structuralN) + Math.max(0, n.reducedN);
     const p = Math.max(0, n.structuralP) + Math.max(0, n.reducedP);
@@ -462,12 +495,15 @@ export function tickBlood(w: World, dt: number) {
 export function* bloodParts(w: World, dt: number): Generator<void, void> {
   const b = w.blood;
   if (!b) return;
-  const vigor = phagocyteVigor(w, b);
+  if (b.clinic) beginClinic(w, b.clinic);
+  const primed = phagocyteVigor(w, b);
+  const vigor = b.clinic ? clinicVigor(b.clinic, primed) : primed;
   let showing = 0;
   for (const o of w.orgs) {
     if (o.dead || !isBloodForm(o.form)) continue;
     move(w, o, b, dt, vigor);
     if (o.form === "bacterium") stepBacterium(w, o, b, dt);
+    else if (o.form === "candida") stepCandida(w, o, b, dt);
     else if (o.form !== "blast") glycolysis(w, o, dt);
     if (o.form === "erythrocyte") {
       carryOxygen(w, o, b, dt);
@@ -488,10 +524,12 @@ export function* bloodParts(w: World, dt: number): Generator<void, void> {
     const spacing = (w.geometry.footprintRadiusUm * 2) / w.chemicals.nx;
     b.cyto.diffuse(dt, spacing, undefined, Math.max(1, w.geometry.heightUm / GRID_NZ));
   }
+  if (b.clinic) tickClinic(w, b, dt);
   tickAdaptive(w, b, dt, showing);
   tickLeukemia(w, b, dt);
   stepParasites(w, b, dt);
-  stormDrain(w, b, dt);
+  // the clinic has a softer storm of its own (`wear`)
+  if (!b.clinic) stormDrain(w, b, dt);
   supply(w, b, dt);
   releaseOrphans(w, b);
   syncHeld(w);

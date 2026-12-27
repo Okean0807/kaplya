@@ -6,8 +6,8 @@ import { finishGenome, type Genome } from "./shared.ts";
  * Phase 22A: representative cells of the plasma world. These genomes are not in PRESETS: the water drop never meets them.
  * hunt/graze stay 0 on purpose: the generic predation code must not touch blood cells; phagocytosis is the blood module's own step.
  */
-export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell" | "blast";
-export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell", "blast"];
+export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell" | "blast" | "candida" | "platelet";
+export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell", "blast", "candida", "platelet"];
 /** Phase 22C: cells of the adaptive answer. */
 export const LYMPH_FORMS = ["helper", "killer", "bcell"] as const;
 export type LymphForm = (typeof LYMPH_FORMS)[number];
@@ -63,6 +63,18 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     genome: finishGenome({ photo: 0, speed: 0.1, sense: 0.2, size: 0.4, armor: 0.1, life: 1, mutate: 0, hue: 92 }),
     domain: "eukaryote",
     form: "blast",
+  },
+  /** Clinic (A058): a yeast of the blood. Only the hand of the person brings it. */
+  candida: {
+    genome: finishGenome({ photo: 0, speed: 0.05, sense: 0.1, size: 0.62, armor: 0.6, life: 1, mutate: 0, hue: 48 }),
+    domain: "eukaryote",
+    form: "candida",
+  },
+  /** Clinic (A058): a platelet, a scrap of a cell that sticks and spins fibrin. */
+  platelet: {
+    genome: finishGenome({ photo: 0, speed: 0.05, sense: 0.1, size: 0.08, armor: 0.05, life: 0.4, mutate: 0, hue: 326 }),
+    domain: "eukaryote",
+    form: "platelet",
   },
 };
 

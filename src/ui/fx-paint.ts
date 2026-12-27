@@ -1,7 +1,7 @@
 import type { FxShape, Rgb } from "./drop-fx.ts";
 
 type Ctx = CanvasRenderingContext2D;
-export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt"];
+export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain"];
 
 /** Signs over cells keep their own colours; everything else takes the colour of the sprite. */
 export const isEmote = (s: FxShape) => FX_SHAPES.indexOf(s) >= 6 && FX_SHAPES.indexOf(s) <= 10;
@@ -144,6 +144,143 @@ export function paintFx(g: Ctx, shape: FxShape, tone: Rgb) {
         g.lineTo(0.28, 0);
         g.stroke();
       }
+      return;
+    case "antibody":
+      // a Y with two short bars at the ends of its arms
+      for (const [w, col] of [[0.19, "rgba(70, 40, 10, 0.75)"], [0.1, c(1)]] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = col;
+        g.beginPath();
+        g.moveTo(0, -0.4);
+        g.lineTo(0, 0.02);
+        g.lineTo(-0.27, 0.34);
+        g.moveTo(0, 0.02);
+        g.lineTo(0.27, 0.34);
+        g.stroke();
+      }
+      return;
+    case "fibrin":
+      // sticky threads from end to end; the ends hold on to cells
+      for (const [w, a, k, from] of [[0.075, 0.3, 0.05, 0], [0.034, 0.95, 0.05, 0], [0.024, 0.8, -0.09, 1.3], [0.018, 0.7, 0.13, 2.4]] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = c(a);
+        g.beginPath();
+        for (let i = 0; i <= 12; i++) {
+          const u = i / 12;
+          g.lineTo(-0.48 + u * 0.96, Math.sin(u * Math.PI) * k * (1 + 0.6 * Math.sin(u * 9 + from)));
+        }
+        g.stroke();
+      }
+      return;
+    case "hypha":
+      // a tube with walls across it
+      for (const [w, col] of [[0.24, "rgba(80, 52, 14, 0.8)"], [0.15, c(1)]] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = col;
+        g.beginPath();
+        g.moveTo(-0.36, 0);
+        g.quadraticCurveTo(0, 0.07, 0.36, 0);
+        g.stroke();
+      }
+      g.lineWidth = 0.03;
+      g.strokeStyle = "rgba(80, 52, 14, 0.8)";
+      for (const x of [-0.16, 0.12]) {
+        g.beginPath();
+        g.moveTo(x, -0.05);
+        g.lineTo(x, 0.11);
+        g.stroke();
+      }
+      return;
+    case "phage":
+      // a head like a cut stone, a neck and four legs
+      g.lineWidth = 0.055;
+      g.strokeStyle = c(1);
+      g.beginPath();
+      g.moveTo(0, -0.02);
+      g.lineTo(0, 0.24);
+      for (const x of [-1, 1])
+        for (const k of [0.36, 0.18]) {
+          g.moveTo(0, 0.22);
+          g.lineTo(x * k, 0.14);
+          g.lineTo(x * k * 1.15, 0.42);
+        }
+      g.stroke();
+      g.save();
+      g.translate(0, -0.2);
+      star(g, 3, 0.26, 0.26);
+      g.fillStyle = c(1);
+      g.fill();
+      g.lineWidth = 0.04;
+      g.strokeStyle = "rgba(6, 40, 50, 0.85)";
+      g.stroke();
+      g.restore();
+      return;
+    case "spiky":
+      // a ball with a crown of knobs
+      g.fillStyle = c(1);
+      g.strokeStyle = c(0.95);
+      g.lineWidth = 0.05;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 0.24, Math.sin(a) * 0.24);
+        g.lineTo(Math.cos(a) * 0.4, Math.sin(a) * 0.4);
+        g.stroke();
+        g.beginPath();
+        g.arc(Math.cos(a) * 0.41, Math.sin(a) * 0.41, 0.065, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.beginPath();
+      g.arc(0, 0, 0.27, 0, Math.PI * 2);
+      g.fill();
+      star(g, 3, 0.15, 0.15);
+      g.fillStyle = "rgba(20, 16, 70, 0.8)";
+      g.fill();
+      return;
+    case "worm":
+      // a thread with a crook at the end
+      for (const [w, col] of [[0.2, "rgba(70, 20, 0, 0.75)"], [0.12, c(1)]] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = col;
+        g.beginPath();
+        g.moveTo(-0.38, 0.26);
+        g.bezierCurveTo(-0.2, -0.18, 0.02, 0.36, 0.2, 0.02);
+        g.bezierCurveTo(0.32, -0.22, 0.12, -0.38, 0.02, -0.24);
+        g.stroke();
+      }
+      return;
+    case "seedling":
+      g.beginPath();
+      g.moveTo(0.42, 0);
+      g.bezierCurveTo(0.1, -0.36, -0.36, -0.3, -0.38, 0);
+      g.bezierCurveTo(-0.36, 0.3, 0.1, 0.36, 0.42, 0);
+      g.fillStyle = c(1);
+      g.fill();
+      g.beginPath();
+      g.arc(-0.14, 0, 0.12, 0, Math.PI * 2);
+      g.fillStyle = "rgba(50, 12, 90, 0.85)";
+      g.fill();
+      return;
+    case "star":
+      g.beginPath();
+      g.arc(0, 0, 0.42, 0, Math.PI * 2);
+      g.fillStyle = "rgba(60, 34, 6, 0.72)";
+      g.fill();
+      star(g, 5, 0.36, 0.16);
+      g.fillStyle = c(1);
+      g.fill();
+      return;
+    case "grain":
+      g.rotate(0.6);
+      g.lineWidth = 0.36;
+      g.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      g.beginPath();
+      g.moveTo(-0.18, 0);
+      g.lineTo(0.18, 0);
+      g.stroke();
+      g.lineWidth = 0.22;
+      g.strokeStyle = c(1);
+      g.stroke();
       return;
     case "bolt":
       // a thin bright line with a glow

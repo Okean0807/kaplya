@@ -7,7 +7,7 @@ import { UniformGrid } from "../sim/perf/spatial.ts";
 import type { PerformanceMode } from "../sim/perf/modes.ts";
 import { REAL_PACE, WHOLE_STEP, World } from "../sim/world.ts";
 import { FpsMeter, loadMeterDetail, saveMeterDetail, workText } from "./fps-meter.ts";
-import { LiveClock, STEP_BUDGET_MS } from "./live-clock.ts";
+import { EASY_BLOOD_PACE, LiveClock, livePace, STEP_BUDGET_MS } from "./live-clock.ts";
 import { SoftSave } from "./soft-save.ts";
 
 /** A drop whose step costs `cost` ms of a made-up time, in pieces of a half millisecond at most. */
@@ -68,6 +68,25 @@ describe("live clock", () => {
       assert.ok(Math.abs(r.time() - asked) <= SIM_QUANTUM + 1e-9, `×${speed}: ${r.time()} of ${asked}`);
       assert.ok(r.clock.given > 0.9);
     }
+  });
+
+  it("only the blood of «Чайник» lives faster, so that an illness can be seen", () => {
+    const lived = (blood: boolean) => {
+      const r = rig(1, 0.5);
+      if (blood) Object.assign(r.world, { blood: {} });
+      r.run(600);
+      return r.time();
+    };
+    assert.equal(livePace.blood, 1);
+    const usual = lived(true);
+    livePace.blood = EASY_BLOOD_PACE;
+    try {
+      assert.ok(Math.abs(lived(true) - usual * EASY_BLOOD_PACE) < 0.1);
+      assert.ok(Math.abs(lived(false) - usual) < 0.02);
+    } finally {
+      livePace.blood = 1;
+    }
+    assert.match(source("../components/droplet-app.tsx"), /livePace\.blood = easy \? EASY_BLOOD_PACE : 1/);
   });
 
   it("never takes more than the budget from a frame, however long a step is", () => {

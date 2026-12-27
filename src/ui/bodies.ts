@@ -13,7 +13,7 @@ export const BEING_BODIES: readonly BeingBody[] = ["amoeba", "ciliate", "whale",
 type Traits = Pick<Organism, "domain" | "form" | "photo" | "graze" | "hunt" | "scavenge" | "filter" | "sip" | "venom" | "latch" | "speed" | "size" | "armor" | "school" | "spore">;
 
 export function bodyOf(o: Traits): BeingBody | null {
-  if (o.form === "yeast") return "budding";
+  if (o.form === "yeast" || o.form === "candida") return "budding";
   if (o.form || o.domain === "archaea") return null;
   const role = roleOf(o);
   if (o.domain === "eukaryote") {

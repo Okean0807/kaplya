@@ -153,6 +153,14 @@ function ruffled(bumps: number, grow: number) {
   };
 }
 
+/** A thin shard with sharp feelers. */
+function thorny(t: number, a: number): Point {
+  const [x, y, z] = egg(0, 1, 1, 1)(t, a);
+  const flat = 1 - y * y;
+  const k = 0.78 + 0.95 * flat ** 3 * Math.max(0, Math.cos(Math.atan2(z, x) * 7)) ** 5;
+  return [x * k, y * 0.42, z * k];
+}
+
 /** A big round cell with a slightly uneven edge. */
 function swollen(t: number, a: number): Point {
   const [x, y, z] = egg(0, 1, 1, 1)(t, a);
@@ -215,6 +223,9 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
       break;
     case "blast":
       m.skin(9, 26, swollen);
+      break;
+    case "platelet":
+      m.skin(8, 42, thorny);
       break;
     case "germ":
       m.skin(7, 14, egg(0, 1.35, 0.55, 0.55));
@@ -416,6 +427,10 @@ export const INNER: Record<OrgBucket, readonly Inner[]> = {
   blast: [
     { at: [0, 0, 0, 0.72], tint: NUCLEUS },
     { at: [0.15, 0, 0.1, 0.2], tint: PALE },
+  ],
+  platelet: [
+    { at: [-0.2, 0, 0.15, 0.24], tint: DARK },
+    { at: [0.25, 0, -0.15, 0.18], tint: DARK },
   ],
   germ: [{ at: [0, 0, 0, 0.3], tint: DARK }],
 };

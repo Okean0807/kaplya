@@ -9,6 +9,7 @@ import { isLymphForm } from "../world/species22.ts";
 import type { World } from "../world.ts";
 import type { Lymph } from "./adaptive.ts";
 import { addBloodCell, releaseAcid, releaseCytokine, takeAt, type BloodState } from "./blood.ts";
+import { blastRoom, PACE, SOUR } from "./clinic.ts";
 import { splitCell, takeNutrients, type TreatLevel } from "./disease.ts";
 import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
 
@@ -215,7 +216,7 @@ function warburg(w: World, o: Organism, l: Leukemia, scale: number, dt: number) 
   const got = takeAt(env.ensureLazy("glucose"), uv.u, uv.v, uv.w, want);
   if (got > 0) {
     env.doc.addAt(uv.u, uv.v, uv.w, got);
-    const acid = o.lost && lacks(o, "acid") ? 0 : got * FERMENT_SHARE * LACTATE_ACID;
+    const acid = o.lost && lacks(o, "acid") ? 0 : got * FERMENT_SHARE * LACTATE_ACID * (w.blood!.clinic ? SOUR : 1);
     releaseAcid(w, uv, acid);
     l.books.acidMade += (acid * w.geometry.volumeUl) / CELLS;
   }
@@ -223,8 +224,8 @@ function warburg(w: World, o: Organism, l: Leukemia, scale: number, dt: number) 
 }
 
 /** A blast builds its body from the solution and divides with no brake but `birthCap` and food (A048). */
-function grow(w: World, o: Organism, l: Leukemia, st: Blast, scale: number, dt: number) {
-  if (o.lost && barren(o)) return;
+function grow(w: World, o: Organism, b: BloodState, l: Leukemia, st: Blast, scale: number, dt: number) {
+  if ((o.lost && barren(o)) || !blastRoom(b.clinic, l.blasts.size)) return;
   const cap = w.geometry.volumeUl / CELLS;
   const c = takeNutrients(w.chemicals, gridUv(w, o), (BLAST_GROWTH * scale * dt * o.structuralC * (o.cuts ? shareLeft(o, "builder") : 1)) / cap) * cap;
   o.reduced += c;
@@ -310,8 +311,9 @@ export function tickLeukemia(w: World, b: BloodState, dt: number) {
     const st = l.blasts.get(o.id);
     if (st) {
       const scale = st.stem ? stemScale(w, o, l) : 1;
-      warburg(w, o, l, scale, dt);
-      grow(w, o, l, st, scale, dt);
+      const pace = b.clinic ? PACE.blast : 1;
+      warburg(w, o, l, scale, dt * pace);
+      grow(w, o, b, l, st, scale, dt * pace);
       strandBreaks(w, l, o, scale, dt);
     } else if (isLymphForm(o.form)) {
       if (o.form === "killer") cartStrike(w, o, b, dt);

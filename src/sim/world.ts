@@ -18,6 +18,7 @@ import { sameKind, type CellForm } from "./chemistry/phase21.ts";
 import { foundingKind, speciesByName } from "./world/species21.ts";
 import { isBloodForm } from "./world/species22.ts";
 import { bloodParts, type BloodState } from "./blood/blood.ts";
+import { treat, type ClinicId } from "./blood/clinic.ts";
 import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, GENE_KEYS, HARD_CAP, MAX_MOTES, PRESETS, SAVE_KEY, SAVE_KEY_V1, TECHNICAL_CAP, VOL_MIN, bodyStores, clamp, emptyHgt, emptyHist, freshPhysio, radiusOf, roleOf } from "./world/shared.ts";
 import type { EcologyView, ExchangeMode, FieldView, GeneParcel, GeneticsView, Genome, HgtKind, HgtView, HistSample, Lineage, MediumView, Mote, Organism, ParcelKind, PedigreeNode, PhysicsView, Pilus, SeasonId, SimEvent, SimMode, SimSpeed, Snapshot, Spark, Spore, Toxin, WeatherId, WorldEvent } from "./world/shared.ts";
 import type { LabControls, LabPopulation } from "./lab/controls.ts";
@@ -874,6 +875,11 @@ export class World {
   /** Beam of mutations: the ids of the cells that it changed. Those in `skip` are left alone. */
   mutateNear(x: number, y: number, skip?: ReadonlySet<number>): number[] {
     return toys.mutateNear(this, x, y, skip);
+  }
+
+  /** One touch of a tool of the clinic: an illness, a drug, a cell or a procedure in the plasma (A058). */
+  treat(id: ClinicId, x: number, y: number, stroke = false): boolean {
+    return treat(this, id, x, y, stroke);
   }
 
   /** Laser: cuts the cell under the point in two; a small, sleeping or already cut one bursts. */
@@ -2436,7 +2442,7 @@ export const WHOLE_STEP = [
   "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture", "chill",
   "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mutateNear", "mutateSelected",
   "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removePart", "removePiece", "restorePiece", "removeSelected", "reseed", "reset", "restore", "restorePart",
-  "setCellDial", "setMode", "shedSelected", "soothe", "sow", "splitSelected", "stir", "toggleBubble", "togglePause", "uvPulse", "zap",
+  "setCellDial", "setMode", "shedSelected", "soothe", "sow", "splitSelected", "stir", "toggleBubble", "togglePause", "treat", "uvPulse", "zap",
 ] as const satisfies readonly (keyof World)[];
 
 for (const name of WHOLE_STEP) {

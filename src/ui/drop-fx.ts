@@ -1,5 +1,6 @@
 import { CX, CY } from "../sim/world/shared.ts";
-import type { World } from "../sim/world.ts";
+import type { Organism, World } from "../sim/world.ts";
+import { bloodSprites, MAX_BLOOD_SPRITES } from "./blood-fx.ts";
 
 /**
  * Short pictures over the drop: a cloud where a flask was poured, ripples of rain, a shiver, signs over cells.
@@ -7,7 +8,9 @@ import type { World } from "../sim/world.ts";
  * time is the clock of the page. The flat and the 3D view draw the same list of sprites.
  */
 export type EmoteKind = "divide" | "infected" | "sick" | "sleep" | "hungry";
-export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt";
+export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt" | BloodShape;
+/** Things of the clinic in the blood, see `blood-fx.ts`. */
+export type BloodShape = "antibody" | "fibrin" | "hypha" | "phage" | "spiky" | "worm" | "seedling" | "star" | "grain";
 export type Rgb = readonly [number, number, number];
 
 export type Sprite = {
@@ -23,9 +26,13 @@ export type Sprite = {
   rim: number | null;
   /** Height in the water for the 3D view, 0 on the glass and 1 at the surface; the flat view has no use for it. */
   lift?: number;
+  /** Height above the glass when it belongs to a cell, µm. */
+  zUm?: number;
+  /** A particle of the model: the 3D view puts it where a tap finds it. */
+  thing?: true;
 };
 
-export type SplashLook = "cloud" | "fizz" | "flash" | "seed" | "mutate" | "laser" | "burst" | "mist" | "freeze" | "pop";
+export type SplashLook = "cloud" | "fizz" | "flash" | "seed" | "mutate" | "laser" | "burst" | "mist" | "freeze" | "pop" | "sonic";
 /** Shown under a finger for as long as it is down. */
 export type StreamLook = "whirl" | "pull" | "push" | "beam";
 type Stream = { look: StreamLook; x: number; y: number; reach: number; from: number; seen: number };
@@ -33,14 +40,15 @@ const STREAM_FADE_MS = 420;
 type Splash = { x: number; y: number; tone: Rgb; look: SplashLook; at: number; big: boolean };
 export type Emote = { cell: number; kind: EmoteKind; at: number };
 
-export const SPLASH_MS: Record<SplashLook, number> = { cloud: 2400, fizz: 2100, flash: 700, seed: 900, mutate: 1100, laser: 420, burst: 900, mist: 1900, freeze: 2400, pop: 600 };
+export const SPLASH_MS: Record<SplashLook, number> = { cloud: 2400, fizz: 2100, flash: 700, seed: 900, mutate: 1100, laser: 420, burst: 900, mist: 1900, freeze: 2400, pop: 600, sonic: 900 };
 export const EMOTE_MS = 1700;
 export const SHAKE_MS = 900;
 export const RAIN_MS = 4200;
 export const MAX_SPLASHES = 28;
 export const MAX_EMOTES = 8;
+const MAX_PLAY = 256;
 /** The most sprites that one frame can ask for; the 3D layer keeps buffers of this size. */
-export const MAX_SPRITES = 256;
+export const MAX_SPRITES = MAX_PLAY + MAX_BLOOD_SPRITES;
 
 const WHITE: Rgb = [255, 255, 255];
 /** `k` runs once around the colours in 0..1. */
@@ -61,9 +69,9 @@ export const NO_WEATHER: Ambience = { warm: 0, frost: 0, night: 0, sun: 0, salt:
 
 const share = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)));
 
-/** What the state of the drop should look like. Plasma keeps 37 °C and no light by design, so it has no weather. */
-export function ambienceOf(w: Pick<World, "temp" | "lightPower" | "salt" | "weather"> & { blood: object | null }): Ambience {
-  if (w.blood) return { warm: 0, frost: 0, night: 0, sun: 0, salt: 0, rain: false, blood: true };
+/** What the state of the drop should look like. Plasma keeps 37 °C and no light by design, so it has no weather but a fever (A058). */
+export function ambienceOf(w: Pick<World, "temp" | "lightPower" | "salt" | "weather"> & { blood: { clinic?: { fever: number } } | null }): Ambience {
+  if (w.blood) return { warm: share(w.blood.clinic?.fever ?? 0, 0.15, 1) * 0.85, frost: 0, night: 0, sun: 0, salt: 0, rain: false, blood: true };
   return {
     warm: share(w.temp, 1.12, 1.42),
     frost: share(-w.temp, -0.85, -0.58),
@@ -175,7 +183,8 @@ export class DropFx {
   }
 
   /** Everything except the emotes. `radius` is the outline of the drop in world units. */
-  sprites(amb: Ambience, now: number, radius: number): Sprite[] {
+  /** `world` adds what the clinic has put into the blood. */
+  sprites(amb: Ambience, now: number, radius: number, world?: World, place?: (o: Organism) => { x: number; y: number }): Sprite[] {
     const out: Sprite[] = [];
     if (!this.still) this.stoodAt = now;
     const calm = this.stoodAt;
@@ -204,7 +213,12 @@ export class DropFx {
         });
       }
     }
-    return out.length > MAX_SPRITES ? out.slice(out.length - MAX_SPRITES) : out;
+    const play = out.length > MAX_PLAY ? out.slice(out.length - MAX_PLAY) : out;
+    if (!world?.blood) return play;
+    // the clinic lies under the splashes of the finger
+    const all: Sprite[] = [];
+    bloodSprites(world, calm, all, place, this.reduced);
+    return all.concat(play);
   }
 
   private splashSprites(s: Splash, now: number, out: Sprite[]) {
@@ -238,6 +252,14 @@ export class DropFx {
           const far = (18 + 46 * scatter(i, 11)) * grow;
           at("bubble", Math.cos(a) * far, Math.sin(a) * far, 8 + 9 * scatter(i, 12), s.tone, (1 - t) * 0.95);
         }
+      return;
+    }
+    if (s.look === "sonic") {
+      // waves of sound run out one after another
+      for (let i = 0; i < 4; i++) {
+        const k = this.reduced ? 0.25 + i * 0.22 : (t * 1.5 + i * 0.25) % 1;
+        at("ring", 0, 0, 24 + 150 * k, i % 2 === 0 ? WHITE : s.tone, (1 - t) * (1 - k) * 1.1);
+      }
       return;
     }
     if (s.look === "pop") {

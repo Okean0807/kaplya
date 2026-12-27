@@ -90,6 +90,13 @@ export function bloodReadings(w: World): BloodReading[] {
   count("lymph", ["Защитники", "Лимфоциты"], countForm(w, "helper") + countForm(w, "killer") + countForm(w, "bcell"));
   const bacteria = countForm(w, "bacterium");
   if (bacteria) count("bacteria", ["Бактерии", "Бактерии плазмы"], bacteria, true);
+  const yeasts = countForm(w, "candida");
+  if (yeasts) count("candida", ["Грибок", "Клетки Candida"], yeasts, true);
+  const clinic = b.clinic;
+  const fibrin = clinic?.threads.filter((t) => t.kind === "fibrin").length ?? 0;
+  if (fibrin) count("clot", ["Нити тромба", "Нити фибрина"], fibrin, true);
+  if (clinic && clinic.rage > 0) rows.push({ id: "rage", label: ["Сбой защиты", "Аутоиммунная атака"], value: "идёт", warn: true });
+  if (clinic && clinic.fever > 0.2) rows.push({ id: "fever", label: ["Жар", "Лихорадка"], value: clinic.fever > 0.6 ? "сильный" : "есть", warn: clinic.fever > 0.6 });
   const share = parasitemia(w);
   if (share > 0) rows.push({ id: "parasite", label: ["Заражено красных клеток", "Паразитемия"], value: `${Math.round(share * 100)}%`, warn: true });
   const viral = countInfected(w, "helperVirus") + countInfected(w, "macrophageVirus");
@@ -113,7 +120,8 @@ export const BLOOD_CARD = {
   science: [
     `Представительные клетки с весом (A036): эритроцит ${BLOOD_WEIGHT.erythrocyte}, макрофаг ${BLOOD_WEIGHT.macrophage}, нейтрофил ${BLOOD_WEIGHT.neutrophil}, бласт ${BLOOD_WEIGHT.blast}.`,
     `Сжатие времени (A037): срок жизни в секундах модели: эритроцит ${BLOOD_LIFESPAN.erythrocyte}, нейтрофил ${BLOOD_LIFESPAN.neutrophil}, макрофаг ${BLOOD_LIFESPAN.macrophage}, бласт ${BLOOD_LIFESPAN.blast}.`,
-    "Замкнутая капля без костного мозга: притока клеток нет; тромбоциты, свёртывание и комплемент не считаются (L009).",
+    "Замкнутая капля без костного мозга: притока клеток нет; каскад свёртывания и комплемент не считаются (L009).",
+    "Песочница режима «Чайник» (A058): грибок, тромбоциты, фибрин, фаги, антитела и лекарства ставит рукой человек; болезни там идут быстрее, чем в сценариях.",
     "Учебная модель, не медицинский совет.",
   ],
 } as const;

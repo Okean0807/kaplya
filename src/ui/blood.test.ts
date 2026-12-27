@@ -136,7 +136,7 @@ describe("«Капля крови» in the interface", () => {
   });
 
   it("what the model does not work out is marked absent: not sown, not drawn", () => {
-    assert.deepEqual(BLOOD_ABSENT.map((e) => e.id), ["platelets", "clotting", "complement"]);
+    assert.deepEqual(BLOOD_ABSENT.map((e) => e.id), ["clotting", "complement"]);
     for (const e of BLOOD_ABSENT) assert.ok(e.absent && !e.sow && !e.model && e.origin);
     for (const e of ATLAS.filter((x) => x.id.startsWith("blood-"))) assert.ok(!e.sow && e.origin, e.id);
   });

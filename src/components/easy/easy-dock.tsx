@@ -1,11 +1,12 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import { Fan } from "@/components/easy/fan";
 import { Icon, type IconId } from "@/components/easy/icons";
-import { STRENGTHS, type BloodScenarioId, type Strength, type TreatmentId } from "@/ui/blood";
+import type { ClinicId } from "@/sim/blood/clinic";
+import { BIOTECH, DISEASES, DRUGS, PROCEDURES } from "@/ui/clinic-tools";
 import { FLASKS, RESIDENTS, toolHint, TOYS, type EasyTool, type ElementId, type Weather } from "@/ui/easy-tools";
 
-export type FanId = "toys" | "weather" | "flasks" | "residents" | "peek" | "scenarios" | "care";
+export type FanId = "toys" | "weather" | "flasks" | "residents" | "peek" | "diseases" | "drugs" | "biotech" | "procedures";
 
 type Peek = { onNearest: () => void; onAtlas: () => void; atlasLabel: string };
 type Shared = {
@@ -29,7 +30,7 @@ function DockShell({ label, hint, fan, children }: { label: string; hint: ReactN
   );
 }
 
-function peekFan({ onNearest, onAtlas, atlasLabel }: Peek) {
+function peekFan({ onNearest, onAtlas, atlasLabel }: Peek, more?: { key: string; node: ReactNode }) {
   return (
     <Fan
       key="peek"
@@ -37,14 +38,15 @@ function peekFan({ onNearest, onAtlas, atlasLabel }: Peek) {
       items={[
         { key: "near", node: <Bubble tone="#8a5bd0" icon="dice" label="Любая клетка" caption="Любая клетка" onClick={onNearest} /> },
         { key: "atlas", node: <Bubble tone="#b98a3a" icon="atlas" label={atlasLabel} caption={atlasLabel} onClick={onAtlas} /> },
+        ...(more ? [more] : []),
       ]}
     />
   );
 }
 
 /** What the held tool does. A toy with two sides has a switch here, right under the fan. */
-export function ToolHint({ tool, onSide }: { tool: EasyTool; onSide: (alt: boolean) => void }) {
-  const { name, hint } = toolHint(tool);
+export function ToolHint({ tool, blood, onSide }: { tool: EasyTool; blood: boolean; onSide: (alt: boolean) => void }) {
+  const { name, hint } = toolHint(tool, blood);
   const toy = tool.kind === "toy" ? TOYS.find((t) => t.id === tool.id) : null;
   if (tool.kind !== "toy" || !toy?.sides) return <span className="min-w-0 py-1">{`${name}: ${hint}`}</span>;
   return (
@@ -125,97 +127,109 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
   );
 }
 
-const SCENES: readonly { id: BloodScenarioId; name: string; icon: IconId; tone: string }[] = [
-  { id: "healthy", name: "Здоровая кровь", icon: "redcell", tone: "#3f9a5a" },
-  { id: "bacteria", name: "Бактерии", icon: "bacteria", tone: "#7a9a2f" },
-  { id: "malaria", name: "Паразит в красных клетках", icon: "parasite", tone: "#7a4fb8" },
-  { id: "helperVirus", name: "Вирус помощников", icon: "helperVirus", tone: "#3f6fc4" },
-  { id: "macrophageVirus", name: "Вирус пожирателей", icon: "macrophageVirus", tone: "#b8743a" },
-  { id: "leukemia", name: "Лейкоз", icon: "blast", tone: "#8a3fa8" },
+type Card = { key: string; name: string; habit: string; icon: IconId; tone: string; tool: EasyTool };
+const clinic = (e: { id: ClinicId; name: string; habit: string; icon: IconId; tone: string }): Card => ({ key: e.id, name: e.name, habit: e.habit, icon: e.icon, tone: e.tone, tool: { kind: "clinic", id: e.id } });
+type ShelfId = "diseases" | "drugs" | "biotech" | "procedures";
+const SHELVES: readonly { id: ShelfId; name: string; icon: IconId; tone: string; cards: readonly Card[] }[] = [
+  { id: "diseases", name: "Болезни", icon: "virus", tone: "#c4473c", cards: DISEASES.map(clinic) },
+  { id: "drugs", name: "Аптечка", icon: "firstAid", tone: "#3f8f5f", cards: DRUGS.map(clinic) },
+  { id: "biotech", name: "Биотех", icon: "dna", tone: "#8a5bd0", cards: BIOTECH.map(clinic) },
+  { id: "procedures", name: "Процедуры", icon: "stethoscope", tone: "#2b86a8", cards: PROCEDURES.map((e): Card => (e.id === "whirl" || e.id === "laser" ? { ...e, key: e.id, tool: { kind: "toy", id: e.id } } : clinic({ ...e, id: e.id }))) },
 ];
 
-const CARE: readonly { id: TreatmentId; name: string; icon: IconId; tone: string; portion?: true }[] = [
-  { id: "antibiotic", name: "Против бактерий", icon: "pill", tone: "#d1566a" },
-  { id: "antimalarial", name: "Против паразита", icon: "antiparasite", tone: "#c9872a" },
-  { id: "chemo", name: "Химиотерапия", icon: "chemo", tone: "#8a5bd0", portion: true },
-  { id: "carT", name: "Обученные защитники", icon: "shield", tone: "#2b86a8" },
-];
+/** Whole cards only: on a phone a page holds two columns and the shelf turns page by page. */
+function Shelf({ label, note, cards, held, onPick }: { label: string; note: string | null; cards: readonly Card[]; held: (t: EasyTool) => boolean; onPick: (t: EasyTool) => void }) {
+  const [page, setPage] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const pages = Math.ceil(cards.length / SHELF_PAGE);
+  const turn = (to: number) => box.current?.scrollTo({ left: to * box.current.clientWidth, behavior: "smooth" });
+  return (
+    <div role="group" aria-label={label} className="kaplya-shelf pointer-events-auto absolute bottom-full mb-2">
+      <div
+        ref={box}
+        className="kaplya-shelf-pages"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+        }}
+      >
+        {Array.from({ length: pages }, (_, n) => (
+          <div key={n} className="kaplya-shelf-page">
+            {cards.slice(n * SHELF_PAGE, (n + 1) * SHELF_PAGE).map((c) => (
+              <button key={c.key} type="button" aria-label={c.name} aria-pressed={held(c.tool)} title={`${c.name}. ${c.habit}`} onClick={() => onPick(c.tool)} className="kaplya-resident" style={{ "--tone": c.tone } as CSSProperties}>
+                <span className="kaplya-bubble size-10 shrink-0" style={{ "--tone": c.tone } as CSSProperties}>
+                  <Icon id={c.icon} className="size-8" />
+                </span>
+                <span className="min-w-0 text-left">
+                  <span className="block text-[13px] font-semibold leading-tight text-white">{c.name}</span>
+                  <span className="block text-[11px] leading-tight text-[#cfe9f2]">{c.habit}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      {pages > 1 ? (
+        <div className="kaplya-shelf-turn">
+          <button type="button" aria-label="Назад" disabled={page === 0} onClick={() => turn(page - 1)}>
+            ‹
+          </button>
+          <span aria-live="polite">{`${page + 1} из ${pages}`}</span>
+          <button type="button" aria-label="Дальше" disabled={page >= pages - 1} onClick={() => turn(page + 1)}>
+            ›
+          </button>
+        </div>
+      ) : null}
+      {note ? <p className="kaplya-shelf-note">{note}</p> : null}
+    </div>
+  );
+}
+const SHELF_PAGE = 6;
 
-export function BloodDock({ fan, onFan, hint, peek, onClick, levelOf, onScenario, onTreat }: Shared & { levelOf: (id: TreatmentId) => Strength; onScenario: (id: BloodScenarioId) => void; onTreat: (id: TreatmentId, level: Strength) => void }) {
-  const [strength, setStrength] = useState<Strength>(2);
-  const open = (id: FanId) => () => {
+export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFresh }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; /** A new healthy drop. */ onFresh: () => void }) {
+  const held = (t: EasyTool) => tool !== null && tool.kind === t.kind && "id" in tool && "id" in t && tool.id === t.id;
+  const toggle = (id: FanId) => () => {
     onClick();
     onFan(fan === id ? null : id);
   };
-  const fans: Partial<Record<FanId, ReactNode>> = {
-    scenarios: (
-      <Fan
-        key="scenarios"
-        label="Сценарии"
-        items={SCENES.map((s) => ({
-          key: s.id,
-          node: (
-            <Bubble
-              tone={s.tone}
-              icon={s.icon}
-              label={s.name}
-              caption={s.name}
-              onClick={() => {
-                onFan(null);
-                onScenario(s.id);
-              }}
-            />
-          ),
-        }))}
-      />
-    ),
-    care: (
-      <Fan
-        step={96}
-        key="care"
-        label="Лечение"
-        items={CARE.map((c) => {
-          const now = levelOf(c.id);
-          return {
-            key: c.id,
-            node: (
-              <Bubble
-                tone={c.tone}
-                icon={c.icon}
-                label={c.name}
-                caption={
-                  <>
-                    {c.name}
-                    <span className="block text-biolume">{c.portion ? "порция" : now > 0 ? STRENGTHS[now] : ""}</span>
-                  </>
-                }
-                pressed={c.portion ? undefined : now > 0}
-                onClick={() => onTreat(c.id, !c.portion && now === strength ? 0 : strength)}
-              />
-            ),
-          };
-        })}
-        foot={
-          <div className="kaplya-panel pointer-events-auto flex flex-col items-center gap-1 px-3 py-2">
-            <div role="group" aria-label="Сила лечения" className="kaplya-switch flex">
-              {([1, 2, 3] as const).map((s) => (
-                <button key={s} type="button" aria-pressed={strength === s} onClick={() => setStrength(s)} style={{ "--tone": "#5b9b2f" } as React.CSSProperties} className="kaplya-switch-item h-10 px-4 text-sm font-semibold">
-                  {STRENGTHS[s]}
-                </button>
-              ))}
-            </div>
-            <p className="text-[11px] text-muted">Учебная модель, не медицинский совет</p>
-          </div>
-        }
-      />
-    ),
-    peek: peekFan(peek),
-  };
+  const shelf = SHELVES.find((s) => s.id === fan);
+  const open = shelf ? (
+    <Shelf
+      key={shelf.id}
+      label={shelf.name}
+      note={shelf.id === "drugs" ? "Учебная модель, не медицинский совет" : null}
+      cards={shelf.cards}
+      held={held}
+      onPick={(t) => {
+        onClick();
+        // the shelf gives way, so that every place of the drop can be reached with the tool
+        onFan(null);
+        onTool(held(t) ? null : t);
+      }}
+    />
+  ) : fan === "peek" ? (
+    peekFan(peek, {
+      key: "fresh",
+      node: (
+        <Bubble
+          tone="#3f9a5a"
+          icon="redcell"
+          label="Новая здоровая капля"
+          caption="Новая капля"
+          onClick={() => {
+            onFan(null);
+            onFresh();
+          }}
+        />
+      ),
+    })
+  ) : null;
   return (
-    <DockShell label="Инструменты для крови" hint={hint} fan={fan ? fans[fan] : null}>
-      <Bubble size="lg" tone="#c4473c" icon="petri" label="Сценарии" caption="Сценарии" expanded={fan === "scenarios"} onClick={open("scenarios")} />
-      <Bubble size="lg" tone="#8a5bd0" icon="chemo" label="Лечение" caption="Лечение" expanded={fan === "care"} onClick={open("care")} />
-      <Bubble size="lg" tone="#c4447f" icon="peek" label="Заглянуть" caption="Заглянуть" expanded={fan === "peek"} onClick={open("peek")} />
+    <DockShell label="Инструменты для крови" hint={hint} fan={open}>
+      {SHELVES.map((s) => (
+        <Bubble key={s.id} size="lg" tone={s.tone} icon={s.icon} label={s.name} caption={s.name} expanded={fan === s.id} pressed={fan === null && s.cards.some((c) => held(c.tool))} onClick={toggle(s.id)} />
+      ))}
+      <Bubble size="lg" tone="#c4447f" icon="peek" label="Заглянуть" caption="Заглянуть" expanded={fan === "peek"} onClick={toggle("peek")} />
     </DockShell>
   );
 }

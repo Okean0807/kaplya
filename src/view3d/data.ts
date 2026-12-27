@@ -14,10 +14,10 @@ import { lightLevelAt } from "../sim/world/views.ts";
 /** Instance buckets: one per leading role, plus dead cells. One InstancedMesh (one draw call) per bucket. */
 export const ROLE_BUCKETS = [...ROLE_KEYS, "dead"] as const;
 /**
- * Plasma cells (PR 22E). One draw call each and no far/near pair, so the blood view adds at most six of them; in the water drop they stay empty.
+ * Plasma cells (PR 22E). One draw call each and no far/near pair, so the blood view adds at most seven of them; in the water drop they stay empty.
  * The three lymphocytes share a body and differ by their colour.
  */
-export const BLOOD_BUCKETS = ["erythrocyte", "macrophage", "neutrophil", "lymphocyte", "blast", "germ"] as const;
+export const BLOOD_BUCKETS = ["erythrocyte", "macrophage", "neutrophil", "lymphocyte", "blast", "germ", "platelet"] as const;
 export type BloodBucket = (typeof BLOOD_BUCKETS)[number];
 /** Water cells whose genes give them a silhouette of their own; empty groups are hidden and cost nothing. */
 export const ORG_BUCKETS = [...ROLE_BUCKETS, ...BLOOD_BUCKETS, ...BEING_BODIES] as const;
@@ -28,7 +28,7 @@ const FIRST_BODY = ROLE_BUCKETS.length + BLOOD_BUCKETS.length;
 /** Water cells that died lie in the dead bucket; plasma cells carry the flag instead. */
 export const isDeadAt = (f: { bucket: Uint8Array; flags: Uint8Array }, i: number) => f.bucket[i] === DEAD_BUCKET || (f.flags[i]! & FLAG_DEAD) !== 0;
 
-const BLOOD_BUCKET_OF: Record<string, BloodBucket> = { erythrocyte: "erythrocyte", macrophage: "macrophage", neutrophil: "neutrophil", helper: "lymphocyte", killer: "lymphocyte", bcell: "lymphocyte", blast: "blast", bacterium: "germ" };
+const BLOOD_BUCKET_OF: Record<string, BloodBucket> = { erythrocyte: "erythrocyte", macrophage: "macrophage", neutrophil: "neutrophil", helper: "lymphocyte", killer: "lymphocyte", bcell: "lymphocyte", blast: "blast", bacterium: "germ", platelet: "platelet" };
 
 export const FLAG_DORMANT = 1;
 export const FLAG_ATTACHED = 2;

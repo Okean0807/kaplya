@@ -196,6 +196,16 @@ function neutrophil(shop: Workshop, plan: CellPlan): Anatomy {
   return { ...blank(body), dna };
 }
 
+/** A platelet: a shard of a cell without a nucleus, with granules and feelers. */
+function platelet(shop: Workshop, plan: CellPlan): Anatomy {
+  const { seg } = segments(plan);
+  const arms = Array.from({ length: 7 }, (_, i) => ({ a: (i / 7) * Math.PI * 2 + 0.2, wide: 0.17, grow: 0.42 }));
+  const body: Body = { x: 0.6, y: 0.26, z: 0.6, rod: 0, uneven: 0.03, seed: plan.seed % 13, arms };
+  skin(shop, body, seg, { membrane: 0xe58ac0, edge: 0xffd6ee, plasm: 0x8a3f72 });
+  weapons(shop, plan, 26, 0xf6c0ff, 0.03, []);
+  return blank(body);
+}
+
 /** A macrophage: a bean nucleus, food vacuoles with what it ate, long outgrowths. */
 function macrophage(shop: Workshop, plan: CellPlan): Anatomy {
   const { seg, small } = segments(plan);
@@ -318,6 +328,7 @@ export function buildBlood(shop: Workshop, plan: CellPlan, kind: BloodKind): Ana
   if (kind === "erythrocyte") return erythrocyte(shop, plan);
   if (kind === "macrophage") return macrophage(shop, plan);
   if (kind === "neutrophil") return neutrophil(shop, plan);
+  if (kind === "platelet") return platelet(shop, plan);
   if (kind === "blast") return blast(shop, plan);
   return lymphocyte(shop, plan, kind);
 }

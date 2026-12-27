@@ -88,16 +88,21 @@ describe("toys: the books and the saves", () => {
     assert.equal("bubbles" in w.capture(), false);
   });
 
-  it("nothing happens in the blood or outside the drop", () => {
+  it("in the blood only the stream and the laser act; nothing happens outside the drop", () => {
     const w = pond();
     startBlood(w, "healthy");
     const before = text(w);
     const hand = new ToyHand();
-    for (const tool of ALL) {
+    for (const tool of ALL.filter((t) => t.id !== "whirl" && t.id !== "laser")) {
       assert.equal(touchWithToy(w, tool, { x: CX, y: CY }, false, new DropFx(), 0), false);
       if (hand.hold(tool, CX, CY, 0)) assert.equal(hand.frame(w, new DropFx(), 16), false);
     }
     assert.equal(text(w), before);
+    assert.ok(hand.hold({ kind: "toy", id: "whirl" }, CX, CY, 0) && hand.frame(w, new DropFx(), 16));
+    const red = w.orgs.find((o) => o.form === "erythrocyte")!;
+    const living = w.living();
+    assert.equal(touchWithToy(w, { kind: "toy", id: "laser" }, { x: red.x, y: red.y }, false, new DropFx(), 0), true);
+    assert.equal(w.living(), living - 1, "a blood cell is burnt, never cut in two");
     assert.equal(touchWithToy(pond(), { kind: "toy", id: "laser" }, { x: CX + 5000, y: CY }, false, new DropFx(), 0), false);
   });
 });

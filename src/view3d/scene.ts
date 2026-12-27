@@ -769,7 +769,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     const amb = md.bg ? null : dropFx.ambience(world, now);
     glow.visible = bulb.visible = !blood && aside > 0.02;
     fxLayer.group.visible = false;
-    if ((amb || world.bubbles) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world.bubbles);
+    if ((amb || world.bubbles || world.blood) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world);
     const wobble = xrayOn ? null : dropFx.wobble(now);
     scene.scale.set(wobble?.sx ?? 1, wobble?.sy ?? 1, wobble?.sx ?? 1);
     const night = Math.round((amb?.night ?? 0) * 6) / 6;

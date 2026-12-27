@@ -78,7 +78,7 @@ class Squares {
 export function ripeness(o: Organism, neighbors: number, producers: number): number {
   const from = (ratio: number, start: number) => Math.min(1, Math.max(0, (ratio - start) / (1 - start)));
   if (o.dormant || (o.phys?.damage ?? 0) > 1) return 0;
-  if (isBloodForm(o.form)) return o.form === "bacterium" || o.form === "blast" ? (o.energy > 8 ? from(o.reduced / Math.max(1e-12, o.structuralC), 0.7) : 0) : 0;
+  if (isBloodForm(o.form)) return o.form === "bacterium" || o.form === "candida" || o.form === "blast" ? (o.energy > 8 ? from(o.reduced / Math.max(1e-12, o.structuralC), 0.7) : 0) : 0;
   if (o.physio === "persister" || o.nutrientStress > 0.85) return 0;
   const onHost = o.host >= 0;
   const scarce = producers < 48 && o.photo >= 0.5;
@@ -234,7 +234,7 @@ export class CellActs {
         const prey = squares.nearest(o, o.radius + 34, (n) => isForeign(n));
         if (prey) add("reach", prey);
       } else if (o.form === "killer") {
-        const engineered = blood.leukemia.carT > 0;
+        const engineered = blood.leukemia.carT > 0 || blood.clinic?.cart.has(o.id) === true;
         const target = squares.nearest(o, o.radius + 40, (n, d) => {
           if (n.id === o.id || d > o.radius + n.radius + 12) return false;
           const virus = blood.adaptive.infected.get(n.id);

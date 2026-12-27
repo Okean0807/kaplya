@@ -6,6 +6,7 @@ import type { Genome } from "../sim/world/shared.ts";
 import type { PlaySpeciesId } from "../sim/world/species-play.ts";
 import { speciesByName } from "../sim/world/species21.ts";
 import { BEAM_REACH, CHURN_REACH, type Churn } from "../sim/world/toys.ts";
+import { CLINIC_SPLASH, clinicCue, clinicEntry, PROCEDURES, type ClinicTool } from "./clinic-tools.ts";
 import { applyReagent, doseChips, reagentById } from "./reagents.ts";
 import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
 
@@ -15,7 +16,7 @@ import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
  */
 export type FlaskId = "salt" | "acid" | "base" | "uv" | "antibiotic" | "peroxide" | "copper" | "virus";
 export type ResidentId = PlaySpeciesId | "algae" | "yeast" | "grazer" | "parasite";
-export type EasyTool = { kind: "feed" } | { kind: "flask"; id: FlaskId } | { kind: "resident"; id: ResidentId } | ToyTool;
+export type EasyTool = { kind: "feed" } | { kind: "flask"; id: FlaskId } | { kind: "resident"; id: ResidentId } | ToyTool | ClinicTool;
 export type ElementId = "light" | "heat" | "frost" | "rain" | "shake";
 
 type Item<T extends string> = { id: T; name: string; icon: IconId; tone: string };
@@ -83,8 +84,11 @@ const toyOf = (id: ToyId) => TOYS.find((t) => t.id === id)!;
 const sideOf = (t: ToyTool): Side => toyOf(t.id).sides?.[t.alt ? 1 : 0] ?? toyOf(t.id);
 
 /** Line over the dock for a held tool: its name and what to do. */
-export function toolHint(tool: EasyTool): { name: string; hint: string } {
+export function toolHint(tool: EasyTool, blood = false): { name: string; hint: string } {
+  const act = blood && tool.kind === "toy" ? PROCEDURES.find((p) => p.id === tool.id) : undefined;
+  if (act) return { name: act.name, hint: act.hint };
   if (tool.kind === "toy") return { name: toolName(tool), hint: sideOf(tool).hint };
+  if (tool.kind === "clinic") return { name: toolName(tool), hint: clinicEntry(tool.id).hint };
   return { name: toolName(tool), hint: "нажмите или ведите по капле" };
 }
 
@@ -121,7 +125,7 @@ export class ToyHand {
   frame(world: World, fx: DropFx, now: number): boolean {
     const s = this.stream;
     const kind = s && streamOf(s.tool);
-    if (!s || !kind || world.blood) return false;
+    if (!s || !kind || (world.blood && s.tool.id !== "whirl")) return false;
     const seconds = Math.min(0.1, Math.max(0, (now - s.at) / 1000));
     s.at = now;
     fx.flow(kind.look, s.x, s.y, kind.reach, now);
@@ -154,22 +158,24 @@ const SPLASHES: Record<string, readonly [SplashLook, Rgb]> = {
 };
 
 export function splashAt(fx: DropFx, id: string, x: number, y: number, now: number, big: boolean) {
-  const [look, tone] = SPLASHES[id] ?? ["cloud", [190, 240, 255] as const];
+  const [look, tone] = SPLASHES[id] ?? CLINIC_SPLASH[id as ClinicTool["id"]] ?? ["cloud", [190, 240, 255] as const];
   fx.splash(look, tone, x, y, now, big);
 }
 
 const TOY_CUE: Record<ToyId, Cue> = { whirl: "swish", magnet: "swish", mutator: "chime", laser: "zap", bubble: "pop", mist: "swish" };
 export const cueOf = (tool: EasyTool): Cue =>
-  tool.kind === "toy" ? TOY_CUE[tool.id] : tool.kind === "resident" ? "pop" : tool.kind === "flask" ? "fizz" : "drip";
+  tool.kind === "toy" ? TOY_CUE[tool.id] : tool.kind === "clinic" ? clinicCue(tool.id) : tool.kind === "resident" ? "pop" : tool.kind === "flask" ? "fizz" : "drip";
 
 /** Name of the splash of a held tool. */
 export function splashOf(tool: Exclude<EasyTool, ToyTool>): string {
   if (tool.kind === "feed") return "doc";
+  if (tool.kind === "clinic") return tool.id;
   return tool.kind === "resident" ? "seed" : (FLASKS.find((f) => f.id === tool.id)?.reagent ?? "uv");
 }
 
 export function toolName(tool: EasyTool): string {
   if (tool.kind === "feed") return "Еда";
+  if (tool.kind === "clinic") return clinicEntry(tool.id).name;
   if (tool.kind === "toy") return toyOf(tool.id).sides ? sideOf(tool).name : toyOf(tool.id).name;
   return (tool.kind === "flask" ? FLASKS.find((f) => f.id === tool.id) : RESIDENTS.find((r) => r.id === tool.id))?.name ?? "";
 }
@@ -204,7 +210,7 @@ function sowFamily(world: World, gene: Genome, x: number, y: number, count: numb
 /** A touch of a toy that acts at once; it also leaves its own picture. The streams are driven by `ToyHand`. */
 export function touchWithToy(world: World, tool: ToyTool, at: { x: number; y: number }, stroke: boolean, fx: DropFx, now: number): boolean {
   const { x, y } = at;
-  if (world.blood || !world.contains(x, y, 0)) return false;
+  if ((world.blood && tool.id !== "laser") || !world.contains(x, y, 0)) return false;
   if (tool.id === "laser") {
     const shot = world.zap(x, y);
     // a miss is seen too: a small flash in the water
@@ -228,6 +234,7 @@ export function touchWithToy(world: World, tool: ToyTool, at: { x: number; y: nu
 /** Returns false when nothing got into the drop: a point outside, no room for a cell, nobody to infect. */
 export function actWithTool(world: World, tool: Exclude<EasyTool, ToyTool>, at: { x: number; y: number; zUm?: number }, stroke: boolean): boolean {
   const { x, y, zUm } = at;
+  if (tool.kind === "clinic") return world.treat(tool.id, x, y, stroke);
   if (world.blood || !world.contains(x, y, 0)) return false;
   if (tool.kind === "feed") {
     world.dropNutrients(x, y);
