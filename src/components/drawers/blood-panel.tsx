@@ -52,7 +52,7 @@ export function BloodPanel({ world, onScenario, onChanged }: { world: World; onS
 
       <div>
         <p className="text-xs font-medium text-mist">Воздействия</p>
-        <p className="text-[11px] text-muted">Только «слабо», «средне», «сильно». Учебная модель, не медицинский совет. Инструменты воды (еда, яд, посев) здесь не действуют.</p>
+        <p className="text-[11px] text-muted">Только «слабо», «средне», «сильно». Учебная модель, не медицинский совет. Клетки и болезни добавляют в режиме «Чайник».</p>
         <Treatments world={world} onChanged={onChanged} />
       </div>
     </div>

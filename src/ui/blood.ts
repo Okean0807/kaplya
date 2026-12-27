@@ -20,7 +20,7 @@ export const BLOOD_SCENARIOS: readonly { id: BloodScenarioId; name: Pair; note: 
   { id: "malaria", name: ["Паразит в красных клетках", "Малярия"], note: ["Паразит растёт внутри и рвёт клетки.", "Плазмодий: кольцо, трофозоит, шизонт."] },
   { id: "helperVirus", name: ["Вирус против помощников", "helperVirus (Т-хелперы)"], note: ["Помощников становится меньше, защита слабеет.", "Вирус-модель с тропизмом к Т-хелперам."] },
   { id: "macrophageVirus", name: ["Вирус против пожирателей", "macrophageVirus (макрофаги)"], note: ["Вирус прячется в больших пожирателях.", "Вирус-модель с тропизмом к макрофагам."] },
-  { id: "leukemia", name: ["Лейкоз: незрелые клетки", "Лейкоз (бласты)"], note: ["Незрелые клетки быстро растут и закисляют воду.", "Бласты, в том числе стволовые; гликолиз и кислотность."] },
+  { id: "leukemia", name: ["Лейкоз: незрелые клетки", "Лейкоз (бласты)"], note: ["Незрелые клетки быстро растут и закисляют кровь.", "Бласты, в том числе стволовые; гликолиз и кислотность."] },
 ];
 
 function cells(w: World, erythrocytes: number, macrophages: number, neutrophils: number, lymph: number) {
@@ -100,12 +100,12 @@ export function bloodReadings(w: World): BloodReading[] {
   const share = parasitemia(w);
   if (share > 0) rows.push({ id: "parasite", label: ["Заражено красных клеток", "Паразитемия"], value: `${Math.round(share * 100)}%`, warn: true });
   const viral = countInfected(w, "helperVirus") + countInfected(w, "macrophageVirus");
-  if (viral || b.adaptive.particles.length) count("virus", ["Вирусы: в воде и в клетках", "Частицы и заражённые клетки"], viral + b.adaptive.particles.length, true);
+  if (viral || b.adaptive.particles.length) count("virus", ["Вирусы: в крови и в клетках", "Частицы и заражённые клетки"], viral + b.adaptive.particles.length, true);
   const blasts = countBlasts(w);
   if (blasts) count("blast", ["Незрелые клетки", "Бласты"], blasts, true);
   const signal = cytokineTotal(b) / STORM_THRESHOLD;
   rows.push({ id: "alarm", label: ["Тревога в крови", "Цитокины"], value: signal >= 1 ? "буря" : signal >= 0.4 ? "сильная" : signal >= 0.05 ? "есть" : "тихо", warn: signal >= 1 });
-  if (chemoTotal(b.leukemia) > 1e-6) rows.push({ id: "chemo", label: ["Яд для быстрых клеток в воде", "Химиопрепарат в воде"], value: "есть" });
+  if (chemoTotal(b.leukemia) > 1e-6) rows.push({ id: "chemo", label: ["Яд для быстрых клеток в крови", "Химиопрепарат в плазме"], value: "есть" });
   return rows;
 }
 

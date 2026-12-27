@@ -4,6 +4,12 @@ import { SHORTCUT_GROUPS } from "@/ui/tool-preview";
 import { AboutLinks, type AboutId } from "@/components/about/about-links";
 import { VERSION } from "@/ui/version";
 
+/** The speed test is a page of its own: it neither reads nor writes the drop of the person. */
+const BENCH_LINKS = [
+  { href: "/?bench=1", label: "Тест скорости: вода" },
+  { href: "/?bench=1&blood=1", label: "Тест скорости: кровь" },
+] as const;
+
 /**
  * Accessible keyboard & gesture cheatsheet modal toggled by `?` or TopHud help button.
  */
@@ -88,6 +94,18 @@ export function ShortcutsModal({
             </section>
           ))}
         </div>
+
+        <section className="mt-3 rounded-xl border border-line/80 bg-ink-2/75 p-3" aria-label="Диагностика">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-biolume">Диагностика</h3>
+          <p className="mt-1.5 text-xs text-muted">Тест скорости 3D идёт меньше минуты на отдельной капле. Твоя капля не меняется.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {BENCH_LINKS.map((l) => (
+              <a key={l.href} href={l.href} className="flex h-10 items-center rounded-full border border-line px-4 text-xs font-medium text-mist hover:bg-line/70">
+                {l.label}
+              </a>
+            ))}
+          </div>
+        </section>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs text-muted">
           <span>{`Капля ${VERSION}`}. Esc или касание вне окна закроет справку.</span>

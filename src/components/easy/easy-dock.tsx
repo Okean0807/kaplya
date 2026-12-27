@@ -84,24 +84,7 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
     weather: <Fan key="weather" label="Стихии" items={elements.map((e) => ({ key: e.id, node: <Bubble tone={e.tone} icon={e.icon} label={e.name} caption={e.name} pressed={e.on} onClick={() => onElement(e.id)} /> }))} />,
     flasks: <Fan key="flasks" label="Колбы" items={FLASKS.map((f) => ({ key: f.id, node: <Bubble tone={f.tone} icon={f.icon} label={f.name} caption={f.name} pressed={held({ kind: "flask", id: f.id })} onClick={pick({ kind: "flask", id: f.id })} /> }))} />,
     toys: <Fan key="toys" label="Игрушки" most={6} items={TOYS.map((t) => ({ key: t.id, node: <Bubble tone={t.tone} icon={t.icon} label={t.name} caption={t.name} pressed={held({ kind: "toy", id: t.id })} onClick={pick({ kind: "toy", id: t.id })} /> }))} />,
-    residents: (
-      <div key="residents" role="group" aria-label="Жители" className="kaplya-residents pointer-events-auto absolute bottom-full mb-2">
-        {RESIDENTS.map((r) => {
-          const on = held({ kind: "resident", id: r.id });
-          return (
-            <button key={r.id} type="button" aria-label={r.name} aria-pressed={on} title={`${r.name}. ${r.habit}`} onClick={pick({ kind: "resident", id: r.id })} className="kaplya-resident" style={{ "--tone": r.tone } as CSSProperties}>
-              <span className="kaplya-bubble size-10">
-                <Icon id={r.icon} className="size-8" />
-              </span>
-              <span className="min-w-0 text-left">
-                <span className="block text-[13px] font-semibold leading-tight text-white">{r.name}</span>
-                <span className="block text-[11px] leading-tight text-[#cfe9f2]">{r.habit}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    ),
+    residents: <Shelf key="residents" label="Жители" note={null} cards={RESIDENT_CARDS} held={held} onPick={(t) => pick(t)()} />,
     peek: peekFan(peek),
   };
   return (
@@ -130,6 +113,7 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
 type Card = { key: string; name: string; habit: string; icon: IconId; tone: string; tool: EasyTool };
 const clinic = (e: { id: ClinicId; name: string; habit: string; icon: IconId; tone: string }): Card => ({ key: e.id, name: e.name, habit: e.habit, icon: e.icon, tone: e.tone, tool: { kind: "clinic", id: e.id } });
 type ShelfId = "diseases" | "drugs" | "biotech" | "procedures";
+const RESIDENT_CARDS: readonly Card[] = RESIDENTS.map((r) => ({ key: r.id, name: r.name, habit: r.habit, icon: r.icon, tone: r.tone, tool: { kind: "resident", id: r.id } }));
 const SHELVES: readonly { id: ShelfId; name: string; icon: IconId; tone: string; cards: readonly Card[] }[] = [
   { id: "diseases", name: "Болезни", icon: "virus", tone: "#c4473c", cards: DISEASES.map(clinic) },
   { id: "drugs", name: "Аптечка", icon: "firstAid", tone: "#3f8f5f", cards: DRUGS.map(clinic) },

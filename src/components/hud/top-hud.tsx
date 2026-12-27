@@ -18,6 +18,7 @@ export function TopHud({
   onChooseView,
   layersOn,
   xrayOn,
+  microscopeOn,
   onToggleXray,
   shortcutsOpen,
   onToggleShortcuts,
@@ -37,6 +38,8 @@ export function TopHud({
   /** A colour layer or the microscope is on. */
   layersOn: boolean;
   xrayOn: boolean;
+  /** The panel of the microscope takes the corner under the line on a phone. */
+  microscopeOn: boolean;
   onToggleXray: () => void;
   shortcutsOpen: boolean;
   onToggleShortcuts: () => void;
@@ -49,7 +52,7 @@ export function TopHud({
   const toggle = (id: Exclude<HudMenu, null>) => onMenu(menu === id ? null : id);
 
   return (
-    <div ref={containerRef} className="relative z-30 p-1.5 sm:p-3">
+    <div ref={containerRef} className="relative z-30 shrink-0 p-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] sm:p-3">
       <div className="kaplya-hud-surface pointer-events-auto flex flex-wrap items-center justify-between gap-1 rounded-2xl p-1.5">
         <h1 className="sr-only">Капля</h1>
         <button
@@ -108,7 +111,7 @@ export function TopHud({
               <HelpCircle className="size-4" />
             </HudIconButton>
           </span>
-          <span className={menu !== null || xrayOn ? "max-sm:hidden" : "max-sm:absolute max-sm:right-3 max-sm:top-full"}>
+          <span className={menu !== null || xrayOn || microscopeOn ? "max-sm:hidden" : "max-sm:absolute max-sm:right-3 max-sm:top-full"}>
             <HudIconButton label="Обратная связь" onClick={onFeedback}>
               <MessageSquareText className="size-4" />
             </HudIconButton>

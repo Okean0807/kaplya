@@ -102,6 +102,7 @@ import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { startBlood, type BloodScenarioId } from "@/ui/blood";
+import { keepingPace } from "@/ui/world-switch";
 import { EASY_BLOOD_PACE, livePace } from "@/ui/live-clock";
 import { bloodFamilies, bloodLineageName, readBloodLook } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
@@ -223,7 +224,14 @@ function DropletMain() {
   const lensBarRef = useRef<HTMLDivElement | null>(null);
   const insetsRef = useRef<Insets>({ top: 108, bottom: 168 });
   const easyRef = useRef(true);
-  const viewInsets = () => ({ ...insetsRef.current, top: insetsRef.current.top + (xrayRef.current ? (xrayBarRef.current?.offsetHeight ?? 0) : microscopeRef.current ? (lensBarRef.current?.offsetHeight ?? 0) : 0), tight: easyRef.current });
+  const pillRef = useRef<HTMLDivElement>(null);
+  /** What the panels leave of the screen. In «Наука» the drop starts under the counter; blood is drawn as large as in «Чайник». */
+  const viewInsets = () => {
+    const over = xrayRef.current
+      ? (xrayBarRef.current?.offsetHeight ?? 0)
+      : (microscopeRef.current ? (lensBarRef.current?.offsetHeight ?? 0) : 0) + (easyRef.current ? 0 : (pillRef.current?.offsetHeight ?? 0));
+    return { ...insetsRef.current, top: insetsRef.current.top + over, tight: easyRef.current || worldRef.current?.blood != null };
+  };
   const toolRef = useRef<Tool>("watch");
   const presetRef = useRef<Genome>(PRESETS.algae);
   const dragRef = useRef<Tool | null>(null);
@@ -1274,8 +1282,16 @@ function DropletMain() {
     if (nextOn) focusMicroscopeTarget();
   }
 
+  /** The person closes the lens: the view goes back to the whole drop. */
+  function toggleMicroscope(nextOn: boolean) {
+    setMicroscopeActive(nextOn);
+    if (nextOn) return;
+    applyFollow(false);
+    resetZoom();
+  }
+
   toggleMicroscopeRef.current = () => {
-    setMicroscopeActive(!microscopeRef.current);
+    toggleMicroscope(!microscopeRef.current);
   };
 
   refreshCursorPreviewRef.current = () => {
@@ -1369,7 +1385,7 @@ function DropletMain() {
     } else if (action === "exit-xray") {
       closeXray();
     } else if (action === "exit-microscope") {
-      setMicroscopeActive(false);
+      toggleMicroscope(false);
     } else if (action === "reset-tool") {
       dropTool();
     } else if (action === "clear-selection" && world) {
@@ -1493,8 +1509,7 @@ function DropletMain() {
     // on the body itself or beside a small one; the rest of the view still moves the picture
     const cell = mayGrab() ? worldRef.current?.find(cellUnder(hits2D(e.clientX, e.clientY))) : null;
     if (cell) {
-      const shown = placeOf(cell);
-      grabDrag.current = { id: cell.id, x: e.clientX, y: e.clientY, dx: shown.x - p.x, dy: shown.y - p.y, moved: false };
+      grabDrag.current = { id: cell.id, x: e.clientX, y: e.clientY, dx: cell.x - p.x, dy: cell.y - p.y, moved: false };
       panDrag.current = null;
       watchDrag.current = null;
       dragRef.current = "watch";
@@ -1719,9 +1734,11 @@ function DropletMain() {
     setFan(null);
     setActiveDrawer(null);
     const kept = keptRef.current[kind];
-    const { speed, performanceMode } = world;
-    if (!kept) handleApplyProfile(kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
-    else {
+    keepingPace(world, () => {
+      if (!kept) {
+        handleApplyProfile(kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
+        return;
+      }
       leaveLab();
       keepWorld();
       stashRef.current = null;
@@ -1729,10 +1746,8 @@ function DropletMain() {
         if (world.blood) world.experimentHold = false;
         setActiveProfileId(kept.profileId as EnvironmentProfileId | null);
       } else applyEnvironmentProfile(world, kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
-    }
+    });
     dropFx.clear();
-    world.setPerformanceMode(performanceMode);
-    world.setSpeed(speed);
     world.selectedId = null;
     if (easy) settleForEasy(world);
     // the timer saves every few seconds: a reload right after the switch must find this drop, not the one that was left
@@ -1763,6 +1778,9 @@ function DropletMain() {
       if (microscopeRef.current) setMicroscopeActive(false);
       if (world.mode === "laboratory" && !world.blood) handleModeChange("sandbox");
       settleForEasy(world);
+      // the playful screen opens on the whole drop, not on the last thing under the lens
+      applyFollow(false);
+      resetZoom();
     }
     sync(true);
   }
@@ -2034,6 +2052,7 @@ function DropletMain() {
           onChooseView={chooseView}
           layersOn={microscopeOn || snap?.fieldView != null}
           xrayOn={xrayOn}
+          microscopeOn={microscopeOn}
           onToggleXray={() => (xrayOn ? closeXray() : openXray())}
           shortcutsOpen={shortcutsOpen}
           onToggleShortcuts={() => {
@@ -2050,7 +2069,7 @@ function DropletMain() {
               }}
               microscopeOn={microscopeOn}
               onToggleMicroscope={() => {
-                setMicroscopeActive(!microscopeOn);
+                toggleMicroscope(!microscopeOn);
                 setHudMenu(null);
               }}
               onResetZoom={resetZoom}
@@ -2102,10 +2121,13 @@ function DropletMain() {
         />
         )}
 
-        <div className="relative min-h-0 flex-1">
+        <div className={`relative flex-1 ${microscopeOn ? "min-h-fit" : "min-h-12"} ${activeDrawer != null ? "short:hidden" : ""}`}>
           {/* an open fan covers the corner over the dock, so the way back waits at the top: on a phone under the counter, however long that is */}
-          {!xrayOn ? (
-            <div className="pointer-events-none absolute inset-x-0 top-1.5 z-10 flex flex-col items-center gap-1.5 px-2">
+          {!xrayOn && hudMenu === null ? (
+            <div
+              ref={pillRef}
+              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : "absolute inset-x-0 top-1.5"} ${detailOn && !microscopeOn ? "max-sm:pr-14" : ""}`}
+            >
               {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} /> : null}
               {fan !== null && wholeButton ? <div className="mr-1 self-end sm:absolute sm:right-3 sm:top-0.5 sm:mr-0">{wholeButton}</div> : null}
             </div>
@@ -2159,13 +2181,13 @@ function DropletMain() {
             }}
             onToggleFollow={() => applyFollow(!follow)}
             onFocusTarget={focusMicroscopeTarget}
-            onClose={() => setMicroscopeActive(false)}
+            onClose={() => toggleMicroscope(false)}
             barRef={lensBarRef}
             insets={viewInsets()}
           />
         </div>
 
-        <div className={`pointer-events-none flex justify-end px-3 pb-1 ${cellDetails || xrayThing.open || objectsOpen ? "sm:pr-[24rem]" : ""}`}>
+        <div className={`pointer-events-none flex shrink-0 justify-end px-3 pb-1 ${activeDrawer != null || microscopeOn ? "short:hidden" : ""} ${cellDetails || xrayThing.open || objectsOpen ? "sm:pr-[24rem]" : ""}`}>
           {easy ? (
             fan === null ? wholeButton : null
           ) : (
@@ -2221,10 +2243,10 @@ function DropletMain() {
 
         <div
           ref={botRef}
-          className={`flex flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !intro ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
+          className={`flex min-h-0 flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !intro ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
         >
           {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
-          <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:max-h-[calc(100dvh-10.5rem)] lg:w-[26rem]">
+          <div className={`mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:w-[26rem] ${microscopeOn ? "lg:max-h-[calc(100dvh-19.5rem)]" : "lg:max-h-[calc(100dvh-13rem)]"}`}>
             <SectionTabs
               tool={tool}
               activeDrawer={activeDrawer}
@@ -2388,7 +2410,7 @@ function DropletMain() {
             ) : null}
 
             {activeDrawer === "droplet" && dropletGeom && worldRef.current?.blood ? (
-              <p className="rounded-2xl border border-line bg-ink-2/95 p-3 text-xs text-muted">Размер и подложка капли крови не меняются. Выберите водную среду, чтобы менять их.</p>
+              <p className="rounded-2xl border border-line bg-ink-2/95 p-3 text-xs text-muted">Размер и подложка капли крови не меняются. Переключите мир на «Вода», чтобы менять их.</p>
             ) : null}
 
             {activeDrawer === "droplet" && dropletGeom && !worldRef.current?.blood ? (
@@ -2405,6 +2427,7 @@ function DropletMain() {
 
             {activeDrawer === "scenarios" ? (
               <ScenarioPanel
+                onBlood={kind === "blood" ? handleBloodScenario : undefined}
                 activeRun={scenarioRun}
                 activeProgress={scenarioProgress}
                 onStart={(id) => handleStartScenario(id)}
@@ -2832,7 +2855,7 @@ function DropletMain() {
                 follow={follow}
                 matePending={snap?.mateId === cellDetails.id}
                 highlightedLineage={snap?.highlightLineage === cellDetails.lineageId}
-                onEnterMicroscope={() => setMicroscopeActive(!microscopeOn)}
+                onEnterMicroscope={() => toggleMicroscope(!microscopeOn)}
                 onOpenLab={() => setLabCell(cellDetails)}
                 onToggleFollow={() => applyFollow(!follow)}
                 onFeed={() => {

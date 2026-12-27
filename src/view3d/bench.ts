@@ -61,8 +61,11 @@ export function summarise(dts: number[]): { fpsAvg: number; fps5: number; pauses
   const longest = Math.max(250, percentile(dts, 0.5) * 8);
   const steady = dts.filter((dt) => dt <= longest);
   if (steady.length === 0) return { fpsAvg: 0, fps5: 0, pauses: 0 };
+  // the slowest twentieth of the frames, so it can never look faster than the average
+  const slow = [...steady].sort((a, b) => b - a).slice(0, Math.max(1, Math.ceil(steady.length * 0.05)));
+  const slowMean = slow.reduce((a, b) => a + b, 0) / slow.length;
   const mean = steady.reduce((a, b) => a + b, 0) / steady.length;
-  return { fpsAvg: 1000 / mean, fps5: 1000 / percentile(steady, 0.95), pauses: dts.length - steady.length };
+  return { fpsAvg: 1000 / mean, fps5: 1000 / slowMean, pauses: dts.length - steady.length };
 }
 
 /** A world with about `BENCH_CELLS` living cells, placed on a deterministic spiral. Only used for the benchmark. */
