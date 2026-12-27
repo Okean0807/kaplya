@@ -100,7 +100,7 @@ function DropMark({ ok }: { ok: boolean }) {
   );
 }
 
-function PulseCard({ factors, onClose }: { factors: readonly Factor[]; onClose: () => void }) {
+export function PulseCard({ factors, onClose }: { factors: readonly Factor[]; onClose: () => void }) {
   return (
     <section aria-label="Что сейчас в капле" className="kaplya-panel pointer-events-auto absolute left-2 top-12 z-20 flex max-h-[calc(100%-3rem)] min-h-28 w-[min(20rem,calc(100vw-1rem))] flex-col p-2.5 sm:left-3">
       <div className="flex shrink-0 items-center gap-2 pl-1">

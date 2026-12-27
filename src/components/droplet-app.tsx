@@ -112,6 +112,9 @@ import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
 import { SettingsPanel } from "@/components/hud/settings-panel";
 import { LifePill } from "@/components/hud/life-pill";
+import { LangSwitch } from "@/components/lang-switch";
+import { tr } from "@/i18n/lang";
+import { usePageLang } from "@/i18n/use-lang";
 import { fpsMeter, loadMeter, loadMeterDetail, saveMeter, saveMeterDetail } from "@/ui/fps-meter";
 import { carryHintDone, carryHintDue, cellHand, cellUnder } from "@/ui/cell-hand";
 import { ScienceContext } from "@/components/science-context";
@@ -195,6 +198,7 @@ const SAVE_MS = 10_000;
 const CALM_POLLS = 5;
 
 export function DropletApp() {
+  usePageLang();
   const [bench] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -1322,6 +1326,10 @@ function DropletMain() {
       mate: mateOrg && !mateOrg.dead ? { x: mateOrg.x, y: mateOrg.y, name: mateName } : null,
     });
     if (cursor?.kind === "pipette" && !science) cursor.sublabel = deliveryName(load.mode).toLowerCase();
+    if (cursor) {
+      if (cursor.label) cursor.label = tr(cursor.label);
+      if (cursor.sublabel) cursor.sublabel = tr(cursor.sublabel);
+    }
     setCursorPreview2D(cursor);
   };
 
@@ -2034,6 +2042,9 @@ function DropletMain() {
             <>
               <WorldSwitch world={kind} onWorld={chooseWorld} />
               <ModeSwitch mode={mode} onMode={changeMode} />
+              <span className="max-xl:hidden">
+                <LangSwitch small />
+              </span>
               <Bubble size="sm" tone="#24515f" icon={living.soundOn ? "soundOn" : "soundOff"} label={living.soundOn ? "Выключить звук" : "Включить звук"} pressed={living.soundOn} onClick={living.toggleSound} />
             </>
           }

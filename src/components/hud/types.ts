@@ -1,3 +1,4 @@
+import { getLang, pluralOf, tr } from "@/i18n/lang";
 import { Droplets, Eye, FlaskConical, Heart, Pipette, Sprout, Star, Sun } from "lucide-react";
 import { PRESETS, type FieldView, type Genome, type Role } from "@/sim/world";
 import { temperatureCFromLegacy } from "@/sim/physics/units";
@@ -91,6 +92,7 @@ export const FIELD_GROUPS: { title: string; plainTitle: string; items: readonly 
   ];
 
 export function ru(n: number, one: string, few: string, many: string) {
+  if (getLang() !== "ru") return tr(pluralOf(n) === "one" ? one : many);
   const a = Math.abs(n) % 100;
   const b = a % 10;
   if (a > 10 && a < 20) return many;

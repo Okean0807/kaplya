@@ -1,3 +1,4 @@
+import { useLang } from "@/i18n/use-lang";
 import type { ReactNode, RefObject } from "react";
 import { ChevronDown, HelpCircle, Layers, MessageSquareText, Pause, Play, ScanEye } from "lucide-react";
 import { SPEEDS, type SimSpeed, type Snapshot } from "@/sim/world";
@@ -48,6 +49,7 @@ export function TopHud({
   /** World, mode and sound: in the line on a wide screen, under it on a narrow one. */
   switches: ReactNode;
 }) {
+  const lang = useLang();
   const total = snap?.counts.total ?? 0;
   const toggle = (id: Exclude<HudMenu, null>) => onMenu(menu === id ? null : id);
 
@@ -65,7 +67,8 @@ export function TopHud({
           {snap ? (
             <span className="truncate tabular-nums">
               День {snap.day} · {total} <span className="max-[400px]:hidden">{ru(total, "клетка", "клетки", "клеток")}</span>
-              <span className="min-[401px]:hidden">кл.</span>
+              {/* there is no usual short form of «Zellen», and the line under this one counts them too */}
+              {lang === "ru" ? <span className="min-[401px]:hidden">кл.</span> : null}
               {snap.speed !== 1 ? <span className="text-biolume max-sm:hidden"> · ×{snap.speed}</span> : null}
             </span>
           ) : (

@@ -113,8 +113,8 @@ function waterFactors(w: World): Factor[] {
     factor({ id: "salt", name: "Соль", icon: "salt", value: w.salt, from: 0, to: 0.9, high: 0.4, worstHigh: 0.7, tooHigh: { badge: "Соль", word: "много", icon: "salt", fix: "Слишком солёно: добавь Дождь в Стихиях" } }),
     factor({
       id: "heat", name: "Температура", icon: "sun", value: warmth, from: 0, to: 40, low: COLD_C, high: HOT_C, worstLow: 4, worstHigh: 36,
-      tooLow: { badge: "Мороз", word: "холодно", icon: "frost", fix: frosty ? "На улице мороз: он пройдёт сам, клетки проснутся" : "Слишком холодно: выключи Мороз в Стихиях" },
-      tooHigh: { badge: "Жара", word: "жарко", icon: "fire", fix: "Слишком жарко: выключи Жару в Стихиях" },
+      tooLow: { badge: "Мороз", word: "мороз", icon: "frost", fix: frosty ? "На улице мороз: он пройдёт сам, клетки проснутся" : "Слишком холодно: выключи Мороз в Стихиях" },
+      tooHigh: { badge: "Жара", word: "жара", icon: "fire", fix: "Слишком жарко: выключи Жару в Стихиях" },
     }),
     factor({
       id: "ph", name: "Кислотность", icon: "lemon", value: env.pHMean(), from: 4.4, to: 10.4, low: 6.2, high: 8.6, worstLow: 4.8, worstHigh: 10,
