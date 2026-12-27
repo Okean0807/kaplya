@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { LangSwitch } from "@/components/lang-switch";
 import { AboutLinks, type AboutId } from "@/components/about/about-links";
 import type { WorldKind } from "@/ui/easy";
 import { VERSION } from "@/ui/version";
@@ -22,6 +23,7 @@ export function WorldChoice({ current, onChoose, onClose, onAbout }: { current: 
       className="kaplya-worlds pointer-events-auto fixed inset-0 z-50 flex flex-col items-center overflow-y-auto overscroll-contain px-4 py-6"
     >
       <div className="my-auto flex w-full max-w-3xl flex-col items-center gap-5">
+        <LangSwitch />
         <h2 id="kaplya-worlds-title" className="text-center font-display text-3xl leading-tight text-white sm:text-5xl">
           В какую каплю заглянем?
         </h2>

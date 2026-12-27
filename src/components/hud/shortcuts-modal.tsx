@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { SHORTCUT_GROUPS } from "@/ui/tool-preview";
+import { LangSwitch } from "@/components/lang-switch";
 import { AboutLinks, type AboutId } from "@/components/about/about-links";
 import { VERSION } from "@/ui/version";
 
@@ -64,7 +65,8 @@ export function ShortcutsModal({
           </button>
         </div>
 
-        <div className="mt-3 flex justify-start border-y border-line/70 py-1.5">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-y border-line/70 py-1.5">
+          <LangSwitch />
           <AboutLinks onOpen={onAbout} />
         </div>
 

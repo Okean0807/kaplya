@@ -1,3 +1,4 @@
+import { tr } from "../i18n/lang.ts";
 import { LEGAL } from "../legal/config.ts";
 
 /** What the feedback window hands over. It sends nothing by itself: every way out is opened by the person. */
@@ -23,8 +24,8 @@ export const techLines = (t: Tech): string[] => [
 export type Feedback = { kind: FeedbackKind; text: string; tech: Tech | null };
 
 const nameOf = (kind: FeedbackKind) => FEEDBACK_KINDS.find((k) => k.id === kind)!.name;
-export const subjectOf = (kind: FeedbackKind): string => `Kaplya Feedback – ${nameOf(kind)}`;
-export const bodyOf = (f: Feedback): string => [f.text.trim(), ...(f.tech ? ["", "---", ...techLines(f.tech)] : [])].join("\n");
+export const subjectOf = (kind: FeedbackKind): string => `Kaplya Feedback – ${tr(nameOf(kind))}`;
+export const bodyOf = (f: Feedback): string => [f.text.trim(), ...(f.tech ? ["", "---", ...techLines(f.tech).map(tr)] : [])].join("\n");
 /** For the clipboard: a messenger has no subject line. */
 export const copyOf = (f: Feedback): string => `${subjectOf(f.kind)}\n\n${bodyOf(f)}`;
 
@@ -41,7 +42,7 @@ export function githubUrl(f: Feedback): { url: string; cut: boolean } {
   if (whole.length <= MOST_URL) return { url: whole, cut: false };
   // letter by letter, so that an emoji is never split
   const letters = [...f.text.trim()];
-  const at = (n: number) => build(bodyOf({ ...f, text: letters.slice(0, n).join("") + CUT }));
+  const at = (n: number) => build(bodyOf({ ...f, text: letters.slice(0, n).join("") + tr(CUT) }));
   let low = 0;
   let high = letters.length;
   while (low < high) {
