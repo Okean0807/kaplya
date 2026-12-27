@@ -10,6 +10,7 @@ import {
   type ScenarioRun,
   type ScenarioStatus,
 } from "@/ui/scenarios";
+import { BLOOD_SCENARIOS, type BloodScenarioId } from "@/ui/blood";
 import { usePlainText, useScience } from "@/components/science-context";
 
 type ScenarioFilter = "all" | ScenarioMode;
@@ -121,7 +122,10 @@ export function ScenarioPanel({
   onStart,
   onStop,
   onClose,
+  onBlood,
 }: {
+  /** In a drop of blood only its own drops are offered; the scenarios of the pond have no place there. */
+  onBlood?: (id: BloodScenarioId) => void;
   activeRun: ScenarioRun | null;
   activeProgress: ScenarioProgress | null;
   onStart: (scenarioId: string) => void;
@@ -151,6 +155,25 @@ export function ScenarioPanel({
         </button>
       </div>
 
+      {onBlood ? (
+        <>
+          <p className="mt-2 text-xs text-muted">Начнётся новая капля крови, текущая заменится. Учебная модель, не медицинский совет.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {BLOOD_SCENARIOS.map((s) => (
+              <div key={s.id} className="flex items-center justify-between gap-2 rounded-xl border border-line/80 bg-ink/45 p-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-mist">{s.name[science ? 1 : 0]}</p>
+                  <p className="mt-0.5 text-xs leading-snug text-muted">{s.note[science ? 1 : 0]}</p>
+                </div>
+                <button type="button" aria-label={`Запустить: ${s.name[science ? 1 : 0]}`} onClick={() => onBlood(s.id)} className="h-10 shrink-0 rounded-full bg-biolume px-3 text-xs font-medium text-biolume-ink">
+                  Запустить
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+      <>
       <div className="mt-2 flex flex-wrap gap-1">
         {FILTER_OPTIONS.map((opt) => (
           <button
@@ -266,6 +289,8 @@ export function ScenarioPanel({
           ? "Цели сценариев — игровые ориентиры поверх текущей модели; научные тесты и 57 пресетов не меняются."
           : "Цели сценариев игровые: это не научный опыт."}
       </p>
+      </>
+      )}
     </div>
   );
 }

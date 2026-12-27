@@ -87,7 +87,7 @@ describe("the way back to the whole drop", () => {
     assert.match(button, /toyHand\.current\.release\(\);\s+applyFollow\(false\);\s+resetZoom\(\);/);
     assert.match(app, /fan === null \? wholeButton : null/);
     // one column with the counter, the button under it: however long the counter is, they cannot overlap on a phone
-    assert.match(app, /flex flex-col items-center[^"]*">\s*\{meterOn \? <LifePill [^\n]*\n\s*\{fan !== null && wholeButton \? <div className="mr-1 self-end sm:absolute/);
+    assert.match(app, /flex flex-col items-center[^>]*>\s*\{meterOn \? <LifePill [^\n]*\n\s*\{fan !== null && wholeButton \? <div className="mr-1 self-end sm:absolute/);
     assert.match(read("../sim/render.ts"), /export function resetCamera\(\) \{\s+wholeDrop\(lens, reduceMotion\);/);
   });
 });

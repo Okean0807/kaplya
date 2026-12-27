@@ -76,7 +76,7 @@ export function ReagentRack({
       <div
         role="group"
         aria-label="Готовые смеси"
-        className="mt-2 flex gap-1.5 overflow-x-auto pb-1"
+        className="kaplya-more mt-2 flex gap-1.5 overflow-x-auto pb-1"
       >
         {COCKTAILS.map((c) => (
           <button

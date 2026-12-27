@@ -328,6 +328,8 @@ export function EnvironmentDrawer({
           </>
           )}
 
+          {/* the ready drops are all of water: from the blood the way there is the switch of worlds */}
+          {blood ? null : (
           <div className="mt-3 border-t border-line pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium text-mist">Готовые капли</p>
@@ -410,9 +412,7 @@ export function EnvironmentDrawer({
                 <p className="mt-1 text-[11px] leading-relaxed text-muted">
                   {profileText(pendingProfile, science).description}
                 </p>
-                {blood && !pendingProfile.blood ? (
-                  <p className="mt-1 text-[11px] text-coral">Капля крови заменится водной, клетки крови не переносятся.</p>
-                ) : snap.mode === "laboratory" && !pendingProfile.blood ? (
+                {snap.mode === "laboratory" && !pendingProfile.blood ? (
                   <p className="mt-1 text-[11px] text-coral">
                     Капля вернётся в режим «Песочница».
                   </p>
@@ -431,7 +431,7 @@ export function EnvironmentDrawer({
                   >
                     Запустить заново
                   </button>
-                  {blood || pendingProfile.blood ? null : (
+                  {pendingProfile.blood ? null : (
                   <button
                     type="button"
                     title="Обновит подложку, объём и климат без сброса текущих клеток"
@@ -458,6 +458,7 @@ export function EnvironmentDrawer({
               </div>
             ) : null}
           </div>
+          )}
         </div>
       ) : null}
 
@@ -529,7 +530,7 @@ export function EnvironmentDrawer({
       ) : null}
 
       {activeTab === "lab" && blood ? (
-        <p className="mt-2 rounded-xl bg-ink/50 p-3 text-xs text-muted">В капле крови опыты лаборатории не ставятся. Выберите водную среду на вкладке «Капля».</p>
+        <p className="mt-2 rounded-xl bg-ink/50 p-3 text-xs text-muted">В капле крови опыты лаборатории не ставятся. Переключите мир на «Вода».</p>
       ) : null}
       {activeTab === "lab" && !blood ? (
         <div className="mt-2">

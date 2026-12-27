@@ -11,7 +11,7 @@ import {
   umPerPixel2D,
 } from "@/ui/camera-math";
 import { Glide, type Shown } from "@/view3d/glide";
-import { MODES, type MicroscopeMode } from "@/view3d/microscope";
+import { opticsOf, type MicroscopeMode } from "@/view3d/microscope";
 import {
   resolve2DSubstrateStyle,
   type SubstratePattern2D,
@@ -27,6 +27,7 @@ import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
 import { LiveClock } from "@/ui/live-clock";
 import { softSave } from "@/ui/soft-save";
 import { cellHand } from "@/ui/cell-hand";
+import { insideEdge } from "@/ui/drop-edge";
 import { clampTarget, easeLens, wholeDrop } from "@/ui/lens-2d";
 import { paintLive, traceLive } from "@/ui/live-body";
 import { heldAt, HELD_SIZE, liveScenes, liveShare, paintScenes, type LiveCell, type Mood } from "@/ui/live-scenes";
@@ -97,8 +98,22 @@ function recordShown(world: World, dt: number, ahead: number, now: number) {
       p.y = o.y;
     } else glide.show(o.id, o.x + o.vx * ahead, o.y + o.vy * ahead, 0, o.radius, p);
   }
-  if (reduceMotion) return;
-  // two new halves come out of one place and part softly
+  if (!reduceMotion) partHalves(now);
+  const rimAt = (a: number) => world.membraneRadius(a);
+  const big = bodyScale();
+  // nothing is moved in the middle of the drop, so it costs nothing there
+  const calm = world.membraneRadius(0) * 0.25;
+  for (const o of world.orgs) {
+    const p = o.dead ? undefined : shown.get(o.id);
+    if (!p || Math.hypot(p.x - CX, p.y - CY) < calm) continue;
+    const [w, h] = extentOf(o, roleOf(o));
+    // the frame of a body is a little wider than its paint
+    insideEdge(p, o.radius, o.radius * big * Math.max(1.1, 0.88 * Math.max(w, h)), rimAt);
+  }
+}
+
+/** Two new halves come out of one place and part softly. */
+function partHalves(now: number) {
   for (const e of cellActs.acts) {
     if (e.kind !== "birth") continue;
     const k = (now - e.at) / (ACT_MS.birth * 0.6);
@@ -626,7 +641,7 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) return;
 
-  const md = MODES[lens.mode];
+  const md = opticsOf(lens.mode, world.blood !== null);
   const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
   const nextFilter = md.filter === "none" ? "" : md.filter;
   if (canvas.style.filter !== nextFilter) canvas.style.filter = nextFilter;
@@ -881,7 +896,7 @@ function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now:
 }
 
 function waterColors(world: World): [string, string, string] {
-  if (world.blood) return ["#a8485a", "#64243a", "#2e0f1c"];
+  if (world.blood) return ["#ac2f46", "#6e162b", "#320b18"];
   if (world.weather === "snow" || world.weather === "frost") return ["#b7e4f4", "#3f86a4", "#16384c"];
   if (world.weather === "dust" || world.silt > 0.55) return ["#a88858", "#5a4030", "#24180e"];
   if (world.weather === "rain" || world.flood > 0.45) return ["#7ec8dc", "#1d7490", "#083246"];
@@ -1176,8 +1191,10 @@ function waterLayer(world: World, underlay: string | null, amb: Ambience | null,
     const beam = ctx.createRadialGradient(lightX, lightY, 8, lightX, lightY, beamR);
     const glow = 0.16 + world.lightPower * 0.22;
     beam.addColorStop(0, `rgba(255, 236, 196, ${glow})`);
-    beam.addColorStop(0.45, `rgba(120, 220, 210, ${glow * 0.35})`);
-    beam.addColorStop(1, "rgba(120, 220, 210, 0)");
+    // teal light over the plasma would turn its ruby into a pale olive
+    const far = world.blood ? "255, 132, 120" : "120, 220, 210";
+    beam.addColorStop(0.45, `rgba(${far}, ${glow * 0.35})`);
+    beam.addColorStop(1, `rgba(${far}, 0)`);
     ctx.fillStyle = beam;
     cover();
 
