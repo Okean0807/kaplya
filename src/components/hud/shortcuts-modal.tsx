@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { SHORTCUT_GROUPS } from "@/ui/tool-preview";
+import { AboutLinks, type AboutId } from "@/components/about/about-links";
 import { VERSION } from "@/ui/version";
 
 /**
@@ -11,11 +12,13 @@ export function ShortcutsModal({
   onClose,
   onStartTour,
   settings,
+  onAbout,
 }: {
   open: boolean;
   onClose: () => void;
   onStartTour?: () => void;
   settings: ReactNode;
+  onAbout: (id: AboutId) => void;
 }) {
   if (!open) return null;
 
@@ -53,6 +56,10 @@ export function ShortcutsModal({
           >
             <X className="size-4" />
           </button>
+        </div>
+
+        <div className="mt-3 flex justify-start border-y border-line/70 py-1.5">
+          <AboutLinks onOpen={onAbout} />
         </div>
 
         {settings}

@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { ChevronDown, HelpCircle, Layers, Pause, Play, ScanEye } from "lucide-react";
+import { ChevronDown, HelpCircle, Layers, MessageSquareText, Pause, Play, ScanEye } from "lucide-react";
 import { SPEEDS, type SimSpeed, type Snapshot } from "@/sim/world";
 import { ru } from "@/components/hud/types";
 
@@ -21,6 +21,7 @@ export function TopHud({
   onToggleXray,
   shortcutsOpen,
   onToggleShortcuts,
+  onFeedback,
   layersSlot,
   switches,
 }: {
@@ -39,6 +40,7 @@ export function TopHud({
   onToggleXray: () => void;
   shortcutsOpen: boolean;
   onToggleShortcuts: () => void;
+  onFeedback: () => void;
   layersSlot: ReactNode;
   /** World, mode and sound: in the line on a wide screen, under it on a narrow one. */
   switches: ReactNode;
@@ -104,6 +106,11 @@ export function TopHud({
           <span data-tour="help" className="inline-flex">
             <HudIconButton label="Справка и настройки (?)" pressed={shortcutsOpen} onClick={onToggleShortcuts}>
               <HelpCircle className="size-4" />
+            </HudIconButton>
+          </span>
+          <span className={menu !== null || xrayOn ? "max-sm:hidden" : "max-sm:absolute max-sm:right-3 max-sm:top-full"}>
+            <HudIconButton label="Обратная связь" onClick={onFeedback}>
+              <MessageSquareText className="size-4" />
             </HudIconButton>
           </span>
         </div>

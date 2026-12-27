@@ -419,6 +419,18 @@
   transform: scale(1.06, 0.88);
 }
 
+/* the window for feedback and the legal texts, and the page of a legal text */
+.kaplya-sheet {
+  background: linear-gradient(180deg, rgb(22 66 82), rgb(9 34 45));
+  border: 1px solid rgb(150 226 245 / 0.28);
+  border-radius: 1.6rem;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
+}
+
+.kaplya-legal-page {
+  background: radial-gradient(120% 32rem at 50% 0, rgb(22 66 82), transparent) no-repeat;
+}
+
 .kaplya-worlds {
   background: radial-gradient(90% 70% at 50% 30%, rgb(24 84 104 / 0.95), rgb(4 16 23 / 0.97));
 }

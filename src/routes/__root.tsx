@@ -1,27 +1,27 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+// title and description stand in one place with the share card: scripts/grok-pwa-shared.mjs reads the same file
+import site from "@/lib/og/site.json";
 import appCss from "../styles.css?url";
-
-const APP_NAME = "Капля";
 
 export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: APP_NAME },
-      {
-        name: "description",
-        content: "Живая капля воды: организмы строят экосистему, эволюционируют, а вы можете вмешаться.",
-      },
+      { title: site.title },
+      { name: "description", content: site.description },
+      { name: "application-name", content: "Капля" },
+      { name: "apple-mobile-web-app-title", content: "Капля" },
       { name: "theme-color", content: "#07141c" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32.png" },
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/__grok/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   component: () => (

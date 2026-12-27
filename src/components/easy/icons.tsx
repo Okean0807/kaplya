@@ -78,6 +78,12 @@ const ART = {
       <circle cx="16.2" cy="24" r="1.9" fill="#fff" stroke="none" />
     </>
   ),
+  feedback: (
+    <>
+      <path d="M6 8.5a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-5.5 5v-5H9a3 3 0 0 1-3-3Z" fill="#fff" stroke="none" />
+      <path d="M10.5 11h11M10.5 15h7" fill="none" stroke="#24515f" strokeWidth="2.2" strokeLinecap="round" />
+    </>
+  ),
   close: <path d="m9.5 9.5 13 13m0-13-13 13" fill="none" stroke="#fff" strokeWidth="3" />,
   left: <path d="m19.5 7-9 9 9 9" fill="none" stroke="#fff" strokeWidth="3.2" />,
   right: <path d="m12.5 7 9 9-9 9" fill="none" stroke="#fff" strokeWidth="3.2" />,
