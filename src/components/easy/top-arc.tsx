@@ -20,6 +20,8 @@ export function TopArc({
   onToggleSound,
   onWorlds,
   onHelp,
+  onFeedback,
+  crowded,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
   snap: Snapshot | null;
@@ -36,6 +38,9 @@ export function TopArc({
   /** Opens the start screen again. */
   onWorlds: () => void;
   onHelp: () => void;
+  onFeedback: () => void;
+  /** Something else lies right under the arc: on a phone the feedback button makes room for it. */
+  crowded: boolean;
 }) {
   const paused = snap?.paused ?? false;
   return (
@@ -61,6 +66,10 @@ export function TopArc({
           </div>
           <Bubble size="sm" tone="#24515f" icon={soundOn ? "soundOn" : "soundOff"} label={soundOn ? "Выключить звук" : "Включить звук"} pressed={soundOn} onClick={onToggleSound} />
           <Bubble size="sm" tone="#24515f" icon="help" label="Справка и настройки" onClick={onHelp} />
+          {/* the row is full on a phone, so there the button hangs right under «?» */}
+          <span className={crowded ? "max-sm:hidden" : "max-sm:absolute max-sm:right-2 max-sm:top-full max-sm:mt-1.5"}>
+            <Bubble size="sm" tone="#3f8a4a" icon="feedback" label="Обратная связь" onClick={onFeedback} />
+          </span>
         </div>
         <div className="flex items-center gap-1 max-lg:contents">
           <ModeSwitch mode="easy" onMode={onMode} />

@@ -110,7 +110,7 @@ import { ScenarioBanner, ScenarioPanel } from "@/components/hud/scenario-panel";
 import { ImportConfirmModal, SharePanel } from "@/components/hud/share-panel";
 import { SettingsPanel } from "@/components/hud/settings-panel";
 import { LifePill } from "@/components/hud/life-pill";
-import { loadMeter, loadMeterDetail, saveMeter, saveMeterDetail } from "@/ui/fps-meter";
+import { fpsMeter, loadMeter, loadMeterDetail, saveMeter, saveMeterDetail } from "@/ui/fps-meter";
 import { carryHintDone, carryHintDue, cellHand, cellUnder } from "@/ui/cell-hand";
 import { ScienceContext } from "@/components/science-context";
 import {
@@ -154,6 +154,9 @@ import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/ea
 import { EasyCellCard } from "@/components/easy/easy-cell-card";
 import { EasyXrayBar, EasyXrayParts } from "@/components/easy/easy-xray";
 import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
+import type { AboutId } from "@/components/about/about-links";
+import { AboutWindow } from "@/components/about/about-window";
+import { VERSION } from "@/ui/version";
 import { TopArc } from "@/components/easy/top-arc";
 import { WorldChoice } from "@/components/easy/world-choice";
 import { easyCell, introOf, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
@@ -210,6 +213,8 @@ function DropletMain() {
   const runnerRef = useRef<ExperimentRunner>(new ExperimentRunner());
   const stashRef = useRef<string | null>(null);
   const [labNote, setLabNote] = useState("");
+  /** Feedback or a legal text over the drop. */
+  const [about, setAbout] = useState<AboutId | null>(null);
   const [audit, setAudit] = useState<AuditCard | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<HTMLDivElement>(null);
@@ -1987,6 +1992,8 @@ function DropletMain() {
             onToggleSound={living.toggleSound}
             onWorlds={() => setWorldsOpen(true)}
             onHelp={() => setShortcutsOpen(true)}
+            onFeedback={() => setAbout("feedback")}
+            crowded={xrayOn || (fan !== null && wholeButton !== null)}
           />
         ) : (
         <TopHud
@@ -2020,6 +2027,7 @@ function DropletMain() {
             setHudMenu(null);
             setShortcutsOpen((prev) => !prev);
           }}
+          onFeedback={() => setAbout("feedback")}
           layersSlot={
             <LayersPanel
               view={snap?.fieldView ?? null}
@@ -2917,6 +2925,7 @@ function DropletMain() {
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+        onAbout={setAbout}
         settings={
           <SettingsPanel
             easy={easy}
@@ -2970,7 +2979,14 @@ function DropletMain() {
           setTourOpen(false);
         }}
       />
-      {worldsOpen ? <WorldChoice current={worldChosen(window.localStorage) ? kind : null} onChoose={chooseWorld} onClose={worldChosen(window.localStorage) ? () => setWorldsOpen(false) : undefined} /> : null}
+      {worldsOpen ? <WorldChoice current={worldChosen(window.localStorage) ? kind : null} onChoose={chooseWorld} onClose={worldChosen(window.localStorage) ? () => setWorldsOpen(false) : undefined} onAbout={setAbout} /> : null}
+      {about ? (
+        <AboutWindow
+          id={about}
+          readTech={() => ({ version: VERSION, world: kind, mode, view, width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1, fps: fpsMeter.read(performance.now()) })}
+          onClose={() => setAbout(null)}
+        />
+      ) : null}
       {pendingImport ? (
         <ImportConfirmModal
           payload={pendingImport.payload}

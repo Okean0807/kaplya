@@ -1,10 +1,11 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { AboutLinks, type AboutId } from "@/components/about/about-links";
 import type { WorldKind } from "@/ui/easy";
 import { VERSION } from "@/ui/version";
 
 /** Start screen: which drop to look into. Also opened from the arc, then it can be closed without a choice. */
-export function WorldChoice({ current, onChoose, onClose }: { current: WorldKind | null; onChoose: (w: WorldKind) => void; onClose?: () => void }) {
+export function WorldChoice({ current, onChoose, onClose, onAbout }: { current: WorldKind | null; onChoose: (w: WorldKind) => void; onClose?: () => void; onAbout: (id: AboutId) => void }) {
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
   return (
@@ -36,7 +37,10 @@ export function WorldChoice({ current, onChoose, onClose }: { current: WorldKind
           </Card>
         </div>
         <p className="text-center text-sm text-muted">Мир можно сменить в любой момент. Обе капли сохраняются.</p>
-        <p className="-mt-3 text-center text-xs text-muted">{`Капля ${VERSION}`}</p>
+        <div className="-mt-3 flex flex-col items-center gap-1.5">
+          <AboutLinks onOpen={onAbout} />
+          <p className="text-center text-xs text-muted">{`Капля ${VERSION}`}</p>
+        </div>
       </div>
       {onClose ? (
         <button type="button" aria-label="Закрыть" onClick={onClose} className="fixed right-3 top-3 flex size-11 items-center justify-center rounded-full bg-ink-2 text-mist">

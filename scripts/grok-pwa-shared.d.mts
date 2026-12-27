@@ -23,6 +23,9 @@ export declare function grokXCreatorHeadTags(creator?: string, creatorId?: strin
 export type OgSite = {
   title?: string;
   description?: string;
+  /** Short name of the site, and its address where it is not hosted by the platform. */
+  name?: string;
+  url?: string;
   type?: string;
   card?: string;
   image?: string;
@@ -53,6 +56,7 @@ export declare function resolveOgTitle(
   host?: string,
   documentTitle?: string,
 ): string;
+export declare function siteOrigin(site?: OgSite): string;
 export declare function siteHasCustomCard(site?: OgSite): boolean;
 export declare function grokOgHeadTags(ctx?: {
   host?: string;

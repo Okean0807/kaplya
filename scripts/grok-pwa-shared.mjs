@@ -19,6 +19,8 @@ const SHARE_META_KEYS = new Set([
   "og:type",
   "og:url",
   "og:site_name",
+  "og:locale",
+  "og:image:alt",
   "twitter:card",
   "twitter:title",
   "twitter:image",
@@ -237,6 +239,7 @@ export function readOgSite(cwd = process.cwd()) {
 
 /** Public path of an on-disk share card, or "" if neither file exists. */
 export function ogCardPublicPath(cwd = process.cwd()) {
+  if (existsSync(join(cwd, "public/og-cover.png"))) return "/og-cover.png";
   if (existsSync(join(cwd, "public/og.jpg"))) return "/og.jpg";
   if (existsSync(join(cwd, "public/og.png"))) return "/og.png";
   return "";
@@ -296,6 +299,15 @@ export function resolveOgTitle(
   return fromArg || DEFAULT_APP_NAME;
 }
 
+/**
+ * The app's own address from site.json (`url`), for a host that is not one of the platform: `*.vercel.app` is
+ * refused as an image origin above, and without this a deploy there would unfurl with no picture at all.
+ */
+export function siteOrigin(site = {}) {
+  const url = String(site.url ?? "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[a-z0-9.-]+$/i.test(url) ? url : "";
+}
+
 export function siteHasCustomCard(site = {}) {
   return String(site.card ?? "").toLowerCase() === "custom";
 }
@@ -325,6 +337,8 @@ export function grokOgHeadTags({
 } = {}) {
   const title = resolveOgTitle(site, appName, host, documentTitle);
   const publicHost = resolvePublicHost(host);
+  const own = publicHost ? "" : siteOrigin(site);
+  const origin = publicHost ? `https://${publicHost}` : own;
   const tags = [
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
@@ -333,8 +347,21 @@ export function grokOgHeadTags({
   if (description) {
     tags.push(`<meta property="og:description" content="${escapeHtml(description)}">`);
   }
-  if (String(site.type ?? "").toLowerCase() === "x:game") {
+  if (own) {
+    // outside of the platform only the common kinds of a page are understood
+    tags.push(`<meta property="og:type" content="website">`);
+    tags.push(`<meta property="og:url" content="${escapeHtml(own)}/">`);
+    tags.push(`<meta property="og:locale" content="ru_RU">`);
+    if (site.name) tags.push(`<meta property="og:site_name" content="${escapeHtml(site.name)}">`);
+  } else if (String(site.type ?? "").toLowerCase() === "x:game") {
     tags.push(`<meta property="og:type" content="x:game">`);
+  }
+  const ownCard = own ? resolveOgCardAsset(site, cwd) : "";
+  if (ownCard) {
+    tags.push(`<meta property="og:image" content="${escapeHtml(origin + ownCard)}">`);
+    tags.push(`<meta property="og:image:width" content="1200">`);
+    tags.push(`<meta property="og:image:height" content="630">`);
+    tags.push(`<meta property="og:image:alt" content="${escapeHtml(title)}">`);
   }
   if (publicHost) {
     const asset = resolveOgCardAsset(site, cwd);
@@ -427,8 +454,8 @@ export function injectGrokPwaHead(html, ctx = {}) {
 
   const missing = grokPwaHeadTags(appName)
     .filter(([key]) => {
-      if (key === "manifest") return !next.includes('href="/__grok/manifest.webmanifest"');
-      if (key === "apple-touch-icon") return !next.includes('href="/__grok/icon-180.png"');
+      // an app that links a manifest or an icon of its own keeps them
+      if (key === "manifest" || key === "apple-touch-icon") return !new RegExp(`<link\\b[^>]*\\brel=["']${key}["']`, "i").test(next);
       return !next.includes(`name="${key}"`);
     })
     .map(([, tag]) => tag);

@@ -3,6 +3,8 @@ declare module "virtual:grok-og-identity" {
     site: {
       title?: string;
       description?: string;
+      name?: string;
+      url?: string;
       type?: string;
       card?: string;
       image?: string;
