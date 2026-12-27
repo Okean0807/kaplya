@@ -26,9 +26,3 @@ export function valueNoise2(x: number, y: number, seed = 0): number {
   const d = h(xi + 1, yi + 1);
   return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
 }
-
-/** Gentle per-cell shimmer in [-1, 1], from the cell id and time only. */
-export function shimmer(id: number, t: number, rate = 1): number {
-  const phase = hash01(id) * Math.PI * 2;
-  return Math.sin(t * rate * (1.3 + hash01(id + 7) * 1.1) + phase);
-}

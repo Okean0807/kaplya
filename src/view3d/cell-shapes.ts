@@ -5,12 +5,20 @@ import type { OrgBucket } from "./data.ts";
  * Bodies of the cells in the drop: the outlines of the flat view (`drawBeing` in sim/render.ts) made round.
  * Local +x is ahead, y is up, sizes are in cell radii. The outlines are signs of a role, not real anatomy.
  */
-export type Detail = "far" | "near";
+/** `plain`: the far body with half of the triangles, for the Low level. */
+export type Detail = "plain" | "far" | "near";
 
 type Point = readonly [x: number, y: number, z: number];
 
 /** `aSway` is 0 on the body and grows to 1 at the tip of a hair or an arm; the vertex shader waves it. */
 class Mold {
+  /** Share of the rows and sides that is kept. */
+  readonly keep: number;
+
+  constructor(keep: number) {
+    this.keep = keep;
+  }
+
   private pos: number[] = [];
   private sway: number[] = [];
   private index: number[] = [];
@@ -22,6 +30,10 @@ class Mold {
 
   /** Closed skin between two poles; `at(t, a)` with t from 0 (front) to 1 (back) and a around the axis. */
   skin(rows: number, sides: number, at: (t: number, a: number) => Point, sway: (t: number) => number = () => 0) {
+    if (this.keep < 1) {
+      rows = Math.min(rows, Math.max(3, Math.round(rows * this.keep)));
+      sides = Math.min(sides, Math.max(5, Math.round(sides * this.keep)));
+    }
     const front = this.add(at(0, 0), sway(0));
     const first = front + 1;
     for (let r = 1; r <= rows; r++) {
@@ -152,7 +164,7 @@ function swollen(t: number, a: number): Point {
 function crawling(t: number, a: number): Point {
   const [x, y, z] = egg(0, 1, 1, 1)(t, a);
   const arm = Math.max(0, Math.cos(Math.atan2(z, x) * 5)) ** 1.5 * (1 - y * y) ** 1.5;
-  const k = 0.86 + 0.6 * arm;
+  const k = 0.88 + 0.42 * arm;
   return [x * k, y * 0.5, z * k];
 }
 
@@ -184,32 +196,32 @@ function plated(t: number, a: number): Point {
 
 export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeometry {
   const near = detail === "near";
-  const rows = near ? 21 : 8;
-  const sides = near ? 28 : 10;
-  const m = new Mold();
+  const rows = near ? 21 : 9;
+  const sides = near ? 28 : 16;
+  const m = new Mold(detail === "plain" ? 0.7 : 1);
   switch (bucket) {
-    // plasma cells have one body for near and far: 300 of them with their shadows must fit the budget
+    // plasma cells have one body for near and far, smooth enough for a close look
     case "erythrocyte":
-      m.skin(8, 14, biconcave);
+      m.skin(9, 22, biconcave);
       break;
     case "macrophage":
-      m.skin(7, 17, ruffled(5, 0.32));
+      m.skin(10, 35, ruffled(5, 0.32));
       break;
     case "neutrophil":
-      m.skin(7, 16, ruffled(7, 0.14));
+      m.skin(9, 30, ruffled(5, 0.17));
       break;
     case "lymphocyte":
-      m.skin(8, 14, egg(0, 0.95, 0.95, 0.95));
+      m.skin(9, 26, egg(0, 0.95, 0.95, 0.95));
       break;
     case "blast":
-      m.skin(7, 16, swollen);
+      m.skin(9, 26, swollen);
       break;
     case "germ":
-      m.skin(6, 12, egg(0, 1.35, 0.55, 0.55));
+      m.skin(7, 14, egg(0, 1.35, 0.55, 0.55));
       break;
     case "graze": {
       m.skin(rows, sides, egg(0, 1.2, 0.74, 0.74));
-      const school = new Mold();
+      const school = new Mold(m.keep);
       school.skin(rows, sides, dart);
       const n = near ? 40 : 12;
       for (let i = 0; i < n; i++) {
@@ -226,19 +238,19 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
       m.skin(rows, sides, spindle(1.55, 0.1, 0.86, -0.95, 0, 0.95));
       break;
     case "scavenge":
-      m.skin(near ? 25 : 9, near ? 28 : 12, blob);
+      m.skin(near ? 22 : 9, near ? 36 : 22, blob);
       break;
     case "filter":
       m.skin(rows, sides, spindle(1.25, 0, 1.1, -0.85, 0.24, 0.75));
       break;
     case "sip":
-      m.skin(near ? 17 : 6, near ? 24 : 8, egg(-0.2, 0.78, 0.4, 0.4));
+      m.skin(near ? 17 : 7, near ? 24 : 12, egg(-0.2, 0.78, 0.4, 0.4));
       m.string(near ? 5 : 2, near ? 8 : 5, (t) => [0.45 + t * 1.45, 0, 0], (t) => 0.1 * (1 - t * 0.75) * Math.min(1, (1 - t) * 8));
       break;
     case "latch":
       m.string(
-        near ? 34 : 11,
-        near ? 14 : 6,
+        near ? 34 : 17,
+        near ? 14 : 8,
         (t) => {
           const a = 0.5 + t * (Math.PI * 1.75 - 0.5);
           return [Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72];
@@ -251,7 +263,7 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
       });
       break;
     case "venom":
-      m.skin(near ? 17 : 7, near ? 24 : 9, egg(0.15, 0.95, 0.7, 0.7));
+      m.skin(near ? 17 : 8, near ? 24 : 14, egg(0.15, 0.95, 0.7, 0.7));
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
         const y = Math.cos(a) * 0.36;
@@ -260,10 +272,10 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
       }
       break;
     case "amoeba":
-      m.skin(near ? 25 : 9, near ? 36 : 12, crawling);
+      m.skin(near ? 18 : 9, near ? 50 : 30, crawling);
       break;
     case "ciliate": {
-      m.skin(near ? 17 : 6, near ? 24 : 9, egg(0, 1.28, 0.68, 0.76));
+      m.skin(near ? 17 : 8, near ? 24 : 14, egg(0, 1.28, 0.68, 0.76));
       const n = near ? 44 : 14;
       for (let i = 0; i < n; i++) {
         const x = 1 - ((i + 0.5) / n) * 2;
@@ -275,11 +287,11 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
       break;
     }
     case "whale":
-      m.skin(rows, near ? 26 : 9, gaping);
+      m.skin(rows, near ? 26 : 16, gaping);
       for (const side of [-1, 1]) m.string(near ? 7 : 2, near ? 8 : 4, (t) => [-0.95 - t * 0.65, 0, side * (0.08 + 0.62 * t * t)], (t) => 0.2 * (1 - t * 0.7), true);
       break;
     case "spirillum":
-      m.string(near ? 60 : 17, near ? 12 : 5, (t) => {
+      m.string(near ? 60 : 44, near ? 12 : 5, (t) => {
         const a = t * Math.PI * 5;
         const k = 0.34 * Math.min(1, t * 8, (1 - t) * 8);
         return [1.6 - t * 3.2, Math.sin(a) * k, Math.cos(a) * k];
@@ -289,19 +301,19 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
       m.skin(near ? 27 : 9, near ? 24 : 12, carved);
       break;
     case "chain":
-      for (const x of [1.2, 0.4, -0.4, -1.2]) m.skin(near ? 9 : 3, near ? 14 : 7, egg(x, 0.47, 0.47, 0.47));
+      for (const x of [1.2, 0.4, -0.4, -1.2]) m.skin(near ? 9 : 4, near ? 14 : 9, egg(x, 0.47, 0.47, 0.47));
       break;
     case "harpoon":
-      m.skin(near ? 17 : 7, near ? 20 : 8, spindle(1.15, 0.1, 0.78, -0.9, 0.1, 0.8));
+      m.skin(near ? 17 : 8, near ? 20 : 14, spindle(1.15, 0.1, 0.78, -0.9, 0.1, 0.8));
       m.string(near ? 5 : 1, near ? 8 : 4, (t) => [0.85 + t * 1.1, 0, 0], (t) => 0.13 * (1 - t * 0.94));
       for (const side of [-1, 1]) m.string(near ? 5 : 1, near ? 7 : 3, (t) => [-0.6 - t * 0.7, 0, side * (0.1 + t * 0.5)], (t) => 0.15 * (1 - t * 0.7), true);
       break;
     case "budding":
-      m.skin(near ? 17 : 7, near ? 22 : 10, egg(-0.15, 1.02, 0.88, 0.92));
-      m.skin(near ? 9 : 4, near ? 14 : 7, egg(1.02, 0.42, 0.4, 0.42));
+      m.skin(near ? 17 : 8, near ? 22 : 15, egg(-0.15, 1.02, 0.88, 0.92));
+      m.skin(near ? 9 : 5, near ? 14 : 10, egg(1.02, 0.42, 0.4, 0.42));
       break;
     case "armadillo":
-      m.skin(near ? 31 : 11, near ? 24 : 10, plated);
+      m.skin(near ? 31 : 12, near ? 24 : 15, plated);
       break;
     case "dead":
       m.skin(near ? 13 : 6, near ? 18 : 8, crumpled);
@@ -389,7 +401,7 @@ export const INNER: Record<OrgBucket, readonly Inner[]> = {
   ],
   armadillo: [{ at: [-0.55, 0, 0, 0.32], tint: [1, 0.86, 0.45, 0.15] }],
   dead: [{ at: [0.1, 0, 0.1, 0.35], tint: DARK }],
-  erythrocyte: [{ at: [0, 0, 0, 0.45], tint: [0.55, 0.3, 0.3, 0.55] }],
+  erythrocyte: [],
   macrophage: [
     { at: [0.3, 0, 0.3, 0.2], tint: DARK },
     { at: [-0.35, 0, 0.2, 0.17], tint: PALE },
@@ -408,7 +420,7 @@ export const INNER: Record<OrgBucket, readonly Inner[]> = {
   germ: [{ at: [0, 0, 0, 0.3], tint: DARK }],
 };
 
-/** One low body for the shadows of all cells: the lamp draws the scene six more times. */
-export const shadowShape = () => new THREE.OctahedronGeometry(0.95, 1);
+/** One soft spot on the glass under every cell instead of shadow maps, for which the lamp drew the drop six more times. */
+export const shadowShape = () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
 export const trianglesOf = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.getAttribute("position").count) / 3;

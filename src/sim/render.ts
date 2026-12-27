@@ -28,7 +28,7 @@ import { softSave } from "@/ui/soft-save";
 import { cellHand } from "@/ui/cell-hand";
 import { clampTarget, easeLens, wholeDrop } from "@/ui/lens-2d";
 import { paintLive, traceLive } from "@/ui/live-body";
-import { heldAt, HELD_SIZE, liveBorder, liveScenes, LIVE_FROM, liveShare, paintScenes, type LiveCell, type Mood } from "@/ui/live-scenes";
+import { heldAt, HELD_SIZE, liveScenes, liveShare, paintScenes, type LiveCell, type Mood } from "@/ui/live-scenes";
 import { fpsMeter } from "@/ui/fps-meter";
 import type { CursorPreview2D } from "@/ui/tool-preview";
 
@@ -66,8 +66,8 @@ const lens = {
   stride: 1,
   /** Clock of the bonds between cells; it stands with the drop. */
   clock: 0,
-  /** Radius in CSS pixels from which cells are painted alive; it rises softly in a crowd. */
-  border: LIVE_FROM,
+  /** How alive the cells are painted, 0..1: one number for all of them. */
+  alive: 0,
 };
 
 const order: Organism[] = [];
@@ -641,7 +641,7 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
     ctx.translate(-CX, -CY);
   }
   drawRings(ctx, world);
-  drawDroplet(ctx, world, visualLod(world.orgs.length, world.performanceMode), amb, now);
+  drawDroplet(ctx, world, visualLod(cellsInView(ctx, world), world.performanceMode), amb, now);
   if (amb) {
     drawRimMood(ctx, world, amb);
     drawFx(ctx, world, amb, now);
@@ -1151,6 +1151,26 @@ function waterLayer(world: World, underlay: string | null, amb: Ambience | null,
   });
 }
 
+/** Part of the plane that is on the screen. */
+function planeInView(ctx: CanvasRenderingContext2D) {
+  return { x0: -view.ox / view.scale, y0: -view.oy / view.scale, x1: (ctx.canvas.width - view.ox) / view.scale, y1: (ctx.canvas.height - view.oy) / view.scale };
+}
+
+/** Is a cell on the screen, with its hairs, whips, rings and tentacles? */
+function inView(at: ReturnType<typeof planeInView>, x: number, y: number, r: number): boolean {
+  const reach = r * 3.2 + 10;
+  return x >= at.x0 - reach && x <= at.x1 + reach && y >= at.y0 - reach && y <= at.y1 + reach;
+}
+
+/** Living cells on the screen: only they cost anything, so only they decide how much is drawn. */
+function cellsInView(ctx: CanvasRenderingContext2D, world: World): number {
+  const at = planeInView(ctx);
+  const big = bodyScale();
+  let n = 0;
+  for (const o of world.orgs) if (!o.dead && inView(at, placeOf(o).x, placeOf(o).y, o.radius * big)) n++;
+  return n;
+}
+
 function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individual" | "simple" | "density" = "individual", amb: Ambience | null, now: number) {
   const t = reduceMotion ? 0 : world.time;
   const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
@@ -1242,6 +1262,26 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
     }
   }
 
+  ctx.restore();
+
+  ctx.save();
+  traceMembrane(ctx, world);
+  ctx.strokeStyle = "rgba(8, 24, 30, 0.65)";
+  ctx.lineWidth = 8 * Math.max(1, world.volume * 0.55);
+  ctx.stroke();
+  ctx.strokeStyle = subStyle.rimAccent;
+  ctx.lineWidth = 3.2 * Math.max(1, world.volume * 0.45);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(214, 248, 255, 0.72)";
+  ctx.lineWidth = 2.2 * Math.max(1, world.volume * 0.45);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  // only the water ends at the edge: a cell there is drawn whole, with its skin, hairs and whips, over the rim
+  ctx.save();
   order.length = 0;
   if (lod === "density") {
     drawDensity(ctx, world);
@@ -1259,6 +1299,11 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
     drawCrowd(ctx, world, t, now);
   }
 
+  ctx.restore();
+
+  ctx.save();
+  traceMembrane(ctx, world);
+  ctx.clip();
   // close up the scenes themselves are seen, and the rings of the overview would only hide them
   const rings = 1 - Math.min(1, Math.max(0, (lens.zoom - 1.6) / 1.2));
   for (const s of rings > 0 ? world.sparks : []) {
@@ -1284,27 +1329,6 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, lod: "individu
     ctx.stroke();
   }
 
-  ctx.restore();
-
-  ctx.save();
-  traceMembrane(ctx, world);
-  ctx.strokeStyle = "rgba(8, 24, 30, 0.65)";
-  ctx.lineWidth = 8 * Math.max(1, world.volume * 0.55);
-  ctx.stroke();
-  ctx.strokeStyle = subStyle.rimAccent;
-  ctx.lineWidth = 3.2 * Math.max(1, world.volume * 0.45);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(214, 248, 255, 0.72)";
-  ctx.lineWidth = 2.2 * Math.max(1, world.volume * 0.45);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.save();
-  traceMembrane(ctx, world);
-  ctx.clip();
   const spec = ctx.createRadialGradient(CX - 120, CY - 160, 10, CX - 80, CY - 120, 220);
   spec.addColorStop(0, "rgba(255, 255, 255, 0.2)");
   spec.addColorStop(1, "rgba(255, 255, 255, 0)");
@@ -1780,33 +1804,26 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
   if (cellActs.acts.length + cellActs.bonds.length > 0) for (const o of order) spots.set(o.id, { ...placeOf(o), r: o.radius * big });
   const at = (id: number) => spots.get(id) ?? null;
   const px = view.dpr / view.scale;
-  // the part of the plane that is on the screen
-  const x0 = -view.ox / view.scale;
-  const y0 = -view.oy / view.scale;
-  const x1 = (ctx.canvas.width - view.ox) / view.scale;
-  const y1 = (ctx.canvas.height - view.oy) / view.scale;
+  const screen = planeInView(ctx);
 
   // close up the cells come alive; the crowd of the overview keeps its simple bodies
   const cssScale = view.scale / view.dpr;
   const near: LiveCell[] = [];
-  const shares = new Map<number, number>();
-  const zoomed = Math.min(1, Math.max(0, (lens.zoom - 1.35) / 0.35));
-  if (zoomed > 0) {
-    for (const o of order) {
-      const p = placeOf(o);
-      const r = o.radius * big;
-      if (r * cssScale < LIVE_FROM || p.x < x0 - r || p.x > x1 + r || p.y < y0 - r || p.y > y1 + r) continue;
-      near.push({ o, x: p.x, y: p.y, r });
-    }
-    const border = liveBorder(near.map((c) => c.r * cssScale));
-    lens.border = reduceMotion || dropFx.still ? border : damp(lens.border, border, 3, beat);
-    for (const c of near) {
-      const k = liveShare(c.r * cssScale, lens.border) * zoomed;
-      if (k > 0.01) shares.set(c.o.id, k);
-    }
+  let costly = 0;
+  for (const o of order) {
+    const p = placeOf(o);
+    const r = o.radius * big;
+    if (!inView(screen, p.x, p.y, r)) continue;
+    near.push({ o, x: p.x, y: p.y, r });
+    // a red cell has one look at every zoom
+    if (o.form !== "erythrocyte") costly++;
   }
-  const alive = (id: number) => shares.get(id) ?? 0;
-  liveScenes.frame(world, near.filter((c) => shares.has(c.o.id)), at, cellActs.acts, cellActs.bonds, cellActs.ripe, beat, now);
+  const share = liveShare(lens.zoom, costly, lens.alive);
+  lens.alive = reduceMotion || dropFx.still || Math.abs(share - lens.alive) < 0.02 ? share : damp(lens.alive, share, 8, beat);
+  const lively = lens.alive > 0.01;
+  const seen = new Set(near.map((c) => c.o.id));
+  const alive = (id: number) => (lively && seen.has(id) ? lens.alive : 0);
+  liveScenes.frame(world, lively ? near : [], at, cellActs.acts, cellActs.bonds, cellActs.ripe, beat, now);
   // prey in a living mouth is already on its way in
   for (const b of cellActs.bonds) {
     if (b.kind !== "eat" || alive(b.a) <= 0) continue;
@@ -1819,8 +1836,7 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
   const one = (o: Organism) => {
     const held = spots.get(o.id);
     const p = held?.held ? held : placeOf(o);
-    const reach = o.radius * big * 2.8 + 10;
-    if (p.x < x0 - reach || p.x > x1 + reach || p.y < y0 - reach || p.y > y1 + reach) return;
+    if (!inView(screen, p.x, p.y, o.radius * big)) return;
     const own = o.id === world.selectedId || o.id === cellHand.id;
     const r = o.radius * big * view.scale;
     const k = cellActs.ripe.get(o.id) ?? 0;

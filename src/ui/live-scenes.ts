@@ -13,11 +13,11 @@ export type Mood = Pose & { kind: LiveKind; /** Extra turn of a parasite toward 
 export type Gulp = { cell: number; x: number; y: number; hue: number; at: number };
 export type LiveCell = { o: Organism; x: number; y: number; r: number };
 
-/** Radius on the screen where a body begins to come alive, and where it is fully alive, in CSS pixels. */
-export const LIVE_FROM = 7.5;
-export const LIVE_FULL = 10.5;
-/** More cells than this are never painted alive in one frame: the smaller ones keep their simple bodies. */
-export const MOST_LIVE = 40;
+/** Zoom at which the bodies begin to come alive, and at which they are fully alive. */
+export const LIVE_FROM = 1.35;
+export const LIVE_FULL = 1.7;
+/** With more cells than this on the screen the whole picture keeps its simple bodies. */
+export const MOST_LIVE = 220;
 export const GULP_MS = 1500;
 /** Part of the time of a swallow after which the prey is inside. */
 export const SWALLOWED = 0.36;
@@ -32,13 +32,14 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (v: number) => clamp01(v) ** 2 * (3 - 2 * clamp01(v));
 const turnOf = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** How alive each cell is, 0..1. With a crowd on the screen the border moves up, so the work of a frame has a limit. */
-export function liveShare(r: number, border: number): number {
-  return smooth((r - border) / (LIVE_FULL - LIVE_FROM));
-}
-export function liveBorder(radii: readonly number[]): number {
-  if (radii.length <= MOST_LIVE) return LIVE_FROM;
-  return Math.max(LIVE_FROM, [...radii].sort((a, b) => b - a)[MOST_LIVE]!);
+/**
+ * How alive the picture is, 0..1: one number for all cells on the screen, so that a living cell never swims beside a
+ * flat one. `seen`: cells on the screen, not in the drop; `before`: the last answer, so that a crowd at the border does
+ * not switch back and forth.
+ */
+export function liveShare(zoom: number, seen: number, before = 0): number {
+  if (seen > (before > 0 ? MOST_LIVE : MOST_LIVE * 0.85)) return 0;
+  return clamp01((zoom - LIVE_FROM) / (LIVE_FULL - LIVE_FROM));
 }
 
 export class LiveScenes {

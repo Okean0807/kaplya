@@ -5,7 +5,7 @@ import { World, type Organism } from "../sim/world.ts";
 import { speciesByName } from "../sim/world/species21.ts";
 import { ACT_MS, CellActs, type Act } from "./cell-acts.ts";
 import { liveKindOf, MOVER, outlineOf, paintLive, paintVacuole, REST, RIM, traceLive, type LiveKind, type Pose } from "./live-body.ts";
-import { ghostOf, GULP_MS, heldAt, LiveScenes, liveBorder, LIVE_FROM, liveShare, MOST_LIVE, paintScenes, SWALLOWED, type LiveCell } from "./live-scenes.ts";
+import { ghostOf, GULP_MS, heldAt, LiveScenes, LIVE_FROM, LIVE_FULL, liveShare, MOST_LIVE, paintScenes, SWALLOWED, type LiveCell } from "./live-scenes.ts";
 
 type Call = [string, ...unknown[]];
 /** A canvas that writes down what is asked of it. */
@@ -121,13 +121,44 @@ describe("living bodies close up", () => {
     assert.ok(count(["flagellum"]) < count() && count(["nucleus"]) < count());
   });
 
-  it("a crowd has a limit, a small cell keeps its simple body", () => {
-    assert.equal(liveBorder([20, 30]), LIVE_FROM);
-    const many = Array.from({ length: MOST_LIVE + 50 }, (_, i) => 10 + i * 0.1);
-    const border = liveBorder(many);
-    assert.equal(many.filter((r) => liveShare(r, border) > 0).length, MOST_LIVE);
-    assert.equal(liveShare(LIVE_FROM - 1, LIVE_FROM), 0);
-    assert.equal(liveShare(30, LIVE_FROM), 1);
+  it("all cells on the screen are alive together, and only a view too full for that is simple as a whole", () => {
+    // one number for the picture: nothing about a single cell goes into it
+    assert.equal(liveShare(1, 100), 0);
+    assert.equal(liveShare(LIVE_FULL, 151), 1);
+    assert.equal(liveShare(4, 10), 1);
+    const half = liveShare((LIVE_FROM + LIVE_FULL) / 2, 100);
+    assert.ok(half > 0.4 && half < 0.6);
+    assert.equal(liveShare(4, MOST_LIVE + 1, 1), 0);
+    // a crowd at the border does not switch back and forth
+    assert.equal(liveShare(4, MOST_LIVE - 5, 1), 1);
+    assert.equal(liveShare(4, MOST_LIVE - 5, 0), 0);
+  });
+
+  it("a small cell has every part of a large one: hairs, whips, gleam", () => {
+    for (const kind of Object.keys(MOVER) as LiveKind[]) {
+      const strokes = (radius: number) => {
+        const { g, calls } = sheet();
+        paintLive(g, kind, { id: 2, radius, hue: 90, dormant: false }, pose({ swim: 0.8 }), 1, 0);
+        return calls.filter((c) => c[0] === "stroke" || c[0] === "fill").length;
+      };
+      // only the grains, thinner than half a pixel, are left out
+      assert.ok(strokes(30) - strokes(6) <= 1, `${kind}: ${strokes(6)} of ${strokes(30)}`);
+    }
+  });
+
+  it("the cells of the flat view are painted outside the mask of the water", () => {
+    const render = readFileSync(new URL("../sim/render.ts", import.meta.url), "utf8");
+    const body = render.slice(render.indexOf("function drawDroplet("), render.indexOf("function drawDensity("));
+    const before = body.slice(0, body.indexOf("drawCrowd("));
+    let depth = 0;
+    let clipAt = 0;
+    for (const m of before.matchAll(/ctx\.(save|restore|clip)\(\)/g)) {
+      if (m[1] === "save") depth++;
+      else if (m[1] === "clip") clipAt = depth;
+      else if (depth-- === clipAt) clipAt = 0;
+    }
+    assert.equal(clipAt, 0);
+    assert.ok(before.includes("ctx.clip()"));
   });
 
   it("the flat view shows no section and only reads the drop", () => {

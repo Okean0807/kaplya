@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { cellShape, INNER, INNER_MAX, shadowShape } from "./cell-shapes.ts";
+import { cellMaterial, createCellUniforms, MOVE, MOVE_OF } from "./cell-material.ts";
+import { cellShape, shadowShape } from "./cell-shapes.ts";
 import {
   DEAD_BUCKET,
   FLAG_ATTACHED,
@@ -10,12 +11,12 @@ import {
   FLAG_MATE,
   FLAG_SELECTED,
   isBloodBucket,
+  ORG_CAPACITY,
   ORG_BUCKETS,
-  type OrgBucket,
   type OrgFrame,
 } from "./data.ts";
 import { FLAGELLA_MAX } from "./effects.ts";
-import { shimmer } from "./noise.ts";
+import { Motion } from "./motion.ts";
 
 const HALO_CAPACITY = 256;
 /** Cells closer than this to the camera (scene units) use the detailed geometry. */
@@ -23,82 +24,13 @@ export const NEAR_DISTANCE = 5.5;
 /** Most cells drawn with the detailed geometry at once; the closest ones get it. */
 export const NEAR_MAX = 48;
 /** The same for solid bodies, that is for the Low level. */
-const NEAR_MAX_SOLID = 12;
-
-/** Shared uniforms of the cell materials: animation time for flicker and flagella. */
-export type CellUniforms = { uTime: { value: number }; uGain: { value: number } };
-
-/** Soft body with a bright edge; what lies inside is found along the view ray, so it needs no geometry and no second pass. */
-function patchCellMaterial(mat: THREE.MeshStandardMaterial, u: CellUniforms, bucket: OrgBucket) {
-  const inner = Array.from({ length: INNER_MAX }, (_, i) => INNER[bucket][i]);
-  const at = { value: inner.map((x) => new THREE.Vector4(...(x?.at ?? [0, 0, 0, 0]))) };
-  const tint = { value: inner.map((x) => new THREE.Vector4(...(x?.tint ?? [0, 0, 0, 0]))) };
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = u.uTime;
-    sh.uniforms.uGain = u.uGain;
-    sh.uniforms.uInner = at;
-    sh.uniforms.uTint = tint;
-    sh.uniforms.uRibs = { value: bucket === "filter" ? 1 : 0 };
-    sh.vertexShader = sh.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform float uTime;\nattribute vec3 aFx;\nattribute float aSway;\nattribute vec3 aDart;\nattribute vec3 aDartNormal;\nvarying vec3 vFx;\nvarying vec3 vAt;\nvarying vec3 vEye;\nvarying float vSway;",
-      )
-      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mix(objectNormal, aDartNormal, aFx.z);")
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        transformed = mix(transformed, aDart, aFx.z);
-        vFx = aFx;
-        vSway = aSway;
-        float beat = uTime * 5.0 + position.x * 3.0 + position.z * 4.0 + instanceMatrix[3].x * 9.0;
-        transformed += aSway * (1.0 - aFx.z) * 0.2 * vec3(0.4 * sin(beat), 0.6 * cos(beat * 0.9), sin(beat + 0.6));
-        vAt = transformed;
-        vec3 off = cameraPosition - instanceMatrix[3].xyz;
-        vEye = vec3(dot(instanceMatrix[0].xyz, off), dot(instanceMatrix[1].xyz, off), dot(instanceMatrix[2].xyz, off)) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);`,
-      );
-    sh.fragmentShader = sh.fragmentShader
-      .replace(
-        "#include <common>",
-        `#include <common>\nuniform float uTime;\nuniform float uGain;\nuniform float uRibs;\nuniform vec4 uInner[${INNER_MAX}];\nuniform vec4 uTint[${INNER_MAX}];\nvarying vec3 vFx;\nvarying vec3 vAt;\nvarying vec3 vEye;\nvarying float vSway;`,
-      )
-      .replace(
-        "#include <emissivemap_fragment>",
-        `#include <emissivemap_fragment>
-        vec3 own = diffuseColor.rgb;
-        float edge = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
-        float rim = pow(edge, 2.2);
-        float hair = step(0.005, vSway);
-        float solid = 0.0;
-        diffuseColor.rgb *= mix(0.82, 1.15, rim);
-        vec3 ray = normalize(vAt - vEye);
-        for (int i = 0; i < ${INNER_MAX}; i++) {
-          if (hair > 0.5 || uInner[i].w == 0.0) continue;
-          vec3 to = uInner[i].xyz - vAt;
-          float along = dot(to, ray);
-          float d = length(to - ray * along) / max(uInner[i].w, 0.001);
-          float a = (1.0 - smoothstep(0.8, 1.0, d)) * step(0.0, along);
-          // a dart is too thin for anything but the nucleus
-          if (i < 2) a *= 1.0 - vFx.z;
-          vec3 c = mix(uTint[i].rgb, own * uTint[i].rgb, uTint[i].w) * (1.15 - 0.45 * d * d);
-          diffuseColor.rgb = mix(diffuseColor.rgb, c, a * 0.88);
-          solid = max(solid, a);
-        }
-        float rib = vAt.z / max(vAt.x + 0.35, 0.05) / 0.24;
-        float line = uRibs * step(-0.2, vAt.x) * step(abs(rib), 2.5) * (1.0 - smoothstep(0.07, 0.13, abs(fract(rib + 0.5) - 0.5)));
-        diffuseColor.rgb *= 1.0 - 0.5 * line;
-        diffuseColor.a *= max(max(mix(0.82, 1.0, rim), solid * 0.92), hair * 0.8);
-        totalEmissiveRadiance += own * vFx.x * uGain * (1.0 - 0.5 * solid);
-        totalEmissiveRadiance += own * (0.1 + rim * 0.7);
-        float flick = 0.55 + 0.45 * sin(uTime * 15.0);
-        totalEmissiveRadiance += vec3(1.0, 0.18, 0.1) * (vFx.y * 0.7 * flick + pow(vFx.y, 8.0) * 3.0);`,
-      );
-  };
-  mat.customProgramCacheKey = () => "kaplya-cell";
-}
+const NEAR_MAX_SOLID = 6;
 
 const RED_CELL = ORG_BUCKETS.indexOf("erythrocyte");
-const bucketIsGraze = (b: number) => ORG_BUCKETS[b] === "graze";
+const GRAZER = ORG_BUCKETS.indexOf("graze");
+const ALGA = ORG_BUCKETS.indexOf("photo");
+/** Bodies that swim with a flagellum; the others have movers of their own. */
+const LASHED = ORG_BUCKETS.map((b) => (MOVE_OF[b] === MOVE.tail && b !== "whale") || b === "photo" || b === "armadillo" || b === "graze");
 
 const FLAG_SEGMENTS = 14;
 
@@ -111,8 +43,8 @@ function flagellumGeometry(): THREE.BufferGeometry {
     const base = pos.length / 3;
     for (let k = 0; k <= FLAG_SEGMENTS; k++) {
       const u = k / FLAG_SEGMENTS;
-      const x = -0.95 - u * 2.2;
-      const w = 0.028 * (1 - u * 0.6);
+      const x = -0.9 - u * 2.3;
+      const w = 0.05 * (1 - u * 0.75);
       if (pass === 0) pos.push(x, w, 0, x, -w, 0);
       else pos.push(x, 0, w, x, 0, -w);
       uu.push(u, u);
@@ -129,22 +61,30 @@ function flagellumGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+/** Far cells are never all of one kind, so a group starts small and doubles when it must. */
+const START = 64;
+
+/** Buffers of one group of bodies. */
+type Group = { mesh: THREE.InstancedMesh; fx: THREE.InstancedBufferAttribute; anim: THREE.InstancedBufferAttribute; size: number };
+
+const dynamic = (n: number, of: number) => new THREE.InstancedBufferAttribute(new Float32Array(n * of), of).setUsage(THREE.DynamicDrawUsage);
+
 export class OrganismLayer {
   readonly group = new THREE.Group();
-  readonly uniforms: CellUniforms = { uTime: { value: 0 }, uGain: { value: 0 } };
-  /** meshes[bucket * 2 + lod]; lod 0 = far (coarse), 1 = near (detailed). */
-  private meshes: THREE.InstancedMesh[] = [];
-  private fx: THREE.InstancedBufferAttribute[] = [];
+  readonly uniforms = createCellUniforms();
+  readonly motion: Motion;
+  /** groups[bucket * 2 + lod]; lod 0 = far (coarse), 1 = near (detailed). */
+  private groups: Group[] = [];
   private halo: THREE.InstancedMesh;
-  private shadow: THREE.InstancedMesh;
+  private shadow: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** Order of drawing: far to near for a clear body, near to far for a solid one. */
   private order: number[] = [];
   private far: Float32Array;
   private clear = true;
-  private flag: THREE.InstancedMesh;
-  private flagAttrs: { color: THREE.InstancedBufferAttribute; motile: THREE.InstancedBufferAttribute; phase: THREE.InstancedBufferAttribute };
-  private flagUniforms = { uTime: this.uniforms.uTime };
-  private geoms: THREE.BufferGeometry[] = [];
+  private readonly capacity: number;
+  private flag: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private flagAttrs: { color: THREE.InstancedBufferAttribute; beat: THREE.InstancedBufferAttribute };
+  private counts: number[] = [];
   private matrix = new THREE.Matrix4();
   private quat = new THREE.Quaternion();
   private pos = new THREE.Vector3();
@@ -156,50 +96,61 @@ export class OrganismLayer {
   flagellaCount = 0;
   flagellaOn = false;
 
-  constructor(capacity: number, _segments: number, shadows: boolean) {
+  constructor(capacity = ORG_CAPACITY, _segments = 48, shadows = true) {
     void _segments;
+    this.capacity = capacity;
+    this.motion = new Motion(capacity);
     this.far = new Float32Array(capacity);
     for (const bucket of ORG_BUCKETS) {
-      const dead = bucket === "dead";
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: dead ? 0.9 : 0.42,
-        metalness: 0.0,
-        transparent: true,
-        opacity: dead ? 0.55 : 1,
-      });
-      patchCellMaterial(mat, this.uniforms, bucket);
+      const mat = cellMaterial(bucket, this.uniforms);
       const single = isBloodBucket(ORG_BUCKETS.indexOf(bucket));
       for (let lod = 0; lod < 2; lod++) {
         if (single && lod === 1) {
-          // one body for both distances: the slot of the near one holds the same mesh and is never filled
-          this.meshes.push(this.meshes[this.meshes.length - 1]!);
-          this.fx.push(this.fx[this.fx.length - 1]!);
+          // one body for both distances: the slot of the near one holds the same group and is never filled
+          this.groups.push(this.groups[this.groups.length - 1]!);
           continue;
         }
-        const geom = cellShape(bucket, lod === 1 ? "near" : "far");
-        const mesh = new THREE.InstancedMesh(geom, mat, capacity);
+        const size = Math.min(capacity, START);
+        const mesh = new THREE.InstancedMesh(cellShape(bucket, lod === 1 ? "near" : "far"), mat, size);
         mesh.count = 0;
         mesh.visible = false;
         mesh.frustumCulled = false;
         // over the ground of the lens (1), under the hairs (2), the particles and the surface
         mesh.renderOrder = 1.5;
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-        const fx = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-        fx.setUsage(THREE.DynamicDrawUsage);
-        geom.setAttribute("aFx", fx);
-        this.meshes.push(mesh);
-        this.fx.push(fx);
-        this.geoms.push(geom);
+        this.groups.push(this.fit({ mesh, fx: dynamic(0, 4), anim: dynamic(0, 4), size: 0 }, size));
         this.group.add(mesh);
       }
     }
-    this.shadow = new THREE.InstancedMesh(shadowShape(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), capacity);
+    this.shadow = new THREE.InstancedMesh(
+      shadowShape(),
+      new THREE.ShaderMaterial({
+        vertexShader: /* glsl */ `
+          varying vec2 vAt; varying float vDark;
+          void main() {
+            vAt = position.xz;
+            // the second row of the matrix is free in a flat spot: it carries the darkness
+            vDark = instanceMatrix[1].y;
+            vec4 at = instanceMatrix * vec4(position.x, 0.0, position.z, 1.0);
+            gl_Position = projectionMatrix * modelViewMatrix * at;
+          }`,
+        fragmentShader: /* glsl */ `
+          varying vec2 vAt; varying float vDark;
+          void main() {
+            float d = 1.0 - min(1.0, dot(vAt, vAt));
+            gl_FragColor = vec4(0.0, 0.0, 0.0, d * d * vDark);
+          }`,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+      capacity,
+    );
     this.shadow.count = 0;
     this.shadow.frustumCulled = false;
-    this.shadow.castShadow = true;
+    this.shadow.renderOrder = 1.3;
     this.shadow.visible = shadows;
     this.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.group.add(this.shadow);
@@ -218,35 +169,36 @@ export class OrganismLayer {
     this.group.add(this.halo);
 
     const fg = flagellumGeometry();
-    const fc = new THREE.InstancedBufferAttribute(new Float32Array(FLAGELLA_MAX * 3), 3);
-    const fm = new THREE.InstancedBufferAttribute(new Float32Array(FLAGELLA_MAX), 1);
-    const fp = new THREE.InstancedBufferAttribute(new Float32Array(FLAGELLA_MAX), 1);
-    for (const a of [fc, fm, fp]) a.setUsage(THREE.DynamicDrawUsage);
-    fg.setAttribute("aColor", fc);
-    fg.setAttribute("aMotile", fm);
-    fg.setAttribute("aPhase", fp);
-    this.flagAttrs = { color: fc, motile: fm, phase: fp };
+    this.flagAttrs = { color: dynamic(FLAGELLA_MAX, 3), beat: dynamic(FLAGELLA_MAX, 2) };
+    fg.setAttribute("aColor", this.flagAttrs.color);
+    fg.setAttribute("aBeat", this.flagAttrs.beat);
     this.flag = new THREE.InstancedMesh(
       fg,
       new THREE.ShaderMaterial({
-        uniforms: this.flagUniforms,
         transparent: true,
         depthWrite: false,
+        toneMapped: false,
         side: THREE.DoubleSide,
-        vertexShader: `
-          uniform float uTime;
-          attribute float aU; attribute vec3 aColor; attribute float aMotile; attribute float aPhase;
+        vertexShader: /* glsl */ `
+          attribute float aU; attribute vec3 aColor; attribute vec2 aBeat;
           varying vec3 vCol; varying float vA;
           void main() {
-            float amp = 0.55 * aU * (0.35 + 0.65 * aMotile);
-            float w = uTime * (5.0 + 14.0 * aMotile) - aU * 9.0 + aPhase;
+            // the wave runs from the body to the tip and grows on the way; a quick cell beats wider and faster
+            float amp = 0.5 * aU * (0.45 + 0.55 * aBeat.y);
+            float w = aBeat.x * 1.6 - aU * 8.5;
             vec3 p = position;
-            p.y += sin(w) * amp;
-            p.z += cos(w * 0.93) * amp;
-            vCol = aColor; vA = (1.0 - aU * 0.75) * 0.9;
+            p.z += sin(w) * amp;
+            p.y += cos(w * 0.93) * amp * 0.45;
+            vCol = mix(aColor, vec3(1.0), 0.25 + 0.3 * aU);
+            vA = 1.0 - aU * 0.72;
             gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
           }`,
-        fragmentShader: `varying vec3 vCol; varying float vA; void main() { gl_FragColor = vec4(vCol * 1.15, vA); }`,
+        fragmentShader: /* glsl */ `
+          varying vec3 vCol; varying float vA;
+          void main() {
+            gl_FragColor = vec4(vCol, vA);
+            #include <colorspace_fragment>
+          }`,
       }),
       FLAGELLA_MAX,
     );
@@ -258,18 +210,47 @@ export class OrganismLayer {
     this.group.add(this.flag);
   }
 
+  /** Gives a group room for `size` cells. */
+  private fit(g: Group, size: number): Group {
+    const m = g.mesh;
+    const grow = (from: ArrayLike<number>, of: number) => {
+      const a = dynamic(size, of);
+      a.array.set(from as Float32Array);
+      return a;
+    };
+    const matrices = g.size > 0 ? m.instanceMatrix.array : [];
+    const colors = g.size > 0 && m.instanceColor ? m.instanceColor.array : [];
+    // tells the renderer to forget the old buffers
+    if (g.size > 0) m.dispose();
+    m.instanceMatrix = grow(matrices, 16);
+    m.instanceColor = grow(colors, 3);
+    g.fx = grow(g.fx.array, 4);
+    g.anim = grow(g.anim.array, 4);
+    m.geometry.setAttribute("aFx", g.fx);
+    m.geometry.setAttribute("aAnim", g.anim);
+    g.size = size;
+    return g;
+  }
+
   setShadows(on: boolean) {
     this.shadow.visible = on;
   }
 
   /** Clear bodies cost blending; the Low level draws the same look solid. */
   setClear(on: boolean) {
+    this.uniforms.uFine.value = on ? 1 : 0;
     if (this.clear === on) return;
     this.clear = on;
-    for (const m of this.meshes) {
-      const mat = m.material as THREE.Material;
-      mat.transparent = on;
-      mat.needsUpdate = true;
+    for (const g of new Set(this.groups)) {
+      const i = this.groups.indexOf(g);
+      if (i % 2 === 0) {
+        g.mesh.geometry.dispose();
+        g.mesh.geometry = cellShape(ORG_BUCKETS[i / 2]!, on ? "far" : "plain");
+        g.mesh.geometry.setAttribute("aFx", g.fx);
+        g.mesh.geometry.setAttribute("aAnim", g.anim);
+      }
+      // still in the list of clear things, so that the water is drawn before them
+      (g.mesh.material as THREE.Material).blending = on ? THREE.NormalBlending : THREE.NoBlending;
     }
   }
 
@@ -284,13 +265,15 @@ export class OrganismLayer {
 
   update(frame: OrgFrame, timeSec: number, cam: THREE.Vector3) {
     this.uniforms.uTime.value = timeSec;
-    const counts = new Array<number>(this.meshes.length).fill(0);
+    const { order, far, counts, groups, motion } = this;
+    counts.length = groups.length;
+    counts.fill(0);
     let halos = 0;
     let near = 0;
     let flags = 0;
     let shadows = 0;
+    const lamp = this.uniforms.uLamp.value;
     const nearSq = NEAR_DISTANCE * NEAR_DISTANCE;
-    const { order, far } = this;
     order.length = 0;
     for (let i = 0; i < frame.count; i++) {
       if (frame.radius[i] === 0) continue; // shown as a section instead
@@ -305,38 +288,55 @@ export class OrganismLayer {
       const b = frame.bucket[i]!;
       const f = frame.flags[i]!;
       const dormant = (f & FLAG_DORMANT) !== 0;
-      const blood = isBloodBucket(b);
       const dead = b === DEAD_BUCKET || (f & FLAG_DEAD) !== 0;
-      const isNear = !blood && far[i]! < nearEnd;
+      const isNear = !isBloodBucket(b) && far[i]! < nearEnd;
       const mi = b * 2 + (isNear ? 1 : 0);
-      const mesh = this.meshes[mi]!;
+      let g = groups[mi]!;
       const slot = counts[mi]!++;
+      if (slot >= g.size) g = this.fit(g, Math.min(this.capacity, g.size * 2));
       if (isNear) near++;
-      const born = frame.born[i]!;
-      const pulse =
-        1 + shimmer(frame.id[i]!, timeSec, 2) * (dormant ? 0.01 : dead ? 0 : 0.035) + born * 0.3 * Math.abs(Math.sin(timeSec * 9 + frame.id[i]!));
-      const r = frame.radius[i]! * pulse * (dead ? 0.8 : dormant ? 0.85 : 1);
+      // a newborn swells to its size
+      const r = frame.radius[i]! * (1 - 0.28 * frame.born[i]! ** 2) * (dead ? 0.8 : dormant ? 0.85 : 1);
       this.pos.set(frame.x[i]!, frame.y[i]!, frame.z[i]!);
       this.quat.setFromAxisAngle(this.up, frame.yaw[i]!);
       this.scl.set(r, r, r);
       this.matrix.compose(this.pos, this.quat, this.scl);
-      mesh.setMatrixAt(slot, this.matrix);
-      if (this.shadow.visible && !dead) this.shadow.setMatrixAt(shadows++, this.matrix);
+      g.mesh.setMatrixAt(slot, this.matrix);
+      if (this.shadow.visible && !dead) {
+        // the spot lies on the glass away from the lamp, wide and faint under a cell that floats high
+        const y = this.pos.y;
+        // and never far away: over the edge of the drop it would lie there without an owner
+        const away = Math.hypot(this.pos.x - lamp.x, this.pos.z - lamp.z);
+        const lean = Math.min(y / Math.max(0.5, lamp.y - y), (r * 0.9) / Math.max(0.01, away));
+        const wide = r * (1.25 + 0.35 * y);
+        const m = this.shadow.instanceMatrix.array;
+        const k = shadows++ * 16;
+        m.fill(0, k, k + 16);
+        m[k] = m[k + 10] = wide;
+        m[k + 5] = 0.62 / (1 + 0.9 * y);
+        m[k + 12] = this.pos.x + (this.pos.x - lamp.x) * lean;
+        m[k + 13] = 0.02;
+        m[k + 14] = this.pos.z + (this.pos.z - lamp.z) * lean;
+        m[k + 15] = 1;
+      }
       const vigor = frame.vigor[i]!;
-      if (dead) this.color.setHSL(0, 0, 0.32);
-      else if (dormant) this.color.setHSL(frame.hue[i]! / 360, 0.22, 0.3);
+      const hue = frame.hue[i]! / 360;
+      if (dead) this.color.setHSL(0, 0, 0.36);
+      else if (dormant) this.color.setHSL(hue, 0.28, 0.36);
       // red cells stand against ruby water, so their red is pure
-      else if (b === RED_CELL) this.color.setHSL(0.995, 0.96, 0.48 + vigor * 0.1);
-      else this.color.setHSL(frame.hue[i]! / 360, 0.72, 0.42 + vigor * 0.16 + ((f & FLAG_ATTACHED) !== 0 ? 0.06 : 0));
-      mesh.setColorAt(slot, this.color);
-      const fx = this.fx[mi]!;
-      fx.setXYZ(slot, frame.glow[i]!, frame.infect[i]!, frame.school[i]! * (bucketIsGraze(b) ? 1 : 0));
+      else if (b === RED_CELL) this.color.setHSL(0.99, 0.97, 0.44 + vigor * 0.1);
+      // algae lean to emerald; every other colour is the one of the flat view
+      else this.color.setHSL(b === ALGA ? hue + (0.4 - hue) * 0.3 : hue, 0.9, 0.5 + vigor * 0.09 + ((f & FLAG_ATTACHED) !== 0 ? 0.04 : 0));
+      g.mesh.setColorAt(slot, this.color);
+      const a = i * 4;
+      const { anim } = motion;
+      g.fx.setXYZW(slot, frame.glow[i]!, frame.infect[i]!, b === GRAZER ? frame.school[i]! : 0, motion.way[i]!);
+      g.anim.setXYZW(slot, anim[a]!, anim[a + 1]!, anim[a + 2]!, anim[a + 3]!);
 
-      if (this.flagellaOn && isNear && flags < FLAGELLA_MAX && frame.motile[i]! > 0.05 && !dead) {
+      if (this.flagellaOn && isNear && flags < FLAGELLA_MAX && LASHED[b] && frame.motile[i]! > 0.05 && !dead) {
         this.flag.setMatrixAt(flags, this.matrix);
         this.flagAttrs.color.setXYZ(flags, this.color.r, this.color.g, this.color.b);
-        this.flagAttrs.motile.setX(flags, frame.motile[i]!);
-        this.flagAttrs.phase.setX(flags, (frame.id[i]! * 2.399) % 6.283);
+        this.flagAttrs.beat.setXY(flags, anim[a]!, anim[a + 1]!);
         flags++;
       }
 
@@ -355,27 +355,35 @@ export class OrganismLayer {
         halos++;
       }
     }
-    this.meshes.forEach((m, i) => {
-      if (i > 0 && m === this.meshes[i - 1]) return; // the shared slot of a plasma cell
-      m.count = counts[i]!;
-      // an empty group is not even looked at: its buffers are not sent to the graphics chip
-      m.visible = m.count > 0;
-      if (!m.visible) return;
-      m.instanceMatrix.needsUpdate = true;
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      this.fx[i]!.needsUpdate = true;
+    // only the filled part of a buffer is sent to the graphics chip
+    const send = (a: THREE.InstancedBufferAttribute, n: number) => {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * a.itemSize);
+      a.needsUpdate = true;
+    };
+    groups.forEach((g, i) => {
+      if (i > 0 && g === groups[i - 1]) return; // the shared slot of a plasma cell
+      const n = counts[i]!;
+      g.mesh.count = n;
+      g.mesh.visible = n > 0;
+      if (n === 0) return;
+      send(g.mesh.instanceMatrix, n);
+      send(g.mesh.instanceColor!, n);
+      send(g.fx, n);
+      send(g.anim, n);
     });
     this.shadow.count = shadows;
-    this.shadow.instanceMatrix.needsUpdate = true;
+    if (shadows > 0) send(this.shadow.instanceMatrix, shadows);
     this.halo.count = halos;
-    this.halo.instanceMatrix.needsUpdate = true;
-    if (this.halo.instanceColor) this.halo.instanceColor.needsUpdate = true;
+    if (halos > 0) {
+      send(this.halo.instanceMatrix, halos);
+      send(this.halo.instanceColor!, halos);
+    }
     this.flag.count = flags;
     if (flags > 0) {
-      this.flag.instanceMatrix.needsUpdate = true;
-      this.flagAttrs.color.needsUpdate = true;
-      this.flagAttrs.motile.needsUpdate = true;
-      this.flagAttrs.phase.needsUpdate = true;
+      send(this.flag.instanceMatrix, flags);
+      send(this.flagAttrs.color, flags);
+      send(this.flagAttrs.beat, flags);
     }
     this.nearCount = near;
     this.flagellaCount = flags;
@@ -383,23 +391,19 @@ export class OrganismLayer {
 
   /** Number of draw calls this layer adds at most. */
   get drawCalls() {
-    return new Set(this.meshes.filter((m) => m.count > 0)).size + (this.halo.count > 0 ? 1 : 0) + (this.flag.count > 0 ? 1 : 0) + (this.shadow.visible && this.shadow.count > 0 ? 1 : 0);
+    return new Set(this.groups.filter((g) => g.mesh.count > 0)).size + (this.halo.count > 0 ? 1 : 0) + (this.flag.count > 0 ? 1 : 0) + (this.shadow.visible && this.shadow.count > 0 ? 1 : 0);
   }
 
   dispose() {
-    const mats = new Set<THREE.Material>();
-    for (const m of this.meshes) mats.add(m.material as THREE.Material);
-    mats.forEach((m) => m.dispose());
-    for (const g of this.geoms) g.dispose();
-    this.shadow.geometry.dispose();
-    (this.shadow.material as THREE.Material).dispose();
-    this.shadow.dispose();
-    this.halo.geometry.dispose();
-    (this.halo.material as THREE.Material).dispose();
-    this.flag.geometry.dispose();
-    (this.flag.material as THREE.Material).dispose();
-    new Set(this.meshes).forEach((m) => m.dispose());
-    this.halo.dispose();
-    this.flag.dispose();
+    for (const g of new Set(this.groups)) {
+      g.mesh.geometry.dispose();
+      (g.mesh.material as THREE.Material).dispose();
+      g.mesh.dispose();
+    }
+    for (const m of [this.shadow, this.halo, this.flag]) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.dispose();
+    }
   }
 }

@@ -42,7 +42,7 @@ describe("bodies of the cells in the drop", () => {
           g.computeBoundingBox();
           boxes.add([...g.boundingBox!.min.toArray(), ...g.boundingBox!.max.toArray()].map((v) => v.toFixed(2)).join());
         }
-        assert.ok(trianglesOf(g) <= (detail === "far" ? 250 : 1900), `${bucket} ${detail}: ${trianglesOf(g)}`);
+        assert.ok(trianglesOf(g) <= (detail === "far" ? 760 : 1900), `${bucket} ${detail}: ${trianglesOf(g)}`);
       }
       assert.ok(INNER[bucket].length <= INNER_MAX);
     }
@@ -100,7 +100,7 @@ describe("bodies of the cells in the drop", () => {
     const read = () => {
       layer.update(f, 0, new THREE.Vector3(0, 60, 0));
       const mesh = layer.group.children.find((m) => m instanceof THREE.InstancedMesh && m.count === 3) as THREE.InstancedMesh;
-      return { y: [0, 1, 2].map((i) => mesh.instanceMatrix.array[i * 16 + 13]), clear: (mesh.material as THREE.Material).transparent };
+      return { y: [0, 1, 2].map((i) => mesh.instanceMatrix.array[i * 16 + 13]), clear: (mesh.material as THREE.Material).blending !== THREE.NoBlending };
     };
     assert.deepEqual(read(), { y: [0, 1, 2], clear: true });
     layer.setClear(false);

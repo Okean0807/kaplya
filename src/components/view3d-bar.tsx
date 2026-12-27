@@ -159,6 +159,12 @@ export default function View3DBar({
             })}
           </Row>
 
+          <Row label="подложка">
+            <button type="button" aria-pressed={state.grid} title="Клетка сетки 50 мкм, крупная 250 мкм" className={chip(state.grid)} onClick={act(() => view.setGrid(!state.grid))}>
+              Сетка
+            </button>
+          </Row>
+
           <Row label="микроскоп">
             {(Object.keys(MODES) as MicroscopeMode[]).map((id) => (
               <button
