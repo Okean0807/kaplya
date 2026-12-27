@@ -9,6 +9,7 @@ import { allMessages } from "../../scripts/i18n-extract.mjs";
 import { ASSUMPTIONS, LIMITATIONS } from "../sim/validate/registry.ts";
 import { ROOTS } from "../sim/world/shared.ts";
 import { World } from "../sim/world.ts";
+import { readFactors } from "../ui/drop-env.ts";
 import { plainText } from "../ui/plain-text.ts";
 import { DE } from "./dict/de.ts";
 import { EN } from "./dict/en.ts";
@@ -96,6 +97,26 @@ describe("translation", () => {
     assert.deepEqual([1, 2].map(cells), ["Zelle", "Zellen"]);
     await showLang("ru");
   });
+  it("the advice of the pulse names the tools as their buttons do", () => {
+    const advice: [string, string[]][] = [
+      ["Слишком солёно: добавь Дождь в Стихиях", ["Дождь", "Стихии"]],
+      ["Слишком холодно: выключи Мороз в Стихиях", ["Мороз", "Стихии"]],
+      ["Слишком жарко: выключи Жару в Стихиях", ["Жара", "Стихии"]],
+      ["Слишком кисло: капни Щёлочь из Колб", ["Щёлочь", "Колбы"]],
+      ["Слишком много щёлочи: капни Кислоту из Колб", ["Кислота", "Колбы"]],
+      ["Мало кислорода: Встряхни каплю в Стихиях", ["Встряхнуть", "Стихии"]],
+      ["В воде лекарство: разбавь Дождём в Стихиях", ["Дождь"]],
+      ["В воде яд: разбавь Дождём в Стихиях", ["Дождь"]],
+      ["Мало еды: нажми Покормить и веди по капле", ["Покормить"]],
+      ["Лихорадка: дай «От жара» из Аптечки", ["От жара", "Аптечка"]],
+      ["Кровь закисла: дай «От жара» или Фильтр крови", ["От жара", "Фильтр крови"]],
+      ["Шторм защиты: дай Успокоитель из Аптечки", ["Успокоитель", "Аптечка"]],
+      ["Мало кислорода: поставь Капельницу из Процедур", ["Капельница", "Процедуры"]],
+      ["Мало красных клеток: Переливание в Биотехе", ["Переливание", "Биотех"]],
+      ["В крови токсины: проведи Фильтром крови", ["Фильтр крови"]],
+    ];
+    for (const say of Object.values(SAY)) for (const [text, tools] of advice) for (const tool of tools) assert.ok(say(text).includes(say(tool)), `${say(text)} · ${say(tool)}`);
+  });
   it("says how many pieces of a part are left as one sentence", () => {
     assert.equal(SAY.en("Осталась 1 из 4 — клетка быстро устаёт"), "1 of 4 left: the cell tires quickly");
     assert.equal(SAY.de("Осталось 2 из 3 — энергии вырабатывается меньше").startsWith("2 von 3 übrig: "), true);
@@ -176,7 +197,7 @@ describe("the choice of the language", () => {
 
 describe("screens in English and German", async () => {
   after(() => showLang("ru"));
-  const [{ DropletApp }, choice, help, tour, section, about, legal, atlas, easyAtlas, card, inspector, easyCard, scenarios, blood, dock, settings, sci] = await Promise.all([
+  const [{ DropletApp }, choice, help, tour, section, about, legal, atlas, easyAtlas, card, inspector, easyCard, scenarios, blood, dock, settings, sci, pulse] = await Promise.all([
     import("../components/droplet-app.tsx"),
     import("../components/easy/world-choice.tsx"),
     import("../components/hud/shortcuts-modal.tsx"),
@@ -194,6 +215,7 @@ describe("screens in English and German", async () => {
     import("../components/easy/easy-dock.tsx"),
     import("../components/hud/settings-panel.tsx"),
     import("../components/science-context.ts"),
+    import("../components/easy/drop-pulse.tsx"),
   ]);
   const { makeBenchWorld, makeBloodBenchWorld } = await import("../view3d/bench.ts");
   const { readCellDetails } = await import("../ui/inspect.ts");
@@ -201,6 +223,8 @@ describe("screens in English and German", async () => {
   const { cutState, cutText, mendText, piecesOf } = await import("../ui/surgery.ts");
   const { PART_IDS: parts } = await import("../ui/xray-parts.ts");
   const no = () => {};
+  /** Every scale out of its green zone, with a line of advice. */
+  const worstFactors = (w: World) => readFactors(w).map((f) => ({ ...f, side: 1 as const, severity: 1, word: "много", fix: "Слишком солёно: добавь Дождь в Стихиях" }));
   const water = makeBenchWorld();
   const plasma = makeBloodBenchWorld();
   const kinds = new Map(water.orgs.filter((o) => !o.dead).map((o) => [readCellDetails(water, o.id)?.roleLabel ?? "", o.id]));
@@ -224,6 +248,8 @@ describe("screens in English and German", async () => {
     ["blood", blood.BloodPanel, { world: plasma, onScenario: no, onChanged: no }],
     ["substances blood", blood.BloodSubstances, { world: plasma, onChanged: no, onClose: no }],
     ["summary", easyCard.DropSummary, { snap: water.snapshot() }],
+    ["pulse water", pulse.PulseCard, { factors: worstFactors(water), onClose: no }],
+    ["pulse blood", pulse.PulseCard, { factors: worstFactors(plasma), onClose: no }],
     ["settings", settings.SettingsPanel, { easy: false, science: true, onScience: no, soundOn: true, onToggleSound: no, meterOn: true, onToggleMeter: no, detailOn: true, onToggleDetail: no, snap: water.snapshot(), onSetPerfMode: no }],
     ...["weather", "flasks", "toys", "residents", "peek"].map((fan): [string, ComponentType<never>, object] => [`dock ${fan}`, dock.WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no }]),
     ...["diseases", "drugs", "biotech", "procedures", "peek"].map((fan): [string, ComponentType<never>, object] => [`dock blood ${fan}`, dock.BloodDock, { ...shared, fan, onFresh: no }]),

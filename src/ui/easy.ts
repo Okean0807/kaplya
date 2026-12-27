@@ -5,6 +5,7 @@ import { OXIDATIVE_LETHAL_DAMAGE } from "../sim/chemistry/phase17.ts";
 import type { SimSpeed } from "../sim/world/shared.ts";
 import type { BloodLook } from "./blood-look.ts";
 import { conditionOf, energyShare, STARVING } from "./cell-condition.ts";
+import { type Sky, sleepReason } from "./drop-env.ts";
 import type { CellDetails } from "./inspect.ts";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
@@ -63,12 +64,12 @@ const level = (share: number, words: readonly [string, string, string], low: num
   return { share: s, word: s < low ? words[0] : s < 0.6 ? words[1] : words[2], low: s < low };
 };
 
-function waterMood(d: CellDetails): { face: Face; text: string } {
+function waterMood(d: CellDetails, sky?: Sky): { face: Face; text: string } {
   switch (conditionOf(d)) {
     case "infected":
       return { face: "sick", text: "Внутри вирус" };
     case "resting":
-      return { face: "sleepy", text: "Спит и ждёт лучших времён" };
+      return { face: "sleepy", text: sleepReason(d, sky) };
     case "damaged":
       return { face: "sick", text: "Сильно ранена" };
     case "poisoned":
@@ -87,6 +88,9 @@ function waterMood(d: CellDetails): { face: Face; text: string } {
       if (worst > 0 && worst === s.ph) return { face: "sad", text: d.medium.pH < 7 ? "Щиплет от кислоты" : "Щиплет от щёлочи" };
       if (worst > 0 && worst === s.heat) return { face: "sad", text: d.medium.temperatureC < 20 ? "Мёрзнет" : "Ей жарко" };
       if (worst > 0 && worst === s.nutrient) return { face: "sad", text: "Не хватает еды" };
+      if (worst > 0 && worst === s.hypoxia) return { face: "sad", text: "Тяжело дышать" };
+      if (worst > 0 && worst === s.osmotic) return { face: "sad", text: "Щиплет от соли" };
+      if (worst > 0 && worst === s.toxin) return { face: "sad", text: "Подташнивает от яда" };
       return { face: "sad", text: "Беспокоится" };
     }
     case "ready":
@@ -120,8 +124,8 @@ function bloodMood(b: BloodLook): { face: Face; text: string } {
   return { face: "calm", text: "Сторожит каплю" };
 }
 
-/** Three bubbles instead of a table: health, strength and mood of one cell. */
-export function easyCell(d: CellDetails, blood: BloodLook | null): EasyCell {
+/** Three bubbles instead of a table: health, strength and mood of one cell. `sky`: weather and salt of the whole drop. */
+export function easyCell(d: CellDetails, blood: BloodLook | null, sky?: Sky): EasyCell {
   let health = 1 - d.physiology.damage / OXIDATIVE_LETHAL_DAMAGE;
   if (d.infection && !d.infection.lysogenic) health = Math.min(health, 0.45);
   if (blood) {
@@ -132,6 +136,6 @@ export function easyCell(d: CellDetails, blood: BloodLook | null): EasyCell {
   return {
     health: level(health, ["Плохое", "Так себе", "Крепкое"], 0.4),
     power: level(energyShare(d.energy), ["Мало", "Хватает", "Много"], blood ? 0.28 : STARVING),
-    mood: blood ? bloodMood(blood) : waterMood(d),
+    mood: blood ? bloodMood(blood) : waterMood(d, sky),
   };
 }

@@ -9,6 +9,7 @@
  * The suspended specks only show that the drop has depth; they stand for nothing in the model.
  */
 import * as THREE from "three";
+import { HAZE_SIDE, type EnvLook } from "../ui/drop-env.ts";
 
 export type WaterUniforms = {
   uTime: { value: number };
@@ -24,6 +25,13 @@ export type WaterUniforms = {
   uNight: { value: number };
   uWarm: { value: number };
   uFrost: { value: number };
+  uSalt: { value: number };
+  uAcid: { value: number };
+  uBase: { value: number };
+  uDim: { value: number };
+  uHazy: { value: number };
+  /** Poison and storm over the plane of the drop, colour already multiplied by the opacity. */
+  uHaze: { value: THREE.DataTexture };
   uCaustic: { value: number };
   uGrid: { value: number };
   uLens: { value: number };
@@ -77,6 +85,30 @@ function webTexture(): THREE.DataTexture {
   return web;
 }
 
+function hazeTexture(): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8Array(HAZE_SIDE * HAZE_SIDE * 4), HAZE_SIDE, HAZE_SIDE);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+/** Acid, base, lack of oxygen and the haze of poison; null under the microscope, where the water has no mood. */
+export function showMedium(u: WaterUniforms, env: EnvLook | null) {
+  u.uAcid.value = env?.acid ?? 0;
+  u.uBase.value = env?.base ?? 0;
+  u.uDim.value = env?.dim ?? 0;
+  u.uHazy.value = env?.hazy ? 1 : 0;
+  const t = u.uHaze.value;
+  if (!env?.hazy || t.userData.stamp === env.stamp) return;
+  t.userData.stamp = env.stamp;
+  const to = t.image.data as Uint8Array;
+  for (let i = 0; i < to.length; i += 4) {
+    const a = env.haze[i + 3]! / 255;
+    for (let c = 0; c < 3; c++) to[i + c] = (env.haze[i + c]! / 255) ** 2.2 * a * 255;
+    to[i + 3] = a * 255;
+  }
+  t.needsUpdate = true;
+}
+
 export function createWaterUniforms(): WaterUniforms {
   return {
     uTime: { value: 0 },
@@ -90,6 +122,12 @@ export function createWaterUniforms(): WaterUniforms {
     uNight: { value: 0 },
     uWarm: { value: 0 },
     uFrost: { value: 0 },
+    uSalt: { value: 0 },
+    uAcid: { value: 0 },
+    uBase: { value: 0 },
+    uDim: { value: 0 },
+    uHazy: { value: 0 },
+    uHaze: { value: hazeTexture() },
     uCaustic: { value: 0 },
     uGrid: { value: 0 },
     uLens: { value: 0 },
@@ -125,6 +163,7 @@ const BODY_FRAG = /* glsl */ `
 uniform float uTime; uniform vec3 uLight; uniform float uPower; uniform float uCy; uniform float uH; uniform float uA;
 uniform float uPlasma; uniform float uNight; uniform float uWarm; uniform float uFrost; uniform float uCaustic; uniform float uGrid; uniform float uLens;
 uniform vec3 uInk; uniform vec3 uTint; uniform sampler2D uWeb;
+uniform float uAcid; uniform float uBase; uniform float uDim; uniform float uHazy; uniform sampler2D uHaze;
 varying vec3 vWorld;
 ${GRID}
 void main() {
@@ -150,6 +189,13 @@ void main() {
   col = mix(col, vec3(0.006, 0.018, 0.085) + lit * 0.14, uNight * 0.75);
   col += vec3(0.13, 0.062, 0.006) * uWarm * (0.35 + 0.65 * pool);
   col = mix(col, col + vec3(0.03, 0.075, 0.11), uFrost * 0.6);
+  col = mix(col, mix(vec3(0.58, 0.6, 0.01), vec3(0.42, 0.16, 0.01), uPlasma), uAcid * 0.4);
+  col = mix(col, vec3(0.16, 0.1, 0.46), uBase * 0.45);
+  col *= 1.0 - uDim * 0.5;
+  if (uHazy > 0.5) {
+    vec4 haze = texture2D(uHaze, hit.xz / uA * 0.5 + 0.5);
+    col = col * (1.0 - haze.a) + haze.rgb * 0.75;
+  }
   if (uCaustic > 0.0) {
     // two copies of the tile slide over each other: where both are bright, a sun spot dances
     vec2 p = (hit.xz - uLight.xz * 0.3) * 0.34;
@@ -165,7 +211,7 @@ void main() {
 }`;
 
 const SHELL_FRAG = /* glsl */ `
-uniform float uTime; uniform float uCy; uniform float uH; uniform float uSteep; uniform float uPlasma; uniform float uNight; uniform float uWarm; uniform float uFrost; uniform float uRim;
+uniform float uTime; uniform float uCy; uniform float uH; uniform float uSteep; uniform float uPlasma; uniform float uNight; uniform float uWarm; uniform float uFrost; uniform float uSalt; uniform float uRim;
 varying vec3 vWorld;
 float dice(float n) { return fract(sin(n * 91.7) * 4375.85); }
 /** Height of a needle of ice over the place \`x\` of the edge, 0..1. */
@@ -200,6 +246,7 @@ void main() {
   glow = mix(glow, vec3(0.3, 0.36, 1.0), uNight * 0.6);
   glow = mix(glow, vec3(1.0, 0.62, 0.16), uWarm * 0.85);
   glow = mix(glow, vec3(0.66, 0.9, 1.0), uFrost * 0.8);
+  glow = mix(glow, vec3(1.0, 0.98, 0.92), uSalt * 0.7);
   vec3 white = mix(vec3(0.94, 0.99, 1.0), vec3(1.0, 0.9, 0.87), uPlasma);
   float halo = clamp(fres * 0.6 + men * (0.5 + 0.35 * uWarm), 0.0, 1.0) * uRim;
   halo *= 1.0 - 0.45 * seam;

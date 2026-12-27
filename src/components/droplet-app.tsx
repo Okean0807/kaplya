@@ -154,6 +154,7 @@ import { saveTourRecord, shouldAutoStartTour } from "@/ui/tour";
 import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { Bubble } from "@/components/easy/bubble";
+import { DropPulse } from "@/components/easy/drop-pulse";
 import { EasyAtlas } from "@/components/easy/easy-atlas";
 import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/easy-dock";
 import { EasyCellCard } from "@/components/easy/easy-cell-card";
@@ -2137,12 +2138,13 @@ function DropletMain() {
           {!xrayOn && hudMenu === null ? (
             <div
               ref={pillRef}
-              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : "absolute inset-x-0 top-1.5"} ${detailOn && !microscopeOn ? "max-sm:pr-14" : ""}`}
+              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : "absolute inset-x-0 top-1.5"} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
             >
               {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} /> : null}
               {fan !== null && wholeButton ? <div className="mr-1 self-end sm:absolute sm:right-3 sm:top-0.5 sm:mr-0">{wholeButton}</div> : null}
             </div>
           ) : null}
+          {easy && !xrayOn && !microscopeOn && hudMenu === null ? <DropPulse getWorld={getWorld} busy={fan !== null} onOpen={() => setFan(null)} /> : null}
           {xrayOn && xrayTitle ? (
             <div ref={xrayBarRef} className="px-1.5 pt-1.5 sm:px-3">
               <EasyXrayBar {...xrayTitle} onNext={nextInXray} onStep={stepXray} onClose={closeXray} />
@@ -2829,7 +2831,7 @@ function DropletMain() {
               <EasyCellCard
                 key={cellDetails.id}
                 name={kind === "blood" ? (bloodLineageName(worldRef.current, cellDetails.lineageId, false) ?? cellDetails.name) : cellDetails.name}
-                cell={easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id))}
+                cell={easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id), worldRef.current)}
                 dials={worldRef.current.cellDials(cellDetails.id)}
                 follow={follow}
                 noClone={cloneBar(cellDetails.lost, worldRef.current.living() >= worldRef.current.birthCap)}

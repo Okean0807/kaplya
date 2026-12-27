@@ -97,6 +97,12 @@ async function visit(lang, size, m) {
     if (m.world === "blood") await page.evaluate(() => document.querySelectorAll(".kaplya-switch-item")[1].click());
     await page.waitForTimeout(1500);
     await check("drop");
+    const pulse = page.locator("[data-pulse]");
+    if (await pulse.count()) {
+      await pulse.evaluate((b) => b.click());
+      await check("pulse");
+      await pulse.evaluate((b) => b.click());
+    }
     // every section of the bar below, one after the other
     const dock = page.locator("nav button");
     const n = Math.min(await dock.count(), 6);
