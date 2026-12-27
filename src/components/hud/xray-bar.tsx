@@ -121,7 +121,7 @@ export function XrayBar({
             disabled={g !== "cell" && counts[g] === 0}
             title={g === "cell" ? "Открыть клетку" : counts[g] === 0 ? "Сейчас в капле таких нет" : "Открыть ближайший объект"}
             onClick={() => onPick(g)}
-            className={`h-10 flex-1 whitespace-nowrap rounded-xl px-2 text-xs lg:h-8 ${active === g ? "bg-line font-medium text-mist ring-1 ring-biolume/70" : "text-muted hover:text-mist"} disabled:opacity-40`}
+            className={`h-10 flex-1 whitespace-nowrap rounded-xl px-1.5 text-xs lg:h-8 ${active === g ? "bg-line font-medium text-mist ring-1 ring-biolume/70" : "text-muted hover:text-mist"} disabled:opacity-40`}
           >
             {GROUP_NAME[g]}
             {g === "cell" ? null : <span className="ml-1 tabular-nums text-muted">{counts[g]}</span>}

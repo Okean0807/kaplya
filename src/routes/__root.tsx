@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
+import { EARLY_SCRIPT } from "@/i18n/lang";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 // title and description stand in one place with the share card: scripts/grok-pwa-shared.mjs reads the same file
 import site from "@/lib/og/site.json";
@@ -28,6 +29,7 @@ export const Route = createRootRoute({
     <html lang="ru" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script dangerouslySetInnerHTML={{ __html: EARLY_SCRIPT }} />
       </head>
       <body>
         <PreviewHostBridge />

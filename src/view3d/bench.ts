@@ -3,6 +3,7 @@
  * with the default effects, and the frame times are summarised. It never touches the user's save: it makes its own
  * `World`, never calls `restore()` or `persist()`, and the page that runs it does not mount the normal app.
  */
+import { tr } from "../i18n/lang.ts";
 import { LEVEL_NAME } from "../ui/level-name.ts";
 import { commas, num } from "../ui/num.ts";
 import { addLymph, releaseVirus } from "../sim/blood/adaptive.ts";
@@ -191,5 +192,5 @@ export function formatBench(r: BenchResult): string {
     lines.push(`${LEVEL_NAME[row.level]} | ${row.cells} | ${num(row.fpsAvg, 1)} | ${num(row.fps5, 1)} | ${num(row.stepMs, 1)} | ${num(row.drawMs, 1)} | ${row.pauses} | ${row.drawCalls} | ${row.triangles}`);
   }
   lines.push(`UA: ${r.userAgent}`);
-  return lines.join("\n");
+  return lines.map(tr).join("\n");
 }

@@ -1,3 +1,4 @@
+import { tr } from "../i18n/lang.ts";
 import { num } from "./num.ts";
 import type { DropletGeometry } from "../sim/physics/droplet.ts";
 import type { Snapshot } from "../sim/world/shared.ts";
@@ -60,6 +61,9 @@ export type CardCanvasContext = {
   stroke(): void;
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
 };
+
+/** A line of the card in the language of the screen, ready for the SVG. */
+const say = (text: string): string => escapeXml(tr(text));
 
 export function escapeXml(text: string): string {
   return text
@@ -195,16 +199,16 @@ export function renderExperimentCardSvg(card: ExperimentCardData): string {
       const y = startY + row * (tileH + gapY);
       return [
         `<rect x="${x}" y="${y}" width="${tileW}" height="${tileH}" rx="14" fill="#101c28" stroke="#24425b" stroke-width="1.5"/>`,
-        `<text x="${x + 16}" y="${y + 28}" fill="#76d8e8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="0.06em">${escapeXml(tile.label)}</text>`,
-        `<text x="${x + 16}" y="${y + 62}" fill="#e6f6ff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="700">${escapeXml(tile.value)}</text>`,
-        `<text x="${x + 16}" y="${y + 90}" fill="#8aa8bf" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">${escapeXml(tile.note)}</text>`,
+        `<text x="${x + 16}" y="${y + 28}" fill="#76d8e8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="0.06em">${say(tile.label)}</text>`,
+        `<text x="${x + 16}" y="${y + 62}" fill="#e6f6ff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="700">${say(tile.value)}</text>`,
+        `<text x="${x + 16}" y="${y + 90}" fill="#8aa8bf" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">${say(tile.note)}</text>`,
       ].join("");
     })
     .join("");
 
   const scenarioBanner = card.scenarioSummary
     ? `<rect x="42" y="122" width="876" height="36" rx="10" fill="#122737" stroke="#3ec8d8" stroke-width="1"/>` +
-      `<text x="58" y="145" fill="#d7f4ff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600">${escapeXml(card.scenarioSummary)}</text>`
+      `<text x="58" y="145" fill="#d7f4ff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600">${say(card.scenarioSummary)}</text>`
     : "";
 
   const seedText =
@@ -222,15 +226,15 @@ export function renderExperimentCardSvg(card: ExperimentCardData): string {
     `</defs>`,
     `<rect width="${CARD_WIDTH}" height="${CARD_HEIGHT}" fill="url(#kaplya-bg)"/>`,
     `<rect x="18" y="18" width="${CARD_WIDTH - 36}" height="${CARD_HEIGHT - 36}" rx="20" fill="none" stroke="#24425b" stroke-width="1.5"/>`,
-    `<text x="42" y="56" fill="#76d8e8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" letter-spacing="0.08em">${escapeXml(`KAPLYA · ${card.kindLabel.toUpperCase()}`)}</text>`,
-    `<text x="42" y="96" fill="#f0fbff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="32" font-weight="700">${escapeXml(card.title)}</text>`,
+    `<text x="42" y="56" fill="#76d8e8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" letter-spacing="0.08em">${say(`KAPLYA · ${tr(card.kindLabel).toUpperCase()}`)}</text>`,
+    `<text x="42" y="96" fill="#f0fbff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="32" font-weight="700">${say(card.title)}</text>`,
     `<rect x="706" y="40" width="212" height="34" rx="17" fill="#11293a" stroke="#3ec8d8" stroke-width="1"/>`,
-    `<text x="812" y="62" text-anchor="middle" fill="#a7eef7" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">${escapeXml(`СТАТУС: ${card.modelStatus}`)}</text>`,
+    `<text x="812" y="62" text-anchor="middle" fill="#a7eef7" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">${say(`СТАТУС: ${card.modelStatus}`)}</text>`,
     scenarioBanner,
     tileSvg,
     `<line x1="42" y1="454" x2="${CARD_WIDTH - 42}" y2="454" stroke="#20384e" stroke-width="1"/>`,
-    `<text x="42" y="482" fill="#9eb9ce" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">${escapeXml(`Движок: ${card.engine} v${card.engineVersion} · Базовые линии: SCIENCE_FINGERPRINT ${card.fingerprint} · VERDICT ${card.verdict}`)}</text>`,
-    `<text x="42" y="506" fill="#7896ad" font-family="ui-monospace, monospace" font-size="12">${escapeXml(`${seedText} · код: ${fmtCompactCode(card.shareCode)}`)}</text>`,
+    `<text x="42" y="482" fill="#9eb9ce" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13">${say(`Движок: ${card.engine} v${card.engineVersion} · Базовые линии: SCIENCE_FINGERPRINT ${card.fingerprint} · VERDICT ${card.verdict}`)}</text>`,
+    `<text x="42" y="506" fill="#7896ad" font-family="ui-monospace, monospace" font-size="12">${say(`${seedText} · код: ${fmtCompactCode(card.shareCode)}`)}</text>`,
     `</svg>`,
   ].join("");
 }
@@ -250,11 +254,11 @@ export function renderExperimentCardToCanvas(
   ctx.textAlign = "left";
   ctx.fillStyle = "#76d8e8";
   ctx.font = "600 13px system-ui, sans-serif";
-  ctx.fillText(`KAPLYA · ${card.kindLabel.toUpperCase()}`, 42, 56);
+  ctx.fillText(tr(`KAPLYA · ${tr(card.kindLabel).toUpperCase()}`), 42, 56);
 
   ctx.fillStyle = "#f0fbff";
   ctx.font = "700 32px system-ui, sans-serif";
-  ctx.fillText(card.title, 42, 96, 640);
+  ctx.fillText(tr(card.title), 42, 96, 640);
 
   ctx.fillStyle = "#11293a";
   ctx.fillRect(706, 40, 212, 34);
@@ -264,7 +268,7 @@ export function renderExperimentCardToCanvas(
   ctx.textAlign = "center";
   ctx.fillStyle = "#a7eef7";
   ctx.font = "600 12px system-ui, sans-serif";
-  ctx.fillText(`СТАТУС: ${card.modelStatus}`, 812, 62);
+  ctx.fillText(tr(`СТАТУС: ${card.modelStatus}`), 812, 62);
   ctx.textAlign = "left";
 
   if (card.scenarioSummary) {
@@ -275,7 +279,7 @@ export function renderExperimentCardToCanvas(
     ctx.strokeRect(42, 122, 876, 36);
     ctx.fillStyle = "#d7f4ff";
     ctx.font = "600 14px system-ui, sans-serif";
-    ctx.fillText(card.scenarioSummary, 58, 145, 844);
+    ctx.fillText(tr(card.scenarioSummary), 58, 145, 844);
   }
 
   const tiles = buildTiles(card);
@@ -301,15 +305,15 @@ export function renderExperimentCardToCanvas(
 
     ctx.fillStyle = "#76d8e8";
     ctx.font = "600 11px system-ui, sans-serif";
-    ctx.fillText(tile.label, x + 16, y + 28, tileW - 32);
+    ctx.fillText(tr(tile.label), x + 16, y + 28, tileW - 32);
 
     ctx.fillStyle = "#e6f6ff";
     ctx.font = "700 20px system-ui, sans-serif";
-    ctx.fillText(tile.value, x + 16, y + 62, tileW - 32);
+    ctx.fillText(tr(tile.value), x + 16, y + 62, tileW - 32);
 
     ctx.fillStyle = "#8aa8bf";
     ctx.font = "400 12px system-ui, sans-serif";
-    ctx.fillText(tile.note, x + 16, y + 90, tileW - 32);
+    ctx.fillText(tr(tile.note), x + 16, y + 90, tileW - 32);
   });
 
   ctx.beginPath();
@@ -327,7 +331,7 @@ export function renderExperimentCardToCanvas(
   ctx.fillStyle = "#9eb9ce";
   ctx.font = "400 13px system-ui, sans-serif";
   ctx.fillText(
-    `Движок: ${card.engine} v${card.engineVersion} · Базовые линии: SCIENCE_FINGERPRINT ${card.fingerprint} · VERDICT ${card.verdict}`,
+    tr(`Движок: ${card.engine} v${card.engineVersion} · Базовые линии: SCIENCE_FINGERPRINT ${card.fingerprint} · VERDICT ${card.verdict}`),
     42,
     482,
     CARD_WIDTH - 84,
@@ -335,7 +339,7 @@ export function renderExperimentCardToCanvas(
 
   ctx.fillStyle = "#7896ad";
   ctx.font = "400 12px monospace";
-  ctx.fillText(`${seedText} · код: ${fmtCompactCode(card.shareCode)}`, 42, 506, CARD_WIDTH - 84);
+  ctx.fillText(tr(`${seedText} · код: ${fmtCompactCode(card.shareCode)}`), 42, 506, CARD_WIDTH - 84);
 }
 
 export function formatExperimentReport(card: ExperimentCardData): string {
@@ -357,5 +361,5 @@ export function formatExperimentReport(card: ExperimentCardData): string {
     `Базовые линии: SCIENCE_FINGERPRINT=${card.fingerprint}, VERDICT_BASELINE=${card.verdict}, статус модели: ${card.modelStatus}`,
   );
   lines.push(`Код конфигурации: ${card.shareCode}`);
-  return lines.join("\n");
+  return lines.map(tr).join("\n");
 }

@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { useLang } from "@/i18n/use-lang";
 import { leaves, LEGAL_DOCUMENTS, type Block, type LegalId, type Line } from "@/legal/documents";
 
 function Words({ line }: { line: Line }) {
@@ -44,15 +45,25 @@ function Part({ block }: { block: Block }) {
 /** Impressum or Datenschutz without its title: the window and the page have titles of their own. */
 export function LegalText({ id }: { id: LegalId }) {
   const doc = LEGAL_DOCUMENTS[id];
+  const lang = useLang();
   return (
     <div lang="de" className="text-[15px] leading-relaxed">
       <p className="text-sm text-muted">{doc.subtitle}</p>
-      <p lang="ru" className="mt-3 rounded-xl bg-black/25 px-3 py-2.5 text-sm">
-        {doc.russian}
-      </p>
+      {lang === "de" ? null : (
+        <p lang={lang} className="mt-3 rounded-xl bg-black/25 px-3 py-2.5 text-sm">
+          {lang === "ru" ? doc.russian : doc.english}
+        </p>
+      )}
       {doc.sections.map((s) => (
         <section key={s.title} className="mt-5 flex flex-col gap-2">
-          <h3 className="text-base font-semibold text-white">{s.title}</h3>
+          <h3 className="text-base font-semibold text-white">
+            {s.title}
+            {lang === "de" ? null : (
+              <span lang={lang} className="block text-sm font-normal text-biolume">
+                {s[lang]}
+              </span>
+            )}
+          </h3>
           {s.blocks.map((b, i) => (
             <Part key={i} block={b} />
           ))}

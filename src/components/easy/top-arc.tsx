@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
+import { LangSwitch } from "@/components/lang-switch";
 import type { SimSpeed, Snapshot } from "@/sim/world";
 import { EASY_SPEEDS, type UiMode, type WorldKind } from "@/ui/easy";
 
@@ -73,6 +74,10 @@ export function TopArc({
         </div>
         <div className="flex items-center gap-1 max-lg:contents">
           <ModeSwitch mode="easy" onMode={onMode} />
+          {/* on a phone the language is behind «?» and on the start screen */}
+          <span className="max-xl:hidden">
+            <LangSwitch small />
+          </span>
           <span className="max-[359px]:hidden">
             <Bubble size="sm" tone="#24515f" icon="worlds" label="Сменить мир" onClick={onWorlds} />
           </span>

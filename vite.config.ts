@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
@@ -159,7 +160,11 @@ export default defineConfig(({ command, isPreview }) => ({
     port: 8081,
     strictPort: true,
   },
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    // the entry files of the framework are compiled with the runtime of the app too, but know no paths of tsconfig.json
+    alias: [{ find: /^@\/i18n\/(jsx(?:-dev)?-runtime)$/, replacement: fileURLToPath(new URL("./src/i18n/", import.meta.url)) + "$1.ts" }],
+  },
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     pgliteBootstrapPlugin(),
@@ -182,6 +187,7 @@ export default defineConfig(({ command, isPreview }) => ({
           }),
         ]
       : []),
-    viteReact(),
+    // the runtime translates the words of host elements: src/i18n/jsx-runtime.ts
+    viteReact({ jsxImportSource: "@/i18n" }),
   ],
 }));

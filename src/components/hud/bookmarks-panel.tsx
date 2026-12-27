@@ -69,7 +69,7 @@ export function BookmarksPanel({
               className="flex items-center gap-1.5 rounded-xl bg-ink/45 py-1 pl-2.5 pr-1 text-xs"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-mist">{plain(b.label)}</p>
+                <p className="line-clamp-2 break-words text-mist">{plain(b.label)}</p>
                 <p className="truncate tabular-nums text-[11px] text-muted">
                   {formatSimTime(b.time).label} · {b.alive} кл. · {volumeName(b.volumeUl, science)}
                 </p>
