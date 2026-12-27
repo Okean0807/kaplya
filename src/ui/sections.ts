@@ -63,8 +63,11 @@ export function entryIsOpen(entry: SectionEntry, drawer: string | null, envTab: 
   return entry.drawer != null && entry.drawer === drawer && (entry.envTab === undefined || entry.envTab === envTab);
 }
 
+/** Panels that only a drop of water has: its size and substrate, and the lab. */
+const WATER_PANELS: readonly string[] = ["size", "lab"];
+
 /** The tools in hand (food, light, poison, sowing) do nothing in plasma, so they are not offered there. */
-export const entriesOf = (section: Section, blood: boolean): readonly SectionEntry[] => (blood ? section.entries.filter((e) => !e.tool) : section.entries);
+export const entriesOf = (section: Section, blood: boolean): readonly SectionEntry[] => (blood ? section.entries.filter((e) => !e.tool && !WATER_PANELS.includes(e.id)).map((e) => (e.id === "medium" ? { ...e, label: "Состав крови" } : e)) : section.entries);
 
 /** Section of the open panel. */
 export function sectionOfDrawer(drawer: string | null, envTab: string): Section | undefined {

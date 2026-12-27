@@ -38,7 +38,8 @@ export function ToolDock({
   return (
     <div className="flex min-w-0 max-w-full flex-col items-center gap-1.5">
       {tool === "seed" ? (
-        <div className="kaplya-hud-surface pointer-events-auto flex min-w-0 max-w-full gap-1.5 overflow-x-auto rounded-2xl p-1.5">
+        <div className="kaplya-hud-surface pointer-events-auto min-w-0 max-w-full rounded-2xl p-1.5">
+          <div className="kaplya-more flex gap-1.5 overflow-x-auto">
           {PRESET_LIST.map((item) => (
             <button
               key={item.id}
@@ -52,6 +53,7 @@ export function ToolDock({
               {item.label}
             </button>
           ))}
+          </div>
         </div>
       ) : null}
       {tool !== "watch" && activeDrawer !== "reagents" ? (

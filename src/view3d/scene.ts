@@ -30,9 +30,10 @@ import { DropletMesh } from "./droplet.ts";
 import { FieldSlice } from "./fields.ts";
 import { Capture } from "./capture.ts";
 import { Glide } from "./glide.ts";
+import { keepInCap } from "./edge.ts";
 import { PoseBuffer } from "./interp.ts";
 import { effectActive, effectAvailable, EFFECTS, loadSettings, saveSettings, TRACERS, VOLUME_STEPS, type CellScale, type EffectId, type Settings } from "./effects.ts";
-import { isMode, MODES, type MicroscopeMode } from "./microscope.ts";
+import { isMode, MODES, opticsOf, type MicroscopeMode } from "./microscope.ts";
 import { createTracers, stepTracers } from "./tracers.ts";
 import { TracerLayer } from "./tracers-layer.ts";
 import type { LensFx } from "./fx/lens.ts";
@@ -366,7 +367,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   };
 
   const applyMode = () => {
-    const m = MODES[mode];
+    const m = opticsOf(mode, world.blood !== null);
     renderer.toneMappingExposure = m.exposure;
     canvas.style.filter = m.filter === "none" ? "" : m.filter;
     skyKey = "";
@@ -739,6 +740,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       orgFrame.y[i] = shownAt.y;
       orgFrame.z[i] = shownAt.z;
     }
+    keepInCap(world, orgFrame, settings.cellScale);
     rig.keepFramed(reach(), width / height, freeShare());
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);
@@ -750,7 +752,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     }
     const dose = hover ? (opts.getDosePreview?.() ?? null) : null;
     dosePreview.update(dose, dose && hover ? worldFromRay(hover.x, hover.y) : null, t);
-    const md = MODES[mode];
+    const md = opticsOf(mode, world.blood !== null);
 
     lamp.position.set(lightFrame.x, lightFrame.y, lightFrame.z);
     glow.position.copy(lamp.position);

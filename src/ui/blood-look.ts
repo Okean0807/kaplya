@@ -201,7 +201,7 @@ export function bloodRows(l: BloodLook, science: boolean): BloodRow[] {
     rows.push({ id: "damage", label: word(["Повреждения от яда", "Разрывы ДНК"]), value: percent(l.damage), bad: l.damage > 0.3 });
     if (l.stem) rows.push({ id: "stem", label: word(["Медленная «корневая»", "Стволовой бласт"]), value: word(["да", "да"]) });
   }
-  rows.push({ id: "sour", label: word(["Вода вокруг", "pH вокруг"]), value: science ? num(l.pH, 2) : l.acid > 0.05 ? "кислая" : "обычная", bad: l.acid > 0.05 });
+  rows.push({ id: "sour", label: word(["Кровь вокруг", "pH вокруг"]), value: science ? num(l.pH, 2) : l.acid > 0.05 ? "кислая" : "обычная", bad: l.acid > 0.05 });
   if (l.swelling > 0.1) rows.push({ id: "swell", label: word(["Набухает", "Осмотический урон"]), value: percent(l.swelling), bad: true });
   return rows;
 }
