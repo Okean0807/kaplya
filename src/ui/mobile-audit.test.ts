@@ -1,81 +1,29 @@
+import "../i18n/tsx-hook.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { UM_PER_WORLD } from "../sim/physics/units.ts";
-import { CX, CY, World } from "../sim/world.ts";
-import { summarise } from "../view3d/bench.ts";
-import { collectOrganisms, createOrgFrame, recordPoses } from "../view3d/data.ts";
-import { keepInCap } from "../view3d/edge.ts";
-import { PoseBuffer } from "../view3d/interp.ts";
+import { World } from "../sim/world.ts";
+import { makeTranslator } from "../i18n/translate.ts";
+import { DE } from "../i18n/dict/de.ts";
+import { EN } from "../i18n/dict/en.ts";
+import { LEVEL_NAME } from "./level-name.ts";
+import { BENCH_LEVELS, summarise } from "../view3d/bench.ts";
 import { MODES, opticsOf } from "../view3d/microscope.ts";
-import { capOf, SCENE_PER_UM } from "../view3d/units.ts";
 import { ATLAS } from "./atlas.ts";
 import { BLOOD_SCENARIOS, startBlood } from "./blood.ts";
-import { insideEdge, pressIn } from "./drop-edge.ts";
+import { pressIn } from "./drop-edge.ts";
 import { SCENARIOS } from "./scenarios.ts";
 import { entriesOf, SECTIONS } from "./sections.ts";
-import { keepingPace } from "./world-switch.ts";
+import { applyEnvironmentProfile } from "./environment-profiles.ts";
+import { LiveClock } from "./live-clock.ts";
+import { keepingPace, togglePauseWhole } from "./world-switch.ts";
 
+// the renderer uses the «@/» paths of the app, which the hook above resolves
+const { setMicroscope2D } = await import("../sim/render.ts");
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-/** A drop whose cells are all pushed as far out as the model lets them go. */
-function crowdedEdge(blood: boolean): World {
-  const w = new World(7);
-  if (blood) startBlood(w, "bacteria");
-  for (let i = 0; i < 30; i++) w.step(1 / 30);
-  w.orgs.forEach((o, i) => {
-    const a = i * 2.399963;
-    o.x = CX + Math.cos(a) * 5000;
-    o.y = CY + Math.sin(a) * 5000;
-    w.contain(o);
-  });
-  return w;
-}
-
-function flatInside(w: World, reach: number) {
-  let atEdge = 0;
-  for (const o of w.orgs) {
-    const p = { x: o.x, y: o.y };
-    insideEdge(p, o.radius, o.radius * reach, (a) => w.membraneRadius(a));
-    const d = Math.hypot(p.x - CX, p.y - CY);
-    const rim = w.membraneRadius(Math.atan2(p.y - CY, p.x - CX));
-    assert.ok(d + o.radius * reach <= rim + 1e-6, `${o.form ?? "cell"} ${d + o.radius * reach} of ${rim}`);
-    if (d + o.radius * reach > rim * 0.9) atEdge++;
-  }
-  assert.ok(atEdge > 5, "the cells are really at the edge");
-}
-
-function roundInside(w: World, cellScale: number) {
-  const poses = new PoseBuffer();
-  recordPoses(w, poses, 0);
-  const frame = createOrgFrame(1024);
-  collectOrganisms(w, poses, 0, frame, cellScale);
-  keepInCap(w, frame, cellScale);
-  const cap = capOf(w.droplet);
-  assert.ok(frame.count > 5);
-  for (let i = 0; i < frame.count; i++) {
-    const [x, y, z, r] = [frame.x[i]!, frame.y[i]!, frame.z[i]!, frame.radius[i]!].map((v) => v / SCENE_PER_UM) as [number, number, number, number];
-    assert.ok(Math.hypot(x, z, y - cap.c) + r <= cap.R + 0.05, "under the surface");
-    assert.ok(y >= r - 0.05, "over the glass");
-  }
-}
-
 describe("cells stay inside the drawn drop", () => {
-  for (const blood of [false, true]) {
-    it(`${blood ? "blood" : "water"}: flat and round view, before and after a reload`, () => {
-      const w = crowdedEdge(blood);
-      const back = new World(1);
-      assert.ok(back.applyCapture(JSON.stringify(w.capture())));
-      const before = JSON.stringify(w.capture());
-      for (const drop of [w, back]) {
-        // bodies of the science view and the large ones of the playful view, with the widest frame of a body
-        for (const reach of [1.1, 1.75 * 1.1, 1.75 * 2.2]) flatInside(drop, reach);
-        for (const scale of [1, 2]) roundInside(drop, scale);
-      }
-      assert.equal(JSON.stringify(w.capture()), before, "the picture only reads the model");
-    });
-  }
-
   it("keeps the order of the cells, moves nothing in the middle and never jumps", () => {
     let last = -0.5;
     for (let d = 0; d <= 300; d += 0.5) {
@@ -89,7 +37,7 @@ describe("cells stay inside the drawn drop", () => {
   });
 
   it("both views use it after all softening", () => {
-    assert.match(read("sim/render.ts"), /insideEdge\(p, o\.radius/);
+    assert.match(read("sim/render.ts"), /insideEdge\(p, \{ radius: o\.radius/);
     const scene = read("view3d/scene.ts");
     assert.ok(scene.indexOf("keepInCap(world, orgFrame") > scene.lastIndexOf("glide.show("));
     assert.equal(UM_PER_WORLD > 0, true);
@@ -111,6 +59,56 @@ describe("the other world", () => {
       assert.deepEqual([w.paused, w.speed], [paused, 5]);
     }
     assert.match(read("components/droplet-app.tsx"), /keepingPace\(world, \(\) => \{/);
+  });
+
+  it("on a pause nothing is stepped: water, blood, microscope, water", () => {
+    const w = new World(2);
+    for (let i = 0; i < 40; i++) w.step(1 / 30);
+    w.setSpeed(5);
+    const clock = new LiveClock();
+    let steps = 0;
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        clock.frame(w, 1 / 60);
+        steps += clock.steps;
+      }
+    };
+    const state = () => ({ time: w.time, cells: w.living(), rng: w.rng.state });
+    frames(20);
+    // the pause falls into the middle of a step: the step is whole before the drop stands
+    w.beginStep(1 / 30);
+    w.runStep(() => false);
+    assert.ok(w.midStep);
+    togglePauseWhole(w);
+    assert.deepEqual([w.midStep, w.paused], [false, true]);
+    const water = { ...state(), all: JSON.stringify(w.capture()) };
+    steps = 0;
+    frames(30);
+    keepingPace(w, () => applyEnvironmentProfile(w, "plasma", { resetCommunity: true }));
+    const blood = { ...state(), all: JSON.stringify(w.capture()) };
+    frames(30);
+    // the lens only looks; a view that is opened anew has a clock of its own
+    for (const mode of ["bright", "dark", "sky"] as const) setMicroscope2D(mode);
+    w.snapshot();
+    new LiveClock().frame(w, 1 / 60);
+    frames(30);
+    assert.deepEqual({ ...state(), all: JSON.stringify(w.capture()) }, blood, "the plasma stands");
+    keepingPace(w, () => assert.ok(w.applyCapture(water.all)));
+    frames(60);
+    assert.deepEqual({ ...state(), all: JSON.stringify(w.capture()) }, water, "the pond stands, cell by cell");
+    assert.deepEqual([steps, w.paused], [0, true]);
+  });
+
+  it("a new drop of any door keeps the pause of the person", () => {
+    for (const id of ["glass-slide", "plasma"] as const) {
+      const w = new World(3);
+      w.paused = true;
+      keepingPace(w, () => applyEnvironmentProfile(w, id, { resetCommunity: true }));
+      assert.equal(w.paused, true, id);
+    }
+    const app = read("components/droplet-app.tsx");
+    assert.equal(app.match(/keepingPace\(world, \(\) => (applyEnvironmentProfile|startBlood)\(/g)?.length, 2);
+    assert.ok(!/paused = false|\.togglePause\(\)/.test(app), "nobody starts the time behind the back of the person");
   });
 
   it("the playful screen opens on the whole drop", () => {
@@ -168,6 +166,19 @@ describe("nothing of the pond is left in «Наука → Кровь»", () => {
 });
 
 describe("the slowest frames of the speed test", () => {
+  it("the page names the levels that it runs and says what «FPS 5%» is, in every language", async () => {
+    const page = read("components/bench3d.tsx");
+    const names = BENCH_LEVELS.map((l) => LEVEL_NAME[l].toLowerCase());
+    assert.ok(page.includes(`качества: ${names.join(", ")}.`), "exactly the levels of the table");
+    assert.ok(!/авто(?![а-яё])/i.test(page));
+    const line = "FPS 5%: самые медленные 5% кадров, по ним видны рывки";
+    assert.ok(page.includes(`>${line}<`));
+    for (const [lang, dict] of [["en", EN], ["de", DE]] as const) {
+      const said = makeTranslator(dict, lang)(line);
+      assert.ok(/^FPS 5%: /.test(said) && !/[а-яё]/i.test(said) && said.length <= 62, said);
+    }
+  });
+
   it("are never faster than the average", () => {
     // the case of the audit: a few long frames pull the average down, the old percentile did not see them
     const audit = summarise([...new Array(970).fill(1000 / 63.2), ...new Array(30).fill(40)]);

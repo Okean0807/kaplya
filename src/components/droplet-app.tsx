@@ -102,7 +102,7 @@ import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { startBlood, type BloodScenarioId } from "@/ui/blood";
-import { keepingPace } from "@/ui/world-switch";
+import { keepingPace, togglePauseWhole } from "@/ui/world-switch";
 import { EASY_BLOOD_PACE, livePace } from "@/ui/live-clock";
 import { bloodFamilies, bloodLineageName, readBloodLook } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
@@ -765,7 +765,7 @@ function DropletMain() {
         spaceDraggedRef.current = false;
         view3dRef.current?.setPanModifier({ space: false });
         if (!usedPan && !isEditable(e.target)) {
-          world.togglePause();
+          togglePauseWhole(world);
           syncWorldLocal(true);
         }
         return;
@@ -1743,12 +1743,12 @@ function DropletMain() {
     setFan(null);
     setActiveDrawer(null);
     const kept = keptRef.current[kind];
+    leaveLab();
     keepingPace(world, () => {
       if (!kept) {
         handleApplyProfile(kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
         return;
       }
-      leaveLab();
       keepWorld();
       stashRef.current = null;
       if (world.applyCapture(kept.raw)) {
@@ -1802,6 +1802,8 @@ function DropletMain() {
       runnerRef.current.tookPond = false;
       setLabNote("");
     }
+    // the lab steps a drop that stands: the pause of the person is the one the drop had before
+    if (stashRef.current && worldRef.current) worldRef.current.paused = (JSON.parse(stashRef.current) as { paused?: boolean }).paused === true;
   }
 
   function handleApplyProfile(
@@ -1813,7 +1815,8 @@ function DropletMain() {
     leaveLab();
     if ((world.blood !== null) !== (environmentProfileOf(profileId).blood === true)) keepWorld();
     stashRef.current = null;
-    const res = applyEnvironmentProfile(world, profileId, opts);
+    // another drop does not start the time of a person who has stopped it
+    const res = keepingPace(world, () => applyEnvironmentProfile(world, profileId, opts));
     setActiveProfileId(profileId);
     if (res.pondSubmode) setPondSubmode(res.pondSubmode);
 
@@ -1835,7 +1838,7 @@ function DropletMain() {
     leaveLab();
     if (!world.blood) keepWorld();
     stashRef.current = null;
-    startBlood(world, id);
+    keepingPace(world, () => startBlood(world, id));
     setActiveProfileId("plasma");
     sync(true);
   }
@@ -1846,8 +1849,8 @@ function DropletMain() {
     if (nextMode === "sandbox") {
       const raw = stashRef.current;
       if (raw) {
+        // the drop comes back with the pause it had before the lab took it
         pond.applyCapture(raw);
-        pond.paused = false;
         stashRef.current = null;
         runnerRef.current.tookPond = false;
         runnerRef.current.stop();
@@ -2018,7 +2021,7 @@ function DropletMain() {
             onWorld={chooseWorld}
             onMode={changeMode}
             onTogglePause={() => {
-              worldRef.current?.togglePause();
+              if (worldRef.current) togglePauseWhole(worldRef.current);
               sync();
             }}
             onSetSpeed={(speed) => {
@@ -2052,7 +2055,7 @@ function DropletMain() {
           menu={hudMenu}
           onMenu={setHudMenu}
           onTogglePause={() => {
-            worldRef.current?.togglePause();
+            if (worldRef.current) togglePauseWhole(worldRef.current);
             sync();
           }}
           onSetSpeed={(speed) => {
@@ -2658,10 +2661,7 @@ function DropletMain() {
                 onLabRestore={() => {
                   const raw = stashRef.current;
                   const pond = worldRef.current;
-                  if (pond && raw) {
-                    pond.applyCapture(raw);
-                    pond.paused = false;
-                  }
+                  if (pond && raw) pond.applyCapture(raw);
                   stashRef.current = null;
                   runnerRef.current.tookPond = false;
                   runnerRef.current.stop();

@@ -73,6 +73,12 @@ export class Motion {
     if (this.frame % 240 === 0) for (const [id, s] of states) if (s.seen !== this.frame) states.delete(id);
   }
 
+  /** How much longer than at rest the body `id` was in the last frame, as the shader draws it. */
+  stretchOf(id: number): number {
+    const s = this.states.get(id);
+    return s ? (1 + 0.26 * Math.max(0, s.lunge) + 0.05 * s.swim) * (1 + 0.5 * s.waist) : 1;
+  }
+
   get known(): number {
     return this.states.size;
   }

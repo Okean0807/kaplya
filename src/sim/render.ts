@@ -28,7 +28,8 @@ import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
 import { LiveClock } from "@/ui/live-clock";
 import { softSave } from "@/ui/soft-save";
 import { cellHand } from "@/ui/cell-hand";
-import { insideEdge } from "@/ui/drop-edge";
+import { FREE, insideEdge, type Placed } from "@/ui/drop-edge";
+import { reachOf } from "@/ui/body-reach";
 import { clampTarget, easeLens, wholeDrop } from "@/ui/lens-2d";
 import { paintLive, traceLive } from "@/ui/live-body";
 import { heldAt, HELD_SIZE, liveScenes, liveShare, paintScenes, type LiveCell, type Mood } from "@/ui/live-scenes";
@@ -79,7 +80,7 @@ const lens = {
 
 const order: Organism[] = [];
 const glide = new Glide();
-const shown = new Map<number, Shown>();
+const shown = new Map<number, Shown & Placed>();
 
 /** Shown place of a cell: the picture softens the sudden pushes of the model. */
 export const placeOf = (o: Organism): { x: number; y: number } => shown.get(o.id) ?? o;
@@ -91,7 +92,7 @@ function recordShown(world: World, dt: number, ahead: number, now: number) {
   for (const o of world.orgs) {
     if (o.dead) continue;
     let p = shown.get(o.id);
-    if (!p) shown.set(o.id, (p = { x: 0, y: 0, z: 0 }));
+    if (!p) shown.set(o.id, (p = { x: 0, y: 0, z: 0, free: FREE }));
     if (cellHand.id === o.id) {
       // the finger is the place: a softened move would lag behind it
       glide.forget(o.id);
@@ -102,14 +103,13 @@ function recordShown(world: World, dt: number, ahead: number, now: number) {
   if (!reduceMotion) partHalves(now);
   const rimAt = (a: number) => world.membraneRadius(a);
   const big = bodyScale();
-  // nothing is moved in the middle of the drop, so it costs nothing there
-  const calm = world.membraneRadius(0) * 0.25;
+  // a thin line keeps its thickness on the screen, so on a small drop it is wide against a cell
+  const line = Math.min(6, 2 / Math.max(1e-3, view.scale / view.dpr));
   for (const o of world.orgs) {
     const p = o.dead ? undefined : shown.get(o.id);
-    if (!p || Math.hypot(p.x - CX, p.y - CY) < calm) continue;
-    const [w, h] = extentOf(o, roleOf(o));
-    // the frame of a body is a little wider than its paint
-    insideEdge(p, o.radius, o.radius * big * Math.max(1.1, 0.88 * Math.max(w, h)), rimAt);
+    if (!p) continue;
+    const angle = o.angle + (liveScenes.moods.get(o.id)?.turn ?? 0);
+    insideEdge(p, { radius: o.radius, angle, reach: reachOf(o), rest: o.dormant, split: cellActs.ripe.get(o.id) }, big, line, rimAt);
   }
 }
 
@@ -1368,7 +1368,7 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
   ctx.stroke();
   ctx.restore();
 
-  // only the water ends at the edge: a cell there is drawn whole, with its skin, hairs and whips, over the rim
+  // only the water ends at the edge: a cell there is drawn whole, `insideEdge` has left room for its skin, hairs and whips
   ctx.save();
   order.length = 0;
   if (density) {
@@ -1439,8 +1439,12 @@ function drawDensity(ctx: CanvasRenderingContext2D, world: World) {
       const n = counts[ix + iy * bins] ?? 0;
       if (n <= 0) continue;
       ctx.fillStyle = `rgba(120, 220, 190, ${Math.min(0.75, 0.08 + n / 40)})`;
+      const dx = origin + (ix + 0.5) * cell - CX;
+      const dy = origin + (iy + 0.5) * cell - CY;
+      // a spot of the crowd ends with the water as well
+      const k = Math.min(1, (world.membraneRadius(Math.atan2(dy, dx)) * 0.97 - cell * 0.42) / Math.max(1, Math.hypot(dx, dy)));
       ctx.beginPath();
-      ctx.arc(origin + (ix + 0.5) * cell, origin + (iy + 0.5) * cell, cell * 0.42, 0, Math.PI * 2);
+      ctx.arc(CX + dx * k, CY + dy * k, cell * 0.42, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -1552,11 +1556,14 @@ type Body = ReturnType<typeof bodyOf>;
 
 /** Halo and rings around a cell, in its own scale but not turned with it. */
 function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, halo: number, alive: boolean) {
+  // at the edge of the drop a halo or a ring is only as wide as the water around the cell
+  const room = (shown.get(o.id)?.free ?? FREE) * o.radius - 0.8;
+  const within = (r: number) => Math.max(o.radius * 0.5, Math.min(r, room));
   // plasma cells are told apart by their outline, so they have no halo
   if (halo > 0.02 && !isBloodForm(o.form)) {
     ctx.fillStyle = hsl(o.hue, 75, 62, (o.dormant ? 0.08 : 0.16) * halo);
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 2.15, 0, Math.PI * 2);
+    ctx.arc(0, 0, within(o.radius * 2.15), 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1565,7 +1572,7 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
     const lit = Math.min(1, lightLevelAt(world, o.x, o.y));
     ctx.fillStyle = `rgba(190, 255, 226, ${0.36 * lit})`;
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 1.9, 0, Math.PI * 2);
+    ctx.arc(0, 0, within(o.radius * 1.9), 0, Math.PI * 2);
     ctx.fill();
   }
   // close up the line follows the body itself, see `drawOutline`
@@ -1581,7 +1588,7 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
     ctx.lineWidth = o.id === world.selectedId || o.id === world.mateId ? 1.4 : 1;
     ctx.setLineDash(o.id === world.selectedId || o.id === world.mateId ? [3, 3] : []);
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius + (o.id === world.selectedId || o.id === world.mateId ? 8 : 5), 0, Math.PI * 2);
+    ctx.arc(0, 0, within(o.radius + (o.id === world.selectedId || o.id === world.mateId ? 8 : 5)), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -1589,21 +1596,21 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
   if (halo > 0.02 && o.attached) {
     ctx.fillStyle = `rgba(120, 210, 170, ${0.14 * halo})`;
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 2.6, 0, Math.PI * 2);
+    ctx.arc(0, 0, within(o.radius * 2.6), 0, Math.PI * 2);
     ctx.fill();
   }
   if (o.infection && !o.lysogenic) {
     ctx.strokeStyle = "rgba(255, 96, 140, 0.85)";
     ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 1.55, 0, Math.PI * 2);
+    ctx.arc(0, 0, within(o.radius * 1.55), 0, Math.PI * 2);
     ctx.stroke();
   } else if (o.lysogenic) {
     ctx.strokeStyle = "rgba(255, 180, 210, 0.45)";
     ctx.lineWidth = 0.8;
     ctx.setLineDash([2, 2]);
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 1.45, 0, Math.PI * 2);
+    ctx.arc(0, 0, within(o.radius * 1.45), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -1613,11 +1620,11 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
     ctx.lineWidth = 1.6;
     ctx.fillStyle = "rgba(255, 246, 190, 0.16)";
     ctx.beginPath();
-    ctx.arc(0, 0, o.radius * 1.7 + 4, 0, Math.PI * 2);
+    ctx.arc(0, 0, within(o.radius * 1.7 + 4), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
-  if (o.dash > 0 && !alive) {
+  if (o.dash > 0 && !alive && room > o.radius * 2.4) {
     ctx.save();
     ctx.rotate(o.angle);
     ctx.strokeStyle = hsl(o.hue, 80, 76, 0.55);
@@ -1634,7 +1641,8 @@ function drawMarks(ctx: CanvasRenderingContext2D, world: World, o: Organism, hal
 function drawOutline(ctx: CanvasRenderingContext2D, world: World, o: Organism, m: Mood, px: number) {
   const tone = o.id === world.mateId ? "rgba(255, 142, 199, 0.95)" : o.id === world.selectedId ? "rgba(233, 250, 255, 0.98)" : o.favored ? "rgba(214, 242, 90, 0.9)" : o.lineage === world.highlightLineage ? hsl(o.hue, 70, 75, 0.7) : null;
   if (!tone) return;
-  traceLive(ctx, m.kind, o, m, 7 * px);
+  // the line runs 7 px outside the skin, closer where the water ends
+  traceLive(ctx, m.kind, o, m, Math.min(7 * px, Math.max(1.5 * px, ((m.free ?? FREE) - reachOf(o).core) * o.radius)));
   ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(3, 22, 32, 0.55)";
   ctx.lineWidth = 4 * px;
@@ -1929,6 +1937,7 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
     const k = cellActs.ripe.get(o.id) ?? 0;
     const k1 = alive(o.id);
     const mood = k1 > 0 || soft ? liveScenes.moods.get(o.id) : undefined;
+    if (mood) mood.free = shown.get(o.id)?.free;
     const live = mood ? (soft ? 1 : k1) : 0;
     ctx.save();
     ctx.translate(p.x, p.y);
