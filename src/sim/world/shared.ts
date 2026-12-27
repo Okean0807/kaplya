@@ -177,6 +177,8 @@ export type Organism = Genome & {
   form?: CellForm;
   /** Parts that the person took out in the section («Чайник», `surgery.ts`). Absent in every other cell; not inherited. */
   lost?: string[];
+  /** Parts of which only some pieces were taken out; as rare as `lost` and not inherited either. */
+  cuts?: Record<string, { of: number; gone: number[] }>;
 };
 
 export type Mote = {
@@ -894,6 +896,7 @@ export function cloneGenome(g: Genome): Genome {
   delete (out as Partial<Organism>).mol;
   // a daughter builds every part anew from its genes
   delete (out as Partial<Organism>).lost;
+  delete (out as Partial<Organism>).cuts;
   return out;
 }
 

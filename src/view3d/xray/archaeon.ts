@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { hash01 } from "../noise.ts";
+import { ribosomeGroups } from "./euk-parts.ts";
 import { COLOR, tangle } from "./organelles.ts";
 import type { Anatomy } from "./live.ts";
 import { place, type Workshop } from "./paint.ts";
@@ -96,7 +97,6 @@ export function buildArchaeon(shop: Workshop, plan: CellPlan): Anatomy {
     shop.tube(ring, 0.005, { color: COLOR.plasmid, glow: 0.3 }, undefined, true, 3).position.copy(spot);
   }
 
-  shop.part = "ribosomes";
   const free: THREE.Matrix4[] = [];
   for (let i = 0; free.length < 420 * plan.detail && i < 2400; i++) {
     const a = hash01(s * 3 + i) * Math.PI * 2;
@@ -104,13 +104,12 @@ export function buildArchaeon(shop: Workshop, plan: CellPlan): Anatomy {
     if (Math.hypot(v.x / 0.4, v.z / 0.3) < 0.9 && hash01(i * 13) > 0.1) continue;
     free.push(place(v.x, -0.08 + hash01(i * 11) * 0.075, v.z, 0.8 + hash01(i) * 0.4));
   }
-  for (const m of free) shop.zone([spotOf(m)], 0.013, { exact: true });
-  shop.many(new THREE.SphereGeometry(0.0115, 8, 6), { color: COLOR.ribosome, glow: 0.12, channel: "ribosome" }, free);
+  const makers = ribosomeGroups(shop, [{ places: free, size: 0.0115, glow: 0.12 }], body.z / body.x);
 
   // archaella: thinner than the flagella of bacteria, a tuft at one end
   if (plan.tail) {
-    shop.part = "archaellum";
     for (let k = 0; k < 4; k++) {
+      shop.startPiece("archaellum", k);
       const z = (k - 1.5) * 0.1;
       const pts = Array.from({ length: 34 }, (_, i) => {
         const u = i / 33;
@@ -125,7 +124,7 @@ export function buildArchaeon(shop: Workshop, plan: CellPlan): Anatomy {
   return {
     dna: loop.map((p) => p.clone().setY(Math.max(p.y, 0))),
     gates: [],
-    ribosomes: free.map(spotOf),
+    ribosomes: makers,
     power: knobs.map(spotOf),
     rim: (a, out) => bodyPoint(body, Math.cos(a), 0, Math.sin(a), 0.02, out),
   };

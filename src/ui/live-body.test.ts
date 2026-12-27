@@ -5,7 +5,7 @@ import { World, type Organism } from "../sim/world.ts";
 import { speciesByName } from "../sim/world/species21.ts";
 import { ACT_MS, CellActs, type Act } from "./cell-acts.ts";
 import { liveKindOf, MOVER, outlineOf, paintLive, paintVacuole, REST, RIM, traceLive, type LiveKind, type Pose } from "./live-body.ts";
-import { ghostOf, GULP_MS, heldAt, LiveScenes, LIVE_FROM, LIVE_FULL, liveShare, MOST_LIVE, paintScenes, SWALLOWED, type LiveCell } from "./live-scenes.ts";
+import { ghostOf, GULP_MS, heldAt, LiveScenes, LIVE_FROM, LIVE_FULL, liveShare, paintScenes, SWALLOWED, type LiveCell } from "./live-scenes.ts";
 
 type Call = [string, ...unknown[]];
 /** A canvas that writes down what is asked of it. */
@@ -121,17 +121,14 @@ describe("living bodies close up", () => {
     assert.ok(count(["flagellum"]) < count() && count(["nucleus"]) < count());
   });
 
-  it("all cells on the screen are alive together, and only a view too full for that is simple as a whole", () => {
-    // one number for the picture: nothing about a single cell goes into it
-    assert.equal(liveShare(1, 100), 0);
-    assert.equal(liveShare(LIVE_FULL, 151), 1);
-    assert.equal(liveShare(4, 10), 1);
-    const half = liveShare((LIVE_FROM + LIVE_FULL) / 2, 100);
+  it("all cells on the screen are alive together, and no crowd makes them flat", () => {
+    // one number for the picture, by the zoom alone: how many cells there are does not go into it
+    assert.equal(liveShare.length, 1);
+    assert.equal(liveShare(1), 0);
+    assert.equal(liveShare(LIVE_FULL), 1);
+    assert.equal(liveShare(4), 1);
+    const half = liveShare((LIVE_FROM + LIVE_FULL) / 2);
     assert.ok(half > 0.4 && half < 0.6);
-    assert.equal(liveShare(4, MOST_LIVE + 1, 1), 0);
-    // a crowd at the border does not switch back and forth
-    assert.equal(liveShare(4, MOST_LIVE - 5, 1), 1);
-    assert.equal(liveShare(4, MOST_LIVE - 5, 0), 0);
   });
 
   it("a small cell has every part of a large one: hairs, whips, gleam", () => {

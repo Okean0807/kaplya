@@ -4,6 +4,10 @@ import { PART_IDS, type PartId } from "../../ui/xray-parts.ts";
 /** Simple shape around a part: a line of points with a radius. Taps are checked against these and not against triangles. */
 export type Zone = {
   part: PartId;
+  /** Which piece of the part, when it has several. */
+  piece?: number;
+  /** For a thing that comes and goes with the state of the cell: is it on the drawing now? */
+  shown?: () => boolean;
   points: readonly THREE.Vector3[];
   r: number;
   closed?: boolean;
@@ -21,25 +25,32 @@ const ray = new THREE.Ray();
 const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const spot = new THREE.Vector3();
 
+/** What a tap has found: a part, and which piece of it. */
+export type PartHit = { part: PartId; piece: number | null };
+
 /** Part under a ray (cell coordinates), or null. The smallest of the shapes that are hit wins: a nucleolus lies in a nucleus. */
 export function pickZone(zones: readonly Zone[], origin: THREE.Vector3, dir: THREE.Vector3, slack: number): PartId | null {
+  return hitZone(zones, origin, dir, slack)?.part ?? null;
+}
+
+export function hitZone(zones: readonly Zone[], origin: THREE.Vector3, dir: THREE.Vector3, slack: number): PartHit | null {
   ray.set(origin, dir);
   const onPlane = ray.intersectPlane(plane, spot);
-  let best: PartId | null = null;
+  let best: Zone | null = null;
   let bestR = Infinity;
   let bestD = Infinity;
   for (const z of zones) {
     if (origin.y < 0 && !z.outer) continue;
-    if (z.flat && !onPlane) continue;
+    if ((z.flat && !onPlane) || z.shown?.() === false) continue;
     const r = z.exact ? z.r : Math.max(z.r, slack);
     const rank = z.rank ?? r;
     const d = distance(z);
     if (d > r || rank > bestR + 1e-9 || (Math.abs(rank - bestR) <= 1e-9 && d >= bestD)) continue;
-    best = z.part;
+    best = z;
     bestR = rank;
     bestD = d;
   }
-  return best;
+  return best && { part: best.part, piece: best.piece ?? null };
 }
 
 const foot = new THREE.Vector3();

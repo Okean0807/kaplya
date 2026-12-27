@@ -1,3 +1,4 @@
+import { guestsOf } from "../sim/world/surgery.ts";
 import { num } from "./num.ts";
 import { antibodyTotal, entryFactor, type LymphState } from "../sim/blood/adaptive.ts";
 import { STAGE_SECONDS } from "../sim/blood/disease.ts";
@@ -21,6 +22,8 @@ export const BLOOD_NAME: Record<BloodForm, Pair> = {
   killer: ["Защитник-убийца", "Т-киллер"],
   bcell: ["Защитник, делающий метки", "В-лимфоцит"],
   blast: ["Незрелая клетка (бласт)", "Бласт (лейкозная клетка)"],
+  candida: ["Грибок крови", "Candida (дрожжи крови)"],
+  platelet: ["Клетка-заплатка", "Тромбоцит"],
 };
 
 /** Says openly that the look is conditional. */
@@ -33,6 +36,8 @@ export const BLOOD_NOTE: Record<BloodForm, Pair> = {
   killer: ["Нарисована с каплями-оружием. Форма условная", "Образец: цитотоксический Т-лимфоцит. Форма условная"],
   bcell: ["Нарисована с сетью для меток. Форма условная", "Образец: В-лимфоцит с развитой ЭПС. Форма условная"],
   blast: ["Нарисована крупной, с большим ядром. Форма условная", "Образец: бласт с крупным ядром и ядрышком. Форма условная"],
+  candida: ["Нарисован крупным шаром с почкой. Форма условная", "Образец: почкующаяся Candida с гифой. Форма условная"],
+  platelet: ["Нарисована маленьким осколком с усиками. Форма условная", "Образец: активированный тромбоцит без ядра. Форма условная"],
 };
 
 export const LYMPH_STATE: Record<LymphState, Pair> = {
@@ -64,6 +69,10 @@ export type BloodLook = {
   load: number;
   state: LymphState | null;
   infected: boolean;
+  /** Virus particles inside, as many as the section shows. */
+  viruses: number;
+  /** Young parasites that were pulled out, by their numbers. */
+  brood: readonly number[];
   /** Blast only. */
   marker: boolean | null;
   shield: number;
@@ -74,6 +83,12 @@ export type BloodLook = {
   /** 0..1 how sour the drop around the cell is. */
   acid: number;
   antibodyTotal: number;
+  /** From the clinic (A058), absent in a drop that it never touched. */
+  tied?: boolean;
+  tagged?: boolean;
+  tough?: boolean;
+  trained?: boolean;
+  raging?: boolean;
 };
 
 const CELLS_OXYGEN = 0.5;
@@ -104,6 +119,8 @@ export function readBloodLook(world: World, id: number): BloodLook | null {
     load: b.load.get(id) ?? 0,
     state: b.adaptive.lymph.get(id)?.state ?? null,
     infected: b.adaptive.infected.has(id),
+    viruses: guestsOf(world, id, "viruses")?.left ?? 0,
+    brood: parasite?.gone ?? [],
     marker: blast ? blast.marker > 0 : null,
     shield: blast?.shield ?? 0,
     stem: blast?.stem ?? false,
@@ -111,6 +128,15 @@ export function readBloodLook(world: World, id: number): BloodLook | null {
     pH,
     acid: Math.min(1, Math.max(0, (SOUR_PH - pH) / 0.6)),
     antibodyTotal: antibodyTotal(b.adaptive),
+    ...(b.clinic
+      ? {
+          tied: b.clinic.threads.some((t) => t.kind === "fibrin" && (t.a === id || t.b === id)),
+          tagged: b.clinic.tags.has(id),
+          tough: b.clinic.resistant.has(id),
+          trained: b.clinic.cart.has(id),
+          raging: b.clinic.rage > 0 && (o.form === "macrophage" || o.form === "neutrophil" || o.form === "killer"),
+        }
+      : {}),
   };
 }
 

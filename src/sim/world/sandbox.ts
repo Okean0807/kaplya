@@ -28,7 +28,7 @@ const share = (v: number, [lo, hi]: readonly [number, number]) => clamp((v - lo)
 const within = (s: number, [lo, hi]: readonly [number, number]) => lo + (hi - lo) * clamp(s, 0, 1);
 const worldOf = (o: Organism) => (isBloodForm(o.form) ? "blood" : "water");
 /** Plasma cells that crawl; the others only drift with the water. */
-const crawls = (o: Organism) => !isBloodForm(o.form) || !(o.form === "erythrocyte" || o.form === "bacterium" || o.form === "blast");
+const crawls = (o: Organism) => !isBloodForm(o.form) || !(o.form === "erythrocyte" || o.form === "bacterium" || o.form === "blast" || o.form === "candida" || o.form === "platelet");
 
 function healthOf(w: World, o: Organism): number {
   const hurt = Math.max(o.phys?.damage ? o.phys.damage / OXIDATIVE_LETHAL_DAMAGE : 0, o.hypoxia, o.osmoticHurt, o.heatHurt, o.phHurt, w.blood?.leukemia.damage.get(o.id) ?? 0);

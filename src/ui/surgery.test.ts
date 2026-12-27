@@ -3,13 +3,15 @@ import { describe, it } from "node:test";
 import { addLymph } from "../sim/blood/adaptive.ts";
 import { infectMalaria } from "../sim/blood/disease.ts";
 import { World, type Organism } from "../sim/world.ts";
-import { barren, canMend, lossOf, normalizeLost } from "../sim/world/surgery.ts";
+import { barren, canMend, guestsOf, lossOf, normalizeCuts, normalizeLost, shareLeft } from "../sim/world/surgery.ts";
 import { planKey, planOf } from "../view3d/xray/plan.ts";
 import { buildCell } from "../view3d/xray/cells.ts";
+import { cellAnatomy } from "../view3d/xray/part-list.ts";
 import { Workshop } from "../view3d/xray/paint.ts";
 import { startBlood } from "./blood.ts";
+import { readBloodLook } from "./blood-look.ts";
 import { readCellDetails } from "./inspect.ts";
-import { cloneBar, cutDeath, cutState, cutText, mendText, operate, withLost } from "./surgery.ts";
+import { cloneBar, cutDeath, cutState, cutText, mendText, operate, operatePiece, piecesOf, piecesText, withLost } from "./surgery.ts";
 import { kindOf, type CellKind } from "./xray-kind.ts";
 import { PART_IDS, type PartId } from "./xray-parts.ts";
 
@@ -252,5 +254,188 @@ describe("surgery: words and pictures", () => {
       assert.ok(!after.has(part), part);
     }
     assert.ok(after.has("membrane"));
+  });
+});
+
+describe("surgery: one piece at a time", () => {
+  const drawn = (w: World, id: number, part: PartId) => cellAnatomy(readCellDetails(w, id)!, readBloodLook(w, id)).pieces[part]!;
+  const build = (w: World, id: number) => {
+    const plan = planOf(readCellDetails(w, id)!, "low", undefined, readBloodLook(w, id));
+    const shop = new Workshop(plan.lost, plan.cuts);
+    buildCell(shop, plan);
+    return { plan, shop };
+  };
+
+  it("only the chosen power station leaves the section, the others stay where they were", () => {
+    const w = pond();
+    const o = first(w, "ciliate");
+    const spots = () => build(w, o.id).shop.zones.filter((z) => z.part === "mitochondria").map((z) => ({ piece: z.piece, at: z.points.map((p) => p.toArray()) }));
+    const before = spots();
+    const of = drawn(w, o.id, "mitochondria");
+    assert.equal(before.length, of);
+    const key = planKey(build(w, o.id).plan);
+    assert.ok(w.removePiece(o.id, "mitochondria", 2, of));
+    assert.deepEqual(spots(), before.filter((z) => z.piece !== 2));
+    assert.notEqual(planKey(build(w, o.id).plan), key);
+    assert.equal(o.lost, undefined);
+    assert.equal(w.removePiece(o.id, "mitochondria", 2, of), false, "it is gone already");
+    for (const bad of [-1, of, 1.5]) assert.equal(w.removePiece(o.id, "mitochondria", bad, of), false);
+    const { shop } = build(w, o.id);
+    assert.equal(shop.stations.length, of - 1);
+  });
+
+  it("only the chosen piece is lit", () => {
+    const w = pond();
+    const { shop } = build(w, first(w, "ciliate").id);
+    shop.focus("mitochondria", 1, 1);
+    const lit = () => [...(shop as unknown as { picks: Map<string, { part: PartId; piece?: number; value: number }> }).picks.values()].filter((p) => p.value > 0.5);
+    assert.deepEqual(lit().map((p) => [p.part, p.piece]), [["mitochondria", 1]]);
+    shop.focus("mitochondria", 1);
+    assert.equal(lit().length, shop.pieces.get("mitochondria"));
+  });
+
+  it("each kind of work goes on at the share that is left", () => {
+    const o = { cuts: { mitochondria: { of: 3, gone: [1] }, flagellum: { of: 2, gone: [0] } } };
+    assert.ok(Math.abs(shareLeft(o, "power") - 2 / 3) < 1e-12);
+    assert.equal(shareLeft(o, "motor"), 0.5);
+    assert.equal(shareLeft(o, "leaf"), 1);
+    assert.equal(shareLeft({ lost: ["mitochondria"], ...o }, "power"), 0);
+  });
+
+  /** The same drop with 0, 1, ... pieces of one part taken out of the same cell. */
+  const row = (k: CellKind, part: PartId, counts: readonly number[], seconds: number, read: (o: Organism) => number, prepare?: (o: Organism) => void) => {
+    const source = pond();
+    const o = first(source, k);
+    prepare?.(o);
+    const save = JSON.stringify(source.capture());
+    return counts.map((n) => {
+      const w = new World(1);
+      assert.ok(w.applyCapture(save));
+      const of = drawn(w, o.id, part);
+      for (let i = 0; i < n; i++) assert.ok(w.removePiece(o.id, part, null, of));
+      run(w, seconds);
+      return read(w.find(o.id)!);
+    });
+  };
+  const falls = (list: number[]) => assert.ok(list.every((x, i) => i === 0 || x < list[i - 1]!), list.join(" > "));
+
+  it("fewer power stations give less energy, step by step, and without any the cell dies", () => {
+    const of = 5;
+    const e = row("ciliate", "mitochondria", [0, 1, 2, 4], 1, (o) => o.energy, (o) => ((o.energy = 50), (o.graze = 0.9)));
+    falls(e);
+    // equal pieces cost the cell equally: two are twice one
+    assert.ok(Math.abs((e[0]! - e[2]!) / (e[0]! - e[1]!) - 2) < 0.35, e.join(" "));
+    const w = pond();
+    const o = first(w, "ciliate");
+    for (let i = 0; i < of; i++) w.removePiece(o.id, "mitochondria", null, of);
+    assert.deepEqual([o.lost, o.cuts], [["mitochondria"], undefined], "the last one makes it the whole part");
+    run(w, 3);
+    assert.ok(o.dead);
+    assert.match(cutDeath(o)!, /без энергостанций/);
+  });
+
+  it("ribosomes slow the growth, whips slow the swimming", () => {
+    falls(row("spirillum", "ribosomes", [0, 3, 5], 1.5, (o) => o.structuralC + o.reduced));
+    const speed = row("flagellate", "flagellum", [0, 1, 2], 0.6, (o) => Math.hypot(o.vx, o.vy));
+    falls(speed);
+  });
+
+  it("pieces come back one by one, the last taken first, or all at once", () => {
+    const w = pond();
+    const o = first(w, "ciliate");
+    const of = drawn(w, o.id, "mitochondria");
+    for (const i of [3, 0, 4]) w.removePiece(o.id, "mitochondria", i, of);
+    assert.ok(w.restorePiece(o.id, "mitochondria", of));
+    assert.deepEqual(o.cuts!.mitochondria!.gone, [3, 0]);
+    assert.ok(w.restorePart(o.id, "mitochondria"));
+    assert.equal("cuts" in o, false);
+    assert.equal(w.restorePiece(o.id, "mitochondria", of), false);
+    w.removePart(o.id, "mitochondria");
+    assert.ok(w.restorePiece(o.id, "mitochondria", of));
+    assert.equal(o.lost, undefined);
+    assert.equal(o.cuts!.mitochondria!.gone.length, of - 1);
+  });
+
+  it("a save keeps every piece and goes on exactly; strange records are cleaned; a copy and a daughter are whole", () => {
+    const w = pond();
+    const a = first(w, "ciliate");
+    const b = first(w, "flagellate");
+    w.removePiece(a.id, "mitochondria", 3, 5);
+    w.removePiece(a.id, "ribosomes", 1, 6);
+    w.removePiece(b.id, "flagellum", 1, 2);
+    const next = new World(99);
+    assert.ok(next.applyCapture(JSON.stringify(w.capture())));
+    assert.deepEqual(next.find(a.id)!.cuts, a.cuts);
+    assert.notEqual(next.find(a.id)!.cuts, a.cuts);
+    run(w, 3);
+    run(next, 3);
+    assert.equal(JSON.stringify(next.capture()), JSON.stringify(w.capture()));
+    assert.equal(w.cloneCell(b.id)?.cuts, undefined);
+
+    assert.deepEqual(normalizeCuts({ mitochondria: { of: 3, gone: [1, 1, 7, "x"] }, nucleus: { of: 3, gone: [1] }, constructor: { of: 3, gone: [1] }, ribosomes: { of: 6, gone: [] }, flagellum: null }), { mitochondria: { of: 3, gone: [1] } });
+    assert.equal(normalizeCuts({ mitochondria: { of: 3, gone: [0, 1, 2] } }), undefined);
+    assert.equal(normalizeCuts({ mitochondria: { of: 3, gone: [0] } }, ["mitochondria"]), undefined);
+    for (const bad of [null, undefined, [], "x", 3]) assert.equal(normalizeCuts(bad), undefined);
+    assert.equal(JSON.stringify(pond().capture()).includes('"cuts"'), false);
+  });
+
+  it("viruses are pulled out one by one and the assembly is set back; the last one cures the cell", () => {
+    const w = pond();
+    const o = first(w, "spirillum");
+    o.infection = { genome: { latent: 10 } as NonNullable<Organism["infection"]>["genome"], elapsed: 1.7, lysogenic: false };
+    const had = guestsOf(w, o.id, "viruses")!.left;
+    assert.equal(had, 4);
+    for (let left = had - 1; left > 0; left--) {
+      const cut = operatePiece(w, o.id, "viruses", "one", null, 24);
+      assert.ok(cut.ok);
+      assert.equal(guestsOf(w, o.id, "viruses")!.left, left);
+    }
+    assert.ok(o.infection.elapsed < 1.7);
+    assert.match(operatePiece(w, o.id, "viruses", "one", null, 24).text, /вылечена/);
+    assert.equal(o.infection, null);
+    assert.equal(guestsOf(w, o.id, "viruses"), null);
+  });
+
+  it("young parasites are pulled out singly: fewer come out of the burst, the matter stays in the books, the save keeps them", () => {
+    const w = blood();
+    infectMalaria(w, 5);
+    const [host, p] = [...w.blood!.disease.parasites.entries()][0]!;
+    assert.deepEqual(guestsOf(w, host, "parasite"), { left: 1, of: 1 }, "a parasite that has not divided is one");
+    w.blood!.disease.parasites.set(host, { ...p, stage: 2, t: 0 });
+    const start = gap(w);
+    assert.equal(piecesOf(w, host, "parasite", undefined)!.of, 6);
+    assert.ok(w.removePiece(host, "parasite", 4, 6) && w.removePiece(host, "parasite", 1, 6));
+    assert.equal(w.removePiece(host, "parasite", 4, 6), false);
+    assert.ok(Math.abs(gap(w) - start) < 1e-9);
+    const { shop } = build(w, host);
+    assert.deepEqual([...new Set(shop.zones.filter((z) => z.part === "parasite").map((z) => z.piece))], [0, 2, 3, 5]);
+    const next = new World(4);
+    assert.ok(next.applyCapture(JSON.stringify(w.capture())));
+    assert.deepEqual(next.blood!.disease.parasites.get(host)!.gone, [4, 1]);
+    w.blood!.disease.parasites.get(host)!.t = 1e9;
+    const had = new Set(w.blood!.disease.free);
+    w.step(DT);
+    const free = w.blood!.disease.free.filter((f) => !had.has(f));
+    assert.ok(free.length === 1 && free[0]!.n <= 4 && free[0]!.n >= 3, JSON.stringify(free));
+  });
+
+  it("the card counts, names the piece and tells what the cell feels now", () => {
+    const at = (left: number, one = false) => cutState("mitochondria", 1, left ? [] : ["mitochondria"], null, { left, of: 3 }, one)!;
+    assert.equal(at(3, true).title, "Энергостанция · осталось 3 из 3");
+    assert.deepEqual([at(3, true).label, at(3).label], ["Удалить эту", "Удалить одну"]);
+    assert.deepEqual(at(3).more, []);
+    assert.equal(at(2).note, "Осталось 2 из 3 — энергии вырабатывается меньше");
+    assert.equal(at(1).note, "Осталась 1 из 3 — клетка быстро устаёт");
+    assert.equal(at(0).note, "Энергостанций не осталось — клетка скоро погибнет");
+    assert.deepEqual(at(2).more!.map((m) => m.label), ["Вернуть одну"]);
+    assert.deepEqual(at(1).more!.map((m) => m.label), ["Вернуть одну", "Вернуть все"]);
+    assert.deepEqual([at(0).can, at(0).act], ["mend", "mendAll"]);
+    assert.match(piecesText("viruses", { left: 9, of: 24 }), /^Осталось 9 — вирусы собираются/);
+    assert.match(piecesText("viruses", { left: 2, of: 24 }), /почти чиста/);
+    assert.equal(piecesOf(pond(), 1, "nucleus", undefined), null, "a single part stays as it was");
+    for (const p of PART_IDS) {
+      if (piecesOf({ find: () => ({ lost: undefined }) } as unknown as World, 1, p, 4) === null) continue;
+      for (const left of [0, 1, 3]) assert.doesNotMatch(piecesText(p, { left, of: 4 }), /[A-Za-z]|undefined/);
+    }
   });
 });

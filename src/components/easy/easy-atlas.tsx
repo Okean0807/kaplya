@@ -25,6 +25,8 @@ const LOOK: Record<string, readonly [IconId, string]> = {
   "blood-killer": ["lymph", "#b8404f"],
   "blood-bcell": ["lymph", "#8a5bd0"],
   "blood-blast": ["blast", "#8a3fa8"],
+  "blood-platelet": ["platelet", "#c4447f"],
+  "blood-candida": ["fungus", "#b98a3a"],
   "blood-virus": ["virus", "#c4447f"],
   dna: ["dna", "#2b86a8"],
   vesicle: ["bubbles", "#5fa8c9"],

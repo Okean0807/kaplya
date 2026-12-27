@@ -9,13 +9,13 @@ import { bodyOf, paintSpike, type BeingBody } from "./bodies.ts";
  * from the genes and from the state of the cell; nothing here writes to it, and no random numbers are used.
  */
 type Ctx = CanvasRenderingContext2D;
-export type LiveKind = BeingBody | "swimmer" | "hunter" | "grazer" | "filterer" | "jelly" | "rod" | "glider" | "leech" | "alga" | "ball" | "archaeon" | "macrophage" | "neutrophil" | "lymph";
+export type LiveKind = BeingBody | "swimmer" | "hunter" | "grazer" | "filterer" | "jelly" | "rod" | "glider" | "leech" | "alga" | "ball" | "archaeon" | "macrophage" | "neutrophil" | "platelet" | "lymph";
 export type Mover = "flagella" | "cilia" | "arms" | "wave" | "tentacles" | "glide" | "none";
 export type Looks = Pick<Organism, "domain" | "form" | "photo" | "graze" | "hunt" | "scavenge" | "filter" | "sip" | "venom" | "latch" | "speed" | "size" | "armor" | "school" | "spore">;
 
 /** What moves the body. */
 export const MOVER: Record<LiveKind, Mover> = {
-  amoeba: "arms", macrophage: "arms", neutrophil: "arms",
+  amoeba: "arms", macrophage: "arms", neutrophil: "arms", platelet: "arms",
   ciliate: "cilia", grazer: "cilia", filterer: "cilia", whale: "cilia", lymph: "cilia",
   spirillum: "wave", leech: "wave",
   swimmer: "flagella", hunter: "flagella", harpoon: "flagella", rod: "flagella", glider: "flagella", armadillo: "flagella", alga: "flagella", archaeon: "flagella",
@@ -29,9 +29,9 @@ const BY_ROLE: Record<Role, LiveKind> = { hunt: "hunter", graze: "grazer", filte
 /** Null for an erythrocyte: the disc of the overview already shows what matters, the parasite inside. */
 export function liveKindOf(o: Looks): LiveKind | null {
   if (o.form === "erythrocyte") return null;
-  if (o.form === "macrophage" || o.form === "neutrophil") return o.form;
+  if (o.form === "macrophage" || o.form === "neutrophil" || o.form === "platelet") return o.form;
   if (o.form === "bacterium") return "rod";
-  if (o.form && o.form !== "yeast") return "lymph";
+  if (o.form && o.form !== "yeast" && o.form !== "candida") return "lymph";
   const body = bodyOf(o);
   if (body) return body;
   if (o.domain === "archaea") return "archaeon";
@@ -82,6 +82,7 @@ const PLAN: Record<LiveKind, Plan> = {
   amoeba: { a: 1, b: 0.94, core: [-0.22, 0.08, 0.32, 0.27] },
   macrophage: { a: 1.35, b: 1.3, core: [-0.25, 0.05, 0.5, 0.34] },
   neutrophil: { a: 1.06, b: 1.03 },
+  platelet: { a: 1.05, b: 1 },
   lymph: { a: 1.04, b: 1.02, core: [-0.08, 0, 0.7, 0.68] },
   ciliate: { a: 1.26, b: 0.74, core: [-0.28, -0.08, 0.36, 0.22] },
   grazer: { a: 1.2, b: 0.76, core: [-0.2, 0.06, 0.32, 0.24] },
@@ -135,15 +136,15 @@ export function outlineOf(kind: LiveKind, o: { id: number }, p: Pose, n = RIM): 
     let y = s * lb;
     if (arms) {
       // arms are put out toward the way and drawn in behind
-      let r = kind === "neutrophil" ? 0.96 : 0.84;
-      const many = kind === "amoeba" ? 5 : 6;
-      const most = kind === "macrophage" ? 0.62 : kind === "neutrophil" ? 0.2 : 0.55;
+      let r = kind === "neutrophil" ? 0.96 : kind === "platelet" ? 0.72 : 0.84;
+      const many = kind === "amoeba" ? 5 : kind === "platelet" ? 8 : 6;
+      const most = kind === "macrophage" ? 0.62 : kind === "neutrophil" ? 0.2 : kind === "platelet" ? 1 : 0.55;
       for (let k = 0; k < many; k++) {
         const own = o.id * 1.7 + k * 2.399;
         const at = (k / many) * Math.PI * 2 + 0.5 * Math.sin(p.beat * 0.09 + own) + p.beat * 0.012;
         const ahead = 0.5 + 0.5 * Math.cos(at - p.way);
         const long = most * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(p.beat * 0.17 + own * 1.3))) * (1 - 0.6 * p.swim + 1.25 * p.swim * ahead);
-        r += long * bump(near(t, at), 0.34);
+        r += long * bump(near(t, at), kind === "platelet" ? 0.13 : 0.34);
       }
       r += 0.03 * Math.sin(t * 7 + p.beat * 0.4);
       x = c * r * la;
@@ -438,6 +439,27 @@ function signs(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
     g.beginPath();
     for (const [x, y] of [[-0.42, -0.16], [0.36, -0.2], [0.02, 0.4]] as const) dot(g, x * r, y * r, 0.3 * r);
     g.fill();
+  } else if (kind === "lymph" && o.form === "killer") {
+    // the grains with which it kills
+    veil(48, 95, 78, 0.9);
+    g.beginPath();
+    for (const k of [-1, 0, 1]) dot(g, (0.8 - 0.1 * Math.abs(k)) * r, k * 0.34 * r, 0.1 * r);
+    g.fill();
+  } else if (kind === "lymph" && o.form === "bcell") {
+    // it wears the marks that it makes
+    g.beginPath();
+    for (const a of [-2.3, -0.6, 1.1]) {
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      g.moveTo(c * 0.98 * r, s * 0.98 * r);
+      g.lineTo(c * 1.14 * r, s * 1.14 * r);
+      g.lineTo((c * 1.24 - s * 0.1) * r, (s * 1.24 + c * 0.1) * r);
+      g.moveTo(c * 1.14 * r, s * 1.14 * r);
+      g.lineTo((c * 1.24 + s * 0.1) * r, (s * 1.24 - c * 0.1) * r);
+    }
+    g.lineWidth = r * 0.07;
+    g.strokeStyle = tone(o.hue, 85, 90, 0.95);
+    g.stroke();
   } else if (kind === "ciliate" || kind === "grazer") {
     // the furrow that leads to the mouth
     g.beginPath();
@@ -506,13 +528,13 @@ function paintRibbon(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number) {
   }
 }
 
-/** Paints the cell at the origin, looking along x. `px`: one screen pixel in units of the drawing; `turn`: the turn of the body on the screen. */
-export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number, turn: number) {
+/** Paints the cell at the origin, looking along x. `px`: one screen pixel in units of the drawing; `turn`: the turn of the body on the screen; `trail`: with the ripples behind a swimmer. */
+export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number, turn: number, trail = true) {
   const r = o.radius;
   g.lineCap = g.lineJoin = "round";
   const stuck = o.dormant || (o.lost !== undefined && lacks(o, "motor"));
   if (!stuck && MOVER[kind] === "flagella") {
-    wake(g, o, p, px);
+    if (trail) wake(g, o, p, px);
     flagella(g, kind, o, p, px);
   }
   if (!stuck && MOVER[kind] === "tentacles") {

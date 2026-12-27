@@ -63,7 +63,7 @@ export function buildAmoeba(shop: Workshop, plan: CellPlan): Anatomy {
   for (const m of arms) {
     const at = (inset: number, turn = 0) => bodyPoint(body, Math.cos(m.a + turn), 0, Math.sin(m.a + turn), inset);
     const tip = at(0.04);
-    shop.part = "pseudopods";
+    shop.startPiece("pseudopods");
     shop.zone([at(0.34), at(0.13)], 0.1, { outer: true });
     const cap = shop.mesh(new THREE.SphereGeometry(1, 20, 14), { color: 0xd8f6f2, opacity: 0.3, rim: 0.6 });
     cap.position.copy(tip).multiplyScalar(0.9).setY(-0.02);

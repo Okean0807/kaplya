@@ -564,6 +564,130 @@ const ART = {
       <path d="M13 21c2 1.5 4 1.5 6 0" fill="none" stroke="#fff" />
     </>
   ),
+  fungus: (
+    <>
+      <path d="M9 21 4 28M20 24l3 5M24 14l5-4M12 8 9 3" fill="none" stroke="#f3dc96" strokeWidth="3.4" />
+      <circle cx="14" cy="17" r="9" fill="#f3dc96" />
+      <circle cx="24" cy="12" r="4.6" fill="#f3dc96" />
+      {eye(11.5, 15.5)}
+      {eye(17, 15.5)}
+      <path d="M11.5 21c2-1.5 4-1.5 5.5 0" fill="none" />
+    </>
+  ),
+  clot: (
+    <>
+      <path d="M3 8c9 5 17 12 26 15M4 25C12 18 20 11 28 6M15 3c1 9 1 18 3 26M3 16c9-2 17 0 26-1" fill="none" stroke="#ffe9c2" strokeWidth="2" />
+      <ellipse cx="11" cy="13" rx="6" ry="4.5" fill="#f0525f" />
+      <ellipse cx="21" cy="19" rx="6" ry="4.5" fill="#f0525f" />
+      <path d="M8.5 13.5h5M18.5 19.5h5" stroke="#c42f41" strokeWidth="2.4" />
+    </>
+  ),
+  angry: face(
+    "#ff9a6b",
+    <>
+      {eye(12, 16)}
+      {eye(20, 16)}
+      <path d="m8 11 6 3M24 11l-6 3" strokeWidth="2.4" />
+    </>,
+    "M11.5 23c3-3 6-3 9 0",
+  ),
+  soothed: face("#a9bdff", <path d="M9 15c1.5 1.8 4 1.8 5.5 0M17.5 15c1.5 1.8 4 1.8 5.5 0" fill="none" />, "M12 21c2.5 2 5.5 2 8 0"),
+  antiviral: (
+    <>
+      <path d="M16 6v3M16 23v3M6 16h3M23 16h3M9 9l2 2M21 21l2 2M23 9l-2 2M9 23l2-2" stroke="#8fc8ff" strokeWidth="2.6" />
+      <circle cx="16" cy="16" r="7" fill="#8fc8ff" />
+      <circle cx="16" cy="16" r="13" fill="none" stroke="#fff" strokeWidth="2.6" />
+      <path d="m7 7 18 18" stroke="#fff" strokeWidth="2.6" />
+    </>
+  ),
+  antifungal: (
+    <>
+      <path d="M10 4h8v4h-8Z" fill="#9ff0b4" />
+      <path d="M8 8h12l1 4v14c0 3-14 3-14 0V12Z" fill="#dff7ff" />
+      <path d="M7.5 16h13v9c0 2.5-13 2.5-13 0Z" fill="#5fcf7c" stroke="none" />
+      <path d="M24 6h3M24.5 10l3 1.5M24.5 2.5l3-1" stroke="#dff7ff" strokeWidth="2" />
+      <circle cx="14" cy="20.5" r="2.8" fill="#f3dc96" />
+    </>
+  ),
+  unclot: (
+    <>
+      <path d="M4 7c4 1 6 3 8 6M28 7c-4 1-6 3-8 6M4 26c4-1 6-3 8-6M28 26c-4-1-6-3-8-6" fill="none" stroke="#ffe9c2" strokeWidth="2.6" strokeDasharray="4 3" />
+      <path d="M16 6c4 5 6 8 6 12a6 6 0 0 1-12 0c0-4 2-7 6-12Z" fill="#7df0e0" />
+      <path d="M13 18c0-2 1-3 2-4.5" fill="none" stroke="#fff" strokeWidth="2" />
+    </>
+  ),
+  cooler: (
+    <>
+      <path d="M10 5a4 4 0 0 1 8 0v13a7 7 0 1 1-8 0Z" fill="#dff7ff" />
+      <circle cx="14" cy="23.5" r="4" fill="#5fb4ff" stroke="none" />
+      <path d="M14 22V14" stroke="#5fb4ff" strokeWidth="3" />
+      <path d="M25 6v11m-3.5-3.5L25 17l3.5-3.5" fill="none" stroke="#bfe6ff" strokeWidth="2.4" />
+    </>
+  ),
+  antibody: (
+    <>
+      <path d="M16 28V17L7 7M16 17l9-10" fill="none" stroke="#0b2a36" strokeWidth="7" />
+      <path d="M16 28V17L7 7M16 17l9-10" fill="none" stroke="#ffe27a" strokeWidth="4" />
+      <path d="M3.5 11 9 5.5M28.5 11 23 5.5" fill="none" stroke="#ffb03d" strokeWidth="2.6" />
+    </>
+  ),
+  phage: (
+    <>
+      <path d="M16 15v8M16 23l-6-3-4 8M16 23l6-3 4 8M16 23l-3 5M16 23l3 5" fill="none" stroke="#7df0e0" strokeWidth="2.2" />
+      <path d="m16 2 7 4v7l-7 4-7-4V6Z" fill="#7df0e0" />
+      {eye(13.3, 9.5, 1.7)}
+      {eye(18.7, 9.5, 1.7)}
+    </>
+  ),
+  vaccine: (
+    <g transform="rotate(45 16 16)">
+      <path d="M12 7h8v14h-8Z" fill="#dff7ff" />
+      <path d="M12 13h8v8h-8Z" fill="#a8e86a" stroke="none" />
+      <path d="M16 21v8M16 7V2M12 2h8M10 7h12" fill="none" stroke="#dff7ff" strokeWidth="2.2" />
+    </g>
+  ),
+  platelet: (
+    <>
+      <path d="m16 2 2.5 7L25 5l-2 7 7 3-7 3 3 7-7-2-3 7-3-7-7 2 3-7-7-3 7-3-2-7 6.5 4Z" fill="#ffb3dc" />
+      {eye(13.3, 14.5)}
+      {eye(18.7, 14.5)}
+      <path d="M13.5 19c1.5 1.3 3.5 1.3 5 0" fill="none" />
+    </>
+  ),
+  filterWash: (
+    <>
+      <path d="M4 5h24l-9 11v9l-6 3V16Z" fill="#bfeaff" />
+      <path d="M8 8h16" stroke="#a6d63c" strokeWidth="3" />
+      <path d="M24 21c2 3 3 4 3 5.5a3 3 0 0 1-6 0c0-1.5 1-2.5 3-5.5Z" fill="#6fd6f5" />
+    </>
+  ),
+  sonic: (
+    <>
+      <path d="M5 12h6v8H5Z" fill="#dcd0ff" />
+      <path d="M14 11c2.5 3 2.5 7 0 10M18.5 8c4 5 4 11 0 16M23 5c5.5 7 5.5 15 0 22" fill="none" stroke="#dcd0ff" strokeWidth="2.6" />
+    </>
+  ),
+  dripBag: (
+    <>
+      <path d="M9 3h14v12c0 4-14 4-14 0Z" fill="#dff7ff" />
+      <path d="M9 9h14v6c0 4-14 4-14 0Z" fill="#6fd6f5" stroke="none" />
+      <path d="M16 18v4" stroke="#dff7ff" strokeWidth="2.4" />
+      <path d="M16 22c2 2.5 3 3.7 3 5a3 3 0 0 1-6 0c0-1.3 1-2.5 3-5Z" fill="#6fd6f5" />
+    </>
+  ),
+  firstAid: (
+    <>
+      <path d="M12 8V5h8v3" fill="none" stroke="#fff" strokeWidth="2.4" />
+      <rect x="3" y="8" width="26" height="19" rx="4" fill="#fff" />
+      <path d="M16 12v11M10.5 17.5h11" stroke="#e0394a" strokeWidth="4.2" />
+    </>
+  ),
+  stethoscope: (
+    <>
+      <path d="M8 4c-3 8 1 13 5 13s8-5 5-13M13 17v4c0 8 11 8 11 0v-3" fill="none" stroke="#dff7ff" strokeWidth="2.8" />
+      <circle cx="24" cy="15" r="3.6" fill="#6fd6f5" />
+    </>
+  ),
   spore: (
     <>
       <ellipse cx="16" cy="16" rx="11" ry="12.5" fill="#e3b56b" />

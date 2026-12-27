@@ -13,7 +13,12 @@ export const STEP_BUDGET_MS = 8;
 /** The shortest step worth its price; the historical clock used the same border. */
 const MIN_STEP = 0.0008;
 
+/** Wall-clock scale of the plasma against the water. «Чайник» sets it to `EASY_BLOOD_PACE`: there an illness has to be seen. */
+export const livePace = { blood: 1 };
+export const EASY_BLOOD_PACE = 4;
+
 type LiveWorld = {
+  blood?: unknown;
   paused: boolean;
   experimentHold: boolean;
   speed: number;
@@ -76,7 +81,7 @@ export class LiveClock {
       this.given = 1;
       return;
     }
-    const asked = dt * world.speed * REAL_PACE;
+    const asked = dt * world.speed * REAL_PACE * (world.blood ? livePace.blood : 1);
     this.owed += asked;
     this.waited++;
     this.begun++;

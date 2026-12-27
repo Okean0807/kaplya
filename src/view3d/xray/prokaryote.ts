@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { hash01 } from "../noise.ts";
 import { hooks, enzymes, carboxysomes } from "./bacterial-parts.ts";
+import { ribosomeGroups } from "./euk-parts.ts";
 import { COLOR, tangle } from "./organelles.ts";
 import type { Anatomy } from "./live.ts";
 import { place, type Workshop } from "./paint.ts";
@@ -137,9 +138,7 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
     if (inDna && hash01(i * 13) > 0.12) continue;
     free.push(place(p.x, -0.08 + hash01(i * 11) * 0.075, p.z, 0.8 + hash01(i) * 0.4));
   }
-  shop.part = "ribosomes";
-  for (const m of free) shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.013, { exact: true });
-  shop.many(new THREE.SphereGeometry(0.0115, 8, 6), { color: COLOR.ribosome, glow: 0.12, channel: "ribosome" }, free);
+  const makers = ribosomeGroups(shop, [{ places: free, size: 0.0115, glow: 0.12 }], body.z / body.x);
   const stores = [2.4, -1.0, -2.3].map((a, i) => {
     const p = at(a, 0.88, edge + 0.03);
     return place(p.x, -0.03, p.z, (0.8 + hash01(s + i) * 0.4) * (body.bend ? 0.7 : 1));
@@ -181,7 +180,7 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
           const grow = Math.min(1, u * 5) * 0.045;
           return new THREE.Vector3(end * (from + u * long), -0.06 + Math.sin(u * 26 + k) * grow, z * (1 + u * (both ? 4 : 1.2)) + Math.cos(u * 26 + k) * grow + bendAt(body, end * from));
         });
-        shop.part = "flagellum";
+        shop.startPiece("flagellum");
         shop.zone(pts, 0.06, { outer: true });
         shop.tube(pts, 0.0085, { color: 0xe6d9a8, wave: 0.05, rim: 0.4 }, undefined, false, 4);
       }
@@ -195,7 +194,7 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
   return {
     dna: loop.map((p) => p.clone().setY(Math.max(p.y, 0))),
     gates: [],
-    ribosomes: free.map(spot),
+    ribosomes: makers,
     power: knobs.map(spot),
     rim: (a, out) => bodyPoint(body, Math.cos(a), 0, Math.sin(a), inner + 0.01, out),
   };

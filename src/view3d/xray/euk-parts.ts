@@ -88,7 +88,7 @@ export function nucleus(shop: Workshop, at: Round, s: number, small: number): { 
   return { dna, gates: pores.slice(0, 13).map((m) => spotOf(m).add(seat.position)) };
 }
 
-/** Rough endoplasmic reticulum: one folded sheet around the nucleus. Returns the ribosomes on it. */
+/** Rough endoplasmic reticulum: one folded sheet around the nucleus. Returns the places of the ribosomes on it; `ribosomes` draws them. */
 export function reticulum(shop: Workshop, at: Round, plan: CellPlan, folds = 5, arc: readonly [number, number] = [-1.15, 1.25]): THREE.Matrix4[] {
   const s = plan.seed;
   const [from, to] = arc;
@@ -111,12 +111,30 @@ export function reticulum(shop: Workshop, at: Round, plan: CellPlan, folds = 5, 
     const side = i % (step * 2) === 0 ? 0.015 : -0.015;
     onSheet.push(place(p.x - ((n.z - p.z) / len) * side, 0.012 - hash01(i) * 0.05, p.z + ((n.x - p.x) / len) * side));
   }
-  shop.part = "ribosomes";
-  shop.many(new THREE.SphereGeometry(0.0085, 8, 6), { color: COLOR.ribosome, glow: 0.15, channel: "ribosome" }, onSheet);
   return onSheet;
 }
 
-/** Free ribosomes everywhere except `away`; the taps of those on the sheet are added here too. */
+/** The ribosomes are too small and too many to be taken out singly: they go by groups, equal sectors of the cell. */
+export const RIBOSOME_GROUPS = 6;
+/** Draws ribosomes by groups. `flat` is the width of the cell as a share of its length, so that the groups of a long cell are alike. */
+export function ribosomeGroups(shop: Workshop, sets: readonly { places: readonly THREE.Matrix4[]; size: number; glow: number }[], flat: number): THREE.Vector3[] {
+  const group = (m: THREE.Matrix4) => Math.min(RIBOSOME_GROUPS - 1, Math.floor((Math.atan2(m.elements[14]! / flat, m.elements[12]!) / (Math.PI * 2) + 0.5) * RIBOSOME_GROUPS));
+  for (let k = 0; k < RIBOSOME_GROUPS; k++) {
+    shop.startPiece("ribosomes", k);
+    for (const { places, size, glow } of sets) {
+      const own = places.filter((m) => group(m) === k);
+      for (const m of own) {
+        shop.zone([spotOf(m)], 0.013, { exact: true });
+        if (!shop.absent) shop.makers.push(spotOf(m));
+      }
+      shop.many(new THREE.SphereGeometry(size, 8, 6), { color: COLOR.ribosome, glow, channel: "ribosome" }, own);
+    }
+  }
+  shop.part = undefined;
+  return sets.flatMap((s) => s.places.map(spotOf));
+}
+
+/** Free ribosomes everywhere except `away`, and those on the sheet. */
 export function ribosomes(shop: Workshop, body: Body, plan: CellPlan, away: readonly Round[], onSheet: readonly THREE.Matrix4[]): THREE.Vector3[] {
   const s = plan.seed;
   const v = new THREE.Vector3();
@@ -128,10 +146,7 @@ export function ribosomes(shop: Workshop, body: Body, plan: CellPlan, away: read
     if (away.some((p) => Math.hypot(v.x - p.x, v.z - p.z) < p.r + 0.04)) continue;
     free.push(place(v.x, -0.05 + hash01(i * 11) * 0.05, v.z, 0.8 + hash01(i) * 0.4));
   }
-  shop.part = "ribosomes";
-  for (const m of [...onSheet, ...free]) shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.013, { exact: true });
-  shop.many(new THREE.SphereGeometry(0.0075, 8, 6), { color: COLOR.ribosome, glow: 0.12, channel: "ribosome" }, free);
-  return [...onSheet, ...free].map(spotOf);
+  return ribosomeGroups(shop, [{ places: onSheet, size: 0.0085, glow: 0.15 }, { places: free, size: 0.0075, glow: 0.12 }], body.z / body.x);
 }
 
 export function skeleton(shop: Workshop, body: Body, plan: CellPlan, centre: THREE.Vector3) {
@@ -148,7 +163,7 @@ export function skeleton(shop: Workshop, body: Body, plan: CellPlan, centre: THR
 
 /** Contractile vacuole with its canals. It fills slowly and is emptied at once; the canals swell in between. */
 export function waterPump(shop: Workshop, at: Round, turn: number): (phase: number) => void {
-  shop.part = "contractile";
+  shop.startPiece("contractile");
   const c = new THREE.Vector3(at.x, 0, at.z);
   shop.zone([c], at.r * 1.25);
   const paint = { color: 0xbdeaff, opacity: 0.5, rim: 0.9, rough: 0.12, glow: 0.1 };
