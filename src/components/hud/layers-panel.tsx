@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Eye, Maximize } from "lucide-react";
+import { FlowsLegend } from "@/components/life-flows";
 import { useScience } from "@/components/science-context";
 import { LENSES, lensIsOn, nextLensView, type Lens, type LensView } from "@/ui/lenses";
 import { PLAIN_FIELD } from "@/ui/plain-language";
@@ -22,6 +23,7 @@ export function LayersPanel({
   onResetZoom,
   glOk,
   view3dSlot,
+  flows,
 }: {
   view: string | null;
   onView: (view: LensView | null) => void;
@@ -30,6 +32,8 @@ export function LayersPanel({
   onResetZoom: () => void;
   glOk: boolean;
   view3dSlot: ReactNode;
+  /** «Потоки жизни»; null in blood, where the model does not write them down. */
+  flows: { on: boolean; toggle: () => void } | null;
 }) {
   const science = useScience();
   return (
@@ -45,6 +49,14 @@ export function LayersPanel({
           );
         })}
       </div>
+      {flows ? (
+        <>
+          <button type="button" role="switch" aria-checked={flows.on} onClick={flows.toggle} className={`${chip(flows.on)} self-start`}>
+            Потоки жизни
+          </button>
+          {flows.on ? <FlowsLegend /> : null}
+        </>
+      ) : null}
       <p className="mt-1 text-xs text-muted">Вид</p>
       <div className="flex flex-wrap gap-1.5">
         <button type="button" aria-pressed={microscopeOn} title="Микроскоп (M)" onClick={onToggleMicroscope} className={chip(microscopeOn)}>

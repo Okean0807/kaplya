@@ -14,7 +14,7 @@ export const ROOM: Record<LiveKind, readonly [number, number, number]> = {
   ciliate: [1.7, 1.7, 1.25], grazer: [1.6, 1.6, 1.2], filterer: [1.6, 1.6, 1.2], whale: [1.85, 1.6, 1.4],
   swimmer: [2.75, 1.35, 1.05], hunter: [3.2, 1.55, 1.1], harpoon: [3.2, 2.6, 1], jelly: [1.95, 1.2, 1.15],
   rod: [2.75, 1.15, 0.85], glider: [2.3, 1.75, 1.8], armadillo: [2.6, 1.5, 1.15], alga: [1.25, 2.2, 1.7], ball: [1.2, 1.2, 1.2], archaeon: [2.3, 1.25, 1.2],
-  diatom: [1.7, 1.7, 1], budding: [1.25, 1.75, 1.15], spirillum: [1.95, 1.95, 0.75], leech: [1.35, 1.35, 1.2], chain: [1.85, 1.85, 0.85],
+  diatom: [1.7, 1.7, 1], cleaner: [1.65, 1.65, 1.15], budding: [1.25, 1.75, 1.15], spirillum: [1.95, 1.95, 0.75], leech: [1.35, 1.35, 1.2], chain: [1.85, 1.85, 0.85],
 };
 const UNIT = 12;
 /** Radii in device pixels. A picture is never blown up by much. */

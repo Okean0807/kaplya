@@ -62,6 +62,7 @@ export const MOVE_OF: Record<OrgBucket, Move> = {
   harpoon: MOVE.tail,
   armadillo: MOVE.still,
   budding: MOVE.still,
+  cleaner: MOVE.cilia,
 };
 
 /** Special skins: 1 sieve of a filterer, 2 cut glass, 3 red cell, 4 armour, 0 plain jelly. */

@@ -2,6 +2,7 @@ import { getLang, pluralOf, tr } from "@/i18n/lang";
 import { Droplets, Eye, FlaskConical, Heart, Pipette, Sprout, Star, Sun } from "lucide-react";
 import { PRESETS, type FieldView, type Genome, type Role } from "@/sim/world";
 import { temperatureCFromLegacy } from "@/sim/physics/units";
+import { PLAY_SPECIES } from "@/sim/world/species-play";
 import { substanceByView } from "@/sim/chemistry/substances";
 import type { SectionDrawer, SectionEnvTab } from "@/ui/sections";
 
@@ -32,6 +33,7 @@ export const PRESET_LIST: { id: string; label: string; gene: Genome }[] = [
   { id: "sip", label: "Сосун", gene: PRESETS.sip },
   { id: "symbiont", label: "Симбионт", gene: PRESETS.symbiont },
   { id: "scavenger", label: "Падаль", gene: PRESETS.scavenger },
+  { id: "cleaner", label: "Санитар", gene: PLAY_SPECIES.cleaner.genome },
   { id: "hunter", label: "Охотник", gene: PRESETS.hunter },
   { id: "ambush", label: "Засада", gene: PRESETS.ambush },
   { id: "jelly", label: "Медуза", gene: PRESETS.jelly },

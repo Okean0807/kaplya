@@ -7,13 +7,14 @@ import { isHarpoon } from "./xray-kind.ts";
  * from the genes that a cell has now: when the genes change, the body on the screen changes with them. The usual founders
  * of the pond keep the old signs of their roles, yeast alone got its bud. Everything here only reads the cell.
  */
-export type BeingBody = "amoeba" | "ciliate" | "whale" | "spirillum" | "diatom" | "chain" | "harpoon" | "armadillo" | "budding";
-export const BEING_BODIES: readonly BeingBody[] = ["amoeba", "ciliate", "whale", "spirillum", "diatom", "chain", "harpoon", "armadillo", "budding"];
+export type BeingBody = "amoeba" | "ciliate" | "whale" | "spirillum" | "diatom" | "chain" | "harpoon" | "armadillo" | "budding" | "cleaner";
+export const BEING_BODIES: readonly BeingBody[] = ["amoeba", "ciliate", "whale", "spirillum", "diatom", "chain", "harpoon", "armadillo", "budding", "cleaner"];
 
 type Traits = Pick<Organism, "domain" | "form" | "photo" | "graze" | "hunt" | "scavenge" | "filter" | "sip" | "venom" | "latch" | "speed" | "size" | "armor" | "school" | "spore">;
 
 export function bodyOf(o: Traits): BeingBody | null {
   if (o.form === "yeast" || o.form === "candida") return "budding";
+  if (o.form === "cleaner") return "cleaner";
   if (o.form || o.domain === "archaea") return null;
   const role = roleOf(o);
   if (o.domain === "eukaryote") {
@@ -37,10 +38,24 @@ export const BODY_EXTENT: Record<BeingBody, readonly [number, number]> = {
   harpoon: [2.35, 0.75],
   armadillo: [1.4, 1.05],
   budding: [1.5, 1.1],
+  cleaner: [1.6, 1.02],
 };
 
 type Ctx = CanvasRenderingContext2D;
 const hsl = (h: number, s: number, l: number, a = 1) => `hsla(${h}, ${s}%, ${l}%, ${a})`;
+
+/** A spark with four rays, the sign of the cleaner. */
+export function paintSpark(g: Ctx, x: number, y: number, size: number) {
+  g.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const d = i % 2 === 0 ? size : size * 0.28;
+    g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  g.closePath();
+  g.fillStyle = "rgba(240, 255, 252, 0.95)";
+  g.fill();
+}
 
 /** The spike of the harpoon hunter, ahead of the body. */
 export function paintSpike(g: Ctx, o: Pick<Organism, "radius" | "hue">, alpha = 1) {
@@ -309,6 +324,34 @@ export function paintBeing(g: Ctx, body: BeingBody, o: Pick<Organism, "id" | "ra
       }
       // the spore that waits inside
       dot(-0.62, 0, 0.27, hsl(o.hue + 14, 90, 78, 0.95));
+      return;
+    }
+    case "cleaner": {
+      // a small brush: a capsule with stiff bristles all around and a spark of cleanness inside
+      g.beginPath();
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        const sway = 0.06 * beat * Math.sin(t * 5 + i * 1.3);
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        g.moveTo(c * 1.12 * r, s * 0.58 * r);
+        g.lineTo((c * 1.5 + sway) * r, (s * 0.94 + sway) * r);
+      }
+      g.strokeStyle = hsl(o.hue, 85, 78, 0.95);
+      g.lineWidth = r * 0.1;
+      g.stroke();
+      g.beginPath();
+      g.moveTo(-0.62 * r, -0.62 * r);
+      g.lineTo(0.62 * r, -0.62 * r);
+      g.arc(0.62 * r, 0, 0.62 * r, -Math.PI / 2, Math.PI / 2);
+      g.lineTo(-0.62 * r, 0.62 * r);
+      g.arc(-0.62 * r, 0, 0.62 * r, Math.PI / 2, Math.PI * 1.5);
+      g.closePath();
+      g.fillStyle = skin;
+      g.fill();
+      g.strokeStyle = dark;
+      g.lineWidth = r * 0.07;
+      g.stroke();
+      paintSpark(g, 0.1 * r, 0, 0.44 * r);
       return;
     }
   }

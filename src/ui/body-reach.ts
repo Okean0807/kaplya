@@ -23,7 +23,7 @@ export const REACH: Record<LiveKind, Reach> = {
   ciliate: long(1.2, 1.85, 1.75, 0.75), grazer: long(1.12, 1.75, 1.8, 0.65), filterer: long(1.1, 1.55, 1.4, 0.65), whale: long(1.3, 1.8, 1.6, 0.9),
   swimmer: long(0.95, 2.9, 1.45, 0.8), hunter: long(1.05, 3.25, 1.7, 0.6), harpoon: long(0.8, 3.25, 2.45, 0.55), jelly: long(1.2, 2, 1.25, 0.65),
   rod: long(0.85, 2.95, 1.25, 0.72), glider: long(1.6, 2.15, 1.75, 0.95), armadillo: long(1.18, 2.6, 1.55, 0.45), alga: long(1.25, 1.25, 1.8, 1.55), archaeon: long(1.25, 2.35, 1.3, 0.45),
-  diatom: long(1, 1.7, 1.7, 0.7), budding: long(1.2, 1.35, 1.75, 0.8), spirillum: long(0.8, 2.05, 2.05, 0.6), chain: long(0.8, 1.88, 1.88, 0.68),
+  diatom: long(1, 1.7, 1.7, 0.7), cleaner: long(1.1, 1.6, 1.6, 0.75), budding: long(1.2, 1.35, 1.75, 0.8), spirillum: long(0.8, 2.05, 2.05, 0.6), chain: long(0.8, 1.88, 1.88, 0.68),
 };
 const RED: Reach = ball(1.32);
 /** The bold sign of a rod in the pond has a sucker before it; a bacterium of the blood has none. */

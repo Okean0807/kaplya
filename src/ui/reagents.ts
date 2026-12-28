@@ -4,7 +4,8 @@ import { unitsToGermanDegrees } from "../sim/chemistry/hardness.ts";
 import { unitsToMicromolar } from "../sim/chemistry/phase17.ts";
 import { PIPETTE_MAX_MEAN, rampRgb, substanceOf, type SubstanceId } from "../sim/chemistry/substances.ts";
 import type { World } from "../sim/world.ts";
-import { CX, CY, PRESETS } from "../sim/world/shared.ts";
+import { CX, CY } from "../sim/world/shared.ts";
+import { speciesByName } from "../sim/world/species21.ts";
 import { pipetteDispersionRadiusWorld, type PipetteDeliveryMode } from "./tool-preview.ts";
 
 export type ReagentTab = "food" | "gases" | "stress" | "biology";
@@ -91,6 +92,7 @@ export const REAGENTS: readonly Reagent[] = [
   life("school", "Слизеобразователи", "EPS", "Стайные клетки выделяют слизь: она тормозит яды и держит медь."),
   life("hunter", "Хищники", "охота", "Проредят мелких соседей и сами умрут без добычи."),
   life("scavenger", "Сапротрофы", "DOC → CO₂", "Разложат остатки, вернут азот и фосфор в воду."),
+  life("cleaner", "Санитары", "ABX → ∅", "Разрушают антибиотик ферментом. В чистой воде растут чуть медленнее."),
   life("spore", "Спорообразователи", "споры", "Переждут засуху и голод и прорастут позже."),
 ];
 
@@ -150,7 +152,7 @@ export function reagentTone(reagent: Reagent): string {
       return `rgb(${r}, ${g}, ${b})`;
     }
   }
-  if (reagent.kind.type === "cells") return `hsl(${Math.round(PRESETS[reagent.kind.preset]?.hue ?? 150)}, 76%, 66%)`;
+  if (reagent.kind.type === "cells") return `hsl(${Math.round(speciesByName(reagent.kind.preset)?.hue ?? 150)}, 76%, 66%)`;
   return "rgb(226, 110, 160)";
 }
 
@@ -188,7 +190,7 @@ export function applyReagent(world: World, reagent: Reagent, dose: number, mode:
   if (kind.type === "phage") {
     return mode === "uniform" ? world.releasePhages(amount, CX, CY) : world.releasePhages(amount, at.x, at.y, cloud * 1.5);
   }
-  const gene = PRESETS[kind.preset];
+  const gene = speciesByName(kind.preset);
   if (!gene) return 0;
   const before = world.living();
   const spots = mode === "spread" ? spiral(amount, cloud, at.x, at.y) : spiral(amount, world.membraneRadius(0) * 0.82);

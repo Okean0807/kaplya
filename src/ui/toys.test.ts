@@ -204,9 +204,9 @@ describe("toys: the picture", () => {
 });
 
 describe("residents", () => {
-  it("are twelve, each with an icon and one line of habits", () => {
-    assert.equal(RESIDENTS.length, 12);
-    for (const key of ["id", "name", "icon", "tone", "habit"] as const) assert.equal(new Set(RESIDENTS.map((r) => r[key])).size, 12, key);
+  it("are thirteen, each with an icon and one line of habits", () => {
+    assert.equal(RESIDENTS.length, 13);
+    for (const key of ["id", "name", "icon", "tone", "habit"] as const) assert.equal(new Set(RESIDENTS.map((r) => r[key])).size, 13, key);
     for (const r of RESIDENTS) assert.ok(r.habit.length <= 28, r.habit);
   });
 
@@ -223,6 +223,7 @@ describe("residents", () => {
       algae: [null, "alga"],
       yeast: ["budding", "yeast"],
       grazer: [null, "flagellate"],
+      cleaner: ["cleaner", "scavenger"],
       parasite: [null, "parasite"],
     };
     for (const r of RESIDENTS) {
