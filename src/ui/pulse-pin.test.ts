@@ -134,7 +134,7 @@ describe("the pinned scales", () => {
       assert.ok(DOCK_TOP - fanLayout(tools, 375).height > STRIP_END, label);
     }
     // a page of a shelf: three rows of cards up to 60 px high, the page buttons and a note
-    for (const [el, label] of [[water2("residents"), "Жители"], [blood2("diseases"), "Болезни"], [blood2("drugs"), "Аптечка"], [blood2("biotech"), "Биотех"], [blood2("procedures"), "Процедуры"]] as const) {
+    for (const [el, label] of [[water2("residents"), "Жители"], [blood2("diseases"), "Угрозы"], [blood2("drugs"), "Аптечка"], [blood2("biotech"), "Биотех"], [blood2("procedures"), "Процедуры"]] as const) {
       const pages = open(el, label).split("kaplya-shelf-page\"").slice(1);
       const rows = Math.max(...pages.map((p) => Math.ceil(p.match(/kaplya-resident/g)!.length / 2)));
       assert.ok(rows <= 3, label);

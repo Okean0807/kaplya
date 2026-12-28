@@ -1,5 +1,6 @@
 import type { Organism, World } from "../sim/world.ts";
 import type { Patch, PatchKind } from "../sim/blood/clinic.ts";
+import { antibodyCover } from "./blood-look.ts";
 import type { FxShape, Rgb, Sprite } from "./drop-fx.ts";
 
 /**
@@ -30,9 +31,15 @@ const RAGE: Rgb = [255, 70, 60];
 const GOLD: Rgb = [255, 214, 90];
 
 /** So many of each are drawn at most: the picture stays light on a phone. */
-export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24 } as const;
+export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24, escaped: 60, coated: 24, nets: 6 } as const;
 /** The most sprites that blood asks for in one frame. */
-export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40;
+export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40 + 60 * 2 + 24 * 3 + 6;
+
+/** Where antibodies turn away more than this share of the entries, the drop shows them on the enemies. */
+export const COATED = 0.35;
+/** A net is drawn when the plasma holds so many bacteria, at a neutrophil with a few of them this close. */
+export const NET_GERMS = { drop: 12, near: 3, reach: 90 } as const;
+const PALE: Rgb = [206, 226, 255];
 
 const EASE_MS = 260;
 /** The model steps a few times a second; the small things glide between its steps. Kept by the thing itself, never written to it. */
@@ -166,5 +173,60 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
       const a = i * 1.7 + time;
       out.push({ shape: "seedling", x: p.x + Math.cos(a) * 7, y: p.y + Math.sin(a) * 7, size: 10, tone: [206, 140, 255], alpha: 1, turn: a, rim: null, lift: 0.6 });
     }
+  }
+  escapedSprites(w, out, place, time);
+  coatSprites(w, out, place);
+  netSprites(w, out, place);
+}
+
+/** A blast without its marker (the number of the model): pale, in a broken outline. The hunters hardly see it. */
+function escapedSprites(w: World, out: Sprite[], place: (o: Organism) => { x: number; y: number }, time: number) {
+  const { blasts } = w.blood!.leukemia;
+  if (blasts.size === 0) return;
+  let n = 0;
+  for (const o of w.orgs) {
+    if (o.dead || (blasts.get(o.id)?.marker ?? 1) > 0) continue;
+    if (++n > FX_LIMIT.escaped) break;
+    const p = place(o);
+    out.push({ shape: "cloud", x: p.x, y: p.y, size: o.radius * 2.6, tone: PALE, alpha: 0.5, turn: 0, rim: null, zUm: o.z });
+    out.push({ shape: "escape", x: p.x, y: p.y, size: o.radius * 3.1, tone: PALE, alpha: 1, turn: time * 0.3 + o.id, rim: null, zUm: o.z });
+  }
+}
+
+/**
+ * Antibodies of the field around germs, and bars between coated neighbours. A picture of the number that the model reads
+ * (how strongly antibodies turn entries away): the cells do not stick to each other, and nothing is moved.
+ */
+function coatSprites(w: World, out: Sprite[], place: (o: Organism) => { x: number; y: number }) {
+  if (!w.blood!.adaptive.anti) return;
+  const tags = w.blood!.clinic?.tags;
+  const coated: { x: number; y: number; z: number }[] = [];
+  for (const o of w.orgs) {
+    if (coated.length >= FX_LIMIT.coated) break;
+    if (o.dead || (o.form !== "bacterium" && o.form !== "candida") || tags?.has(o.id) || antibodyCover(w, o) < COATED) continue;
+    const p = place(o);
+    coated.push({ x: p.x, y: p.y, z: o.z });
+    for (const side of [-1, 1]) out.push({ shape: "antibody", x: p.x + side * (o.radius + 5), y: p.y, size: 11, tone: DRUG_TONE.serum, alpha: 0.95, turn: side * -Math.PI / 2, rim: null, zUm: o.z });
+  }
+  for (let i = 1; i < coated.length; i++) {
+    const a = coated[i]!;
+    const b = coated.slice(0, i).find((c) => Math.hypot(a.x - c.x, a.y - c.y) < 40);
+    if (b) out.push({ shape: "fibrin", x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: Math.max(12, Math.hypot(b.x - a.x, b.y - a.y)), tone: DRUG_TONE.serum, alpha: 0.7, turn: Math.atan2(b.y - a.y, b.x - a.x), rim: null, zUm: (a.z + b.z) / 2 });
+  }
+}
+
+/** A thin web at a neutrophil among many bacteria. A picture only: the model has no such net, and it holds nobody. */
+function netSprites(w: World, out: Sprite[], place: (o: Organism) => { x: number; y: number }) {
+  const germs = w.orgs.filter((o) => !o.dead && o.form === "bacterium");
+  if (germs.length < NET_GERMS.drop) return;
+  let n = 0;
+  for (const o of w.orgs) {
+    if (o.dead || o.form !== "neutrophil") continue;
+    let near = 0;
+    for (const g of germs) if (Math.hypot(g.x - o.x, g.y - o.y) < NET_GERMS.reach) near++;
+    if (near < NET_GERMS.near) continue;
+    const p = place(o);
+    out.push({ shape: "web", x: p.x, y: p.y, size: NET_GERMS.reach, tone: WHITE, alpha: 0.75, turn: o.id, rim: null, zUm: o.z });
+    if (++n >= FX_LIMIT.nets) break;
   }
 }

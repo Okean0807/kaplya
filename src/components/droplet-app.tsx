@@ -156,6 +156,9 @@ import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { Bubble } from "@/components/easy/bubble";
 import { DropPulse } from "@/components/easy/drop-pulse";
+import { BloodChronicle, BloodHud } from "@/components/blood/blood-hud";
+import { threatRefusal } from "@/ui/blood-threats";
+import { buildCase, type Duty, dutyCase, readCase, startCase } from "@/ui/duty-case";
 import { EasyAtlas } from "@/components/easy/easy-atlas";
 import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/easy-dock";
 import { DoingNow, FlowsButton } from "@/components/life-flows";
@@ -172,7 +175,7 @@ import { easyCell, introOf, loadMode, saveMode, saveWorld, worldChosen, type UiM
 import { EmoteDirector } from "@/ui/cell-emotes";
 import { dropFx } from "@/ui/drop-fx";
 import { isAway } from "@/ui/lens-2d";
-import { actWithTool, applyElement, cueOf, splashAt, splashOf, strokeDue, ToyHand, touchWithToy, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
+import { actWithTool, threatOf, applyElement, cueOf, splashAt, splashOf, strokeDue, ToyHand, touchWithToy, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
 import { cloneBar, cutDeath, cutState, litPiece, operate, operatePiece, piecesOf, withLost, type Act, type Cut } from "@/ui/surgery";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
@@ -425,6 +428,15 @@ function DropletMain() {
 
   easyRef.current = easy;
   livePace.blood = easy ? EASY_BLOOD_PACE : 1;
+  /** «Дежурный врач»: the case on the screen, if any. It runs at the speed of the model, so that there is time to look. */
+  const [duty, setDuty] = useState<Duty | null>(null);
+  const dutyRef = useRef(duty);
+  dutyRef.current = duty;
+  if (duty) livePace.blood = 1;
+  /** A word for the chronicle line, such as why one more portion was refused. */
+  const [notice, setNotice] = useState<{ text: string; at: number } | null>(null);
+  const changeDuty = useCallback((next: Duty | null | ((d: Duty | null) => Duty | null)) => setDuty(next), []);
+  const markActed = () => setDuty((d) => (d && !d.s.acted ? { ...d, s: { ...d.s, acted: true } } : d));
   easyToolRef.current = easyTool;
   toolRef.current = tool;
   presetRef.current = PRESET_LIST.find((p) => p.id === preset)?.gene ?? PRESETS.algae;
@@ -1041,11 +1053,18 @@ function DropletMain() {
     strokeRef.current = { x: p.x, y: p.y, at: now };
     if (held.kind === "toy") {
       if (!touchWithToy(world, held, p, stroke, dropFx, now)) return;
+      if (held.id === "laser" && world.blood) markActed();
       living.cue(cueOf(held));
       sync(!stroke);
       return;
     }
-    if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) return;
+    const threat = threatOf(held);
+    if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) {
+      const why = threat ? threatRefusal(world, threat) : null;
+      if (why) setNotice({ text: why, at: now });
+      return;
+    }
+    if (held.kind === "clinic" && !threat) markActed();
     splashAt(dropFx, splashOf(held), p.x, p.y, now, !stroke);
     living.cue(cueOf(held));
     sync(!stroke);
@@ -1858,6 +1877,25 @@ function DropletMain() {
     sync(true);
   }
 
+  /** A new unknown smear: the plasma on the screen is replaced by the drop of the case, which stands paused. */
+  function startDutyCase() {
+    const world = worldRef.current;
+    if (!world?.blood) return;
+    leaveLab();
+    stashRef.current = null;
+    // the number is the whole case: the next one follows the one on the screen
+    const c = dutyCase(dutyRef.current ? dutyRef.current.c.seed + 1 : Date.now() % 10000);
+    closeXray();
+    objects.clear();
+    holdEasy(null);
+    setFan(null);
+    world.applyCapture(buildCase(c));
+    dropFx.clear();
+    setActiveProfileId("plasma");
+    setDuty({ c, s: startCase(readCase(world, c)), revealed: false, drop: world.blood! });
+    sync(true);
+  }
+
   function handleModeChange(nextMode: "sandbox" | "laboratory") {
     const pond = worldRef.current;
     if (!pond) return;
@@ -1972,6 +2010,22 @@ function DropletMain() {
     if (cut.ok) living.cue("pop");
     sync();
   };
+  /** The test strip, the rhythm and the case of the plasma; both modes show it, only «Чайник» starts a case. */
+  const bloodHud = (
+    <BloodHud
+      getWorld={getWorld}
+      duty={duty}
+      onDuty={changeDuty}
+      onCase={easy ? startDutyCase : null}
+      onEndCase={() => setDuty(null)}
+      onRun={() => {
+        if (!worldRef.current) return;
+        togglePauseWhole(worldRef.current);
+        sync(true);
+      }}
+    />
+  );
+
   const dockShared = {
     fan,
     onFan: openFan,
@@ -2174,7 +2228,12 @@ function DropletMain() {
             </div>
           ) : null}
           {easy && !xrayOn && !microscopeOn && hudMenu === null ? (
-            <DropPulse getWorld={getWorld} busy={fan !== null} onOpen={() => setFan(null)}>
+            <DropPulse
+              getWorld={getWorld}
+              busy={fan !== null}
+              onOpen={() => setFan(null)}
+              below={kind === "blood" && fan === null ? bloodHud : null}
+            >
               {kind === "water" ? (
                 <FlowsButton
                   on={flowsOn}
@@ -2189,6 +2248,8 @@ function DropletMain() {
               ) : null}
             </DropPulse>
           ) : null}
+          {!easy && kind === "blood" && !xrayOn && !microscopeOn && hudMenu === null && activeDrawer == null ? <div className="pointer-events-none absolute left-2 top-10 z-10">{bloodHud}</div> : null}
+          {kind === "blood" && !xrayOn && !microscopeOn && hudMenu === null && fan === null ? <BloodChronicle getWorld={getWorld} blind={duty !== null && !duty.revealed} notice={notice} /> : null}
           {xrayOn && xrayTitle ? (
             <div ref={xrayBarRef} className="px-1.5 pt-1.5 sm:px-3">
               <EasyXrayBar {...xrayTitle} onNext={nextInXray} onStep={stepXray} onClose={closeXray} />
@@ -2433,7 +2494,15 @@ function DropletMain() {
             ) : null}
 
             {activeDrawer === "reagents" && worldRef.current?.blood ? (
-              <BloodSubstances world={worldRef.current} onChanged={sync} onClose={() => setActiveDrawer(null)} />
+              <BloodSubstances
+                world={worldRef.current}
+                inCase={duty !== null}
+                onChanged={() => {
+                  markActed();
+                  sync();
+                }}
+                onClose={() => setActiveDrawer(null)}
+              />
             ) : null}
 
             {activeDrawer === "reagents" && snap && !worldRef.current?.blood ? (
@@ -2609,7 +2678,11 @@ function DropletMain() {
                 volumeHeld={volumeHeld}
                 world={worldRef.current}
                 onBloodScenario={handleBloodScenario}
-                onBloodChanged={sync}
+                bloodBlind={duty !== null && !duty.revealed}
+                onBloodChanged={() => {
+                  markActed();
+                  sync();
+                }}
                 onModeChange={handleModeChange}
                 onApplyProfile={handleApplyProfile}
                 onPondSubmode={handlePondSubmode}
@@ -2967,6 +3040,7 @@ function DropletMain() {
                   tool={easyTool}
                   onTool={holdEasy}
                   onFresh={() => handleBloodScenario("healthy")}
+                  noThreats={duty !== null}
                 />
               ) : (
                 <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} />

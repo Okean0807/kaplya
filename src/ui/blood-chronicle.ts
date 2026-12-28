@@ -1,0 +1,162 @@
+/**
+ * «Хроника боя» and «Тест-полоска»: what has just happened in the plasma, and three signals of its state. Both read
+ * the world only: no field is made, no random number of the model is drawn and nothing is written into the drop.
+ */
+import { antibodyTotal } from "../sim/blood/adaptive.ts";
+import { BLOOD_LIFESPAN, cytokineTotal } from "../sim/blood/blood.ts";
+import { STORM_THRESHOLD } from "../sim/blood/profile.ts";
+import type { World } from "../sim/world.ts";
+
+export const WATCH_LIMIT = {
+  /** pH and free oxygen under which the plasma is called sour and short of air. */
+  ph: 7.3,
+  phBad: 7.1,
+  oxygen: 0.35,
+  oxygenBad: 0.1,
+  fever: 0.5,
+  antibodies: 1e-6,
+  /** So many red cells lost within this many model seconds are a mass loss. */
+  lysis: 4,
+  window: 12,
+  /** A red cell this far into its life dies of age, not of the fight. */
+  old: BLOOD_LIFESPAN.erythrocyte * 0.95,
+  /** Milliseconds between two lines, and before the same line comes again. */
+  gap: 4000,
+  again: 45000,
+} as const;
+
+export type Watch = {
+  time: number;
+  /** Red cells alive, id to age. */
+  red: ReadonlyMap<number, number>;
+  storm: number;
+  fever: number;
+  antibodies: number;
+  /** Blasts that have lost their marker. */
+  unmarked: number;
+  ph: number;
+  oxygen: number;
+};
+
+export function readWatch(w: World): Watch {
+  const b = w.blood!;
+  const red = new Map<number, number>();
+  for (const o of w.orgs) if (!o.dead && o.form === "erythrocyte") red.set(o.id, o.age);
+  let unmarked = 0;
+  for (const o of w.orgs) if (!o.dead && o.form === "blast" && (b.leukemia.blasts.get(o.id)?.marker ?? 1) <= 0) unmarked++;
+  return { time: w.time, red, storm: cytokineTotal(b) / STORM_THRESHOLD, fever: b.clinic?.fever ?? 0, antibodies: antibodyTotal(b.adaptive), unmarked, ph: w.chemicals.pHMean(), oxygen: w.chemicals.oxygen.mean() };
+}
+
+export type EventId = "lysis" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever";
+/** The most urgent first. */
+const ORDER: readonly EventId[] = ["lysis", "storm", "escape", "acid", "fever", "oxygen", "antibody"];
+
+/** `open` is said when the diagnosis is known; `hidden` never names an illness or a kind of cell that would give it away. */
+export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
+  lysis: { open: "Красные клетки массово гибнут", hidden: "Красные клетки массово гибнут" },
+  storm: { open: "Буря тревоги в крови", hidden: "Буря тревоги в крови" },
+  antibody: { open: "В крови появились антитела", hidden: "В крови появились антитела" },
+  escape: { open: "Часть бластов потеряла метку: обученные защитники их почти не видят", hidden: "Часть клеток потеряла метку поверхности" },
+  acid: { open: "Кровь закисает", hidden: "Кровь закисает" },
+  oxygen: { open: "Кислорода стало мало", hidden: "Кислорода стало мало" },
+  fever: { open: "Поднялся жар", hidden: "Поднялся жар" },
+};
+
+/** Lines for the changes between two readings, one at a time. The first reading only sets the start. */
+export class Chronicle {
+  private prev: Watch | null = null;
+  private lost: { time: number; n: number }[] = [];
+  private waiting: EventId[] = [];
+  private said = new Map<EventId, number>();
+  private last = Number.NEGATIVE_INFINITY;
+
+  reset() {
+    this.prev = null;
+    this.lost = [];
+    this.waiting = [];
+    this.said.clear();
+    this.last = Number.NEGATIVE_INFINITY;
+  }
+
+  /** `now` in wall milliseconds. Returns the line to show now, or null. */
+  feed(cur: Watch, now: number): EventId | null {
+    const was = this.prev;
+    this.prev = cur;
+    if (!was || cur.time < was.time) return null;
+    const L = WATCH_LIMIT;
+    let n = 0;
+    for (const [id, age] of was.red) if (!cur.red.has(id) && age + (cur.time - was.time) < L.old) n++;
+    if (n) this.lost.push({ time: cur.time, n });
+    this.lost = this.lost.filter((l) => cur.time - l.time <= L.window);
+    const seen: EventId[] = [];
+    if (this.lost.reduce((sum, l) => sum + l.n, 0) >= L.lysis) {
+      seen.push("lysis");
+      this.lost = [];
+    }
+    if (was.storm < 1 && cur.storm >= 1) seen.push("storm");
+    if (was.antibodies < L.antibodies && cur.antibodies >= L.antibodies) seen.push("antibody");
+    if (was.unmarked === 0 && cur.unmarked > 0) seen.push("escape");
+    if (was.ph >= L.ph && cur.ph < L.ph) seen.push("acid");
+    if (was.oxygen >= L.oxygen && cur.oxygen < L.oxygen) seen.push("oxygen");
+    if (was.fever < L.fever && cur.fever >= L.fever) seen.push("fever");
+    for (const id of seen) if (!this.waiting.includes(id) && now - (this.said.get(id) ?? Number.NEGATIVE_INFINITY) >= L.again) this.waiting.push(id);
+    if (now - this.last < L.gap || this.waiting.length === 0) return null;
+    this.waiting.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+    const id = this.waiting.shift()!;
+    this.said.set(id, now);
+    this.last = now;
+    return id;
+  }
+}
+
+export type SignalId = "acid" | "storm" | "hidden";
+export type Level = 0 | 1 | 2;
+export type Signal = { id: SignalId; level: Level; /** What the signal saw; told only when the diagnosis is known. */ details: string[] };
+
+export const SIGNAL_NAME: Record<SignalId, string> = { acid: "Кислотность и кислород", storm: "Воспаление и буря", hidden: "Скрытая угроза" };
+export const SIGNAL_WORD: Record<SignalId, readonly [string, string, string]> = {
+  acid: ["в норме", "есть нагрузка", "опасно"],
+  storm: ["тихо", "есть тревога", "буря или сильный жар"],
+  hidden: ["не видна", "обнаружена скрытая нагрузка", "большая скрытая нагрузка"],
+};
+
+export function testStrip(w: World): Signal[] {
+  const b = w.blood;
+  if (!b) return [];
+  const L = WATCH_LIMIT;
+  const ph = w.chemicals.pHMean();
+  const o2 = w.chemicals.oxygen.mean();
+  const acid: Signal = { id: "acid", level: ph < L.phBad || o2 < L.oxygenBad ? 2 : ph < L.ph || o2 < L.oxygen ? 1 : 0, details: [] };
+  if (ph < L.ph) acid.details.push("Кровь закисает");
+  if (o2 < L.oxygen) acid.details.push("Кислорода стало мало");
+
+  const storm = cytokineTotal(b) / STORM_THRESHOLD;
+  const fever = b.clinic?.fever ?? 0;
+  const rage = b.clinic?.rage ?? 0;
+  const inflamed: Signal = { id: "storm", level: storm >= 1 || fever > 0.6 ? 2 : storm >= 0.05 || fever > 0.2 || rage > 0 ? 1 : 0, details: [] };
+  if (storm >= 0.05) inflamed.details.push("Защитники подают сигналы тревоги");
+  if (fever > 0.2) inflamed.details.push("Поднялся жар");
+  if (rage > 0) inflamed.details.push("Свои бьют своих");
+
+  let young = b.disease.free.reduce((n, f) => n + (f.n > 0 ? 1 : 0), 0);
+  for (const p of b.disease.parasites.values()) if (p.stage === 0) young++;
+  let asleep = 0;
+  for (const inf of b.adaptive.infected.values()) if (inf.hidden) asleep++;
+  let unmarked = 0;
+  let stem = 0;
+  for (const o of w.orgs) {
+    const st = o.dead ? undefined : b.leukemia.blasts.get(o.id);
+    if (!st) continue;
+    if (st.marker <= 0) unmarked++;
+    if (st.stem) stem++;
+  }
+  const resistant = b.clinic?.resistant.size ?? 0;
+  const count = young + asleep + unmarked + stem + resistant;
+  const hidden: Signal = { id: "hidden", level: count >= 5 ? 2 : count > 0 ? 1 : 0, details: [] };
+  if (young) hidden.details.push("Молодые паразиты");
+  if (asleep) hidden.details.push("Вирус, спрятавшийся в клетках");
+  if (unmarked) hidden.details.push("Бласты без метки");
+  if (stem) hidden.details.push("Спящие стволовые бласты");
+  if (resistant) hidden.details.push("Бактерии, стойкие к антибиотику");
+  return [acid, inflamed, hidden];
+}

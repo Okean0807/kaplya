@@ -406,7 +406,7 @@ describe("clinic: shelves and pictures", () => {
 
   it("the blood dock has five sections and no scenarios; the science panel keeps them", () => {
     const dock = readFileSync(new URL("../components/easy/easy-dock.tsx", import.meta.url), "utf8");
-    for (const name of ["Болезни", "Аптечка", "Биотех", "Процедуры", "Заглянуть"]) assert.ok(dock.includes(`"${name}"`), name);
+    for (const name of ["Угрозы", "Аптечка", "Биотех", "Процедуры", "Заглянуть"]) assert.ok(dock.includes(`"${name}"`), name);
     assert.ok(!dock.includes("Сценарии"));
     assert.match(dock, /не медицинский совет/);
     const app = readFileSync(new URL("../components/droplet-app.tsx", import.meta.url), "utf8");

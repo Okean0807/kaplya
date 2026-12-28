@@ -37,7 +37,7 @@ function usePulse(getWorld: () => World | null): readonly Factor[] {
  * The «pulse» of the drop in the «Чайник» mode: a calm green pill while all is well, a badge for each trouble, and
  * a small card with six scales, which can be pinned as a strip of pictures and scales. It hangs at the left edge under the header, away from the counter and the feedback.
  */
-export function DropPulse({ getWorld, busy, onOpen, children }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode }) {
+export function DropPulse({ getWorld, busy, onOpen, children, below }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode; /** The same place, but it lives on, out of sight, while the card of the pulse is open. */ below?: ReactNode }) {
   const factors = usePulse(getWorld);
   const [open, setOpen] = useState(false);
   // nothing is drawn before the first look at the drop, so the server and the browser agree
@@ -98,6 +98,7 @@ export function DropPulse({ getWorld, busy, onOpen, children }: { getWorld: () =
             ))}
       </button>
       {open ? null : children}
+      {below ? <div className={open ? "hidden" : "contents"}>{below}</div> : null}
     </div>
     {open ? <PulseCard factors={factors} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} /> : null}
     </>
