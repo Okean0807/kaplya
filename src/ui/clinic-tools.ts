@@ -9,12 +9,12 @@ export type ClinicTool = { kind: "clinic"; id: ClinicId };
 type Entry<T extends string> = { id: T; name: string; habit: string; hint: string; icon: IconId; tone: string };
 
 export const DISEASES: readonly Entry<DiseaseId>[] = [
-  { id: "sepsis", name: "Бактерии", habit: "Шустрые, выделяют яд", hint: "посейте бактерий. Рыжие не боятся антибиотика", icon: "bacteria", tone: "#7a9a2f" },
+  { id: "sepsis", name: "Бактерии", habit: "Шустрые и с ядом", hint: "посейте бактерий. Рыжие не боятся антибиотика", icon: "bacteria", tone: "#7a9a2f" },
   { id: "malaria", name: "Малярия", habit: "Рвёт красные клетки", hint: "коснитесь красных клеток: паразит войдёт внутрь", icon: "parasite", tone: "#7a4fb8" },
   { id: "spyVirus", name: "Вирус-шпион", habit: "Бьёт по помощникам", hint: "вирус ищет защитников-помощников", icon: "helperVirus", tone: "#3f6fc4" },
   { id: "stormVirus", name: "Вирус «Шторм»", habit: "Зовёт бурю тревоги", hint: "вирус ищет больших пожирателей и поднимает бурю", icon: "macrophageVirus", tone: "#c9632a" },
-  { id: "blasts", name: "Раковые клетки", habit: "Делятся, кислят кровь", hint: "посадите незрелые клетки: они съедят сахар", icon: "blast", tone: "#8a3fa8" },
-  { id: "candida", name: "Грибок", habit: "Почки и длинные нити", hint: "посадите грибок: он растёт сетью", icon: "fungus", tone: "#b98a3a" },
+  { id: "blasts", name: "Раковые клетки", habit: "Делятся и кислят", hint: "посадите незрелые клетки: они съедят сахар", icon: "blast", tone: "#8a3fa8" },
+  { id: "candida", name: "Грибок", habit: "Почки и нити", hint: "посадите грибок: он растёт сетью", icon: "fungus", tone: "#b98a3a" },
   { id: "clot", name: "Тромб", habit: "Липкая сеть", hint: "поставьте сгусток: он ловит красные клетки", icon: "clot", tone: "#b8404f" },
   { id: "autoimmune", name: "Сбой защиты", habit: "Свои бьют своих", hint: "защитники на время нападут на красные клетки", icon: "angry", tone: "#d1464f" },
 ];

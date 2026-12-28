@@ -203,6 +203,9 @@ const SAVE_MS = 10_000;
 /** Polls between two drawings of the page while nothing on it changes. */
 const CALM_POLLS = 5;
 
+/** Height under the header that the pulse, its badges and the row of the blood take up on a phone. */
+const BLOOD_ROW = { easy: 122, science: 84 };
+
 export function DropletApp() {
   usePageLang();
   const [bench] = useState(
@@ -241,7 +244,13 @@ function DropletMain() {
     const over = xrayRef.current
       ? (xrayBarRef.current?.offsetHeight ?? 0)
       : (microscopeRef.current ? (lensBarRef.current?.offsetHeight ?? 0) : 0) + (easyRef.current ? 0 : (pillRef.current?.offsetHeight ?? 0));
-    return { ...insetsRef.current, top: insetsRef.current.top + over, tight: easyRef.current || worldRef.current?.blood != null };
+    const blood = worldRef.current?.blood != null;
+    let top = insetsRef.current.top + over;
+    // a narrow upright screen: the drop starts under the row of the blood (with one row of badges), not under it
+    if (blood && !xrayRef.current && !microscopeRef.current && window.innerHeight > window.innerWidth && window.innerWidth < 900) {
+      top = Math.max(top, insetsRef.current.top + (easyRef.current ? BLOOD_ROW.easy : BLOOD_ROW.science));
+    }
+    return { ...insetsRef.current, top, tight: easyRef.current || blood };
   };
   const toolRef = useRef<Tool>("watch");
   const presetRef = useRef<Genome>(PRESETS.algae);
@@ -2233,6 +2242,7 @@ function DropletMain() {
               busy={fan !== null}
               onOpen={() => setFan(null)}
               below={kind === "blood" && fan === null ? bloodHud : null}
+              compact={kind === "blood"}
             >
               {kind === "water" ? (
                 <FlowsButton

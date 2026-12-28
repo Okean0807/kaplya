@@ -5,10 +5,13 @@ import { CX, CY } from "../sim/world/shared.ts";
 import { World } from "../sim/world.ts";
 import { countForm } from "../sim/blood/blood.ts";
 import { DISEASE_IDS, type DiseaseId } from "../sim/blood/clinic.ts";
+import { DE } from "../i18n/dict/de.ts";
+import { EN } from "../i18n/dict/en.ts";
 import { startBlood } from "./blood.ts";
 import { Chronicle, EVENT_TEXT, readWatch, testStrip, type EventId, type Watch } from "./blood-chronicle.ts";
 import { bloodSprites, FX_LIMIT, MAX_BLOOD_SPRITES, NET_GERMS } from "./blood-fx.ts";
 import { beatsPerSecond, PICTURE_NOTE, rhythm, RHYTHM_SPRITES, rhythmSprites } from "./blood-rhythm.ts";
+import { DISEASES } from "./clinic-tools.ts";
 import { SANDBOX_NOTE, sowThreat, THREAT_LIMIT, THREAT_TEXT, threatRefusal } from "./blood-threats.ts";
 import { DropFx, MAX_SPRITES, type Sprite } from "./drop-fx.ts";
 import { buildCase, CASE_RULES, type CaseReading, type CaseState, type DutyCase, dutyCase, judge, readCase, RULE_TEXT, startCase, threatLeft } from "./duty-case.ts";
@@ -46,6 +49,11 @@ describe("sowing of threats", () => {
     run(w, 2);
     for (const id of DISEASE_IDS) assert.ok(THREAT_TEXT[id][0] && THREAT_TEXT[id][1] && THREAT_TEXT[id][0] !== THREAT_TEXT[id][1], id);
     assert.match(SANDBOX_NOTE, /песочницы/);
+    // the line under the name on a card of the shelf: longer ones broke in two on a phone 375 px wide
+    for (const { habit } of DISEASES) {
+      assert.ok(habit.length <= 19, habit);
+      for (const words of [EN, DE] as readonly Readonly<Record<string, string>>[]) assert.ok(words[habit]!.length <= 21, words[habit]);
+    }
   });
 
   it("refuses one more portion at the limit and stays in order under spam", () => {
