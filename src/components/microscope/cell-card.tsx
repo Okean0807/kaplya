@@ -1,5 +1,5 @@
 import { num } from "@/ui/num";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ChevronDown, ChevronUp, LocateFixed, Utensils, X } from "lucide-react";
 import { CellInspector, type CellActions } from "@/components/microscope/cell-inspector";
 import { useScience } from "@/components/science-context";
@@ -17,6 +17,7 @@ export function CellCard({
   onToggleFollow,
   onFeed,
   onClose,
+  doing,
   ...actions
 }: {
   details: CellDetails;
@@ -24,6 +25,8 @@ export function CellCard({
   onToggleFollow: () => void;
   onFeed: () => void;
   onClose: () => void;
+  /** Line «Делает прямо сейчас». */
+  doing: ReactNode;
 } & CellActions) {
   const science = useScience();
   const [open, setOpen] = useState(false);
@@ -60,6 +63,7 @@ export function CellCard({
           </button>
         </div>
 
+        {doing}
         <div className={`grid grid-cols-2 gap-3 pr-1 ${open ? "max-sm:hidden" : ""}`}>
           <Meter label="Энергия" low={STARVING} share={energyShare(details.energy)} exact={science ? num(details.energy, 1) : undefined} />
           <Meter

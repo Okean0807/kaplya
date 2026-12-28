@@ -4,6 +4,7 @@ import type { World } from "../sim/world.ts";
 import { MAX_BUBBLES } from "../sim/world/toys.ts";
 import { dropFx, MAX_EMOTES, MAX_SPRITES, type Ambience, type FxShape, type Rgb } from "../ui/drop-fx.ts";
 import { FX_SHAPES, paintFx } from "../ui/fx-paint.ts";
+import { lifeFlows, MAX_FLOW_SPRITES, type PutFlow } from "../ui/life-flows.ts";
 import { placeParticle, type OrgFrame } from "./data.ts";
 import { capHeightAt } from "./dose-preview.ts";
 import type { DropletMesh } from "./droplet.ts";
@@ -14,7 +15,7 @@ const COLS = 4;
 const ROWS = Math.ceil(FX_SHAPES.length / COLS);
 /** Soft discs that stand one over another as a shaft of light. */
 const SHAFT = 12;
-const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + SHAFT;
+const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + SHAFT + MAX_FLOW_SPRITES;
 const WORLD_TO_SCENE = UM_PER_WORLD * SCENE_PER_UM;
 /** Lie on the water; the others turn to the camera. */
 const FLAT: ReadonlySet<FxShape> = new Set(["ring", "swirl", "crystal", "bolt", "fibrin", "hypha"]);
@@ -72,6 +73,12 @@ export class DropFxLayer {
   private look = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);
   private count = 0;
   private p = { x: 0, y: 0, z: 0 };
+  /** The cell whose flows are being put. */
+  private at = { x: 0, y: 0, z: 0, r: 1, top: 1 };
+  private readonly putFlow: PutFlow = (shape, dx, dy, up, size, tone, alpha) => {
+    const { x, y, z, r, top } = this.at;
+    this.put(shape, x + dx * r, Math.min(top, y + up * r), z + dy * r, size * r, tone, alpha, 0);
+  };
 
   constructor() {
     const quad = new THREE.PlaneGeometry(1, 1);
@@ -138,9 +145,28 @@ export class DropFxLayer {
     this.look.setXYZ(i, FX_SHAPES.indexOf(shape), turn, FLAT.has(shape) ? 1 : 0);
   }
 
+  /** Flows of life around the cells of the frame. `clock` stands while the drop stands. */
+  private flows(orgs: OrgFrame, droplet: DropletMesh, world: World, now: number, clock: number, camera: { x: number; y: number; z: number }, unitsAtOne: number) {
+    lifeFlows.frame(world, now);
+    if (!lifeFlows.on || world.blood) return;
+    for (let i = 0; i < orgs.count; i++) {
+      const at = this.at;
+      at.x = orgs.x[i]!;
+      at.y = orgs.y[i]!;
+      at.z = orgs.z[i]!;
+      at.r = orgs.radius[i]!;
+      const unit = (Math.hypot(camera.x - at.x, camera.y - at.y, camera.z - at.z) * unitsAtOne) / at.r;
+      // a cell of 11 pixels begins to show its flows, one of 18 shows all of them
+      const detail = Math.min(1, Math.max(0, (1 / unit - 11) / 7));
+      at.top = Math.max(at.y, capHeightAt(droplet.cap, at.x / SCENE_PER_UM, at.z / SCENE_PER_UM) * SCENE_PER_UM) + at.r * 2;
+      lifeFlows.paint(orgs.id[i]!, detail, unit, clock, this.putFlow);
+    }
+  }
+
   /** `unitsPerPixel` at the middle of the drop keeps the signs readable at any distance. */
-  update(orgs: OrgFrame, droplet: DropletMesh, amb: Ambience, now: number, unitsPerPixel: number, world: World) {
+  update(orgs: OrgFrame, droplet: DropletMesh, amb: Ambience, now: number, unitsPerPixel: number, world: World, eye?: { at: { x: number; y: number; z: number }; unitsAtOne: number; clock: number }) {
     this.count = 0;
+    if (eye) this.flows(orgs, droplet, world, now, eye.clock, eye.at, eye.unitsAtOne);
     for (const b of world.bubbles ?? []) {
       const p = worldToScene(b.x, b.y, 0, this.p);
       const r = b.r * WORLD_TO_SCENE;

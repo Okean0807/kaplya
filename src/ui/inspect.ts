@@ -452,7 +452,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
     ...(o.form ? { form: o.form } : {}),
     ...(o.lost ? { lost: o.lost } : {}),
     ...(o.cuts ? { cuts: o.cuts } : {}),
-    domainLabel: o.form === "yeast" ? "Эукариот, дрожжи" : o.form && o.form in BLOOD_NAME ? BLOOD_NAME[o.form as keyof typeof BLOOD_NAME][1] : DOMAIN_LABEL[domain],
+    domainLabel: o.form === "yeast" ? "Эукариот, дрожжи" : o.form === "cleaner" ? "Прокариот, санитар" : o.form && o.form in BLOOD_NAME ? BLOOD_NAME[o.form as keyof typeof BLOOD_NAME][1] : DOMAIN_LABEL[domain],
     hue: o.hue,
     generation: o.generation,
     children: o.children,

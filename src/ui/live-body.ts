@@ -1,7 +1,7 @@
 import type { Organism } from "../sim/world.ts";
 import { roleOf, type Role } from "../sim/world/shared.ts";
 import { lacks } from "../sim/world/surgery.ts";
-import { bodyOf, paintSpike, type BeingBody } from "./bodies.ts";
+import { bodyOf, paintSpark, paintSpike, type BeingBody } from "./bodies.ts";
 
 /**
  * A water cell close up in the flat view: a see-through body with a double membrane, soft volume and a hint of a nucleus,
@@ -16,7 +16,7 @@ export type Looks = Pick<Organism, "domain" | "form" | "photo" | "graze" | "hunt
 /** What moves the body. */
 export const MOVER: Record<LiveKind, Mover> = {
   amoeba: "arms", macrophage: "arms", neutrophil: "arms", platelet: "arms",
-  ciliate: "cilia", grazer: "cilia", filterer: "cilia", whale: "cilia", lymph: "cilia",
+  ciliate: "cilia", grazer: "cilia", filterer: "cilia", whale: "cilia", lymph: "cilia", cleaner: "cilia",
   spirillum: "wave", leech: "wave",
   swimmer: "flagella", hunter: "flagella", harpoon: "flagella", rod: "flagella", glider: "flagella", armadillo: "flagella", alga: "flagella", archaeon: "flagella",
   jelly: "tentacles",
@@ -31,7 +31,7 @@ export function liveKindOf(o: Looks): LiveKind | null {
   if (o.form === "erythrocyte") return null;
   if (o.form === "macrophage" || o.form === "neutrophil" || o.form === "platelet") return o.form;
   if (o.form === "bacterium") return "rod";
-  if (o.form && o.form !== "yeast" && o.form !== "candida") return "lymph";
+  if (o.form && o.form !== "yeast" && o.form !== "candida" && o.form !== "cleaner") return "lymph";
   const body = bodyOf(o);
   if (body) return body;
   if (o.domain === "archaea") return "archaeon";
@@ -97,6 +97,7 @@ const PLAN: Record<LiveKind, Plan> = {
   rod: { a: 0.98, b: 0.44 },
   glider: { a: 1.08, b: 0.76 },
   armadillo: { a: 1.28, b: 0.93 },
+  cleaner: { a: 1.16, b: 0.62 },
   alga: { a: 1, b: 0.96, core: [0.2, 0, 0.27, 0.27] },
   ball: { a: 0.98, b: 0.98 },
   archaeon: { a: 0.96, b: 0.92 },
@@ -309,7 +310,7 @@ function flagella(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: number) {
 /** Hairs across the outline; a wave of beating runs along them. */
 function cilia(g: Ctx, kind: LiveKind, o: LiveBody, pts: Float32Array, n: number, p: Pose, px: number) {
   const r = o.radius;
-  const long = kind === "lymph" ? 0.12 : kind === "whale" ? 0.16 : kind === "ciliate" ? 0.27 : 0.23;
+  const long = kind === "lymph" ? 0.12 : kind === "whale" ? 0.16 : kind === "ciliate" ? 0.27 : kind === "cleaner" ? 0.34 : 0.23;
   g.lineWidth = Math.max(px * 0.8, Math.min(px * 2.2, r * 0.045));
   for (const lit of [false, true]) {
     g.beginPath();
@@ -464,6 +465,8 @@ function signs(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
     g.lineWidth = r * 0.07;
     g.strokeStyle = tone(o.hue, 85, 90, 0.95);
     g.stroke();
+  } else if (kind === "cleaner") {
+    paintSpark(g, 0.1 * r, 0, 0.36 * r);
   } else if (kind === "ciliate" || kind === "grazer") {
     // the furrow that leads to the mouth
     g.beginPath();

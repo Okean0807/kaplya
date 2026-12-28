@@ -19,6 +19,7 @@ import {
   D_PEROXIDE,
   peroxideDecayRate,
 } from "./phase17.ts";
+import { DAYLIGHT, layerLight, PHOTOLYSIS_RATE, UV_PHOTOLYSIS } from "./phase24.ts";
 
 /** Phase 17 reagents and the hardness of Phase 18. */
 export type ReagentId = "acid" | "base" | "bicarbonate" | "peroxide" | "chelator" | "hardness";
@@ -49,6 +50,12 @@ export class LazyBooks {
   antibioticDecayed = 0;
   /** Drug taken up and held by cells (does not come back). */
   antibioticBound = 0;
+  /** Phase 24. Destroyed by the enzyme of cleaners; its remains are harmless and carry no C, N or P. */
+  antibioticDegraded = 0;
+  /** Destroyed by light and UV on top of the usual decay. */
+  antibioticPhotolysed = 0;
+  /** Carried away by the water that runs off the drop. */
+  antibioticOut = 0;
   copperIn = 0;
   copperOut = 0;
   /** Copper sorbed on detritus (not released again). */
@@ -76,7 +83,13 @@ export class ReagentBooks {
   /** H₂O₂ → H₂O + ½ O₂: by itself and light, and by the catalase of cells. */
   peroxideDecayed = 0;
   peroxideCatalase = 0;
+  /** Phase 24: carried away by the water that runs off the drop. */
+  peroxideOut = 0;
 }
+
+/** Books of Phase 24. A save names them only when something is written there, so that every other save stays as it was. */
+const NEW_BOOKS: ReadonlySet<string> = new Set(["antibioticDegraded", "antibioticPhotolysed", "antibioticOut", "peroxideOut"]);
+const withoutEmpty = <T extends object>(books: T): T => Object.fromEntries(Object.entries(books).filter(([k, v]) => v !== 0 || !NEW_BOOKS.has(k))) as T;
 
 export type LazyPack = {
   fields: Partial<Record<LazyId, number[]>>;
@@ -278,7 +291,7 @@ export class LazySubstances {
       acid: held("acid") + b.neutralized + b.acidToCo2 - b.acidIn,
       base: held("base") + b.neutralized + b.baseToBicarbonate - b.baseIn,
       bicarbonate: held("bicarbonate") + b.acidToCo2 - b.baseToBicarbonate - b.bicarbonateIn,
-      peroxide: held("peroxide") + b.peroxideDecayed + b.peroxideCatalase - b.peroxideIn,
+      peroxide: held("peroxide") + b.peroxideDecayed + b.peroxideCatalase + b.peroxideOut - b.peroxideIn,
       chelator: held("chelator") + ((this.copperChelate?.mean() ?? 0) + (this.calciumChelate?.mean() ?? 0)) * v - b.chelatorIn,
       hardness: held("hardness") + (this.calciumChelate?.mean() ?? 0) * v - b.hardnessIn,
     };
@@ -294,6 +307,54 @@ export class LazySubstances {
     const mass = applied * Math.max(1e-6, volumeUl);
     this.books.antibioticDecayed += mass;
     return mass;
+  }
+
+  /** Phase 24 (A062): light above the ordinary daylight breaks the drug, most of all near the surface. */
+  photolyseDrug(dt: number, light: number, volumeUl: number): number {
+    const over = light - DAYLIGHT;
+    return over > 0 && dt > 0 ? this.burnDrug((k) => 1 - Math.exp(-PHOTOLYSIS_RATE * over * layerLight(k, this.nz) * dt), volumeUl) : 0;
+  }
+
+  /** A UV pulse over the columns within `reach` (in widths of the grid) of the point (u, v). */
+  uvDrug(u: number, v: number, reach: number, dose: number, volumeUl: number): number {
+    const near = (i: number, j: number) => Math.hypot((i + 0.5) / this.nx - u, (j + 0.5) / this.ny - v) <= reach;
+    return this.burnDrug((k) => 1 - Math.exp(-UV_PHOTOLYSIS * Math.max(0, dose) * layerLight(k, this.nz)), volumeUl, near);
+  }
+
+  private burnDrug(share: (layer: number) => number, volumeUl: number, near?: (i: number, j: number) => boolean): number {
+    const a = this.fields.antibiotic;
+    if (!a) return 0;
+    let gone = 0;
+    for (let k = 0, idx = 0; k < this.nz; k++) {
+      const part = share(k);
+      for (let j = 0; j < this.ny; j++)
+        for (let i = 0; i < this.nx; i++, idx++) {
+          const have = a.values[idx] ?? 0;
+          if (have <= 0 || (near && !near(i, j))) continue;
+          a.values[idx] = have * (1 - part);
+          gone += have - (a.values[idx] ?? 0);
+        }
+    }
+    a.touch();
+    const mass = (gone / a.values.length) * Math.max(1e-6, volumeUl);
+    this.books.antibioticPhotolysed += mass;
+    return mass;
+  }
+
+  /**
+   * Phase 24 (A059): water that runs off takes its share of the drug, of H₂O₂ and of the free copper. What slime and EDTA hold stays.
+   * `volumeUl` is the volume after the change, when the concentrations are already scaled to it.
+   */
+  washOut(share: number, volumeUl: number) {
+    const take = (f: ScalarField | undefined) => {
+      if (!f) return 0;
+      const before = f.mean();
+      f.scale(1 - share);
+      return (before - f.mean()) * volumeUl;
+    };
+    this.books.antibioticOut += take(this.fields.antibiotic);
+    this.books.copperOut += take(this.fields.copper);
+    this.reagentBooks.peroxideOut += take(this.fields.peroxide);
   }
 
   /**
@@ -341,13 +402,19 @@ export class LazySubstances {
     return this.copperInWater(volumeUl) + inCells - this.books.copperIn + this.books.copperOut;
   }
 
+  /** Drug that is no longer dissolved, whatever the way. */
+  private drugGone(): number {
+    const b = this.books;
+    return b.antibioticDecayed + b.antibioticBound + b.antibioticDegraded + b.antibioticPhotolysed + b.antibioticOut;
+  }
+
   drugResidual(volumeUl: number): number {
     const v = Math.max(1e-6, volumeUl);
-    return (this.fields.antibiotic?.mean() ?? 0) * v + this.books.antibioticDecayed + this.books.antibioticBound - this.books.antibioticIn;
+    return (this.fields.antibiotic?.mean() ?? 0) * v + this.drugGone() - this.books.antibioticIn;
   }
 
   pack(): LazyPack {
-    const out: LazyPack = { fields: {}, books: { ...this.books } };
+    const out: LazyPack = { fields: {}, books: withoutEmpty(this.books) };
     for (const id of LAZY_IDS) {
       const f = this.fields[id];
       if (f) out.fields[id] = Array.from(f.values);
@@ -355,7 +422,7 @@ export class LazySubstances {
     if (this.copperEps) out.copperEps = Array.from(this.copperEps.values);
     if (this.copperChelate) out.copperChelate = Array.from(this.copperChelate.values);
     if (this.calciumChelate) out.calciumChelate = Array.from(this.calciumChelate.values);
-    if (this.hasReagents()) out.reagentBooks = { ...this.reagentBooks };
+    if (this.hasReagents()) out.reagentBooks = withoutEmpty(this.reagentBooks);
     return out;
   }
 

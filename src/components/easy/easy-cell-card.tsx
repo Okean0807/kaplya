@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { Hand } from "lucide-react";
 import { Bubble } from "@/components/easy/bubble";
 import { Icon, type IconId } from "@/components/easy/icons";
@@ -23,6 +23,7 @@ export function EasyCellCard({
   follow,
   noClone,
   tip,
+  doing,
   onDial,
   onClone,
   onRemove,
@@ -38,6 +39,8 @@ export function EasyCellCard({
   noClone: string | null;
   /** Said until the person has carried a cell once. */
   tip: string | null;
+  /** Line «Делает прямо сейчас». */
+  doing: ReactNode;
   onDial: (dial: CellDial, share: number) => void;
   onClone: () => void;
   onRemove: () => void;
@@ -46,7 +49,7 @@ export function EasyCellCard({
   onClose: () => void;
 }) {
   return (
-    <section aria-label={name} className="kaplya-panel kaplya-pop pointer-events-auto mx-auto w-full max-w-sm p-2.5">
+    <section aria-label={name} className="kaplya-panel kaplya-pop pointer-events-auto mx-auto max-h-full w-full max-w-sm overflow-y-auto overscroll-contain p-2.5">
       <div className="flex items-center gap-2">
         <span className="kaplya-bubble size-10 shrink-0" style={{ "--tone": MOOD_TONE[cell.mood.face] } as CSSProperties}>
           <Icon id={cell.mood.face} className="size-7" />
@@ -59,6 +62,7 @@ export function EasyCellCard({
         </div>
         <Bubble size="sm" tone="#24515f" icon="close" label="Закрыть карточку" onClick={onClose} />
       </div>
+      {doing}
       {tip ? (
         <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 py-1.5 text-center text-xs font-medium text-white">
           <Hand className="size-4 shrink-0" aria-hidden="true" />

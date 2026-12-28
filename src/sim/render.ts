@@ -32,6 +32,7 @@ import { FREE, insideEdge, type Placed } from "@/ui/drop-edge";
 import { reachOf } from "@/ui/body-reach";
 import { clampTarget, easeLens, wholeDrop } from "@/ui/lens-2d";
 import { paintLive, traceLive } from "@/ui/live-body";
+import { lifeFlows, type PutFlow } from "@/ui/life-flows";
 import { heldAt, HELD_SIZE, liveScenes, liveShare, paintScenes, type LiveCell, type Mood } from "@/ui/live-scenes";
 import { fpsMeter } from "@/ui/fps-meter";
 import type { CursorPreview2D } from "@/ui/tool-preview";
@@ -443,6 +444,7 @@ export function bindCanvas(
     dropFx.still = false;
     cellActs.clear();
     liveScenes.clear();
+    lifeFlows.clear();
   };
 }
 
@@ -452,7 +454,7 @@ function stillKey(canvas: HTMLCanvasElement, w: World): string {
   const chosen = w.selectedId === null ? null : w.find(w.selectedId);
   return [
     r(lens.zoom * 10), Math.round(lens.focusX * 5), Math.round(lens.focusY * 5), Math.round(lens.span), Math.round(lens.top), Math.round(lens.bottom), canvas.clientWidth, canvas.clientHeight, lens.mode, lens.reticle,
-    lens.cursor ? JSON.stringify(lens.cursor) : "", w.selectedId, w.highlightLineage, w.mateId, w.fieldView, w.substrate, w.weather, w.season,
+    lens.cursor ? JSON.stringify(lens.cursor) : "", w.selectedId, w.highlightLineage, w.mateId, w.fieldView, w.substrate, w.weather, w.season, lifeFlows.on,
     w.orgs.length, w.motes.length, w.nectar.length, w.spores.length, w.toxins.length, w.sparks.length, w.parcels.length, w.microbes.phages.length, w.bubbles?.map((b) => `${r(b.x)},${r(b.y)}`).join(";"), r(w.time),
     r(w.temp), r(w.lightPower), r(w.light.x), r(w.light.y), r(w.salt), r(w.organic), r(w.silt), r(w.volume),
     chosen ? [r(chosen.x), r(chosen.y), r(chosen.radius), chosen.favored, chosen.dormant, chosen.lost?.join("+")].join() : "",
@@ -831,10 +833,12 @@ function cloudOf(tone: readonly [number, number, number], shape: FxShape = "clou
   const ready = clouds.get(key);
   if (ready) return ready;
   const c = document.createElement("canvas");
-  c.width = c.height = 128;
+  // letters need more points than spots
+  const side = shape.startsWith("f-") ? 288 : 128;
+  c.width = c.height = side;
   const g = c.getContext("2d")!;
-  g.translate(64, 64);
-  g.scale(128, 128);
+  g.translate(side / 2, side / 2);
+  g.scale(side, side);
   paintFx(g, shape, tone);
   clouds.set(key, c);
   return c;
@@ -2005,7 +2009,28 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
   paintOver(ctx, cellActs.acts, cellActs.bonds, at, now, clock, px, alive);
   paintScenes(ctx, liveScenes, cellActs.acts, cellActs.bonds, at, alive, now, clock, px);
   if (held) one(held);
+  // under the microscope and with a colour layer on the picture belongs to the instrument
+  if (lifeFlows.on && !soft && lens.mode === "sky") {
+    lifeFlows.frame(world, now);
+    flowPen.ctx = ctx;
+    for (const c of near) {
+      flowPen.x = c.x;
+      flowPen.y = c.y;
+      flowPen.r = c.r;
+      lifeFlows.paint(c.o.id, lens.alive, 1 / (cssScale * c.r), clock, putFlow);
+    }
+    ctx.globalAlpha = 1;
+  }
 }
+
+/** Where the flows of a cell are painted: set once for a cell, so that a frame makes no objects. */
+const flowPen = { ctx: null as CanvasRenderingContext2D | null, x: 0, y: 0, r: 1 };
+const putFlow: PutFlow = (shape, dx, dy, _up, size, tone, alpha) => {
+  const g = flowPen.ctx!;
+  const d = size * flowPen.r;
+  g.globalAlpha = Math.min(1, alpha);
+  g.drawImage(cloudOf(tone, shape), flowPen.x + dx * flowPen.r - d / 2, flowPen.y + dy * flowPen.r - d / 2, d, d);
+};
 
 /**
  * Plasma cells of the flat view: schematic silhouettes told apart by kind. Drawing only: the parasite stage is
