@@ -77,13 +77,13 @@ export function DropPulse({ getWorld, busy, onOpen }: { getWorld: () => World | 
           if (open) setOpen(false);
           else show();
         }}
-        className={`kaplya-bubble-button pointer-events-auto absolute left-2 top-1.5 z-10 flex flex-col items-start gap-1 sm:left-3 ${busy ? "short:hidden" : ""}`}
+        className={`kaplya-bubble-button pointer-events-auto absolute left-2 top-1.5 z-10 flex flex-col items-start gap-1 sm:left-3 ${busy && !pinned ? "short:hidden" : ""}`}
       >
         <span className="flex items-center gap-1.5">
           <span className="kaplya-bubble size-10" style={{ "--tone": toneOf(badges[0]?.severity ?? 0) } as CSSProperties}>
             <DropMark ok={badges.length === 0} />
           </span>
-          {badges.length === 0 ? <span className="kaplya-caption max-w-none max-sm:hidden">Среда в норме</span> : null}
+          {badges.length === 0 ? <span className={`kaplya-caption max-w-none max-sm:hidden ${pinned ? "short:hidden" : ""}`}>Среда в норме</span> : null}
         </span>
         {open || pinned
           ? null
@@ -95,7 +95,7 @@ export function DropPulse({ getWorld, busy, onOpen }: { getWorld: () => World | 
             ))}
       </button>
       {open ? <PulseCard factors={factors} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} /> : null}
-      {pinned && !open ? <PulseMini factors={factors} hidden={busy} onOpen={show} /> : null}
+      {pinned && !open ? <PulseMini factors={factors} onOpen={show} /> : null}
     </>
   );
 }
@@ -113,8 +113,11 @@ function DropMark({ ok }: { ok: boolean }) {
   );
 }
 
-/** The pinned strip: pictures and scales only. A tap opens the whole card, where it can be unpinned. */
-export function PulseMini({ factors, hidden, onOpen }: { factors: readonly Factor[]; /** A fan of tools needs the room. */ hidden: boolean; onOpen: () => void }) {
+/**
+ * The pinned strip: pictures and scales only. A tap opens the whole card, where it can be unpinned. It stays while a fan or a
+ * shelf of the dock is open: to see what the tools do is what it is for. On a low screen it is a narrow column left of them.
+ */
+export function PulseMini({ factors, onOpen }: { factors: readonly Factor[]; onOpen: () => void }) {
   return (
     <button
       type="button"
@@ -122,11 +125,11 @@ export function PulseMini({ factors, hidden, onOpen }: { factors: readonly Facto
       aria-label="Открыть шкалы среды"
       title="Открыть шкалы среды"
       onClick={onOpen}
-      className={`kaplya-panel pointer-events-auto absolute left-2 top-13 z-10 grid w-24 gap-x-2 gap-y-1 px-2 py-2 short:left-14 short:top-1 short:w-44 short:grid-cols-2 sm:left-3 sm:short:left-15 ${hidden ? "max-sm:hidden short:hidden" : ""}`}
+      className="kaplya-panel pointer-events-auto absolute left-2 top-13 z-10 grid w-24 gap-y-1 px-2 py-2 sm:left-3 short:left-1 short:top-12 short:w-18 short:gap-y-0.5 short:px-1.5 short:py-1.5"
     >
       {factors.map((f) => (
-        <span key={f.id} data-mini={f.id} className="flex h-4.5 min-w-0 items-center gap-1.5">
-          <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full" style={f.side === 0 ? undefined : { background: toneOf(f.severity) }}>
+        <span key={f.id} data-mini={f.id} className="flex h-4.5 min-w-0 items-center gap-1.5 short:h-4">
+          <span className="flex size-4.5 shrink-0 short:size-4 items-center justify-center rounded-full" style={f.side === 0 ? undefined : { background: toneOf(f.severity) }}>
             <Icon id={f.icon} className="size-4" />
           </span>
           <Gauge factor={f} small />

@@ -1,5 +1,6 @@
 import "../i18n/tsx-hook.ts";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,9 +8,11 @@ import { World } from "../sim/world.ts";
 import { startBlood } from "./blood.ts";
 import { readFactors } from "./drop-env.ts";
 import { applyElement, WARM, weatherOf } from "./easy-tools.ts";
+import { fanLayout } from "./easy-fan.ts";
 import { loadPin, savePin } from "./pulse-pin.ts";
 
 const { PulseCard, PulseMini } = await import("../components/easy/drop-pulse.tsx");
+const { BloodDock, WaterDock } = await import("../components/easy/easy-dock.tsx");
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < seconds * 30; i++) w.step(1 / 30);
 };
@@ -80,7 +83,7 @@ describe("the pinned scales", () => {
   for (const [name, w] of [["water", water], ["blood", blood]] as const)
     it(`${name}: six pictures with scales and not a word`, () => {
       const factors = readFactors(w);
-      const html = renderToStaticMarkup(createElement(PulseMini, { factors, hidden: false, onOpen: no }));
+      const html = renderToStaticMarkup(createElement(PulseMini, { factors, onOpen: no }));
       assert.equal(html.match(/data-mini=/g)?.length, 6);
       assert.equal(html.match(/<svg/g)?.length, 6);
       assert.equal(html.match(/role="img"/g)?.length, 6);
@@ -89,7 +92,7 @@ describe("the pinned scales", () => {
     });
 
   it("at 375 px the strip stays between the pulse, the counter and the card of a cell", () => {
-    const html = renderToStaticMarkup(createElement(PulseMini, { factors: readFactors(water), hidden: false, onOpen: no }));
+    const html = renderToStaticMarkup(createElement(PulseMini, { factors: readFactors(water), onOpen: no }));
     const box = html.match(/^<button[^>]*class="([^"]*)"/)![1]!.split(" ");
     /** Pixels of an unconditional class, by the scale of Tailwind. */
     const px = (name: string, of: readonly string[] = box) => Number(of.find((c) => c.startsWith(`${name}-`) && !c.includes(":"))!.slice(name.length + 1)) * 4;
@@ -101,9 +104,54 @@ describe("the pinned scales", () => {
     assert.ok(107 + bottom < 667 - 322 - 6, `${bottom}`);
     // the buttons on the right begin past the middle
     assert.ok(left + px("w") < 375 / 2);
-    // an open fan of tools takes the whole width of a phone
-    const busy = renderToStaticMarkup(createElement(PulseMini, { factors: readFactors(water), hidden: true, onOpen: no }));
-    assert.ok(busy.includes("max-sm:hidden"));
+  });
+
+  it("stays while a shelf of the dock is open, and at 375 px the shelf ends below it", () => {
+    const html = renderToStaticMarkup(createElement(PulseMini, { factors: readFactors(water), onOpen: no }));
+    const own = html.match(/^<button[^>]*class="([^"]*)"/)![1]!;
+    assert.ok(!/hidden|invisible|opacity-0/.test(own), own);
+    assert.ok(own.includes("pointer-events-auto"));
+    // the app takes the pulse away for the cross-section and for its menus only, never for a fan
+    const app = readFileSync(new URL("../components/droplet-app.tsx", import.meta.url), "utf8");
+    assert.ok(app.includes("{easy && !xrayOn && !microscopeOn && hudMenu === null ? <DropPulse"));
+    const pulse = readFileSync(new URL("../components/easy/drop-pulse.tsx", import.meta.url), "utf8");
+    assert.ok(pulse.includes("{pinned && !open ? <PulseMini"));
+
+    // the lowest phone, 375 x 667: the header takes 107 px, the strip ends 198 px lower, the dock is 78 px high
+    const [STRIP_END, DOCK_TOP] = [107 + 198, 667 - 78];
+    const peek = { onNearest: no, onAtlas: no, atlasLabel: "Атлас" };
+    const shared = { hint: null, peek, onClick: no, onFan: no, tool: null, onTool: no };
+    const water2 = (fan: "toys" | "weather" | "flasks" | "residents" | "peek") => createElement(WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no });
+    const blood2 = (fan: "diseases" | "drugs" | "biotech" | "procedures" | "peek") => createElement(BloodDock, { ...shared, fan, onFresh: no });
+    const open = (el: Parameters<typeof renderToStaticMarkup>[0], label: string) => {
+      const dock = renderToStaticMarkup(el);
+      assert.ok(dock.includes(`aria-label="${label}"`), label);
+      return dock.split("<nav")[0]!;
+    };
+    for (const [fan, label] of [["toys", "Игрушки"], ["weather", "Стихии"], ["flasks", "Колбы"]] as const) {
+      const tools = open(water2(fan), label).match(/<button/g)!.length;
+      assert.ok(tools >= 5);
+      assert.ok(DOCK_TOP - fanLayout(tools, 375).height > STRIP_END, label);
+    }
+    // a page of a shelf: three rows of cards up to 60 px high, the page buttons and a note
+    for (const [el, label] of [[water2("residents"), "Жители"], [blood2("diseases"), "Болезни"], [blood2("drugs"), "Аптечка"], [blood2("biotech"), "Биотех"], [blood2("procedures"), "Процедуры"]] as const) {
+      const pages = open(el, label).split("kaplya-shelf-page\"").slice(1);
+      const rows = Math.max(...pages.map((p) => Math.ceil(p.match(/kaplya-resident/g)!.length / 2)));
+      assert.ok(rows <= 3, label);
+      assert.ok(DOCK_TOP - 8 - rows * 60 - 2 * 6 - 40 - 19 > STRIP_END, label);
+    }
+  });
+
+  it("on a low screen the shelves leave a column for the strip", () => {
+    const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+    const low = css.slice(css.indexOf("@media (max-height: 480px) and (min-width: 560px)"));
+    assert.ok(css.includes("@media (max-height: 480px) and (min-width: 560px)"));
+    const shift = Number(low.match(/left: calc\(50% \+ ([\d.]+)rem\)/)![1]) * 16;
+    const less = Number(low.match(/width: calc\(100vw - ([\d.]+)rem\)/)![1]) * 16;
+    const own = renderToStaticMarkup(createElement(PulseMini, { factors: readFactors(water), onOpen: no })).match(/class="([^"]*)"/)![1]!;
+    const right = (Number(own.match(/short:left-(\d+)/)![1]) + Number(own.match(/short:w-(\d+)/)![1])) * 4;
+    assert.ok(less / 2 + shift >= right + 4, `${less / 2 + shift} ${right}`);
+    assert.ok(shift <= less / 2, "and the shelf does not leave the screen on the right");
   });
 
   it("the card has the words, the advice and the pin", () => {

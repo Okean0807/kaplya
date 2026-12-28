@@ -251,7 +251,7 @@ describe("screens in English and German", async () => {
     ["substances blood", blood.BloodSubstances, { world: plasma, onChanged: no, onClose: no }],
     ["summary", easyCard.DropSummary, { snap: water.snapshot() }],
     ["pulse water", pulse.PulseCard, { factors: worstFactors(water), pinned: false, onPin: no, onClose: no }],
-    ["pulse pinned", pulse.PulseMini, { factors: worstFactors(water), hidden: false, onOpen: no }],
+    ["pulse pinned", pulse.PulseMini, { factors: worstFactors(water), onOpen: no }],
     ["pulse blood", pulse.PulseCard, { factors: worstFactors(plasma), pinned: true, onPin: no, onClose: no }],
     ["settings", settings.SettingsPanel, { easy: false, science: true, onScience: no, soundOn: true, onToggleSound: no, meterOn: true, onToggleMeter: no, detailOn: true, onToggleDetail: no, snap: water.snapshot(), onSetPerfMode: no }],
     ...["weather", "flasks", "toys", "residents", "peek"].map((fan): [string, ComponentType<never>, object] => [`dock ${fan}`, dock.WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no }]),
