@@ -74,7 +74,7 @@ describe("the pulse of the drop", () => {
     applyElement(w, "frost");
     assert.equal(get(w, "heat").side, 0);
     w.weather = "frost";
-    assert.match(get(w, "heat").fix!, /пройдёт сам/);
+    assert.match(get(w, "heat").fix!, /нажми Жару .* или подожди/);
     const thin = new World(2);
     applyElement(thin, "rain");
     applyElement(thin, "rain");

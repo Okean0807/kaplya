@@ -101,7 +101,20 @@ async function visit(lang, size, m) {
     if (await pulse.count()) {
       await pulse.evaluate((b) => b.click());
       await check("pulse");
-      await pulse.evaluate((b) => b.click());
+      // pinned: the strip of scales may cover no other control
+      await page.locator('[aria-expanded="true"][data-pulse] ~ section .kaplya-bubble-button').first().evaluate((b) => b.click());
+      await check("pulse-pinned");
+      const covered = await page.evaluate(() => {
+        const strip = document.querySelector("[data-pulse-mini]");
+        if (!strip) return ["the pinned scales are missing"];
+        const a = strip.getBoundingClientRect();
+        return [...document.querySelectorAll("button, nav")]
+          .filter((e) => e !== strip && e.offsetParent)
+          .map((e) => [e, e.getBoundingClientRect()])
+          .filter(([, b]) => b.width > 0 && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
+          .map(([e]) => `the pinned scales cover «${e.getAttribute("aria-label") ?? e.textContent}»`);
+      });
+      for (const c of covered) problems.push(`${lang} ${size.width} ${m.name}: ${c}`);
     }
     // every section of the bar below, one after the other
     const dock = page.locator("nav button");

@@ -87,6 +87,12 @@ const ART = {
   close: <path d="m9.5 9.5 13 13m0-13-13 13" fill="none" stroke="#fff" strokeWidth="3" />,
   left: <path d="m19.5 7-9 9 9 9" fill="none" stroke="#fff" strokeWidth="3.2" />,
   right: <path d="m12.5 7 9 9-9 9" fill="none" stroke="#fff" strokeWidth="3.2" />,
+  pin: (
+    <>
+      <path d="M16 20v8" fill="none" stroke="#fff" strokeWidth="2.6" />
+      <path d="M11 4h10l-1.5 3v6l4.5 5v2H8v-2l4.5-5V7Z" fill="#ff7a6b" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />
+    </>
+  ),
   whole: (
     <>
       <circle cx="16" cy="16" r="6.5" fill="#9fe7ff" />

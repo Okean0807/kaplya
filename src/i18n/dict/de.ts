@@ -2035,7 +2035,10 @@ export const DE: Words = {
   "нажмите на клетку, чтобы её прижечь": "tippe auf eine Zelle, um sie zu veröden",
   // src/ui/drop-env.ts
   "Слишком солёно: добавь Дождь в Стихиях": "Zu salzig: Lass Regen fallen (Wetter)",
-  "На улице мороз: он пройдёт сам, клетки проснутся": "Frostwetter: Es geht vorbei, dann wachen sie auf",
+  "На улице мороз: нажми Жару в Стихиях или подожди, пока он пройдёт": "Frostwetter: Tippe auf Hitze (Wetter) oder warte, bis es vorbei ist",
+  "Закрепить шкалы": "Skalen anheften",
+  "Открепить шкалы": "Skalen lösen",
+  "Открыть шкалы среды": "Skalen der Umgebung öffnen",
   "Слишком холодно: выключи Мороз в Стихиях": "Zu kalt: Schalte Frost aus (Wetter)",
   "Слишком жарко: выключи Жару в Стихиях": "Zu heiß: Schalte Hitze aus (Wetter)",
   "кисло": "sauer",
