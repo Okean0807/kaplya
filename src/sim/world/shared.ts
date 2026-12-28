@@ -191,6 +191,8 @@ export type Mote = {
 };
 
 export type Spore = Mote & {
+  /** Height of its middle above the glass, µm (Phase 25). `x` and `y` are the view from above, as for a cell. */
+  z: number;
   age: number;
   hatch: number;
   genome: Genome;

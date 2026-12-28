@@ -20,6 +20,7 @@ const live = (w: World) => w.orgs.filter((o) => !o.dead);
 /** A spore as the model launches it, next to its parent. */
 function spore(w: World, parent: Organism, patch: Partial<Spore> = {}): Extract<Thing, { kind: "spore" }> {
   const item: Spore = {
+    z: 5,
     x: parent.x + 12, y: parent.y, vx: 0, vy: 0, e: 8, life: 600, age: 0, hatch: 50, genome: cloneGenome(parent), origin: cloneGenome(parent), lineage: parent.lineage,
     generation: parent.generation + 1, banked: false, carbon: 1e-9, n: 1e-10, p: 1e-11, genes: parent.genes, domain: parent.domain, ...patch,
   };

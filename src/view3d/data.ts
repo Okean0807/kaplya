@@ -230,16 +230,17 @@ export function createParticleFrame(): ParticleFrame {
 }
 
 /** Scene position of a particle; its height is only a drawing. */
-export function placeParticle(cap: Cap, kind: ParticleKind, x: number, y: number, out: Vec3): Vec3 {
+export function placeParticle(cap: Cap, kind: ParticleKind, x: number, y: number, out: Vec3, zUm?: number): Vec3 {
   const [lo, hi, seed] = BAND[kind];
   const rUm = Math.min(Math.hypot(x - CX, y - CY) * UM_PER_WORLD, cap.a);
   const column = Math.max(0, capHeightAt(cap, rUm));
   const f = lo + (hi - lo) * valueNoise2(x * 0.012, y * 0.012, seed);
-  worldToScene(x, y, column * f, out);
+  // a spore has its own height in the model (Phase 25); the others are spread over a band of the column
+  worldToScene(x, y, zUm === undefined ? column * f : Math.min(zUm, column), out);
   return out;
 }
 
-function fillKind(cap: Cap, kind: ParticleKind, list: ReadonlyArray<{ x: number; y: number }>, scale: number, frame: ParticleFrame) {
+function fillKind(cap: Cap, kind: ParticleKind, list: ReadonlyArray<{ x: number; y: number; z?: number }>, scale: number, frame: ParticleFrame) {
   const out = frame.pos[kind];
   const total = list.length;
   const want = Math.min(PARTICLE_CAPACITY, Math.max(0, Math.ceil(total * scale)));
@@ -248,7 +249,7 @@ function fillKind(cap: Cap, kind: ParticleKind, list: ReadonlyArray<{ x: number;
   let n = 0;
   for (let s = 0; s < want; s++) {
     const p = list[Math.min(total - 1, Math.floor(s * stride))]!;
-    placeParticle(cap, kind, p.x, p.y, sceneScratch);
+    placeParticle(cap, kind, p.x, p.y, sceneScratch, kind === "spore" ? p.z : undefined);
     out[n * 3] = sceneScratch.x;
     out[n * 3 + 1] = sceneScratch.y;
     out[n * 3 + 2] = sceneScratch.z;
