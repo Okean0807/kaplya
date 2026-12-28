@@ -104,4 +104,9 @@ export const THING_PARTS = Object.keys(THING_PART) as ThingPart[];
 export const isCellPart = (id: PartId): id is CellPart => id in CELL_PART || id in BLOOD_PART;
 export const PART_IDS = Object.keys(PART_NAME) as PartId[];
 
-export const partName = (id: PartId, science: boolean): string => PART_NAME[id][science ? 1 : 0];
+/** A platelet does not fight in the model: what is drawn as granules in it is named for what they do in life. */
+export const isClotGranules = (id: PartId, form: string | undefined): boolean => id === "weapons" && form === "platelet";
+const CLOT_NAME: Pair = ["Капли для свёртывания", "Гранулы тромбоцита"];
+
+/** `form`: the blood form of the cell that is shown, where the name depends on it. */
+export const partName = (id: PartId, science: boolean, form?: string): string => (isClotGranules(id, form) ? CLOT_NAME : PART_NAME[id])[science ? 1 : 0];

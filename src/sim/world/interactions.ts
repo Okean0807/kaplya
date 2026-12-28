@@ -45,7 +45,7 @@ export function resolvePairs(w: World, dt: number) {
         const e = aAtt ? eAB : eBA;
         let dps = e * (6.4 + attacker.radius * 0.35);
         if (prey.photo >= 0.45 && w.producers < 40) dps *= 0.35 + w.producers / 70;
-        if (attacker.cuts) dps *= shareLeft(attacker, "feeder");
+        if (attacker.cuts) dps *= shareLeft(attacker, "feeder") * shareLeft(attacker, "weapon");
         const flow = w.flowAt(attacker.x, attacker.y);
         const enc = encounterWeight(
           Math.max(0, dist - contact),
@@ -79,18 +79,18 @@ export function resolvePairs(w: World, dt: number) {
         }
         prey.wound = 2.2;
         if (prey.venom > 0.35 && !(prey.lost && lacks(prey, "weapon"))) {
-          attacker.energy -= prey.venom * (4.2 + prey.radius * 0.15) * dt;
+          attacker.energy -= prey.venom * (4.2 + prey.radius * 0.15) * dt * (prey.cuts ? shareLeft(prey, "weapon") : 1);
           puff(w, prey.x, prey.y, prey.venom);
         }
         if (simRandom() < dt * 2.2) w.burst(prey.x, prey.y, prey.hue);
       } else if (dist < contact) {
         if (a.venom > 0.6 && a.venom > b.venom + 0.15 && !(a.lost && lacks(a, "weapon"))) {
-          const sting = a.venom * 1.45 * dt * (1 - b.armor * 0.45);
+          const sting = a.venom * 1.45 * dt * (1 - b.armor * 0.45) * (a.cuts ? shareLeft(a, "weapon") : 1);
           b.energy -= sting;
           b.wound = Math.max(b.wound, 1.2);
           puff(w, b.x, b.y, a.venom * 0.7);
         } else if (b.venom > 0.6 && b.venom > a.venom + 0.15 && !(b.lost && lacks(b, "weapon"))) {
-          const sting = b.venom * 1.45 * dt * (1 - a.armor * 0.45);
+          const sting = b.venom * 1.45 * dt * (1 - a.armor * 0.45) * (b.cuts ? shareLeft(b, "weapon") : 1);
           a.energy -= sting;
           a.wound = Math.max(a.wound, 1.2);
           puff(w, a.x, a.y, b.venom * 0.7);

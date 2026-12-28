@@ -145,7 +145,7 @@ export function XrayPanel({
       </div>
 
       <div className={`kaplya-hud-surface max-h-[30dvh] overflow-y-auto rounded-2xl p-3 lg:fixed lg:right-3 lg:top-[5.25rem] lg:max-h-[calc(100dvh-10.75rem)] lg:w-[22rem] ${pane("parts")}`}>
-        <XrayParts flat={flat} parts={parts} part={part} card={part && facts && isCellPart(part) ? cellCard(part, facts, science) : null} onPart={onPart} />
+        <XrayParts flat={flat} parts={parts} part={part} card={part && facts && isCellPart(part) ? cellCard(part, facts, science) : null} onPart={onPart} form={details.form} />
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 lg:hidden">

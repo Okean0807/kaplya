@@ -4,7 +4,7 @@ import { hooks, enzymes, carboxysomes } from "./bacterial-parts.ts";
 import { ribosomeGroups } from "./euk-parts.ts";
 import { COLOR, tangle } from "./organelles.ts";
 import type { Anatomy } from "./live.ts";
-import { place, type Workshop } from "./paint.ts";
+import { place, sectors, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import type { CellKind } from "../../ui/xray-kind.ts";
 import { bendAt, bodyPoint, discGeometry, outline, rimGeometry, sheetGeometry, shellGeometry, type Body, type P2 } from "./shape.ts";
@@ -76,9 +76,11 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
     bodyPoint(body, Math.cos(a), 0, Math.sin(a), inner + 0.019, v);
     knobs.push(place(v.x, 0.002, v.z, 0.8 + hash01(i * 3) * 0.5));
   }
-  shop.part = "pumps";
-  for (const m of knobs) shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.015, { exact: true });
-  shop.many(new THREE.SphereGeometry(0.015, 10, 8), { color: COLOR.power, glow: 0.18, channel: "power" }, knobs);
+  sectors(knobs, (m) => new THREE.Vector3().setFromMatrixPosition(m), body.z / body.x).forEach((group, k) => {
+    shop.startPiece("pumps", k);
+    for (const m of group) shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.015, { exact: true });
+    shop.many(new THREE.SphereGeometry(0.015, 10, 8), { color: COLOR.power, glow: 0.18, channel: "power" }, group);
+  });
 
   // nucleoid: one closed coiled ring of DNA
   shop.part = "nucleoid";
@@ -95,10 +97,9 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
   // photosynthetic membranes follow the outline of the cell
   const layer = b.green > 3 ? 0.036 : 0.032;
   if (plan.green) {
-    shop.part = "thylakoids";
-    const deep = 0.03 + (b.green - 1) * layer;
-    shop.zone(outline(body, inside + (0.03 + deep) / 2), (deep - 0.03) / 2 + 0.018, { closed: true });
     for (let k = 0; k < b.green; k++) {
+      shop.startPiece("thylakoids", k);
+      shop.zone(outline(body, inside + 0.03 + k * layer), layer / 2, { closed: true });
       const path: P2[] = [];
       for (let i = 0; i < 120; i++) {
         const a = (i / 120) * Math.PI * 2;
@@ -125,7 +126,7 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
       return new THREE.Vector3(Math.cos(a) * r, 0.01 * Math.sin(a * 7), Math.sin(a) * r);
     });
     const spot = at([0.22, Math.PI + 0.2, -0.35][k]!, 0.86, edge + 0.04);
-    shop.part = "plasmid";
+    shop.startPiece("plasmid", k);
     shop.zone([spot], 0.065);
     shop.tube(pts, 0.005, { color: COLOR.plasmid, glow: 0.3 }, undefined, true, 3).position.copy(spot);
   }
@@ -143,9 +144,11 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
     const p = at(a, 0.88, edge + 0.03);
     return place(p.x, -0.03, p.z, (0.8 + hash01(s + i) * 0.4) * (body.bend ? 0.7 : 1));
   });
-  shop.part = "granules";
-  for (const m of stores) shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.045, { rank: 0.02 });
-  shop.many(new THREE.SphereGeometry(0.036, 18, 14), { color: COLOR.granule, rim: 0.5, rough: 0.3 }, stores);
+  stores.forEach((m, k) => {
+    shop.startPiece("granules", k);
+    shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.045, { rank: 0.02 });
+    shop.many(new THREE.SphereGeometry(0.036, 18, 14), { color: COLOR.granule, rim: 0.5, rough: 0.3 }, [m]);
+  });
 
   // short pili and, for a swimmer, flagella
   const hairs: THREE.Matrix4[] = [];
@@ -160,14 +163,14 @@ export function buildProkaryote(shop: Workshop, plan: CellPlan): Anatomy {
     if (body.rod > 0) d.x *= 0.45;
     hairs.push(new THREE.Matrix4().compose(v, new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(1, 0.7 + hash01(i) * 0.7, 1)));
   }
-  if (hairs.length) {
-    shop.part = "pili";
-    for (const m of hairs) {
+  sectors(hairs, (m) => new THREE.Vector3().setFromMatrixPosition(m), body.z / body.x).forEach((group, k) => {
+    shop.startPiece("pili", k);
+    for (const m of group) {
       const root = new THREE.Vector3().setFromMatrixPosition(m);
       shop.zone([root, new THREE.Vector3(0, 0.06, 0).applyMatrix4(m)], 0.012, { exact: true, outer: true });
     }
-    shop.many(new THREE.CylinderGeometry(0.0022, 0.0035, 0.12, 5), { color: 0xd4e4b0, rim: 0.3 }, hairs);
-  }
+    shop.many(new THREE.CylinderGeometry(0.0022, 0.0035, 0.12, 5), { color: 0xd4e4b0, rim: 0.3 }, group);
+  });
   if (plan.tail) {
     const both = b.tails === "both";
     for (const end of both ? [-1, 1] : [-1]) {

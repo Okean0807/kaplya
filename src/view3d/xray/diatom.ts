@@ -66,14 +66,16 @@ export function buildDiatom(shop: Workshop, plan: CellPlan): Anatomy {
   ];
   power.forEach((p, i) => mitochondrion(shop, { ...p, y: 0.02 }, s + i, small));
   peroxisome(shop, { x: 0.36, y: 0.01, z: 0, size: 0.7 });
-  shop.part = "oil";
   const drops = [
     [-0.7, 0, 1],
     [-0.46, 0, 0.7],
     [0.54, 0, 0.55],
   ].map(([x, z, k]) => place(x!, 0, z!, k!));
-  for (const m of drops) shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.075 * m.elements[0]!, { rank: 0.03 });
-  shop.many(new THREE.SphereGeometry(0.075, 24, 18), { color: 0xffc845, rim: 0.7, rough: 0.12, glow: 0.12 }, drops);
+  drops.forEach((m, k) => {
+    shop.startPiece("oil", k);
+    shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.075 * m.elements[0]!, { rank: 0.03 });
+    shop.many(new THREE.SphereGeometry(0.075, 24, 18), { color: 0xffc845, rim: 0.7, rough: 0.12, glow: 0.12 }, [m]);
+  });
   const all = ribosomes(shop, body, plan, [NUC], onSheet);
   shop.part = undefined;
   return { ...core, ribosomes: all, power: power.map((p) => new THREE.Vector3(p.x, 0.02, p.z)), rim: (a, out) => bodyPoint(body, Math.cos(a), 0, Math.sin(a), 0.017, out) };

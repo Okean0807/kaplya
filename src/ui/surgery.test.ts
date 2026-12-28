@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addLymph } from "../sim/blood/adaptive.ts";
+import { addBloodCell } from "../sim/blood/blood.ts";
 import { infectMalaria } from "../sim/blood/disease.ts";
 import { World, type Organism } from "../sim/world.ts";
-import { barren, canMend, guestsOf, lossOf, normalizeCuts, normalizeLost, shareLeft } from "../sim/world/surgery.ts";
+import { PRESETS } from "../sim/world/shared.ts";
+import { barren, canMend, guestsOf, isCounted, lossOf, normalizeCuts, normalizeLost, shareLeft } from "../sim/world/surgery.ts";
 import { planKey, planOf } from "../view3d/xray/plan.ts";
 import { buildCell } from "../view3d/xray/cells.ts";
 import { cellAnatomy } from "../view3d/xray/part-list.ts";
 import { Workshop } from "../view3d/xray/paint.ts";
 import { startBlood } from "./blood.ts";
 import { readBloodLook } from "./blood-look.ts";
-import { readCellDetails } from "./inspect.ts";
-import { cloneBar, cutDeath, cutState, cutText, mendText, operate, operatePiece, piecesOf, piecesText, withLost } from "./surgery.ts";
+import { readCellDetails, type CellDetails } from "./inspect.ts";
+import { cloneBar, cutDeath, cutState, cutText, litPiece, mendText, operate, operatePiece, piecesOf, piecesText, withLost } from "./surgery.ts";
 import { kindOf, type CellKind } from "./xray-kind.ts";
-import { PART_IDS, type PartId } from "./xray-parts.ts";
+import { cellCard, readCellFacts, sampleCellCard } from "./xray-cards.ts";
+import { PART_IDS, partName, type PartId } from "./xray-parts.ts";
 
 const DT = 1 / 30;
 const run = (w: World, seconds: number) => {
@@ -437,5 +440,204 @@ describe("surgery: one piece at a time", () => {
       if (piecesOf({ find: () => ({ lost: undefined }) } as unknown as World, 1, p, 4) === null) continue;
       for (const left of [0, 1, 3]) assert.doesNotMatch(piecesText(p, { left, of: 4 }), /[A-Za-z]|undefined/);
     }
+  });
+});
+
+/** A whole cell of every kind that the section can open: the water templates, the three rare forms and the blood cells. */
+function templates(): { name: string; details: CellDetails }[] {
+  const sown = (preset: keyof typeof PRESETS) => {
+    const w = new World(1);
+    w.sow(PRESETS[preset], 500, 500);
+    return readCellDetails(w, w.orgs.at(-1)!.id)!;
+  };
+  const green = (d: CellDetails) => ({
+    ...d,
+    traits: d.traits.map((t) => (t.key === "photo" ? { ...t, value: 0.8 } : t)),
+    loci: [...d.loci.filter((l) => l.locus !== "photo"), { ...d.loci[0]!, locus: "photo" as const, present: true, allele: 1, expression: 1 }],
+  });
+  return [
+    ...(Object.keys(PRESETS) as (keyof typeof PRESETS)[]).map((name) => ({ name, details: sown(name) })),
+    { name: "yeast", details: { ...sown("hunter"), form: "yeast" as const, children: 3 } },
+    { name: "archaeon", details: { ...sown("sip"), domain: "archaea" as const, mobileCount: 3 } },
+    { name: "cyano", details: green(sown("sip")) },
+    { name: "with rings", details: { ...sown("sip"), mobileCount: 3 } },
+    ...(["erythrocyte", "macrophage", "neutrophil", "platelet", "helper", "killer", "bcell", "blast"] as const).map((form) => ({ name: form, details: { ...sown("hunter"), form, domain: "eukaryote" as const } })),
+  ];
+}
+/** What is one whole in a cell. Everything that is drawn as two or more goes piece by piece. */
+const SINGLE: readonly PartId[] = [
+  "nucleus", "nucleoid", "macronucleus", "micronucleus", "nucleolus", "membrane", "etherMembrane", "plasm", "slime", "wall", "sLayer",
+  "chitinWall", "pellicle", "frustule", "cystWall", "golgi", "reticulum", "mouth", "sapVacuole", "bud", "shieldCoat", "acidCloud",
+];
+
+describe("surgery: every part of several goes one by one", () => {
+  const several = () => templates().map((t) => ({ ...t, anatomy: cellAnatomy(t.details, null) }));
+  const drawnZones = (details: CellDetails, part: PartId) => {
+    const plan = planOf(details, "low");
+    const shop = new Workshop(plan.lost, plan.cuts);
+    buildCell(shop, plan);
+    return shop.zones.filter((z) => z.part === part).map((z) => ({ piece: z.piece, at: z.points.map((p) => p.toArray()) }));
+  };
+
+  it("in every template each part is one whole or a row of pieces, and one cut takes exactly one of them from the picture", () => {
+    let cut = 0;
+    for (const { name, details, anatomy } of several()) {
+      for (const part of anatomy.parts) {
+        const of = anatomy.pieces[part] ?? 0;
+        if (of < 2) {
+          // a single pump, green cup or peroxide eater is one whole; anything else that is single is on the list
+          assert.ok(SINGLE.includes(part) || isCounted(part), `${name}: ${part} is one whole`);
+          continue;
+        }
+        assert.ok(isCounted(part), `${name}: ${part} of ${of}`);
+        assert.ok(!SINGLE.includes(part), part);
+        const before = drawnZones(details, part);
+        const gone = 1;
+        const rings = part === "plasmid" ? { mobileCount: of - 1 } : {};
+        const after = drawnZones({ ...details, ...rings, cuts: { [part]: { of, gone: [gone] } } }, part);
+        assert.deepEqual(after, before.filter((z) => z.piece !== gone), `${name}: ${part}`);
+        assert.ok(before.length > after.length, `${name}: ${part} had a place for the piece`);
+        cut++;
+      }
+    }
+    assert.ok(cut > 100, String(cut));
+    for (const need of ["granules", "peroxisome"] as const) assert.ok(several().some((t) => (t.anatomy.pieces[need] ?? 0) >= 2), need);
+  });
+
+  it("each press takes exactly one piece, the counter goes down to 0/M, and the pieces come back", () => {
+    const seen = new Set<PartId>();
+    for (const { name, anatomy } of several())
+      for (const part of anatomy.parts) {
+        const of = anatomy.pieces[part] ?? 0;
+        if (of < 2 || seen.has(part)) continue;
+        seen.add(part);
+        const w = pond();
+        const o = first(w, "spirillum");
+        if (part === "plasmid") o.genes = { ...o.genes!, mobile: Array.from({ length: of }, () => ({}) as never) };
+        let picked: number | null = null;
+        for (let left = of; left > 0; left--) {
+          assert.deepEqual(piecesOf(w, o.id, part, of), { left, of }, `${name}: ${part}`);
+          picked = litPiece(w, o.id, part, of, picked);
+          assert.notEqual(picked, null);
+          assert.equal(cutState(part, o.id, [], null, { left, of }, true)!.act, "one");
+          assert.ok(operatePiece(w, o.id, part, "one", picked, of).ok, `${part} ${left}`);
+        }
+        const none = piecesOf(w, o.id, part, of)!;
+        assert.deepEqual(none, { left: 0, of }, part);
+        const state = cutState(part, o.id, o.lost ?? [], null, none)!;
+        if (part === "plasmid") {
+          assert.equal(state.can, null, "genes do not come back");
+          continue;
+        }
+        assert.equal(state.can, "mend");
+        assert.ok(operatePiece(w, o.id, part, "mendOne", null, of).ok, part);
+        assert.deepEqual(piecesOf(w, o.id, part, of), { left: 1, of }, part);
+        assert.ok(operatePiece(w, o.id, part, "mendAll", null, of).ok, part);
+        assert.deepEqual([piecesOf(w, o.id, part, of), o.lost, o.cuts], [{ left: of, of }, undefined, undefined], part);
+      }
+    for (const part of ["granules", "oil", "plasmid", "carboxysome", "stingers", "cilia", "hemoglobin", "weapons", "receptors", "antibodies", "markerTags", "pumps", "pili", "hooks", "enzymes", "skeleton", "chromatin", "budScars", "thylakoids"] as const)
+      assert.ok(seen.has(part), part);
+  });
+
+  it("the lit piece is the touched one, then the next that is still there", () => {
+    const w = pond();
+    const o = first(w, "spirillum");
+    assert.equal(litPiece(w, o.id, "granules", 3, null), 0);
+    assert.equal(litPiece(w, o.id, "granules", 3, 2), 2);
+    w.removePiece(o.id, "granules", 2, 3);
+    assert.equal(litPiece(w, o.id, "granules", 3, 2), 0);
+    w.removePiece(o.id, "granules", 0, 3);
+    assert.equal(litPiece(w, o.id, "granules", 3, 0), 1);
+    assert.equal(litPiece(w, o.id, "viruses", 24, null), null);
+  });
+
+  it("each granule carries its share of the reserve, and the matter stays in the books", () => {
+    const w = pond();
+    const o = first(w, "spirillum");
+    o.reduced = 9;
+    o.reducedN = 3;
+    o.reducedP = 0.3;
+    const out = () => w.chemicals.books.carbonOut + o.reduced;
+    const before = out();
+    assert.ok(w.removePiece(o.id, "granules", 1, 3));
+    assert.ok(Math.abs(o.reduced - 6) < 1e-12 && Math.abs(o.reducedN - 2) < 1e-12);
+    assert.ok(w.removePiece(o.id, "granules", 0, 3));
+    assert.ok(Math.abs(o.reduced - 3) < 1e-12);
+    assert.ok(Math.abs(out() - before) < 1e-12);
+  });
+
+  it("rings take their genes with them, tags let the defenders see less, and the save keeps both", () => {
+    const w = new World(3);
+    startBlood(w, "leukemia");
+    run(w, 0.3);
+    const id = [...w.blood!.leukemia.blasts.keys()][0]!;
+    const marker = () => w.blood!.leukemia.blasts.get(id)!.marker;
+    assert.ok(w.removePiece(id, "markerTags", 2, 6));
+    assert.ok(Math.abs(marker() - 5 / 6) < 1e-12);
+    assert.ok(w.removePiece(id, "markerTags", 0, 6));
+    assert.ok(w.restorePiece(id, "markerTags", 6));
+    assert.ok(Math.abs(marker() - 5 / 6) < 1e-12);
+    const bug = pond();
+    const germ = first(bug, "spirillum");
+    germ.genes = { ...germ.genes!, mobile: [{ n: 0 }, { n: 1 }, { n: 2 }] as never };
+    assert.ok(bug.removePiece(germ.id, "plasmid", 1, 3));
+    assert.deepEqual(germ.genes.mobile, [{ n: 0 }, { n: 2 }]);
+    assert.equal(bug.restorePart(germ.id, "plasmid"), false);
+    assert.ok(w.removePiece(id, "granules", 1, 3));
+    const next = new World(9);
+    assert.ok(next.applyCapture(JSON.stringify(w.capture())));
+    assert.deepEqual(next.find(id)!.cuts, w.find(id)!.cuts);
+    run(w, 2);
+    run(next, 2);
+    assert.equal(JSON.stringify(next.capture()), JSON.stringify(w.capture()));
+    assert.ok(w.restorePart(id, "markerTags"));
+    assert.equal(marker(), 1);
+  });
+
+  it("the other kinds of work go on at the share that is left", () => {
+    const of = (part: string) => ({ cuts: { [part]: { of: 4, gone: [0] } } });
+    for (const [part, loss] of [["hemoglobin", "carrier"], ["weapons", "weapon"], ["stingers", "weapon"], ["antibodies", "antibodies"], ["carboxysome", "leaf"], ["cilia", "motor"], ["pumps", "power"]] as const)
+      assert.equal(shareLeft(of(part), loss), 0.75, part);
+  });
+});
+
+describe("surgery: the granules of a platelet", () => {
+  const FIGHT = /сраж|безоруж|оружи|враг|убива|токсич/i;
+  const withPlatelet = () => {
+    const w = blood();
+    const o = addBloodCell(w, "platelet", 500, 500)!;
+    run(w, 0.3);
+    return { w, id: o.id };
+  };
+
+  it("no text of the card speaks of a fight", () => {
+    const { w, id } = withPlatelet();
+    const facts = readCellFacts(w, readCellDetails(w, id)!)!;
+    const said: unknown[] = [partName("weapons", false, "platelet"), partName("weapons", true, "platelet"), ...[false, true].flatMap((science) => Object.values(cellCard("weapons", facts, science))), ...Object.values(sampleCellCard("weapons", false, true, "platelet"))];
+    for (const left of [0, 1, 3, 6]) {
+      const state = cutState("weapons", id, [], null, { left, of: 6 }, false, "platelet")!;
+      said.push(state.title, state.note, state.label);
+    }
+    said.push(cutState("weapons", id, ["weapons"], null, null, false, "platelet")!.note);
+    said.push(operatePiece(w, id, "weapons", "one", 0, 6).text, operatePiece(w, id, "weapons", "mendAll", null, 6).text, operate(w, id, "weapons").text, operate(w, id, "weapons").text);
+    for (const text of said) if (typeof text === "string") assert.doesNotMatch(text, FIGHT);
+    // the other cells with granules keep their words
+    assert.equal(partName("weapons", false, "neutrophil"), "Капли с защитным оружием");
+    assert.match(cutState("weapons", id, [], null, { left: 5, of: 6 }, false, "neutrophil")!.note!, /сражается слабее/);
+  });
+
+  it("and the model agrees: with them or without, the drop goes the same way", () => {
+    const source = withPlatelet();
+    const save = JSON.stringify(source.w.capture());
+    const after = (cut: (w: World) => void) => {
+      const w = new World(1);
+      assert.ok(w.applyCapture(save));
+      cut(w);
+      run(w, 3);
+      return JSON.stringify(w.capture(), (key, value) => (key === "lost" || key === "cuts" ? undefined : value));
+    };
+    const whole = after(() => {});
+    assert.equal(after((w) => assert.ok(w.removePiece(source.id, "weapons", 2, 6))), whole);
+    assert.equal(after((w) => assert.ok(w.removePart(source.id, "weapons"))), whole);
   });
 });

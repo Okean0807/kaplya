@@ -1,5 +1,6 @@
 import type { Domain } from "../../sim/chemistry/phase12.ts";
 import type { CellDetails } from "../../ui/inspect.ts";
+import { plasmidCut } from "../../sim/world/surgery.ts";
 import { isBloodKind, kindOf, type CellKind } from "../../ui/xray-kind.ts";
 import type { BloodLook } from "../../ui/blood-look.ts";
 import type { PartId } from "../../ui/xray-parts.ts";
@@ -50,7 +51,8 @@ export type PlanSource = Pick<CellDetails, "id" | "domain" | "hue" | "loci" | "m
 
 export function planOf(d: PlanSource, level: QualityLevel, kind = kindOf(d), look?: BloodLook | null): CellPlan {
   const strong = (locus: string, min: number) => d.loci.some((l) => l.locus === locus && l.present && l.allele * Math.min(1, l.expression) >= min);
-  const cuts: PieceCuts = Object.fromEntries(Object.entries(d.cuts ?? {}).map(([part, c]) => [part, [...c.gone].sort((a, b) => a - b)]));
+  const rings = plasmidCut(d.cuts?.plasmid, d.mobileCount);
+  const cuts: PieceCuts = Object.fromEntries(Object.entries(d.cuts ?? {}).filter(([part]) => part !== "plasmid" || rings).map(([part, c]) => [part, [...c.gone].sort((a, b) => a - b)]));
   if (look?.brood.length) cuts.parasite = look.brood;
   return {
     domain: d.domain,
@@ -60,7 +62,7 @@ export function planOf(d: PlanSource, level: QualityLevel, kind = kindOf(d), loo
     green: strong("photo", 0.4),
     wall: strong("armor", 0.1),
     tail: !d.dormant && strong("speed", 0.25),
-    plasmids: d.domain !== "eukaryote" ? Math.min(3, d.mobileCount) : 0,
+    plasmids: d.domain !== "eukaryote" ? (rings?.of ?? Math.min(3, d.mobileCount)) : 0,
     ...(kind === "yeast" ? { scars: Math.min(6, 1 + (d.children ?? 0)) } : {}),
     ...(isBloodKind(kind) ? { blood: bloodFlags(kind, look) } : {}),
     ...(d.lost?.length ? { lost: missing(d.lost) } : {}),

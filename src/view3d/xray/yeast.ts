@@ -34,16 +34,15 @@ export function buildYeast(shop: Workshop, plan: CellPlan): Anatomy {
   coat(shop, body, seg, 1);
 
   // collars left where the daughters broke away
-  shop.part = "budScars";
   const up = new THREE.Vector3(0, 0, 1);
-  const rings: THREE.Matrix4[] = [];
-  for (const a of SCARS.slice(0, plan.scars ?? 1)) {
+  SCARS.slice(0, plan.scars ?? 1).forEach((a, k) => {
     const at = bodyPoint(body, Math.cos(a), -0.1, Math.sin(a), -0.066);
     const out = at.clone().sub(bodyPoint(body, Math.cos(a), -0.1, Math.sin(a), 0)).normalize();
-    rings.push(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(up, out), new THREE.Vector3(1, 1, 1)));
+    shop.startPiece("budScars", k);
     shop.zone([at], 0.075, { outer: true, rank: 0.02 });
-  }
-  shop.many(new THREE.TorusGeometry(0.062, 0.018, 10, 26), { color: C.scar, rim: 0.5, glow: 0.15 }, rings);
+    shop.many(new THREE.TorusGeometry(0.062, 0.018, 10, 26), { color: C.scar, rim: 0.5, glow: 0.15 }, [new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(up, out), new THREE.Vector3(1, 1, 1))]);
+  });
+  shop.part = undefined;
 
   // at rest a yeast cell does not bud
   if (!plan.cyst) {

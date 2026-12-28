@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { hash01 } from "../noise.ts";
 import { COLOR, tangle } from "./organelles.ts";
-import { place, type Workshop } from "./paint.ts";
+import { place, sectors, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import { bodyPoint, discGeometry, foldedPath, outline, rimGeometry, sheetGeometry, shellGeometry, type Body } from "./shape.ts";
 
@@ -73,8 +73,8 @@ export function nucleus(shop: Workshop, at: Round, s: number, small: number): { 
   shop.many(new THREE.TorusGeometry(0.017, 0.007, 8, 14), { color: COLOR.nucleusLight, glow: 0.15 }, pores, seat);
   const dna: THREE.Vector3[] = [];
   const k = at.r / 0.3;
-  shop.part = "chromatin";
   for (let c = 0; c < 5; c++) {
+    shop.startPiece("chromatin", c);
     const pts = tangle(s + c * 11, 17, 0.12 * k, 0.03, 0.115 * k);
     const a = (c / 5) * Math.PI * 2;
     pts.forEach((p) => p.add(v.set(Math.cos(a) * 0.12 * k, -0.025, Math.sin(a) * 0.11 * k)));
@@ -151,14 +151,20 @@ export function ribosomes(shop: Workshop, body: Body, plan: CellPlan, away: read
 
 export function skeleton(shop: Workshop, body: Body, plan: CellPlan, centre: THREE.Vector3) {
   const s = plan.seed;
-  shop.part = "skeleton";
-  for (let i = 0; i < Math.round(16 * plan.detail); i++) {
+  const threads = Array.from({ length: Math.round(16 * plan.detail) }, (_, i) => {
     const a = (i / 16) * Math.PI * 2 + 0.2;
     const end = bodyPoint(body, Math.cos(a), 0, Math.sin(a), 0.06).setY(-0.1);
     const mid = centre.clone().lerp(end, 0.5).add(new THREE.Vector3((hash01(i + s) - 0.5) * 0.12, -0.05, (hash01(i * 3 + s) - 0.5) * 0.12));
-    shop.zone([centre, mid, end], 0.01, { exact: true });
-    shop.tube([centre, mid, end], 0.0035, { color: COLOR.fibre, opacity: 0.55, rim: 0.2 }, undefined, false, 8);
-  }
+    return [centre, mid, end];
+  });
+  sectors(threads, (t) => t[2]!).forEach((group, k) => {
+    shop.startPiece("skeleton", k);
+    for (const t of group) {
+      shop.zone(t, 0.01, { exact: true });
+      shop.tube(t, 0.0035, { color: COLOR.fibre, opacity: 0.55, rim: 0.2 }, undefined, false, 8);
+    }
+  });
+  shop.part = undefined;
 }
 
 /** Contractile vacuole with its canals. It fills slowly and is emptied at once; the canals swell in between. */

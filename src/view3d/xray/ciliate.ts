@@ -3,7 +3,7 @@ import { hash01 } from "../noise.ts";
 import { envelope, ribosomes, segments, waterPump } from "./euk-parts.ts";
 import type { Anatomy } from "./live.ts";
 import { chloroplast, COLOR, golgi, mitochondrion, peroxisome, tangle, vacuole, type Spot } from "./organelles.ts";
-import type { Workshop } from "./paint.ts";
+import { sectors, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import { bodyPoint, discGeometry, outline, rimGeometry, shellGeometry, type Body } from "./shape.ts";
 
@@ -21,8 +21,7 @@ export function buildCiliate(shop: Workshop, plan: CellPlan): Anatomy {
   const rim = (a: number, inset: number) => bodyPoint(body, Math.cos(a), 0, Math.sin(a), inset);
 
   // hairs: a row along the cut and rows over the shell
-  shop.part = "cilia";
-  shop.zone(outline(body, -0.09, 72), 0.035, { closed: true, outer: true });
+
   const hairs: THREE.Matrix4[] = [];
   const up = new THREE.Vector3(0, 1, 0);
   const put = (at: THREE.Vector3, out: THREE.Vector3, len: number) => hairs.push(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(up, out.normalize()), new THREE.Vector3(1, len, 1)));
@@ -41,7 +40,13 @@ export function buildCiliate(shop: Workshop, plan: CellPlan): Anatomy {
   }
   // in life the hairs are far thinner
   const hair = new THREE.CylinderGeometry(0.0022, 0.0048, 1, 5, 4).translate(0, 0.5, 0);
-  shop.many(hair, { color: 0xe4f7e6, rim: 0.4, glow: 0.12, beat: 0.045 }, hairs)!.castShadow = false;
+  sectors(hairs, (m) => new THREE.Vector3().setFromMatrixPosition(m), body.z / body.x).forEach((group, k) => {
+    shop.startPiece("cilia", k);
+    // the tap area follows the rim: the hairs of the cut are the first of the list
+    shop.zone(group.filter((m) => m.elements[13]! > -0.02).map((m) => new THREE.Vector3(0, 0.5, 0).applyMatrix4(m)), 0.035, { outer: true });
+    shop.many(hair.clone(), { color: 0xe4f7e6, rim: 0.4, glow: 0.12, beat: 0.045 }, group)!.castShadow = false;
+  });
+  hair.dispose();
 
   // mouth: a funnel from the groove to the place where food bubbles are made
   shop.part = "mouth";
@@ -72,8 +77,8 @@ export function buildCiliate(shop: Workshop, plan: CellPlan): Anatomy {
   shop.mesh(rimGeometry(big, 0, 0.02, 0.004, small * 2), { color: COLOR.nucleusLight, glow: 0.3 }, seat);
   shop.mesh(discGeometry(big, 0.02, -0.05, small * 2), { color: 0x44399c, glow: 0.12, rough: 0.8 }, seat);
   const dna: THREE.Vector3[] = [];
-  shop.part = "chromatin";
   for (let c = 0; c < 5; c++) {
+    shop.startPiece("chromatin", c);
     const pts = tangle(s + c * 11, 15, 0.06, 0.02, 0.065).map((p) => p.add(new THREE.Vector3(-0.21 + c * 0.105, -0.005, -0.045 - (c % 2) * 0.02)));
     shop.tube(pts, 0.0075, { color: [COLOR.chromatin, 0x8fb4ff, 0xd79cff, 0x9f8cf5, 0xa9c9ff][c]!, glow: 0.2 }, seat, false, 8);
     dna.push(...pts.map((p) => p.clone().add(at)));

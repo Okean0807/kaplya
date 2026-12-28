@@ -50,13 +50,24 @@ export const canMend = (part: string): boolean => {
   return loss !== null && !FOR_GOOD.has(loss);
 };
 
-/** Parts that lie in a cell as several pieces, each of which can be taken out on its own. */
-const COUNTED = new Set(["mitochondria", "chloroplast", "ribosomes", "foodVacuole", "flagellum", "archaellum", "pseudopods", "peroxisome", "contractile"]);
+/**
+ * Parts that the section can draw as several pieces (or as groups of very small things), each of which can be taken out
+ * on its own. A part that is drawn as one in this cell goes as a whole. Guests are counted apart, see `guestsOf`.
+ */
+const COUNTED = new Set([
+  "mitochondria", "chloroplast", "ribosomes", "foodVacuole", "flagellum", "archaellum", "pseudopods", "peroxisome", "contractile",
+  "granules", "oil", "plasmid", "carboxysome", "thylakoids", "chromatin", "skeleton", "stingers", "budScars", "hooks",
+  "enzymes", "pili", "pumps", "cilia", "hemoglobin", "weapons", "receptors", "antibodies", "markerTags",
+]);
 export const isCounted = (part: string): boolean => COUNTED.has(part);
 /** `of` pieces in the whole cell, `gone`: which of them were taken out, the latest at the end. */
 export type PieceCut = { of: number; gone: number[] };
 export type Cuts = Record<string, PieceCut>;
 type Marks = Pick<Organism, "lost" | "cuts">;
+
+/** Each ring of extra genes is one mobile element or more; a record is out of date once the cell has caught new ones. */
+export const plasmidCut = (cut: PieceCut | undefined, mobile: number): PieceCut | undefined =>
+  cut && mobile <= cut.of - cut.gone.length ? cut : undefined;
 
 /** How much of a kind of work the cell can still do: 1 whole, 0 nothing. */
 export function shareLeft(o: Marks, loss: Loss): number {
@@ -112,12 +123,24 @@ function letGo(w: World, o: Organism) {
   o.attached = false;
 }
 
-function emptyStores(w: World, o: Organism) {
+/** `share`: what the pieces that go had of the reserve; the matter is booked as output. */
+function emptyStores(w: World, o: Organism, share = 1) {
   const books = w.chemicals.books;
-  books.carbonOut += o.reduced;
-  books.nitrogenOut += o.reducedN;
-  books.phosphorusOut += o.reducedP;
-  o.reduced = o.reducedN = o.reducedP = 0;
+  const c = o.reduced * share;
+  const n = o.reducedN * share;
+  const p = o.reducedP * share;
+  books.carbonOut += c;
+  books.nitrogenOut += n;
+  books.phosphorusOut += p;
+  o.reduced -= c;
+  o.reducedN -= n;
+  o.reducedP -= p;
+}
+
+/** A blast is found by the share of the marks that it still has. */
+function markBlast(w: World, id: number, share: number) {
+  const blast = w.blood?.leukemia.blasts.get(id);
+  if (blast) blast.marker = share;
 }
 
 /** Virus and parasite leave; the matter of the parasite goes to the dead matter of the drop. */
@@ -149,6 +172,7 @@ export function removePart(w: World, id: number, part: string): boolean {
   if (loss === "guest") return cleanse(w, o);
   if (loss === "plasmid") {
     if (!o.genes?.mobile?.length) return false;
+    setCut(o, part, null);
     o.genes = { ...o.genes, mobile: [] };
     return true;
   }
@@ -178,9 +202,11 @@ export function removePart(w: World, id: number, part: string): boolean {
 /** Put a part back. The harm that is done stays, except for the leak of an open membrane. */
 export function restorePart(w: World, id: number, part: string): boolean {
   const o = w.find(id);
-  if (!o || o.dead) return false;
+  // genes that are gone stay gone
+  if (!o || o.dead || lossOf(part) === "plasmid") return false;
   const some = o.cuts !== undefined && Object.hasOwn(o.cuts, part);
   setCut(o, part, null);
+  if (some && lossOf(part) === "tags") markBlast(w, id, 1);
   if (!o.lost?.includes(part)) return some;
   bindSimRng(w.rng);
   const loss = lossOf(part);
@@ -266,26 +292,41 @@ export function removePiece(w: World, id: number, part: string, piece: number | 
   }
   if (!isCounted(part) || !(of > 1)) return removePart(w, id, part);
   if (o.lost?.includes(part)) return false;
-  const gone = take((o.cuts?.[part]?.gone ?? []).filter((i) => i < of), piece, of);
+  const loss = lossOf(part);
+  const mobile = o.genes?.mobile?.length ?? 0;
+  if (loss === "plasmid" && !mobile) return false;
+  const cut = loss === "plasmid" ? plasmidCut(o.cuts?.[part], mobile) : o.cuts?.[part];
+  const before = (cut?.gone ?? []).filter((i) => i < of);
+  const gone = take(before, piece, of);
   if (!gone) return false;
   if (gone.length >= of) return removePart(w, id, part);
+  if (loss === "stores") emptyStores(w, o, 1 / (of - before.length));
+  if (loss === "plasmid") {
+    // the genes of the ring that was taken; as many are left as there are rings
+    const left = Array.from({ length: of }, (_, i) => i).filter((i) => !before.includes(i));
+    const at = left.indexOf(gone.at(-1)!);
+    o.genes = { ...o.genes!, mobile: o.genes!.mobile.filter((_, k) => k !== at).slice(0, left.length - 1) };
+  }
   setCut(o, part, { of, gone });
+  if (loss === "tags") markBlast(w, id, (of - gone.length) / of);
   return true;
 }
 
 /** Put one piece back, the one that was taken out last. */
 export function restorePiece(w: World, id: number, part: string, of: number): boolean {
   const o = w.find(id);
-  if (!o || o.dead || !isCounted(part) || !(of > 1)) return restorePart(w, id, part);
+  if (!o || o.dead || !isCounted(part) || !(of > 1) || !canMend(part)) return restorePart(w, id, part);
   if (o.lost?.includes(part)) {
     restorePart(w, id, part);
     setCut(o, part, { of, gone: Array.from({ length: of - 1 }, (_, i) => i + 1) });
+    if (lossOf(part) === "tags") markBlast(w, id, 1 / of);
     return true;
   }
   const cut = o.cuts?.[part];
   if (!cut) return false;
   const gone = cut.gone.slice(0, -1);
   setCut(o, part, gone.length ? { of: cut.of, gone } : null);
+  if (lossOf(part) === "tags") markBlast(w, id, (cut.of - gone.length) / cut.of);
   return true;
 }
 
