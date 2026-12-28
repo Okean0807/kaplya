@@ -164,7 +164,7 @@ describe("doctor on duty", () => {
 
   it("never gives a remission to a player who does nothing", () => {
     // these go by themselves: a neutral outcome, not a win
-    for (const id of ["stormVirus", "autoimmune"] as const) assert.equal(play(only(id), { remedy: false }).s.verdict, "faded", id);
+    for (const id of ["stormVirus", "spyVirus", "autoimmune"] as const) assert.equal(play(only(id), { remedy: false }).s.verdict, "faded", id);
     assert.equal(play(only("malaria"), { remedy: false }).s.reason, "red");
     assert.equal(play(only("sepsis"), { remedy: false }).s.reason, "red");
     assert.equal(play(only("blasts"), { remedy: false }).s.reason, "acid");
