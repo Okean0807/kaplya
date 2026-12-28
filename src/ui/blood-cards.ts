@@ -131,4 +131,11 @@ export const BLOOD_CARDS: Partial<Record<CellPart, BloodCard>> = {
   },
 };
 
+/** The same granules in a platelet: it swallows, stings and kills nothing, and the clot of the model is made of threads alone. */
+export const PLATELET_GRANULES: BloodCard = {
+  what: ["Капли с веществами, которые помогают крови свернуться. В жизни тромбоцит выпускает их у ранки.", "Альфа- и плотные гранулы: факторы свёртывания и сигнальные вещества."],
+  broken: ["В жизни кровь свёртывалась бы хуже. В нашей модели ничего не меняется.", "Сгусток в модели строят нити фибрина, гранулы в нём не участвуют."],
+  from: BOOK,
+};
+
 export const BLOOD_NOT_COUNTED: Pair = ["Модель отдельно не считает эту часть.", "Модель отдельно не считает эту часть."];

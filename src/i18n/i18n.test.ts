@@ -304,6 +304,16 @@ describe("screens in English and German", async () => {
           assert.equal(html.match(new RegExp(` ${left}/${of}<`, "g"))?.length, counted.length, "every chip keeps its count");
         }
     }
+    for (const lang of ["en", "de"] as const) {
+      await showLang(lang);
+      for (const left of [0, 3, 6]) {
+        const cut = cutState("weapons", 1, [], null, { left, of: 6 }, true, "platelet");
+        const html = renderToStaticMarkup(createElement(section.EasyXrayParts, { parts: ["weapons"], part: "weapons", what: null, more: null, onPart: no, cut, onCut: no, counts: { weapons: { left, of: 6 } }, form: "platelet" }));
+        assert.deepEqual(html.match(/[^<>"]*[а-яё][^<>"]*/gi) ?? [], [], `${lang} platelet`);
+        assert.doesNotMatch(html, /weapon|fight|Waffe|kämpf|wehrlos|unarmed/i);
+      }
+    }
+    await showLang("de");
     const chip = renderToStaticMarkup(createElement(section.EasyXrayParts, { parts: ["mitochondria"], part: null, what: null, more: null, onPart: no, counts: { mitochondria: { left: 2, of: 3 } } }));
     assert.match(chip, />Kraftwerke 2\/3</);
   });

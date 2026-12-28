@@ -35,6 +35,7 @@ export function EasyXrayParts({
   cut = null,
   onCut,
   counts = {},
+  form,
 }: {
   parts: readonly PartId[];
   part: PartId | null;
@@ -48,6 +49,8 @@ export function EasyXrayParts({
   onCut?: (p: PartId, act?: Act) => void;
   /** Parts of which only some pieces are left. */
   counts?: Partial<Record<PartId, Pieces>>;
+  /** Blood form of the cell, for the names that depend on it. */
+  form?: string;
 }) {
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLUListElement>(null);
@@ -65,7 +68,7 @@ export function EasyXrayParts({
     <section aria-label="Части клетки" className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col gap-2">
       {part && what ? (
         <div className="kaplya-panel kaplya-pop mx-auto w-full max-w-md px-4 py-2.5 text-center">
-          <h3 className="font-display text-lg leading-tight text-white">{cut?.title ?? partName(part, false)}</h3>
+          <h3 className="font-display text-lg leading-tight text-white">{cut?.title ?? partName(part, false, form)}</h3>
           <p className="mt-0.5 text-sm leading-snug text-mist">{what}</p>
           {more && open ? <p className="mt-1 text-xs leading-snug text-muted">{more}</p> : null}
           <p role="status" className={cut?.note ? `mt-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold leading-snug ${cut.can === "mend" ? "bg-coral/20 text-[#ffd3c9]" : "bg-biolume/15 text-biolume"}` : "sr-only"}>
@@ -104,9 +107,9 @@ export function EasyXrayParts({
               aria-pressed={part === id}
               onClick={() => onPart(part === id ? null : id)}
               className={`kaplya-chip h-10 whitespace-nowrap rounded-full px-3 text-xs font-semibold ${part === id ? "bg-biolume text-biolume-ink" : "bg-[#1d566a]/95 text-white"} ${lost.includes(id) ? "line-through opacity-70" : ""}`}
-              aria-label={lost.includes(id) ? `${partName(id, false)}, удалено` : undefined}
+              aria-label={lost.includes(id) ? `${partName(id, false, form)}, удалено` : undefined}
             >
-              {partName(id, false)}
+              {partName(id, false, form)}
               {counts[id] ? ` ${counts[id].left}/${counts[id].of}` : ""}
             </button>
           </li>

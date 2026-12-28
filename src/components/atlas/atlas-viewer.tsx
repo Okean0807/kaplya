@@ -72,7 +72,8 @@ export default function AtlasViewer({ world, entry, isBusy, onDropChanged, onClo
 
   useEffect(() => viewRef.current?.setPart(part), [part]);
 
-  const card = part ? (isCellPart(part) ? sampleCellCard(part, science, entry.model.type === "cell" && isBloodKind(entry.model.kind)) : sampleThingCard(part as ThingPart, science)) : null;
+  const form = entry.model.type === "cell" ? entry.model.kind : undefined;
+  const card = part ? (isCellPart(part) ? sampleCellCard(part, science, entry.model.type === "cell" && isBloodKind(entry.model.kind), form) : sampleThingCard(part as ThingPart, science)) : null;
   const i = science ? 1 : 0;
   return (
     <dialog
@@ -105,7 +106,7 @@ export default function AtlasViewer({ world, entry, isBusy, onDropChanged, onClo
           <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto lg:w-96 lg:flex-none">
             {part && card ? (
               <article aria-live="polite" className="text-sm leading-snug">
-                <h3 className="font-medium">{partName(part, science)}</h3>
+                <h3 className="font-medium">{partName(part, science, form)}</h3>
                 <p className="mt-1">{card.what}</p>
                 <p className="mt-1 text-muted">Если сломать: {card.broken}</p>
               </article>
@@ -118,7 +119,7 @@ export default function AtlasViewer({ world, entry, isBusy, onDropChanged, onClo
               {parts.map((id) => (
                 <li key={id}>
                   <button type="button" aria-pressed={part === id} onClick={() => setPart(part === id ? null : id)} className={`min-h-10 rounded-xl px-3 text-xs ${part === id ? "bg-biolume font-medium text-biolume-ink" : "bg-line/70 text-mist hover:bg-line"}`}>
-                    {partName(id, science)}
+                    {partName(id, science, form)}
                   </button>
                 </li>
               ))}

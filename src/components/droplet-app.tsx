@@ -2843,8 +2843,9 @@ function DropletMain() {
                 setXrayPiece(null);
               }}
               lost={patient?.lost}
+              form={xrayThing.open ? undefined : cellDetails?.form}
               counts={patient ? Object.fromEntries((patient.lost ? withLost(xrayParts, patient.lost) : xrayParts).flatMap((p) => (p !== "viruses" && pieces(p) ? [[p, pieces(p)!]] : []))) : undefined}
-              cut={patient && xrayPart ? cutState(xrayPart, patient.id, patient.lost ?? [], xrayCut, partPieces, piece !== null) : null}
+              cut={patient && xrayPart ? cutState(xrayPart, patient.id, patient.lost ?? [], xrayCut, partPieces, piece !== null, patient.form) : null}
               onCut={cutPart}
             />
           ) : null}

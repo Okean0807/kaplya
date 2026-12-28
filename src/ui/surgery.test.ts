@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { addLymph } from "../sim/blood/adaptive.ts";
+import { addBloodCell } from "../sim/blood/blood.ts";
 import { infectMalaria } from "../sim/blood/disease.ts";
 import { World, type Organism } from "../sim/world.ts";
 import { PRESETS } from "../sim/world/shared.ts";
@@ -14,7 +15,8 @@ import { readBloodLook } from "./blood-look.ts";
 import { readCellDetails, type CellDetails } from "./inspect.ts";
 import { cloneBar, cutDeath, cutState, cutText, litPiece, mendText, operate, operatePiece, piecesOf, piecesText, withLost } from "./surgery.ts";
 import { kindOf, type CellKind } from "./xray-kind.ts";
-import { PART_IDS, type PartId } from "./xray-parts.ts";
+import { cellCard, readCellFacts, sampleCellCard } from "./xray-cards.ts";
+import { PART_IDS, partName, type PartId } from "./xray-parts.ts";
 
 const DT = 1 / 30;
 const run = (w: World, seconds: number) => {
@@ -596,5 +598,46 @@ describe("surgery: every part of several goes one by one", () => {
     const of = (part: string) => ({ cuts: { [part]: { of: 4, gone: [0] } } });
     for (const [part, loss] of [["hemoglobin", "carrier"], ["weapons", "weapon"], ["stingers", "weapon"], ["antibodies", "antibodies"], ["carboxysome", "leaf"], ["cilia", "motor"], ["pumps", "power"]] as const)
       assert.equal(shareLeft(of(part), loss), 0.75, part);
+  });
+});
+
+describe("surgery: the granules of a platelet", () => {
+  const FIGHT = /сраж|безоруж|оружи|враг|убива|токсич/i;
+  const withPlatelet = () => {
+    const w = blood();
+    const o = addBloodCell(w, "platelet", 500, 500)!;
+    run(w, 0.3);
+    return { w, id: o.id };
+  };
+
+  it("no text of the card speaks of a fight", () => {
+    const { w, id } = withPlatelet();
+    const facts = readCellFacts(w, readCellDetails(w, id)!)!;
+    const said: unknown[] = [partName("weapons", false, "platelet"), partName("weapons", true, "platelet"), ...[false, true].flatMap((science) => Object.values(cellCard("weapons", facts, science))), ...Object.values(sampleCellCard("weapons", false, true, "platelet"))];
+    for (const left of [0, 1, 3, 6]) {
+      const state = cutState("weapons", id, [], null, { left, of: 6 }, false, "platelet")!;
+      said.push(state.title, state.note, state.label);
+    }
+    said.push(cutState("weapons", id, ["weapons"], null, null, false, "platelet")!.note);
+    said.push(operatePiece(w, id, "weapons", "one", 0, 6).text, operatePiece(w, id, "weapons", "mendAll", null, 6).text, operate(w, id, "weapons").text, operate(w, id, "weapons").text);
+    for (const text of said) if (typeof text === "string") assert.doesNotMatch(text, FIGHT);
+    // the other cells with granules keep their words
+    assert.equal(partName("weapons", false, "neutrophil"), "Капли с защитным оружием");
+    assert.match(cutState("weapons", id, [], null, { left: 5, of: 6 }, false, "neutrophil")!.note!, /сражается слабее/);
+  });
+
+  it("and the model agrees: with them or without, the drop goes the same way", () => {
+    const source = withPlatelet();
+    const save = JSON.stringify(source.w.capture());
+    const after = (cut: (w: World) => void) => {
+      const w = new World(1);
+      assert.ok(w.applyCapture(save));
+      cut(w);
+      run(w, 3);
+      return JSON.stringify(w.capture(), (key, value) => (key === "lost" || key === "cuts" ? undefined : value));
+    };
+    const whole = after(() => {});
+    assert.equal(after((w) => assert.ok(w.removePiece(source.id, "weapons", 2, 6))), whole);
+    assert.equal(after((w) => assert.ok(w.removePart(source.id, "weapons"))), whole);
   });
 });

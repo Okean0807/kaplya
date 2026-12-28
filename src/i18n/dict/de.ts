@@ -3966,4 +3966,14 @@ export const DE: Words = {
   "защитникам труднее её узнать": "die Abwehr erkennt sie schwerer",
   "защитники её почти не узнают": "die Abwehr erkennt sie kaum noch",
   "Меток не осталось — защитники с датчиком её не узнают": "Keine Marken mehr: Abwehrzellen mit Sensor erkennen sie nicht",
+  // the granules of a platelet
+  "Капли для свёртывания": "Gerinnungströpfchen",
+  "Гранулы тромбоцита": "Thrombozytengranula",
+  "Капли с веществами, которые помогают крови свернуться. В жизни тромбоцит выпускает их у ранки.": "Tröpfchen mit Stoffen, die dem Blut beim Gerinnen helfen. Im Leben gibt ein Thrombozyt sie an einer Wunde ab.",
+  "Альфа- и плотные гранулы: факторы свёртывания и сигнальные вещества.": "Alpha- und dichte Granula: Gerinnungsfaktoren und Signalstoffe.",
+  "В жизни кровь свёртывалась бы хуже. В нашей модели ничего не меняется.": "Im Leben würde das Blut schlechter gerinnen. In unserem Modell ändert sich nichts.",
+  "Сгусток в модели строят нити фибрина, гранулы в нём не участвуют.": "Im Modell bilden Fibrinfäden das Gerinnsel; die Granula sind daran nicht beteiligt.",
+  "Группа капель для свёртывания": "Gruppe von Gerinnungströpfchen",
+  "в модели клетка этого не замечает": "die Zelle im Modell merkt das nicht",
+  "Капель не осталось — в модели клетка живёт как прежде": "Keine Tröpfchen mehr: Im Modell lebt die Zelle wie zuvor",
 };

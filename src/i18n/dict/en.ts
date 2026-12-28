@@ -3966,4 +3966,14 @@ export const EN: Words = {
   "защитникам труднее её узнать": "defenders find it harder to recognise it",
   "защитники её почти не узнают": "defenders barely recognise it",
   "Меток не осталось — защитники с датчиком её не узнают": "No tags left: defenders with the sensor do not recognise it",
+  // the granules of a platelet
+  "Капли для свёртывания": "Droplets for clotting",
+  "Гранулы тромбоцита": "Platelet granules",
+  "Капли с веществами, которые помогают крови свернуться. В жизни тромбоцит выпускает их у ранки.": "Droplets with substances that help blood to clot. In life a platelet releases them at a wound.",
+  "Альфа- и плотные гранулы: факторы свёртывания и сигнальные вещества.": "Alpha and dense granules: clotting factors and signal substances.",
+  "В жизни кровь свёртывалась бы хуже. В нашей модели ничего не меняется.": "In life blood would clot worse. In our model nothing changes.",
+  "Сгусток в модели строят нити фибрина, гранулы в нём не участвуют.": "In the model the clot is built of fibrin threads; the granules take no part in it.",
+  "Группа капель для свёртывания": "Group of droplets for clotting",
+  "в модели клетка этого не замечает": "the cell of the model does not notice it",
+  "Капель не осталось — в модели клетка живёт как прежде": "No droplets left: in the model the cell lives as before",
 };

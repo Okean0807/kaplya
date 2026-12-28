@@ -4,14 +4,14 @@ import type { PartCard } from "@/ui/xray-cards";
 import { partName, type PartId } from "@/ui/xray-parts";
 
 /** The same choice as a tap on the drawing: works from the keyboard and for parts too small for a finger. */
-export function XrayParts({ flat, parts, part, card, onPart }: { flat: boolean; parts: readonly PartId[]; part: PartId | null; card: PartCard | null; onPart: (p: PartId | null) => void }) {
+export function XrayParts({ flat, parts, part, card, onPart, form }: { flat: boolean; parts: readonly PartId[]; part: PartId | null; card: PartCard | null; onPart: (p: PartId | null) => void; form?: string }) {
   const science = useScience();
   return (
     <div className="flex flex-col gap-2.5">
       {part && card ? (
-        <article aria-label={partName(part, science)} className="text-xs leading-snug">
+        <article aria-label={partName(part, science, form)} className="text-xs leading-snug">
           <div className="flex items-center gap-2">
-            <h3 className="min-w-0 flex-1 text-sm font-medium text-mist">{partName(part, science)}</h3>
+            <h3 className="min-w-0 flex-1 text-sm font-medium text-mist">{partName(part, science, form)}</h3>
             <button
               type="button"
               onClick={() => onPart(null)}
@@ -37,7 +37,7 @@ export function XrayParts({ flat, parts, part, card, onPart }: { flat: boolean; 
               onClick={() => onPart(part === id ? null : id)}
               className={`h-10 rounded-xl px-2.5 text-xs lg:h-8 ${part === id ? "bg-biolume font-medium text-biolume-ink" : "bg-line/70 text-mist hover:bg-line"}`}
             >
-              {partName(id, science)}
+              {partName(id, science, form)}
             </button>
           </li>
         ))}

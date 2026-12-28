@@ -1,7 +1,7 @@
 import type { Organism } from "../sim/world/shared.ts";
 import type { World } from "../sim/world.ts";
 import { barren, canMend, guestsOf, isCounted, lossOf, plasmidCut, shareLeft, type Loss } from "../sim/world/surgery.ts";
-import { PART_IDS, partName, type CellPart, type PartId } from "./xray-parts.ts";
+import { isClotGranules, PART_IDS, partName, type CellPart, type PartId } from "./xray-parts.ts";
 
 /** Words for taking a part out of a living cell and for putting it back («Чайник»). The effects are in `sim/world/surgery.ts`. */
 
@@ -46,11 +46,11 @@ const OWN: Partial<Record<CellPart, string>> = {
   plasm: "Без жидкости внутри клетка не живёт: она сейчас погибнет!",
 };
 
-export const cutText = (part: PartId): string => {
-  const loss = lossOf(part);
+export const cutText = (part: PartId, form?: string): string => {
+  const loss = isClotGranules(part, form) ? "look" : lossOf(part);
   return loss ? (OWN[part as CellPart] ?? WITHOUT[loss]) : "";
 };
-export const mendText = (part: PartId): string => `Готово: «${partName(part, false)}» снова на месте. Клетка поправится сама, если ей хватит сил.`;
+export const mendText = (part: PartId, form?: string): string => `Готово: «${partName(part, false, form)}» снова на месте. Клетка поправится сама, если ей хватит сил.`;
 
 /** Words for one piece of a part that lies in the cell as several: its name, how many are left, and what the cell feels. */
 type Words = { one: string; kind: "f" | "m" | "n"; less: string; low: string; none: string };
@@ -88,6 +88,9 @@ const PIECE: Partial<Record<PartId, Words>> = {
   antibodies: { one: "Метка против врага", kind: "f", less: "клетка делает меньше меток", low: "меток почти нет", none: "Меток не осталось — клетка их больше не делает" },
   markerTags: { one: "Метка на поверхности", kind: "f", less: "защитникам труднее её узнать", low: "защитники её почти не узнают", none: "Меток не осталось — защитники с датчиком её не узнают" },
 };
+/** The granules of a platelet, see `isClotGranules`: they can be taken, and the cell of the model does not feel it. */
+const CLOT: Words = only("Группа капель для свёртывания", "f", "в модели клетка этого не замечает", "Капель не осталось — в модели клетка живёт как прежде");
+const wordsOf = (part: PartId, form?: string): Words => (isClotGranules(part, form) ? CLOT : PIECE[part]!);
 const THIS = { f: "эту", m: "этот", n: "это" };
 const ONE = { f: "одну", m: "один", n: "одно" };
 const STAYS = { f: "Осталась", m: "Остался", n: "Осталось" };
@@ -124,15 +127,15 @@ export function litPiece(world: World, id: number, part: PartId, of: number, pic
 }
 
 /** «Осталось 2 из 3 — энергии вырабатывается меньше». */
-export function piecesText(part: PartId, { left, of }: Pieces): string {
-  const w = PIECE[part]!;
+export function piecesText(part: PartId, { left, of }: Pieces, form?: string): string {
+  const w = wordsOf(part, form);
   if (left === 0) return w.none;
   const word = left % 10 === 1 && left % 100 !== 11 ? STAYS[w.kind] : "Осталось";
   // viruses are built all the time: there is no whole number to count from
   return `${word} ${left}${part === "viruses" ? "" : ` из ${of}`} — ${(part === "viruses" ? left <= 3 : left / of < 0.4) ? w.low : w.less}`;
 }
 /** «Энергостанция · осталось 3 из 3». */
-export const piecesTitle = (part: PartId, { left, of }: Pieces): string => `${PIECE[part]!.one} · ${part === "viruses" ? `сейчас ${left}` : `осталось ${left} из ${of}`}`;
+export const piecesTitle = (part: PartId, { left, of }: Pieces, form?: string): string => `${wordsOf(part, form).one} · ${part === "viruses" ? `сейчас ${left}` : `осталось ${left} из ${of}`}`;
 
 /** What a button does: with one piece, with all that is left, or with the whole part. */
 export type Act = "one" | "all" | "mendOne" | "mendAll";
@@ -142,29 +145,29 @@ export type Cut = { id: number; part: PartId; text: string };
 export type CutState = { can: "cut" | "mend" | null; label: string; note: string | null; /** Only for a part of several pieces. */ title?: string; act?: Act; more?: { act: Act; label: string }[] };
 
 /** What the person can do with a part of a living cell; null for a thing that nobody can take out. `last`: the last press of the button. */
-export function cutState(part: PartId, id: number, lost: readonly string[], last: Cut | null = null, pieces: Pieces | null = null, one = false): CutState | null {
+export function cutState(part: PartId, id: number, lost: readonly string[], last: Cut | null = null, pieces: Pieces | null = null, one = false, form?: string): CutState | null {
   const loss = lossOf(part);
   if (!loss) return null;
   if (pieces) {
-    const w = PIECE[part]!;
-    const title = piecesTitle(part, pieces);
+    const w = wordsOf(part, form);
+    const title = piecesTitle(part, pieces, form);
     const whole = pieces.left === pieces.of;
     const forGood = !canMend(part);
-    if (pieces.left === 0 && forGood) return { can: null, label: "", note: piecesText(part, pieces), title };
-    if (pieces.left === 0) return { can: "mend", label: "Вернуть все", act: "mendAll", note: piecesText(part, pieces), title, more: [{ act: "mendOne", label: `Вернуть ${ONE[w.kind]}` }] };
+    if (pieces.left === 0 && forGood) return { can: null, label: "", note: piecesText(part, pieces, form), title };
+    if (pieces.left === 0) return { can: "mend", label: "Вернуть все", act: "mendAll", note: piecesText(part, pieces, form), title, more: [{ act: "mendOne", label: `Вернуть ${ONE[w.kind]}` }] };
     const guest = loss === "guest";
     const back = pieces.of - pieces.left > 1 ? [{ act: "mendAll" as const, label: "Вернуть все" }] : [];
     return {
       can: "cut",
       act: "one",
       label: `${guest ? "Вытащить" : "Удалить"} ${(one ? THIS : ONE)[w.kind]}`,
-      note: whole ? (last?.id === id && last.part === part ? last.text : null) : piecesText(part, pieces),
+      note: whole ? (last?.id === id && last.part === part ? last.text : null) : piecesText(part, pieces, form),
       title,
       more: forGood ? [{ act: "all", label: "Убрать все" }] : whole ? [] : [{ act: "mendOne", label: `Вернуть ${ONE[w.kind]}` }, ...back],
     };
   }
   const said = last?.id === id && last.part === part ? last.text : null;
-  if (lost.includes(part)) return { can: "mend", label: "Вернуть", note: cutText(part) };
+  if (lost.includes(part)) return { can: "mend", label: "Вернуть", note: cutText(part, form) };
   if (said && !canMend(part)) return { can: null, label: "", note: said };
   return { can: "cut", label: loss === "guest" ? "Убрать и вылечить" : "Удалить часть", note: said };
 }
@@ -214,13 +217,15 @@ export function operatePiece(world: World, id: number, part: PartId, act: Act, p
     act === "one" ? world.removePiece(id, part, piece, of) : act === "all" ? world.removePart(id, part) : act === "mendOne" ? world.restorePiece(id, part, of) : world.restorePart(id, part);
   const now = piecesOf(world, id, part, of);
   const whole = now !== null && now.left === now.of;
-  const text = !ok ? "Не получилось: этого в клетке уже нет." : now === null ? PIECE[part]!.none : whole ? mendText(part) : piecesText(part, now);
+  const form = world.find(id)?.form;
+  const text = !ok ? "Не получилось: этого в клетке уже нет." : now === null ? wordsOf(part, form).none : whole ? mendText(part, form) : piecesText(part, now, form);
   return { id, part, ok, text };
 }
 
 /** One press of the button. */
 export function operate(world: World, id: number, part: PartId): Cut & { ok: boolean } {
-  const back = world.find(id)?.lost?.includes(part) ?? false;
+  const o = world.find(id);
+  const back = o?.lost?.includes(part) ?? false;
   const ok = back ? world.restorePart(id, part) : world.removePart(id, part);
-  return { id, part, ok, text: !ok ? "Не получилось: этого в клетке уже нет." : back ? mendText(part) : cutText(part) };
+  return { id, part, ok, text: !ok ? "Не получилось: этого в клетке уже нет." : back ? mendText(part, o?.form) : cutText(part, o?.form) };
 }

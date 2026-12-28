@@ -2,9 +2,9 @@ import { num } from "./num.ts";
 import type { World } from "../sim/world.ts";
 import { energyShare } from "./cell-condition.ts";
 import type { CellDetails } from "./inspect.ts";
-import type { BloodPart, CellPart } from "./xray-parts.ts";
+import { isClotGranules, type BloodPart, type CellPart } from "./xray-parts.ts";
 import { readBloodLook, type BloodLook } from "./blood-look.ts";
-import { BLOOD_CARDS, BLOOD_NOT_COUNTED } from "./blood-cards.ts";
+import { BLOOD_CARDS, BLOOD_NOT_COUNTED, PLATELET_GRANULES } from "./blood-cards.ts";
 import { readBody, type BodyState } from "./xray-rest.ts";
 import { readXrayState, type XrayState } from "./xray-state.ts";
 
@@ -330,7 +330,7 @@ export const NOT_COUNTED = "Модель отдельно не считает э
 export function cellCard(part: CellPart, f: CellFacts, science: boolean): PartCard {
   const i = science ? 1 : 0;
   if (f.blood || !(part in CARDS)) {
-    const b = BLOOD_CARDS[part];
+    const b = isClotGranules(part, f.d.form) ? PLATELET_GRANULES : BLOOD_CARDS[part];
     // parts that no plasma cell draws keep the textbook text of the water card, without its live line
     const text = b ?? CARDS[part as keyof typeof CARDS];
     const live = b?.now && f.blood ? b.now(f.blood)[i] : null;
@@ -341,7 +341,7 @@ export function cellCard(part: CellPart, f: CellFacts, science: boolean): PartCa
 }
 
 /** The same card without a living cell: a sample from a textbook. */
-export function sampleCellCard(part: CellPart, science: boolean, blood = false): { what: string; broken: string } {
-  const c = (blood ? BLOOD_CARDS[part] : undefined) ?? (part in CARDS ? CARDS[part as keyof typeof CARDS] : BLOOD_CARDS[part]!);
+export function sampleCellCard(part: CellPart, science: boolean, blood = false, form?: string): { what: string; broken: string } {
+  const c = (isClotGranules(part, form) ? PLATELET_GRANULES : blood ? BLOOD_CARDS[part] : undefined) ?? (part in CARDS ? CARDS[part as keyof typeof CARDS] : BLOOD_CARDS[part]!);
   return { what: c.what[science ? 1 : 0], broken: c.broken[science ? 1 : 0] };
 }
