@@ -326,6 +326,18 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
     case "armadillo":
       m.skin(near ? 31 : 12, near ? 24 : 15, plated);
       break;
+    case "cleaner":
+      // a brush: bristles stand all around a capsule
+      m.skin(near ? 19 : 8, near ? 22 : 14, egg(0, 1.18, 0.62, 0.66));
+      for (let i = 0; i < (near ? 26 : 10); i++) {
+        const n = near ? 26 : 10;
+        const x = 1 - ((i + 0.5) / n) * 2;
+        const a = i * 2.399;
+        const side = Math.sqrt(1 - x * x);
+        const [y, z] = [Math.cos(a) * side, Math.sin(a) * side];
+        m.string(1, 3, (t) => [x * (1.08 + 0.34 * t), y * (0.55 + 0.36 * t), z * (0.58 + 0.38 * t)], (t) => (near ? 0.05 : 0.08) * (1 - t * 0.5), true);
+      }
+      break;
     case "dead":
       m.skin(near ? 13 : 6, near ? 18 : 8, crumpled);
       break;
@@ -411,6 +423,10 @@ export const INNER: Record<OrgBucket, readonly Inner[]> = {
     { at: [0.25, 0, 0, 0.24], tint: NUCLEUS },
   ],
   armadillo: [{ at: [-0.55, 0, 0, 0.32], tint: [1, 0.86, 0.45, 0.15] }],
+  cleaner: [
+    { at: [0.35, 0, 0, 0.26], tint: [0.9, 1, 0.98, 0] },
+    { at: [-0.45, 0, 0, 0.24], tint: DARK },
+  ],
   dead: [{ at: [0.1, 0, 0.1, 0.35], tint: DARK }],
   erythrocyte: [],
   macrophage: [

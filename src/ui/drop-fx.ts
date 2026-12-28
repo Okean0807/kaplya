@@ -9,7 +9,9 @@ import { EnvLook } from "./drop-env.ts";
  * time is the clock of the page. The flat and the 3D view draw the same list of sprites.
  */
 export type EmoteKind = "divide" | "infected" | "sick" | "sleep" | "hungry";
-export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt" | BloodShape;
+export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt" | BloodShape | FlowShape;
+/** Dots and equations of «Потоки жизни», see `life-flows.ts`. */
+export type FlowShape = "mote" | "tablet" | "shard" | "f-photo" | "f-clean" | "f-recycle" | "f-copper" | "f-slime" | "f-feed";
 /** Things of the clinic in the blood, see `blood-fx.ts`. */
 export type BloodShape = "antibody" | "fibrin" | "hypha" | "phage" | "spiky" | "worm" | "seedling" | "star" | "grain";
 export type Rgb = readonly [number, number, number];

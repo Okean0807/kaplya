@@ -120,7 +120,7 @@ async function visit(lang, size, m) {
       await pulse.evaluate((b) => b.click());
       await check("pulse");
       // pinned: the strip of scales may cover no other control
-      await page.locator('[aria-expanded="true"][data-pulse] ~ section .kaplya-bubble-button').first().evaluate((b) => b.click());
+      await page.locator('section .kaplya-bubble-button').first().evaluate((b) => b.click());
       await check("pulse-pinned");
       pinned = true;
       await uncovered("pulse-pinned");

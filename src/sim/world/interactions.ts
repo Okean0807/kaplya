@@ -75,6 +75,7 @@ export function resolvePairs(w: World, dt: number) {
           attacker.energy = Math.min(90, attacker.energy + energy * 0.9);
           attacker.sated = 0.5;
           w.predationSum += takeC;
+          w.activity?.ate(attacker, prey.id, w.time);
         }
         prey.wound = 2.2;
         if (prey.venom > 0.35 && !(prey.lost && lacks(prey, "weapon"))) {
@@ -115,6 +116,7 @@ export function trade(w: World, a: Organism, b: Organism, dist: number, contact:
     const pull = (0.65 + guest.sip) * dt;
     host.energy -= pull * 0.5;
     guest.energy = Math.min(90, guest.energy + pull);
+    w.activity?.sipped(guest, host.id, w.time);
     if (guest.minerals > 0.2) host.minerals = Math.min(1, host.minerals + dt * 0.035);
     // Phase 15 (A020): material C/N/P exudate transfer from phototroph host to sip guest (closed via bury).
     const availC = Math.max(0, host.reduced);
@@ -169,6 +171,7 @@ export function forage(w: World, dt: number) {
         o.energy = Math.min(90, o.energy + m.e * (0.8 + bite) * reach);
         o.sated = o.venom > 0.55 ? 0.45 : 0.85;
         m.life = 0;
+        w.activity?.ate(o, -1, w.time);
         w.burst(m.x, m.y, 186);
       }
     } else if (o.sated <= 0 && o.graze > 0.55 && o.venom < 0.4 && simRandom() < 0.35) {
@@ -177,6 +180,7 @@ export function forage(w: World, dt: number) {
         o.energy = Math.min(90, o.energy + m.e * o.graze * 0.45);
         o.sated = 0.7;
         m.life = 0;
+        w.activity?.ate(o, -1, w.time);
       }
     }
     if (o.sated <= 0 && o.sip > 0.28) {
@@ -185,6 +189,7 @@ export function forage(w: World, dt: number) {
         o.energy = Math.min(90, o.energy + m.e * (0.7 + o.sip));
         o.sated = 0.4;
         m.life = 0;
+        w.activity?.ate(o, -1, w.time);
         w.burst(m.x, m.y, 326);
       }
     } else if (o.graze > 0.55 || o.photo > 0.7) {
@@ -192,6 +197,7 @@ export function forage(w: World, dt: number) {
       if (m) {
         o.energy = Math.min(90, o.energy + m.e * 0.45);
         m.life = 0;
+        w.activity?.ate(o, -1, w.time);
       }
     }
     if (o.scavenge > 0.28 || o.filter > 0.6) {
@@ -200,6 +206,7 @@ export function forage(w: World, dt: number) {
         const k = o.scavenge > o.filter ? o.scavenge : o.filter * 0.4;
         o.energy = Math.min(90, o.energy + m.e * k * 0.95);
         m.life = 0;
+        w.activity?.ate(o, -1, w.time);
         w.burst(m.x, m.y, o.hue);
       }
     }
@@ -231,6 +238,7 @@ export function forage(w: World, dt: number) {
         o.energy = Math.min(90, o.energy + (8 + best.e) * 0.85);
         o.sated = 1.6;
         best.life = 0;
+        w.activity?.ate(o, -1, w.time);
         w.burst(best.x, best.y, best.genome.hue);
       }
     }

@@ -7,6 +7,7 @@ import type { WorldKind } from "@/ui/easy";
 const LOOK: Record<string, readonly [IconId, string]> = {
   sip: ["bacteria", "#4f9a2f"],
   scavenger: ["scavenger", "#7b5cc4"],
+  cleaner: ["cleaner", "#1fa890"],
   symbiont: ["algae", "#1f93a6"],
   parasite: ["bacteria", "#b8404f"],
   archaeon: ["bacteria", "#a24fb8"],

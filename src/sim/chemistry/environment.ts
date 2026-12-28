@@ -1,11 +1,12 @@
 import { MASS_PER_ENERGY_HETERO, MASS_PER_ENERGY_PHOTO } from "./phase12.ts";
 import { ScalarField } from "../physics/diffusion.ts";
 import { GasExchangeModel, type GasState } from "./gas.ts";
-import { monod, phFromCo2, temperatureResponse } from "./rates.ts";
+import { co2Solubility, monod, oxygenSolubility, phFromCo2, temperatureResponse } from "./rates.ts";
 import { PIPETTE_MAX_MEAN, substanceOf, type BaseSubstanceId, type SubstanceId } from "./substances.ts";
 import { LAZY_IDS, LazySubstances, type LazyId, type LazyPack } from "./lazy.ts";
 import { catalaseRate, phWithIons } from "./phase17.ts";
 import { layerShare } from "./phase19.ts";
+import { degradeShare, ENZYME_REACH } from "./phase24.ts";
 
 export type DissolvedName =
   | "oxygen"
@@ -52,6 +53,8 @@ export type CommitRequest = {
   w: number;
   /** Energy-rates per second, already limited by the Monod laws. */
   photo: number;
+  /** Phase 24: more CO₂ and O₂ per unit of light energy while oxygen is low. */
+  photoBoost?: number;
   hetero: number;
   maintenance: number;
   dt: number;
@@ -243,6 +246,31 @@ export class ChemicalEnvironment {
     this.lazy?.scale(factor);
   }
 
+  /**
+   * Phase 24 (A059): gases follow the water of an open drop. What leaves takes its share of O₂ and CO₂, what comes in is in balance
+   * with the air. Call it after the volume has changed and `scaleDissolved` has run; both volumes in µL.
+   * `quiet`: the part of the inflow that seeps in slowly and brings no gas.
+   */
+  gasWithWater(before: number, after: number, left: number, temperatureC: number, quiet = 0) {
+    const inflow = Math.max(0, after - before + left - quiet);
+    const lost = Math.min(1, Math.max(0, left) / before);
+    for (const oxygen of [true, false]) {
+      const field = oxygen ? this.oxygen : this.carbonDioxide;
+      const held = field.mean();
+      if (lost > 0) field.scale(1 - lost);
+      const gone = (held - field.mean()) * after;
+      const target = oxygen ? oxygenSolubility(temperatureC, 0) : co2Solubility(temperatureC, 0);
+      const came = inflow > 0 ? field.shiftMean((target * inflow) / after) * after : 0;
+      if (oxygen) {
+        this.books.oxygenOut += gone;
+        this.books.oxygenIn += came;
+      } else {
+        this.books.carbonOut += gone;
+        this.books.carbonIn += came;
+      }
+    }
+  }
+
   syncSolids(bulk: number) {
     this.dissolvedSolids.scaleToMean(Math.max(0, bulk));
   }
@@ -336,6 +364,11 @@ export class ChemicalEnvironment {
     return factor;
   }
 
+  /** Gas in the grid cell of a point, pool units. Reads only. */
+  massAt(gas: "oxygen" | "carbonDioxide", u: number, v: number, w: number, volumeUl: number): number {
+    return ((this[gas].values[this.index(u, v, w)] ?? 0) / this.cells()) * Math.max(1e-6, volumeUl);
+  }
+
   /**
    * Move carbon, nutrients and oxygen for one organism.
    * Returns how much of the requested photo and hetero energy the local cell could pay for.
@@ -358,7 +391,7 @@ export class ChemicalEnvironment {
 
     let photoOut = 0;
     if (req.photo > 0) {
-      const base = req.photo * MASS_PER_ENERGY_PHOTO * dt * rest;
+      const base = req.photo * MASS_PER_ENERGY_PHOTO * dt * rest * (req.photoBoost ?? 1);
       const cellWant = cellOf(synth < 1 ? base * synth : base);
       const co2 = this.takeCell(this.carbonDioxide, idx, cellWant);
       const retainedCarbon = co2 * 0.84;
@@ -765,6 +798,30 @@ export class ChemicalEnvironment {
     return booked;
   }
 
+  /** Phase 24: the enzyme of one cleaner destroys the drug around it. Returns the mass destroyed (pool units). */
+  degradeDrug(u: number, v: number, w: number, dt: number, volumeUl: number): number {
+    const field = this.lazy?.fields.antibiotic;
+    if (!field || dt <= 0) return 0;
+    const at = this.index(u, v, w);
+    const ci = at % this.nx;
+    const cj = Math.floor(at / this.nx) % this.ny;
+    const ck = Math.floor(at / (this.nx * this.ny));
+    // the same proportions as the drop of a pipette: a layer is thinner than a cell of the grid is wide
+    const zScale = this.nz / 4;
+    const rz = Math.ceil(ENZYME_REACH * zScale);
+    let gone = 0;
+    for (let k = Math.max(0, ck - rz); k <= Math.min(this.nz - 1, ck + rz); k++)
+      for (let j = Math.max(0, cj - ENZYME_REACH); j <= Math.min(this.ny - 1, cj + ENZYME_REACH); j++)
+        for (let i = Math.max(0, ci - ENZYME_REACH); i <= Math.min(this.nx - 1, ci + ENZYME_REACH); i++) {
+          const idx = i + this.nx * (j + this.ny * k);
+          const share = degradeShare(dt, (i - ci) ** 2 + (j - cj) ** 2 + ((k - ck) / zScale) ** 2);
+          if (share > 0) gone += this.takeCell(field, idx, (field.values[idx] ?? 0) * share);
+        }
+    const mass = (gone / this.cells()) * Math.max(1e-6, volumeUl);
+    this.lazy!.books.antibioticDegraded += mass;
+    return mass;
+  }
+
   /** Phase 11: a cell takes up some drug. The mass moves to the "bound" book. Returns pool units. */
   bindDrug(u: number, v: number, w: number, fraction: number, volumeUl: number): number {
     const field = this.lazy?.fields.antibiotic;
@@ -804,6 +861,7 @@ export class ChemicalEnvironment {
     const lazy = this.lazy;
     if (!lazy || dt <= 0) return;
     lazy.decayDrug(dt, volumeUl);
+    lazy.photolyseDrug(dt, light, volumeUl);
     lazy.sorbCopper(dt, this.eps, this.detritusC, volumeUl);
     if (!lazy.hasReagents()) return;
     if (!lazy.chelateHardness(dt)) lazy.chelate(dt);

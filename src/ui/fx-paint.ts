@@ -1,7 +1,7 @@
 import type { FxShape, Rgb } from "./drop-fx.ts";
 
 type Ctx = CanvasRenderingContext2D;
-export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain"];
+export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain", "mote", "tablet", "shard", "f-photo", "f-clean", "f-recycle", "f-copper", "f-slime", "f-feed"];
 
 /** Signs over cells keep their own colours; everything else takes the colour of the sprite. */
 export const isEmote = (s: FxShape) => FX_SHAPES.indexOf(s) >= 6 && FX_SHAPES.indexOf(s) <= 10;
@@ -34,6 +34,29 @@ function face(g: Ctx) {
     g.arc(x, -0.06, 0.05, 0, Math.PI * 2);
     g.fill();
   }
+}
+
+/** The same in every language. */
+export const FORMULA_TEXT: Partial<Record<FxShape, string>> = { "f-photo": "CO₂ → O₂", "f-clean": "ABX → ∅", "f-recycle": "DOC → NH₄⁺ + PO₄³⁻", "f-copper": "Cu²⁺ → EPS", "f-slime": "DOC → EPS", "f-feed": "DOC → CO₂" };
+
+/** A plate with an equation, as wide as the square and a fifth of it high. */
+function formula(g: Ctx, text: string) {
+  g.beginPath();
+  g.roundRect(-0.49, -0.12, 0.98, 0.24, 0.12);
+  g.fillStyle = "rgba(4, 24, 34, 0.86)";
+  g.fill();
+  g.lineWidth = 0.012;
+  g.strokeStyle = "rgba(190, 240, 255, 0.7)";
+  g.stroke();
+  // letters smaller than a pixel are not drawn by some browsers, so they are written large and made small
+  g.save();
+  g.scale(0.01, 0.01);
+  g.font = "600 17px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#f2fcff";
+  g.fillText(text, 0, 0.5, 88);
+  g.restore();
 }
 
 /** Draws a shape in a unit square around the origin. */
@@ -350,6 +373,66 @@ export function paintFx(g: Ctx, shape: FxShape, tone: Rgb) {
         g.lineTo(x + s, y + s);
         g.stroke();
       }
+      return;
+    case "mote": {
+      // a bright grain in a soft glow
+      const glow = g.createRadialGradient(0, 0, 0.05, 0, 0, 0.48);
+      glow.addColorStop(0, c(0.95));
+      glow.addColorStop(0.45, c(0.42));
+      glow.addColorStop(1, c(0));
+      g.fillStyle = glow;
+      g.fillRect(-0.5, -0.5, 1, 1);
+      g.beginPath();
+      g.arc(0, 0, 0.2, 0, Math.PI * 2);
+      g.fillStyle = c(1);
+      g.fill();
+      g.beginPath();
+      g.arc(-0.06, -0.07, 0.07, 0, Math.PI * 2);
+      g.fillStyle = "rgba(255, 255, 255, 0.9)";
+      g.fill();
+      return;
+    }
+    case "tablet":
+      g.save();
+      g.rotate(-0.7);
+      g.beginPath();
+      g.roundRect(-0.4, -0.19, 0.8, 0.38, 0.19);
+      g.fillStyle = c(0.95);
+      g.fill();
+      g.beginPath();
+      g.roundRect(-0.4, -0.19, 0.4, 0.38, [0.19, 0, 0, 0.19]);
+      g.fillStyle = "rgba(255, 255, 255, 0.95)";
+      g.fill();
+      g.beginPath();
+      g.roundRect(-0.4, -0.19, 0.8, 0.38, 0.19);
+      g.lineWidth = 0.05;
+      g.strokeStyle = "rgba(20, 40, 52, 0.75)";
+      g.stroke();
+      g.restore();
+      return;
+    case "shard":
+      // a crystal with a lit side
+      g.beginPath();
+      for (const [x, y] of [[0, -0.42], [0.34, -0.06], [0.16, 0.4], [-0.2, 0.36], [-0.34, -0.08]] as const) g.lineTo(x, y);
+      g.closePath();
+      g.fillStyle = c(0.95);
+      g.fill();
+      g.lineWidth = 0.05;
+      g.strokeStyle = "rgba(10, 44, 30, 0.7)";
+      g.stroke();
+      g.beginPath();
+      for (const [x, y] of [[0, -0.36], [-0.28, -0.06], [-0.05, 0.08]] as const) g.lineTo(x, y);
+      g.closePath();
+      g.fillStyle = "rgba(255, 255, 255, 0.65)";
+      g.fill();
+      return;
+    case "f-photo":
+    case "f-clean":
+    case "f-recycle":
+    case "f-copper":
+    case "f-slime":
+    case "f-feed":
+      formula(g, FORMULA_TEXT[shape]!);
       return;
     case "hungry":
       plate(g, "#e8842b");

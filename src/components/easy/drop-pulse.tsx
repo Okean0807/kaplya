@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import { Icon } from "@/components/easy/icons";
 import type { World } from "@/sim/world";
@@ -37,7 +37,7 @@ function usePulse(getWorld: () => World | null): readonly Factor[] {
  * The «pulse» of the drop in the «Чайник» mode: a calm green pill while all is well, a badge for each trouble, and
  * a small card with six scales, which can be pinned as a strip of pictures and scales. It hangs at the left edge under the header, away from the counter and the feedback.
  */
-export function DropPulse({ getWorld, busy, onOpen }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void }) {
+export function DropPulse({ getWorld, busy, onOpen, children }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode }) {
   const factors = usePulse(getWorld);
   const [open, setOpen] = useState(false);
   // nothing is drawn before the first look at the drop, so the server and the browser agree
@@ -67,6 +67,9 @@ export function DropPulse({ getWorld, busy, onOpen }: { getWorld: () => World | 
   };
   return (
     <>
+    {pinned && !open ? <PulseMini factors={factors} onOpen={show} /> : null}
+    {/* after the strip, so that the card of the flows opens over it; with the strip below, the two buttons stand side by side */}
+    <div className={`pointer-events-none absolute left-2 top-1.5 z-10 flex items-start gap-1.5 short:flex-row sm:left-3 ${pinned && !open ? "flex-row" : "flex-col"}`}>
       <button
         type="button"
         data-pulse=""
@@ -77,13 +80,13 @@ export function DropPulse({ getWorld, busy, onOpen }: { getWorld: () => World | 
           if (open) setOpen(false);
           else show();
         }}
-        className={`kaplya-bubble-button pointer-events-auto absolute left-2 top-1.5 z-10 flex flex-col items-start gap-1 sm:left-3 ${busy && !pinned ? "short:hidden" : ""}`}
+        className={`kaplya-bubble-button pointer-events-auto flex flex-col items-start gap-1 ${busy && !pinned ? "short:hidden" : ""}`}
       >
         <span className="flex items-center gap-1.5">
           <span className="kaplya-bubble size-10" style={{ "--tone": toneOf(badges[0]?.severity ?? 0) } as CSSProperties}>
             <DropMark ok={badges.length === 0} />
           </span>
-          {badges.length === 0 ? <span className={`kaplya-caption max-w-none max-sm:hidden ${pinned ? "short:hidden" : ""}`}>Среда в норме</span> : null}
+          {badges.length === 0 && !pinned ? <span className="kaplya-caption max-w-none max-sm:hidden">Среда в норме</span> : null}
         </span>
         {open || pinned
           ? null
@@ -94,8 +97,9 @@ export function DropPulse({ getWorld, busy, onOpen }: { getWorld: () => World | 
               </span>
             ))}
       </button>
-      {open ? <PulseCard factors={factors} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} /> : null}
-      {pinned && !open ? <PulseMini factors={factors} onOpen={show} /> : null}
+      {open ? null : children}
+    </div>
+    {open ? <PulseCard factors={factors} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

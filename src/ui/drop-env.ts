@@ -121,10 +121,10 @@ function waterFactors(w: World): Factor[] {
       tooLow: { badge: "Кисло", word: "кисло", icon: "lemon", fix: "Слишком кисло: капни Щёлочь из Колб" },
       tooHigh: { badge: "Щёлочь", word: "щёлочь", icon: "soap", fix: "Слишком много щёлочи: капни Кислоту из Колб" },
     }),
-    factor({ id: "oxygen", name: "Кислород", icon: "bubbles", value: env.oxygen.mean(), from: 0, to: 1, low: 0.16, worstLow: 0.04, tooLow: { badge: "Мало O₂", word: "мало", icon: "bubbles", fix: "Мало кислорода: Встряхни каплю в Стихиях" } }),
+    factor({ id: "oxygen", name: "Кислород", icon: "bubbles", value: env.oxygen.mean(), from: 0, to: 1, low: 0.16, worstLow: 0.04, tooLow: { badge: "Мало O₂", word: "мало", icon: "bubbles", fix: "Добавь Водоросли и включи Свет (или встряхни каплю)" } }),
     factor({
       id: "poison", name: "Яд", icon: "skull", value: poison.load, from: 0, to: 3, high: 0.4, worstHigh: 2.4,
-      tooHigh: { badge: drug ? "Антибиотик" : "Яд", word: "много", icon: drug ? "pill" : "skull", fix: drug ? "В воде лекарство: разбавь Дождём в Стихиях" : "В воде яд: разбавь Дождём в Стихиях" },
+      tooHigh: { badge: drug ? "Антибиотик" : "Яд", word: "много", icon: drug ? "pill" : "skull", fix: drug ? "Подсели Санитаров, включи Свет/УФ или разбавь Дождём" : "В воде яд: разбавь Дождём в Стихиях" },
     }),
     factor({ id: "food", name: "Еда", icon: "feed", value: (minerals + sugar) / 2, from: 0, to: 1.3, low: 0.28, worstLow: 0.05, tooLow: { badge: "Мало еды", word: "мало", icon: "feed", fix: "Мало еды: нажми Покормить и веди по капле" } }),
   ];

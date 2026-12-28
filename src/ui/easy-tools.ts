@@ -45,6 +45,7 @@ export const RESIDENTS: readonly (Item<ResidentId> & { habit: string; gene?: str
   { id: "algae", name: "Водоросль", habit: "Ловит свет, даёт кислород", icon: "algae", tone: "#4f9a2f", gene: "spore" },
   { id: "yeast", name: "Дрожжи", habit: "Стоят и растят почки", icon: "yeast", tone: "#b98a3a" },
   { id: "grazer", name: "Пастух", habit: "Щиплет водоросли", icon: "grazer", tone: "#d0851f" },
+  { id: "cleaner", name: "Санитар", habit: "Разрушает антибиотик", icon: "cleaner", tone: "#1fa890" },
   { id: "parasite", name: "Паразит", habit: "Цепляется и сосёт силы", icon: "leech", tone: "#b8404f" },
 ];
 

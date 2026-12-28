@@ -19,7 +19,7 @@ export function easyXrayTitle(cell: CellDetails | null, thing: OpenThing | null,
   if (!cell) return { title: "Живых клеток нет", note: "Посейте кого-нибудь", gone: false, nextLabel: "Дальше" };
   const what = domainName(cell.domain, false, cell.form);
   // a plasma cell is known by its kind: the model gives every arrival a lineage of its own
-  if (cell.form && cell.form !== "yeast") return { title: what, note: "Нажмите на часть клетки", gone: false, nextLabel: "Дальше" };
+  if (cell.form && cell.form !== "yeast" && cell.form !== "cleaner") return { title: what, note: "Нажмите на часть клетки", gone: false, nextLabel: "Дальше" };
   return { title: cell.name, note: SYMPTOM_TEXT[conditionOf(cell)]?.[0] ?? (what === cell.name ? "Нажмите на часть клетки" : what), gone: false, nextLabel: "Дальше" };
 }
 

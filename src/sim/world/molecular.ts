@@ -13,7 +13,7 @@ import {
   type MolSignals,
 } from "../chemistry/phase20.ts";
 import type { World } from "../world.ts";
-import type { Organism } from "./shared.ts";
+import { CX, CY, type Organism } from "./shared.ts";
 
 /** Reused every call: a step creates no signal object per cell. */
 const SIGNALS: MolSignals = { growth: 0, ros: 0, eps: 0, drugGrowth: 1, activity: 1 };
@@ -60,6 +60,10 @@ export function stepMolecular(o: Organism, damageAdded: number, dt: number): num
 export function uvPulse(w: World, x: number, y: number, radius: number, dose: number): number {
   if (w.protocolLock || !(radius > 0) || !(dose > 0) || !w.contains(x, y, 0)) return 0;
   let hit = 0;
+  // Phase 24 (A062): the same pulse breaks the drug in the water under the beam
+  const foot = w.geometry.footprintRadiusWorld;
+  const at = w.chemicals.coords(x, y, 0, CX, CY, foot, w.geometry.heightUm);
+  w.chemicals.lazy?.uvDrug(at.u, at.v, radius / (2 * foot), dose, w.geometry.volumeUl);
   for (const o of w.orgs) {
     if (o.dead || Math.hypot(o.x - x, o.y - y) > radius) continue;
     const m = ensureMol(o);

@@ -75,7 +75,13 @@ describe("the pulse of the drop", () => {
     assert.equal(get(w, "heat").side, 0);
     w.weather = "frost";
     assert.match(get(w, "heat").fix!, /нажми Жару .* или подожди/);
+    const airy = new World(2);
+    applyElement(airy, "rain");
+    applyElement(airy, "rain");
+    // rain brings the gases of the air (A059); under a cover it only thins the water
+    assert.ok(!names(airy).includes("Мало O₂") && names(airy).includes("Мало еды"));
     const thin = new World(2);
+    thin.exchange = "closed";
     applyElement(thin, "rain");
     applyElement(thin, "rain");
     assert.ok(names(thin).includes("Мало O₂") && names(thin).includes("Мало еды"));
@@ -184,6 +190,7 @@ describe("the look of the medium", () => {
     assert.ok(haze.hazy && Math.max(...alpha) > 40);
     assert.ok(alpha.filter((a) => a === 0).length > 100, "the haze is local");
     const thin = new World(2);
+    thin.exchange = "closed";
     applyElement(thin, "rain");
     applyElement(thin, "rain");
     assert.ok(look(thin).dim > 0.2 && look(thin).air === 0);

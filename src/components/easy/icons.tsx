@@ -437,6 +437,23 @@ const ART = {
       {eye(25.5, 17, 1.8)}
     </>
   ),
+  flows: (
+    <>
+      <circle cx="16" cy="16" r="6.5" fill="#7be08a" />
+      <path d="M3 9c4-3 7-2 9 1M29 23c-4 3-7 2-9-1" fill="none" stroke="#fff" strokeWidth="2.4" />
+      <path d="m9.5 11.5 3.4-.6-.6-3.4M22.5 20.5l-3.4.6.6 3.4" fill="none" stroke="#fff" strokeWidth="2.4" />
+      <circle cx="25" cy="8" r="3" fill="#7fd6ff" />
+      <circle cx="7" cy="24" r="3" fill="#ffc25a" />
+    </>
+  ),
+  cleaner: (
+    <>
+      <path d="M5 9 2.5 6.5M11 6 10 2.5M18 6l1-3.5M25 8.5l3-2.5M5 23l-2.5 2.5M11 26l-1 3.5M18 26l1 3.5M25 23.5l3 2.5M3.5 16H1M31 16h-2.5" fill="none" stroke="#8af0dc" strokeWidth="2.4" />
+      <rect x="4" y="7" width="24" height="18" rx="9" fill="#35cdb4" />
+      <path d="m20.5 10.5 1.4 4.1 4.1 1.4-4.1 1.4-1.4 4.1-1.4-4.1-4.1-1.4 4.1-1.4Z" fill="#fff" stroke="none" />
+      {eye(10.5, 15.5, 2.3)}
+    </>
+  ),
   leech: (
     <>
       <path d="M25 9A11 11 0 1 0 26 22" fill="none" stroke="#0b2a36" strokeWidth="8" />

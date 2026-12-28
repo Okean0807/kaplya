@@ -113,7 +113,7 @@ describe("the pinned scales", () => {
     assert.ok(own.includes("pointer-events-auto"));
     // the app takes the pulse away for the cross-section and for its menus only, never for a fan
     const app = readFileSync(new URL("../components/droplet-app.tsx", import.meta.url), "utf8");
-    assert.ok(app.includes("{easy && !xrayOn && !microscopeOn && hudMenu === null ? <DropPulse"));
+    assert.match(app, /\{easy && !xrayOn && !microscopeOn && hudMenu === null \? \(?\s*<DropPulse/);
     const pulse = readFileSync(new URL("../components/easy/drop-pulse.tsx", import.meta.url), "utf8");
     assert.ok(pulse.includes("{pinned && !open ? <PulseMini"));
 

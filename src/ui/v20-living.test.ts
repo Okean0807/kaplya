@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fnv1a } from "../sim/lab/hash.ts";
 import { PIPETTE_MAX_MEAN, substanceOf } from "../sim/chemistry/substances.ts";
-import { CX, CY, PRESETS, World } from "../sim/world.ts";
+import { CX, CY, World } from "../sim/world.ts";
+import { speciesByName } from "../sim/world/species21.ts";
 import { capHeightAt } from "../view3d/dose-preview.ts";
 import {
   AUTO_BOOKMARK_GAP,
@@ -50,7 +51,7 @@ describe("reagent rack", () => {
     assert.deepEqual(ids("food"), ["glucose", "doc", "ammonium", "nitrate", "phosphate"]);
     assert.deepEqual(ids("gases"), ["oxygen", "carbonDioxide", "acid", "base", "bicarbonate"]);
     assert.deepEqual(ids("stress"), ["antibiotic", "copper", "peroxide", "chelator", "hardness", "dissolvedSolids"]);
-    assert.deepEqual(ids("biology"), ["phage", "cells-algae", "cells-school", "cells-hunter", "cells-scavenger", "cells-spore"]);
+    assert.deepEqual(ids("biology"), ["phage", "cells-algae", "cells-school", "cells-hunter", "cells-scavenger", "cells-cleaner", "cells-spore"]);
     assert.equal(new Set(REAGENTS.map((r) => r.id)).size, REAGENTS.length);
   });
 
@@ -58,7 +59,7 @@ describe("reagent rack", () => {
     for (const r of REAGENTS) {
       assert.ok(r.formula.length > 0 && r.role.length > 20 && r.role.length < 110, r.id);
       if (r.kind.type === "substance") assert.equal(substanceOf(r.kind.substance)?.pipette, true, r.id);
-      if (r.kind.type === "cells") assert.ok(PRESETS[r.kind.preset], r.id);
+      if (r.kind.type === "cells") assert.ok(speciesByName(r.kind.preset), r.id);
       assert.match(reagentTone(r), /^(rgb|hsl)\(\d+, \d+%?, \d+%?\)$/);
       for (const mode of deliveriesOf(r)) {
         const chips = doseChips(r, mode);

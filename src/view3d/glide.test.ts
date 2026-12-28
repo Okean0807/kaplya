@@ -74,13 +74,18 @@ describe("camera on a cell", () => {
       let jump = 0;
       let checked = 0;
       let id = -1;
+      /** Frame of the last new target: the camera needs its time to get there, also when the old one has died. */
+      let since = 0;
       for (let i = 0; i < 60 * 30; i++) {
         acc = advancePond(world, DT, acc, "full").acc;
         recordPoses(world, poses, i * DT);
         collectOrganisms(world, poses, i * DT, frame);
         glide.begin(world.time, DT);
         // another cell every 3 s; one that died is replaced as well
-        if (i % 180 === 0 || !world.find(id)) id = world.orgs.filter((o) => !o.dead)[(i / 60) % 20 | 0]!.id;
+        if (i % 180 === 0 || !world.find(id)) {
+          id = world.orgs.filter((o) => !o.dead)[(i / 60) % 20 | 0]!.id;
+          since = i;
+        }
         for (let k = 0; k < frame.count; k++) {
           glide.show(frame.id[k]!, frame.x[k]!, frame.y[k]!, frame.z[k]!, frame.radius[k]!, out);
           if (frame.id[k] !== id) continue;
@@ -90,7 +95,7 @@ describe("camera on a cell", () => {
         }
         const before = rig.controls.target.clone();
         rig.update(DT);
-        if (i % 180 > 90) {
+        if (i - since > 90) {
           jump = Math.max(jump, before.distanceTo(rig.controls.target));
           rig.camera.updateMatrixWorld();
           target.project(rig.camera);

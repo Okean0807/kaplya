@@ -157,6 +157,8 @@ import { Bubble } from "@/components/easy/bubble";
 import { DropPulse } from "@/components/easy/drop-pulse";
 import { EasyAtlas } from "@/components/easy/easy-atlas";
 import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/easy-dock";
+import { DoingNow, FlowsButton } from "@/components/life-flows";
+import { lifeFlows, loadFlows, saveFlows } from "@/ui/life-flows";
 import { EasyCellCard } from "@/components/easy/easy-cell-card";
 import { EasyXrayBar, EasyXrayParts } from "@/components/easy/easy-xray";
 import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
@@ -289,6 +291,20 @@ function DropletMain() {
   const [easyTool, setEasyTool] = useState<EasyTool | null>(null);
   const [fan, setFan] = useState<FanId | null>(null);
   const [atlasOpen, setAtlasOpen] = useState(false);
+  /** «Потоки жизни»: each mode keeps its own choice. */
+  const [flowsOn, setFlowsOn] = useState(true);
+  const [flowsOpen, setFlowsOpen] = useState(false);
+  useEffect(() => {
+    lifeFlows.on = loadFlows(window.localStorage, mode);
+    lifeFlows.formulas = mode === "science";
+    setFlowsOn(lifeFlows.on);
+    setFlowsOpen(false);
+  }, [mode]);
+  const toggleFlows = () => {
+    lifeFlows.on = !lifeFlows.on;
+    saveFlows(window.localStorage, mode, lifeFlows.on);
+    setFlowsOn(lifeFlows.on);
+  };
   const easyToolRef = useRef<EasyTool | null>(null);
   const strokeRef = useRef<Stroke | null>(null);
   const toyHand = useRef(new ToyHand());
@@ -2078,6 +2094,7 @@ function DropletMain() {
           layersSlot={
             <LayersPanel
               view={snap?.fieldView ?? null}
+              flows={kind === "water" ? { on: flowsOn, toggle: toggleFlows } : null}
               onView={(next) => {
                 worldRef.current?.setFieldView(next);
                 sync();
@@ -2147,7 +2164,22 @@ function DropletMain() {
               {fan !== null && wholeButton ? <div className="mr-1 self-end sm:absolute sm:right-3 sm:top-0.5 sm:mr-0">{wholeButton}</div> : null}
             </div>
           ) : null}
-          {easy && !xrayOn && !microscopeOn && hudMenu === null ? <DropPulse getWorld={getWorld} busy={fan !== null} onOpen={() => setFan(null)} /> : null}
+          {easy && !xrayOn && !microscopeOn && hudMenu === null ? (
+            <DropPulse getWorld={getWorld} busy={fan !== null} onOpen={() => setFan(null)}>
+              {kind === "water" ? (
+                <FlowsButton
+                  on={flowsOn}
+                  onToggle={toggleFlows}
+                  open={flowsOpen && fan === null}
+                  hidden={fan !== null}
+                  onOpen={(next) => {
+                    if (next) setFan(null);
+                    setFlowsOpen(next);
+                  }}
+                />
+              ) : null}
+            </DropPulse>
+          ) : null}
           {xrayOn && xrayTitle ? (
             <div ref={xrayBarRef} className="px-1.5 pt-1.5 sm:px-3">
               <EasyXrayBar {...xrayTitle} onNext={nextInXray} onStep={stepXray} onClose={closeXray} />
@@ -2259,7 +2291,7 @@ function DropletMain() {
 
         <div
           ref={botRef}
-          className={`flex min-h-0 flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : (cellDetails || objects.busy) && !xrayOn && !intro ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
+          className={`flex min-h-0 flex-col gap-1.5 p-1.5 sm:p-3 ${activeDrawer != null ? "max-h-[52%] sm:max-h-[72%]" : easy && cellDetails && !xrayOn && !intro ? "max-h-[max(45%,23.5rem)] short:max-h-[70%] sm:max-h-[70%]" : (cellDetails || objects.busy) && !xrayOn && !intro ? "max-h-[45%] sm:max-h-[70%]" : "max-h-[70%]"}`}
         >
           {/* wide screens: a column at the left, so that the drop keeps its size and its place */}
           <div className={`mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-1.5 lg:absolute lg:bottom-[5.5rem] lg:left-3 lg:w-[26rem] ${microscopeOn ? "lg:max-h-[calc(100dvh-19.5rem)]" : "lg:max-h-[calc(100dvh-13rem)]"}`}>
@@ -2827,7 +2859,7 @@ function DropletMain() {
             </div>
           ) : null}
           {easy && cellDetails && !xrayOn && worldRef.current ? (
-            <div className="flex sm:absolute sm:bottom-24 sm:right-3 sm:w-80">
+            <div className="flex min-h-0 sm:absolute sm:bottom-24 sm:right-3 sm:w-80">
               <EasyCellCard
                 key={cellDetails.id}
                 name={kind === "blood" ? (bloodLineageName(worldRef.current, cellDetails.lineageId, false) ?? cellDetails.name) : cellDetails.name}
@@ -2836,6 +2868,7 @@ function DropletMain() {
                 follow={follow}
                 noClone={cloneBar(cellDetails.lost, worldRef.current.living() >= worldRef.current.birthCap)}
                 tip={mayGrab() && carryHintDue(window.localStorage) ? "Потяни клетку, чтобы перенести" : null}
+                doing={<DoingNow getWorld={getWorld} id={cellDetails.id} />}
                 onDial={(dial, share) => {
                   worldRef.current?.setCellDial(cellDetails.id, dial, share);
                   sync();
@@ -2864,6 +2897,7 @@ function DropletMain() {
               <CellCard
                 key={cellDetails.id}
                 details={cellDetails}
+                doing={<DoingNow getWorld={getWorld} id={cellDetails.id} />}
                 microscopeOn={microscopeOn}
                 follow={follow}
                 matePending={snap?.mateId === cellDetails.id}

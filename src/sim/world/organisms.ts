@@ -37,6 +37,7 @@ import {
   defaultPhys,
   planPhysiology,
 } from "../physiology/model.ts";
+import { CLEANER_INCOME, CLEANER_SENSITIVITY, LOW_OXYGEN, lowOxygenBoost } from "../chemistry/phase24.ts";
 import type { World } from "../world.ts";
 import { STALLED_SYNTHESIS, dull, shareLeft } from "./surgery.ts";
 import { CX, CY, GENE_KEYS, MAX_NECTAR, MAX_PARCELS, clamp, edibility, radiusOf, traitLabel } from "./shared.ts";
@@ -78,6 +79,7 @@ export function think(w: World, o: Organism, dt: number) {
       const drain = o.latch * (0.62 + (1 - h.armor) * 0.95) * dt * (h.favored ? 0.72 : 1);
       h.energy -= drain;
       o.energy = Math.min(90, o.energy + drain * 1.05);
+      w.activity?.sipped(o, h.id, w.time);
       // Phase 15 (A020): material C/N/P transfer from host reserves to attached parasite (closed via bury).
       const availC = Math.max(0, h.reduced);
       const wantC = drain * 0.000045;
@@ -524,6 +526,12 @@ export function metabolize(w: World, o: Organism, dt: number) {
     if (maxD > 0.72 && sumD - maxD < 1.05) glucose *= 1.06;
     if (o.photo < 0.5) glucose *= uptakeCapacity(o);
   }
+  // Phase 24 (A061): the enzyme of a cleaner is made all the time and costs a part of the income
+  const cleans = o.form === "cleaner";
+  if (cleans) {
+    hetero *= CLEANER_INCOME;
+    glucose *= CLEANER_INCOME;
+  }
   if (o.lost || o.cuts) {
     const power = shareLeft(o, "power");
     const food = shareLeft(o, "feeder") * power;
@@ -588,11 +596,15 @@ export function metabolize(w: World, o: Organism, dt: number) {
   if (glucose > 0) glucose *= plan.heteroScale;
   maintenance += plan.maintenanceAdd;
   if (genes?.catalase !== undefined) maintenance += catalaseUpkeep(catalase, ancestral, peroxideHere) * metabolismScale(o.physio);
+  let destroyed = 0;
   if (drugHere > 1e-9) {
+    const works = cleans && !o.dormant && (o.physio === "active" || o.physio === "stressed");
+    if (works) destroyed = w.chemicals.degradeDrug(uv.u, uv.v, uv.w, dt, w.geometry.volumeUl);
+    const feltHere = cleans ? drugHere * CLEANER_SENSITIVITY : drugHere;
     // Bacteriostatic drug (A012): slows biomass synthesis, costs a futile cycle, binds to the cell; resting cells hardly feel it
     const sens = drugSensitivity(o.physio, o.dormant) * domainSensitivity(o.domain);
-    const effective = drugHere * domainSensitivity(o.domain);
-    const growth = antibioticGrowth(drugHere, sens);
+    const effective = feltHere * domainSensitivity(o.domain);
+    const growth = antibioticGrowth(feltHere, sens);
     o.growthMult = growth;
     o.drugHold = effective >= ABX_IC50 * 0.5;
     maintenance += ABX_COST * (1 - growth);
@@ -605,9 +617,11 @@ export function metabolize(w: World, o: Organism, dt: number) {
     delete o.growthMult;
     delete o.drugHold;
   }
+  let copperTaken = 0;
   if (copperHere > 0) {
     const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size) * site, w.geometry.volumeUl);
     if (taken > 0) o.cu = (o.cu ?? 0) + taken;
+    copperTaken = taken;
   }
   if (peroxideHere > 0) {
     w.chemicals.catalase(uv.u, uv.v, uv.w, catalase, !o.dormant, dt, w.geometry.volumeUl);
@@ -634,11 +648,15 @@ export function metabolize(w: World, o: Organism, dt: number) {
     o.structuralP -= damageP;
     w.chemicals.bury(damageC, damageN, damageP);
   }
+  const o2Before = w.activity ? w.chemicals.massAt("oxygen", uv.u, uv.v, uv.w, w.geometry.volumeUl) : 0;
+  const co2Before = w.activity ? w.chemicals.massAt("carbonDioxide", uv.u, uv.v, uv.w, w.geometry.volumeUl) : 0;
   const paid = w.chemicals.commit({
     u: uv.u,
     v: uv.v,
     w: uv.w,
     photo,
+    // Phase 24 (A060); in blood nobody lives on light
+    ...(!w.blood && sample.oxygen < LOW_OXYGEN ? { photoBoost: lowOxygenBoost(sample.oxygen) } : {}),
     hetero,
     maintenance,
     dt,
@@ -652,6 +670,11 @@ export function metabolize(w: World, o: Organism, dt: number) {
     ...(o.growthMult !== undefined && o.growthMult < 1 ? { synthesisScale: o.growthMult } : {}),
     ...(builders < 1 ? { synthesisScale: stalled ? STALLED_SYNTHESIS : Math.min(1, o.growthMult ?? 1) * builders } : {}),
   });
+  if (w.activity) {
+    const f = w.activity.of(o.id);
+    f.oxygen = (w.chemicals.massAt("oxygen", uv.u, uv.v, uv.w, w.geometry.volumeUl) - o2Before) / dt;
+    f.carbon = (w.chemicals.massAt("carbonDioxide", uv.u, uv.v, uv.w, w.geometry.volumeUl) - co2Before) / dt;
+  }
   const repairC = Math.min(Math.max(0, paid.reduced), Math.max(0, plan.repair.carbon));
   const repairN = Math.min(Math.max(0, paid.reducedN), Math.max(0, plan.repair.nitrogen));
   const repairP = Math.min(Math.max(0, paid.reducedP), Math.max(0, plan.repair.phosphorus));
@@ -708,7 +731,18 @@ export function metabolize(w: World, o: Organism, dt: number) {
   const photoDraw = o.photo * light * dissolved * dt * 0.00003 * (o.dormant ? 0.05 : 1);
   w.mineralUse += Number.isFinite(photoDraw) ? photoDraw : 0;
   o.minerals = Math.max(0, o.minerals - dt * (0.016 * o.photo * (0.35 + light) + 0.002));
-  w.shedEps(o, uv.u, uv.v, uv.w, dt);
+  const slime = w.shedEps(o, uv.u, uv.v, uv.w, dt);
+  if (w.activity) {
+    const f = w.activity.of(o.id);
+    f.photo = photo * pScale;
+    f.food = hetero * hScale + glucose * gScale;
+    f.breath = paid.respired;
+    f.drug = destroyed / dt;
+    f.slime = slime / dt;
+    f.copper = copperTaken / dt;
+    f.shield = (lazy?.copperEps?.sample(uv.u, uv.v, uv.w) ?? 0) > 1e-6;
+    f.at = w.time;
+  }
 
   if (o.photo > 0.45 && o.energy > 22 && w.nectar.length < MAX_NECTAR && simRandom() < dt * 0.35 * o.photo) {
     o.energy -= 1.1;
