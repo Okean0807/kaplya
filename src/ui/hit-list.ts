@@ -68,12 +68,12 @@ export function choicesOf(hits: readonly Hit[]): Hit[] {
 }
 
 /** Everything of the flat view near a point of the drop; `px` is the size of a screen pixel there. */
-export function hitsAt(world: World, x: number, y: number, px: number, place: (o: World["orgs"][number]) => { x: number; y: number }): Hit[] {
+export function hitsAt(world: World, x: number, y: number, px: number, place: (o: World["orgs"][number]) => { x: number; y: number }, placeSmall: (m: { x: number; y: number }) => { x: number; y: number } = (m) => m): Hit[] {
   const all: Hit[] = [];
   const add = (target: Target, p: { x: number; y: number }, r: number) => all.push({ target, off: Math.hypot(p.x - x, p.y - y) / px, r: r / px });
   for (const o of world.orgs) if (!o.dead) add({ type: "cell", id: o.id }, place(o), o.radius);
-  for (const g of THING_GROUPS) for (const thing of listThings(world, g)) add({ type: "thing", thing }, thing.item, 0);
-  for (const speck of listSpecks(world)) add({ type: "speck", speck }, speck.item, "r" in speck.item ? speck.item.r : 0);
+  for (const g of THING_GROUPS) for (const thing of listThings(world, g)) add({ type: "thing", thing }, thing.kind === "spore" ? placeSmall(thing.item) : thing.item, 0);
+  for (const speck of listSpecks(world)) add({ type: "speck", speck }, "r" in speck.item ? speck.item : placeSmall(speck.item), "r" in speck.item ? speck.item.r : 0);
   return sortHits(all);
 }
 

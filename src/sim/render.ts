@@ -28,7 +28,7 @@ import { crowdStride, FramePace, StillWatch } from "@/ui/frame-pace";
 import { LiveClock } from "@/ui/live-clock";
 import { softSave } from "@/ui/soft-save";
 import { cellHand } from "@/ui/cell-hand";
-import { FREE, insideEdge, type Placed } from "@/ui/drop-edge";
+import { depthOf, FREE, insideEdge, RIM_STEPS, speckInside, type Placed, type Speck } from "@/ui/drop-edge";
 import { reachOf } from "@/ui/body-reach";
 import { clampTarget, easeLens, wholeDrop } from "@/ui/lens-2d";
 import { paintLive, traceLive } from "@/ui/live-body";
@@ -81,10 +81,22 @@ const lens = {
 
 const order: Organism[] = [];
 const glide = new Glide();
-const shown = new Map<number, Shown & Placed>();
+const shown = new Map<number, Shown & Placed & { depth: number }>();
 
 /** Shown place of a cell: the picture softens the sudden pushes of the model. */
 export const placeOf = (o: Organism): { x: number; y: number } => shown.get(o.id) ?? o;
+
+/** Shown place of a spore, a grain or a crumb; the same object is given back until the next call. */
+export const placeOfSpeck = (world: World, m: Speck): Speck => {
+  rimOf = world;
+  return speckInside(m, rimHere, speckAt);
+};
+/** One function for all of them, so that a frame makes no objects. */
+let rimOf: World | null = null;
+const rimHere = (a: number) => rimOf!.membraneRadius(a);
+const speckAt: Speck = { x: 0, y: 0 };
+/** Two new halves come out of one place, so a young cell finds its own depth at the edge only later, model seconds. */
+const YOUNG = 2;
 
 /** `ahead`: model time that the picture is ahead of the last step, see `crowdStride`. */
 function recordShown(world: World, dt: number, ahead: number, now: number) {
@@ -93,7 +105,7 @@ function recordShown(world: World, dt: number, ahead: number, now: number) {
   for (const o of world.orgs) {
     if (o.dead) continue;
     let p = shown.get(o.id);
-    if (!p) shown.set(o.id, (p = { x: 0, y: 0, z: 0, free: FREE }));
+    if (!p) shown.set(o.id, (p = { x: 0, y: 0, z: 0, free: FREE, depth: o.age < YOUNG ? 0 : 1 }));
     if (cellHand.id === o.id) {
       // the finger is the place: a softened move would lag behind it
       glide.forget(o.id);
@@ -109,8 +121,11 @@ function recordShown(world: World, dt: number, ahead: number, now: number) {
   for (const o of world.orgs) {
     const p = o.dead ? undefined : shown.get(o.id);
     if (!p) continue;
+    // the finger holds the cell where it is, so there it has no depth of its own
+    const goal = o.age < YOUNG || cellHand.id === o.id ? 0 : 1;
+    p.depth += (goal - p.depth) * Math.min(1, dt * 3);
     const angle = o.angle + (liveScenes.moods.get(o.id)?.turn ?? 0);
-    insideEdge(p, { radius: o.radius, angle, reach: reachOf(o), rest: o.dormant, split: cellActs.ripe.get(o.id) }, big, line, rimAt);
+    insideEdge(p, { radius: o.radius, angle, reach: reachOf(o), rest: o.dormant, split: cellActs.ripe.get(o.id), depth: p.depth * depthOf(o.id, o.radius * big, world.membraneRadius(0)) }, big, line, rimAt);
   }
 }
 
@@ -756,6 +771,7 @@ function drawSkyMood(ctx: CanvasRenderingContext2D, amb: Ambience, bw: number, b
 type Baked = { canvas: HTMLCanvasElement; key: string };
 const bakedSky: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
 const bakedWater: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
+const bakedRim: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
 
 /** Soft wide gradients are painted once into a small picture and then copied: they cost the most of a frame. */
 function baked(into: Baked, key: string, width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -788,7 +804,20 @@ function skyLayer(near: string, far: string, stage: string | null, amb: Ambience
   });
 }
 
-const GLOW_STROKES = [[64, 0.07], [44, 0.1], [28, 0.16], [14, 0.3], [5, 0.75]] as const;
+type Strokes = readonly (readonly [width: number, alpha: number])[];
+const GLOW_STROKES: Strokes = [[64, 0.07], [46, 0.09], [30, 0.12], [18, 0.14], [9, 0.18], [4, 0.3]];
+/** The edge itself: the shade of the water before it, and the glass. The inner half of each stroke is seen. */
+const SHADE_STROKES: Strokes = [[76, 0.05], [58, 0.06], [42, 0.07], [28, 0.08]];
+const GLASS_STROKES: Strokes = [[18, 0.07], [12, 0.09], [6, 0.12]];
+/** World units of these widths. Close up they grow slower than the drop, so that the edge never turns into a broad band. */
+const rimUnit = () => Math.min(1, (1.1 * view.dpr) / view.scale);
+function strokeSoft(ctx: CanvasRenderingContext2D, strokes: Strokes, tone: string, unit: number, share = 1) {
+  for (const [width, alpha] of strokes) {
+    ctx.strokeStyle = `rgba(${tone}, ${alpha * share})`;
+    ctx.lineWidth = width * unit;
+    ctx.stroke();
+  }
+}
 /** The light of heat, the rime of frost and the pale crust of salt along the edge. Wide pale strokes stand for a blur, which is slow on a phone. */
 function drawRimMood(ctx: CanvasRenderingContext2D, world: World, amb: Ambience) {
   const salt = amb.salt * 0.6;
@@ -800,11 +829,7 @@ function drawRimMood(ctx: CanvasRenderingContext2D, world: World, amb: Ambience)
   traceMembrane(ctx, world);
   // the crust of salt is only a light one
   const strokes = glow === amb.warm || glow === amb.frost ? GLOW_STROKES : GLOW_STROKES.slice(3);
-  for (const [width, alpha] of strokes) {
-    ctx.strokeStyle = `rgba(${tone}, ${alpha * glow})`;
-    ctx.lineWidth = width;
-    ctx.stroke();
-  }
+  strokeSoft(ctx, strokes, tone, rimUnit(), glow);
   ctx.restore();
 }
 
@@ -1135,10 +1160,9 @@ function drawRings(ctx: CanvasRenderingContext2D, world: World) {
 }
 
 function traceMembrane(ctx: CanvasRenderingContext2D, world: World) {
-  const steps = 80;
   ctx.beginPath();
-  for (let i = 0; i <= steps; i++) {
-    const a = (i / steps) * Math.PI * 2;
+  for (let i = 0; i <= RIM_STEPS; i++) {
+    const a = (i / RIM_STEPS) * Math.PI * 2;
     const r = world.membraneRadius(a);
     const x = CX + Math.cos(a) * r;
     const y = CY + Math.sin(a) * r;
@@ -1197,12 +1221,10 @@ function waterLayer(world: World, underlay: string | null, amb: Ambience | null,
       ctx.fillStyle = wash;
       cover();
     }
-    if (world.sediment > 0.015) {
-      const rim = world.membraneRadius(Math.PI / 2);
-      ctx.fillStyle = `rgba(96, 68, 40, ${0.12 + world.sediment * 0.5})`;
-      ctx.beginPath();
-      ctx.ellipse(CX, CY + rim * 0.62, rim * 0.62, 14 + world.sediment * 36, 0, 0, Math.PI * 2);
-      ctx.fill();
+    // seen from above the sediment lies on the glass under the whole drop, so it is a tint and has no outline
+    if (world.sediment > 0.15) {
+      ctx.fillStyle = `rgba(96, 68, 40, ${(world.sediment - 0.15) * 0.25})`;
+      cover();
     }
     if (amb && amb.night > 0) {
       ctx.fillStyle = `rgba(18, 12, 88, ${amb.night * 0.58})`;
@@ -1242,6 +1264,25 @@ function waterLayer(world: World, underlay: string | null, amb: Ambience | null,
   });
 }
 
+/**
+ * The water with the soft glass of its edge: it grows darker towards the edge, with a pale shine before the line. Wide
+ * strokes are slow, so they go into the picture of the water, which is painted again only when the wave of the edge has
+ * moved by about a unit. The outer half of the strokes is cut off by the outline of the drop.
+ */
+function edgedWater(world: World, water: HTMLCanvasElement, reach: number): HTMLCanvasElement {
+  const unit = stepped(rimUnit(), 0.1);
+  const side = 512;
+  return baked(bakedRim, [bakedWater.key, unit, stepped(world.time, 0.12), stepped(world.volume, 0.004)].join(), side, side, (ctx) => {
+    ctx.drawImage(water, 0, 0);
+    const k = side / (reach * 2);
+    ctx.setTransform(k, 0, 0, k, side / 2 - CX * k, side / 2 - CY * k);
+    ctx.lineJoin = "round";
+    traceMembrane(ctx, world);
+    strokeSoft(ctx, SHADE_STROKES, world.blood ? "34, 4, 14" : "3, 26, 38", unit);
+    strokeSoft(ctx, GLASS_STROKES, "214, 248, 255", unit);
+  });
+}
+
 /** Part of the plane that is on the screen. */
 function planeInView(ctx: CanvasRenderingContext2D) {
   return { x0: -view.ox / view.scale, y0: -view.oy / view.scale, x1: (ctx.canvas.width - view.ox) / view.scale, y1: (ctx.canvas.height - view.oy) / view.scale };
@@ -1266,19 +1307,14 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
   const t = reduceMotion ? 0 : world.time;
   const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
 
-  ctx.save();
-  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-  ctx.beginPath();
-  ctx.ellipse(CX, CY + world.membraneRadius(Math.PI / 2) * 0.92, world.membraneRadius(0) * 0.62, 22 + world.volume * 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
+  // the drop is seen from above: it throws no shadow to one side
   ctx.save();
   traceMembrane(ctx, world);
   ctx.clip();
 
-  const reach = stepped(world.membraneRadius(0) + 40, 4);
-  ctx.drawImage(waterLayer(world, subStyle.underlayTint, amb, reach), CX - reach, CY - reach, reach * 2, reach * 2);
+  // the wave of the edge may stand a tenth farther out than its place at zero
+  const reach = stepped(world.membraneRadius(0) * 1.14 + 8, 4);
+  ctx.drawImage(edgedWater(world, waterLayer(world, subStyle.underlayTint, amb, reach), reach), CX - reach, CY - reach, reach * 2, reach * 2);
   if (amb) drawHaze(ctx, world);
   drawField(ctx, world);
 
@@ -1301,19 +1337,22 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
   for (const tox of world.toxins) drawCloud(ctx, tox, "255, 90, 70");
   for (const tox of world.puffs) drawCloud(ctx, tox, "140, 255, 186");
 
-  for (const m of world.detritus) {
+  for (const item of world.detritus) {
+    const m = placeOfSpeck(world, item);
     ctx.fillStyle = "rgba(92, 62, 48, 0.85)";
     ctx.beginPath();
-    ctx.ellipse(m.x, m.y, 3.2, 2.2, m.x, 0, Math.PI * 2);
+    ctx.ellipse(m.x, m.y, 3.2, 2.2, item.x, 0, Math.PI * 2);
     ctx.fill();
   }
-  for (const m of world.plankton) {
+  for (const item of world.plankton) {
+    const m = placeOfSpeck(world, item);
     ctx.fillStyle = "rgba(130, 236, 255, 0.9)";
     ctx.beginPath();
     ctx.arc(m.x, m.y, 1.55, 0, Math.PI * 2);
     ctx.fill();
   }
-  for (const m of world.nectar) {
+  for (const item of world.nectar) {
+    const m = placeOfSpeck(world, item);
     ctx.fillStyle = "rgba(255, 150, 198, 0.88)";
     ctx.beginPath();
     ctx.arc(m.x, m.y, 2.35, 0, Math.PI * 2);
@@ -1323,7 +1362,8 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
     ctx.arc(m.x - 0.5, m.y - 0.5, 0.8, 0, Math.PI * 2);
     ctx.fill();
   }
-  for (const m of world.motes) {
+  for (const item of world.motes) {
+    const m = placeOfSpeck(world, item);
     ctx.fillStyle = "rgba(255, 226, 150, 0.35)";
     ctx.beginPath();
     ctx.arc(m.x, m.y, 3.4, 0, Math.PI * 2);
@@ -1334,14 +1374,15 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
     ctx.fill();
   }
   for (const s of world.spores) {
+    const m = placeOfSpeck(world, s);
     ctx.strokeStyle = hsl(s.genome.hue, 75, 74, 0.85);
     ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(s.x, s.y, 2.7, 0, Math.PI * 2);
+    ctx.arc(m.x, m.y, 2.7, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = hsl(s.genome.hue, 70, 70, 0.45);
     ctx.beginPath();
-    ctx.arc(s.x, s.y, 1.2, 0, Math.PI * 2);
+    ctx.arc(m.x, m.y, 1.2, 0, Math.PI * 2);
     ctx.fill();
   }
   for (const parcel of world.parcels) drawParcel(ctx, parcel, t);
@@ -1357,18 +1398,15 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
   ctx.restore();
 
   ctx.save();
+  // one thin light line; the soft glass before it is a part of the water
   traceMembrane(ctx, world);
-  ctx.strokeStyle = "rgba(8, 24, 30, 0.65)";
-  ctx.lineWidth = 8 * Math.max(1, world.volume * 0.55);
-  ctx.stroke();
+  ctx.lineJoin = "round";
+  const px = view.dpr / view.scale;
   ctx.strokeStyle = subStyle.rimAccent;
-  ctx.lineWidth = 3.2 * Math.max(1, world.volume * 0.45);
+  ctx.lineWidth = 2 * px;
   ctx.stroke();
-  ctx.strokeStyle = "rgba(214, 248, 255, 0.72)";
-  ctx.lineWidth = 2.2 * Math.max(1, world.volume * 0.45);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(222, 249, 255, 0.6)";
+  ctx.lineWidth = 1.2 * px;
   ctx.stroke();
   ctx.restore();
 
