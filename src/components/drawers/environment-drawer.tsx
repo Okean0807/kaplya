@@ -47,6 +47,7 @@ export function EnvironmentDrawer({
   volumeHeld,
   world,
   onBloodScenario,
+  bloodBlind = false,
   onBloodChanged,
   onModeChange,
   onApplyProfile,
@@ -90,6 +91,8 @@ export function EnvironmentDrawer({
   /** The drop itself: the blood panel reads it and gives treatments through the public functions of the model. */
   world: World | null;
   onBloodScenario: (id: BloodScenarioId) => void;
+  /** A blind case is on: the panel of the blood keeps its readings to itself. */
+  bloodBlind?: boolean;
   onBloodChanged: () => void;
   onModeChange: (mode: SimMode) => void;
   onApplyProfile: (
@@ -159,7 +162,7 @@ export function EnvironmentDrawer({
 
       {activeTab === "medium" ? (
         <div className="mt-2 sm:mt-3">
-          {blood && world ? <BloodPanel world={world} onScenario={onBloodScenario} onChanged={onBloodChanged} /> : (
+          {blood && world ? <BloodPanel world={world} onScenario={onBloodScenario} onChanged={onBloodChanged} blind={bloodBlind} /> : (
           <>
           <div className="flex flex-wrap gap-2">
             <button

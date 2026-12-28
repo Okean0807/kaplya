@@ -1,6 +1,7 @@
 import { CX, CY } from "../sim/world/shared.ts";
 import type { Organism, World } from "../sim/world.ts";
 import { bloodSprites, MAX_BLOOD_SPRITES } from "./blood-fx.ts";
+import { RHYTHM_SPRITES, rhythmSprites } from "./blood-rhythm.ts";
 import { EnvLook } from "./drop-env.ts";
 
 /**
@@ -13,7 +14,7 @@ export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" 
 /** Dots and equations of «Потоки жизни», see `life-flows.ts`. */
 export type FlowShape = "mote" | "tablet" | "shard" | "f-photo" | "f-clean" | "f-recycle" | "f-copper" | "f-slime" | "f-feed";
 /** Things of the clinic in the blood, see `blood-fx.ts`. */
-export type BloodShape = "antibody" | "fibrin" | "hypha" | "phage" | "spiky" | "worm" | "seedling" | "star" | "grain";
+export type BloodShape = "antibody" | "fibrin" | "hypha" | "phage" | "spiky" | "worm" | "seedling" | "star" | "grain" | "escape" | "web";
 export type Rgb = readonly [number, number, number];
 
 export type Sprite = {
@@ -52,7 +53,7 @@ export const MAX_EMOTES = 8;
 const MAX_PLAY = 256;
 const AIR_BUBBLES = 9;
 /** The most sprites that one frame can ask for; the 3D layer keeps buffers of this size. */
-export const MAX_SPRITES = MAX_PLAY + MAX_BLOOD_SPRITES;
+export const MAX_SPRITES = MAX_PLAY + MAX_BLOOD_SPRITES + RHYTHM_SPRITES;
 
 const WHITE: Rgb = [255, 255, 255];
 /** `k` runs once around the colours in 0..1. */
@@ -228,6 +229,7 @@ export class DropFx {
     if (!world?.blood) return play;
     // the clinic lies under the splashes of the finger
     const all: Sprite[] = [];
+    rhythmSprites(world, calm, this.reduced, radius, all);
     bloodSprites(world, calm, all, place, this.reduced, seen);
     return all.concat(play);
   }

@@ -6,6 +6,8 @@ import type { Genome } from "../sim/world/shared.ts";
 import type { PlaySpeciesId } from "../sim/world/species-play.ts";
 import { speciesByName } from "../sim/world/species21.ts";
 import { BEAM_REACH, CHURN_REACH, type Churn } from "../sim/world/toys.ts";
+import { DISEASE_IDS, type DiseaseId } from "../sim/blood/clinic.ts";
+import { threatRefusal } from "./blood-threats.ts";
 import { CLINIC_SPLASH, clinicCue, clinicEntry, PROCEDURES, type ClinicTool } from "./clinic-tools.ts";
 import { applyReagent, doseChips, reagentById } from "./reagents.ts";
 import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
@@ -232,10 +234,18 @@ export function touchWithToy(world: World, tool: ToyTool, at: { x: number; y: nu
   return true;
 }
 
+/** The threat a held tool sows, or null for every other tool. */
+export const threatOf = (tool: EasyTool): DiseaseId | null => (tool.kind === "clinic" && (DISEASE_IDS as readonly string[]).includes(tool.id) ? (tool.id as DiseaseId) : null);
+
 /** Returns false when nothing got into the drop: a point outside, no room for a cell, nobody to infect. */
 export function actWithTool(world: World, tool: Exclude<EasyTool, ToyTool>, at: { x: number; y: number; zUm?: number }, stroke: boolean): boolean {
   const { x, y, zUm } = at;
-  if (tool.kind === "clinic") return world.treat(tool.id, x, y, stroke);
+  if (tool.kind === "clinic") {
+    const threat = threatOf(tool);
+    // one more portion is refused where the drop can hold no more of it
+    if (threat && threatRefusal(world, threat)) return false;
+    return world.treat(tool.id, x, y, stroke);
+  }
   if (world.blood || !world.contains(x, y, 0)) return false;
   if (tool.kind === "feed") {
     world.dropNutrients(x, y);

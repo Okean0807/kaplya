@@ -4,7 +4,8 @@ import { Fan } from "@/components/easy/fan";
 import { Icon, type IconId } from "@/components/easy/icons";
 import type { ClinicId } from "@/sim/blood/clinic";
 import { BIOTECH, DISEASES, DRUGS, PROCEDURES } from "@/ui/clinic-tools";
-import { FLASKS, RESIDENTS, toolHint, TOYS, type EasyTool, type ElementId, type Weather } from "@/ui/easy-tools";
+import { FLASKS, RESIDENTS, toolHint, TOYS, type EasyTool, type ElementId, type Weather, threatOf } from "@/ui/easy-tools";
+import { THREAT_TEXT } from "@/ui/blood-threats";
 
 export type FanId = "toys" | "weather" | "flasks" | "residents" | "peek" | "diseases" | "drugs" | "biotech" | "procedures";
 
@@ -48,6 +49,16 @@ function peekFan({ onNearest, onAtlas, atlasLabel }: Peek, more?: { key: string;
 export function ToolHint({ tool, blood, onSide }: { tool: EasyTool; blood: boolean; onSide: (alt: boolean) => void }) {
   const { name, hint } = toolHint(tool, blood);
   const toy = tool.kind === "toy" ? TOYS.find((t) => t.id === tool.id) : null;
+  const threat = threatOf(tool);
+  if (threat)
+    return (
+      <span className="flex min-w-0 flex-col py-1">
+        <span>{`${name}: ${hint}`}</span>
+        <span data-threat-text={threat} className="text-xs font-normal leading-snug text-[#cfe9f2]">
+          {THREAT_TEXT[threat][0]}
+        </span>
+      </span>
+    );
   if (tool.kind !== "toy" || !toy?.sides) return <span className="min-w-0 py-1">{`${name}: ${hint}`}</span>;
   return (
     <span className="flex min-w-0 flex-col items-center gap-1 py-1">
@@ -115,7 +126,7 @@ const clinic = (e: { id: ClinicId; name: string; habit: string; icon: IconId; to
 type ShelfId = "diseases" | "drugs" | "biotech" | "procedures";
 const RESIDENT_CARDS: readonly Card[] = RESIDENTS.map((r) => ({ key: r.id, name: r.name, habit: r.habit, icon: r.icon, tone: r.tone, tool: { kind: "resident", id: r.id } }));
 const SHELVES: readonly { id: ShelfId; name: string; icon: IconId; tone: string; cards: readonly Card[] }[] = [
-  { id: "diseases", name: "Болезни", icon: "virus", tone: "#c4473c", cards: DISEASES.map(clinic) },
+  { id: "diseases", name: "Угрозы", icon: "virus", tone: "#c4473c", cards: DISEASES.map(clinic) },
   { id: "drugs", name: "Аптечка", icon: "firstAid", tone: "#3f8f5f", cards: DRUGS.map(clinic) },
   { id: "biotech", name: "Биотех", icon: "dna", tone: "#8a5bd0", cards: BIOTECH.map(clinic) },
   { id: "procedures", name: "Процедуры", icon: "stethoscope", tone: "#2b86a8", cards: PROCEDURES.map((e): Card => (e.id === "whirl" || e.id === "laser" ? { ...e, key: e.id, tool: { kind: "toy", id: e.id } } : clinic({ ...e, id: e.id }))) },
@@ -170,7 +181,7 @@ function Shelf({ label, note, cards, held, onPick }: { label: string; note: stri
 }
 const SHELF_PAGE = 6;
 
-export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFresh }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; /** A new healthy drop. */ onFresh: () => void }) {
+export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFresh, noThreats = false }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; /** A new healthy drop. */ onFresh: () => void; /** A case of the duty doctor is on: nothing more is sown into it. */ noThreats?: boolean }) {
   const held = (t: EasyTool) => tool !== null && tool.kind === t.kind && "id" in tool && "id" in t && tool.id === t.id;
   const toggle = (id: FanId) => () => {
     onClick();
@@ -181,8 +192,8 @@ export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFre
     <Shelf
       key={shelf.id}
       label={shelf.name}
-      note={shelf.id === "drugs" ? "Учебная модель, не медицинский совет" : null}
-      cards={shelf.cards}
+      note={shelf.id === "drugs" ? "Учебная модель, не медицинский совет" : shelf.id === "diseases" && noThreats ? "Идёт случай: новые угрозы не добавляют" : null}
+      cards={shelf.id === "diseases" && noThreats ? [] : shelf.cards}
       held={held}
       onPick={(t) => {
         onClick();

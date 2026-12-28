@@ -1,7 +1,7 @@
 import type { FxShape, Rgb } from "./drop-fx.ts";
 
 type Ctx = CanvasRenderingContext2D;
-export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain", "mote", "tablet", "shard", "f-photo", "f-clean", "f-recycle", "f-copper", "f-slime", "f-feed"];
+export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain", "mote", "tablet", "shard", "f-photo", "f-clean", "f-recycle", "f-copper", "f-slime", "f-feed", "escape", "web"];
 
 /** Signs over cells keep their own colours; everything else takes the colour of the sprite. */
 export const isEmote = (s: FxShape) => FX_SHAPES.indexOf(s) >= 6 && FX_SHAPES.indexOf(s) <= 10;
@@ -167,6 +167,38 @@ export function paintFx(g: Ctx, shape: FxShape, tone: Rgb) {
         g.lineTo(0.28, 0);
         g.stroke();
       }
+      return;
+    case "escape":
+      // a broken outline: nothing to hold on to
+      for (const [w, col] of [[0.085, "rgba(16, 28, 66, 0.8)"], [0.04, c(1)]] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = col;
+        for (let i = 0; i < 9; i++) {
+          g.beginPath();
+          g.arc(0, 0, 0.4, (i / 9) * Math.PI * 2, ((i + 0.55) / 9) * Math.PI * 2);
+          g.stroke();
+        }
+      }
+      return;
+    case "web":
+      // spokes and two sagging circles
+      g.lineWidth = 0.012;
+      g.strokeStyle = c(0.9);
+      g.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        g.moveTo(Math.cos(a) * 0.1, Math.sin(a) * 0.1);
+        g.lineTo(Math.cos(a) * 0.48, Math.sin(a) * 0.48);
+      }
+      for (const r of [0.24, 0.39]) {
+        g.moveTo(r, 0);
+        for (let i = 1; i <= 9; i++) {
+          const a = (i / 9) * Math.PI * 2;
+          const m = ((i - 0.5) / 9) * Math.PI * 2;
+          g.quadraticCurveTo(Math.cos(m) * r * 0.8, Math.sin(m) * r * 0.8, Math.cos(a) * r, Math.sin(a) * r);
+        }
+      }
+      g.stroke();
       return;
     case "antibody":
       // a Y with two short bars at the ends of its arms
