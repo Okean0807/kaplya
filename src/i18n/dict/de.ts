@@ -1955,7 +1955,7 @@ export const DE: Words = {
   "Еды мало: клетка тускнеет, движение вялое": "Wenig Nahrung: Die Zelle verblasst und bewegt sich träge",
   "Энергия ниже 15 %: цитоплазма тускнеет, движение замедлено": "Energie unter 15 %: Zytoplasma verblasst, Bewegung verlangsamt",
   // src/ui/clinic-tools.ts
-  "Шустрые, выделяют яд": "Flink, geben Gift ab",
+  "Шустрые и с ядом": "Flink und giftig",
   "посейте бактерий. Рыжие не боятся антибиотика": "säe Bakterien. Die rötlichen fürchten kein Antibiotikum",
   "Рвёт красные клетки": "Zerreißt rote Zellen",
   "коснитесь красных клеток: паразит войдёт внутрь": "tippe auf rote Zellen: Der Parasit dringt ein",
@@ -1966,9 +1966,9 @@ export const DE: Words = {
   "Зовёт бурю тревоги": "Ruft einen Alarmsturm",
   "вирус ищет больших пожирателей и поднимает бурю": "das Virus sucht große Fresser und löst einen Sturm aus",
   "Раковые клетки": "Krebszellen",
-  "Делятся, кислят кровь": "Teilen sich, säuern Blut an",
+  "Делятся и кислят": "Teilen, säuern",
   "посадите незрелые клетки: они съедят сахар": "setze unreife Zellen: Sie fressen den Zucker weg",
-  "Почки и длинные нити": "Knospen und lange Fäden",
+  "Почки и нити": "Knospen, Fäden",
   "посадите грибок: он растёт сетью": "setze den Pilz: Er wächst als Netz",
   "Тромб": "Gerinnsel",
   "Липкая сеть": "Klebriges Netz",
@@ -4065,5 +4065,5 @@ export const DE: Words = {
   "Открыть карточку случая": "Fallkarte öffnen",
   "Свернуть карточку": "Karte einklappen",
   "Закончить случай": "Fall beenden",
-  "Ритм пульса, сети, гроздья антител и обводка клеток без метки — только рисунок: на расчёт они не влияют.": "Pulsrhythmus, Netze, Antikörperklumpen und der Umriss von Zellen ohne Marker sind nur Bild: Auf die Berechnung wirken sie nicht.",
+  "Потеря метки на поверхности — настоящая часть модели. А пунктир вокруг таких клеток, волны пульса, сети нейтрофилов и гроздья антител — только рисунок: на расчёт они не влияют.": "Der Verlust des Oberflächenmarkers ist ein echter Teil des Modells. Die gestrichelte Linie um solche Zellen, die Pulswellen, die Neutrophilen-Netze und die Antikörperklumpen sind nur Bild: Auf die Berechnung wirken sie nicht.",
 };

@@ -37,7 +37,7 @@ function usePulse(getWorld: () => World | null): readonly Factor[] {
  * The «pulse» of the drop in the «Чайник» mode: a calm green pill while all is well, a badge for each trouble, and
  * a small card with six scales, which can be pinned as a strip of pictures and scales. It hangs at the left edge under the header, away from the counter and the feedback.
  */
-export function DropPulse({ getWorld, busy, onOpen, children, below }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode; /** The same place, but it lives on, out of sight, while the card of the pulse is open. */ below?: ReactNode }) {
+export function DropPulse({ getWorld, busy, onOpen, children, below, compact = false }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode; /** The same place, but it lives on, out of sight, while the card of the pulse is open. */ below?: ReactNode; /** A drop of blood has its own row under the pulse: the badges stand side by side and leave the drop free. */ compact?: boolean }) {
   const factors = usePulse(getWorld);
   const [open, setOpen] = useState(false);
   // nothing is drawn before the first look at the drop, so the server and the browser agree
@@ -67,9 +67,9 @@ export function DropPulse({ getWorld, busy, onOpen, children, below }: { getWorl
   };
   return (
     <>
-    {pinned && !open ? <PulseMini factors={factors} onOpen={show} /> : null}
+    {pinned && !open ? <PulseMini factors={factors} onOpen={show} low={compact} /> : null}
     {/* after the strip, so that the card of the flows opens over it; with the strip below, the two buttons stand side by side */}
-    <div className={`pointer-events-none absolute left-2 top-1.5 z-10 flex items-start gap-1.5 short:flex-row sm:left-3 ${pinned && !open ? "flex-row" : "flex-col"}`}>
+    <div className={`pointer-events-none absolute left-2 top-1.5 z-10 flex items-start gap-1.5 short:flex-row sm:left-3 ${pinned && !open && !compact ? "flex-row" : "flex-col"}`}>
       <button
         type="button"
         data-pulse=""
@@ -88,14 +88,16 @@ export function DropPulse({ getWorld, busy, onOpen, children, below }: { getWorl
           </span>
           {badges.length === 0 && !pinned ? <span className="kaplya-caption max-w-none max-sm:hidden">Среда в норме</span> : null}
         </span>
-        {open || pinned
-          ? null
-          : badges.map((b, i) => (
+        {open || pinned ? null : (
+          <span className={compact ? "flex max-w-[calc(100vw-1rem)] flex-wrap gap-1 short:contents" : "contents"}>
+            {badges.map((b, i) => (
               <span key={b.id} data-badge={b.id} className={`kaplya-pop flex h-6 items-center gap-1 rounded-full border border-white/25 pl-0.5 pr-2 text-[0.6875rem] font-semibold text-white ${i > 1 ? "short:hidden" : ""}`} style={{ background: `color-mix(in oklab, ${toneOf(b.severity)} 78%, #03131b)` }}>
                 <Icon id={b.icon} className="size-5" />
                 {b.badge}
               </span>
             ))}
+          </span>
+        )}
       </button>
       {open ? null : children}
       {below ? <div className={open ? "hidden" : "contents"}>{below}</div> : null}
@@ -122,7 +124,7 @@ function DropMark({ ok }: { ok: boolean }) {
  * The pinned strip: pictures and scales only. A tap opens the whole card, where it can be unpinned. It stays while a fan or a
  * shelf of the dock is open: to see what the tools do is what it is for. On a low screen it is a narrow column left of them.
  */
-export function PulseMini({ factors, onOpen }: { factors: readonly Factor[]; onOpen: () => void }) {
+export function PulseMini({ factors, onOpen, low = false }: { factors: readonly Factor[]; onOpen: () => void; /** Under one more row than usual. */ low?: boolean }) {
   return (
     <button
       type="button"
@@ -130,7 +132,7 @@ export function PulseMini({ factors, onOpen }: { factors: readonly Factor[]; onO
       aria-label="Открыть шкалы среды"
       title="Открыть шкалы среды"
       onClick={onOpen}
-      className="kaplya-panel pointer-events-auto absolute left-2 top-13 z-10 grid w-24 gap-y-1 px-2 py-2 sm:left-3 short:left-1 short:top-12 short:w-18 short:gap-y-0.5 short:px-1.5 short:py-1.5"
+      className={`kaplya-panel pointer-events-auto absolute left-2 ${low ? "top-25" : "top-13"} z-10 grid w-24 gap-y-1 px-2 py-2 sm:left-3 short:left-1 short:top-12 short:w-18 short:gap-y-0.5 short:px-1.5 short:py-1.5`}
     >
       {factors.map((f) => (
         <span key={f.id} data-mini={f.id} className="flex h-4.5 min-w-0 items-center gap-1.5 short:h-4">

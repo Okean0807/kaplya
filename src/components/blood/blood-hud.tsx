@@ -114,7 +114,11 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
           <p className="mt-2 text-[11px] leading-snug text-muted">{PICTURE_NOTE}</p>
         </section>
       ) : null}
-      {duty ? <CaseCard duty={duty} time={time} paused={paused} onDuty={onDuty} onCase={onCase} onEnd={onEndCase} onRun={onRun} /> : null}
+      {duty ? (
+        <div className={open ? "hidden" : "contents"}>
+          <CaseCard duty={duty} time={time} paused={paused} onDuty={onDuty} onCase={onCase} onEnd={onEndCase} onRun={onRun} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -142,7 +146,8 @@ function CaseCard({ duty, time, paused, onDuty, onCase, onEnd, onRun }: { duty: 
   return (
     <section data-duty="" aria-label="Дежурный врач" className="kaplya-panel pointer-events-auto max-h-[38vh] w-72 max-w-full overflow-y-auto p-2.5 text-xs text-mist">
       <div className="flex items-center gap-1.5">
-        <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 pl-1 font-display text-sm text-white">
+        {/* one face for the words and the number: the display font has no Cyrillic and only heavy digits */}
+        <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 pl-1 font-[ui-serif,'Times_New_Roman',serif] text-sm text-white">
           <span>Неизвестный мазок</span>
           <span>{number}</span>
         </p>
