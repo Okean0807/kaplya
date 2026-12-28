@@ -261,12 +261,26 @@ export function actWithTool(world: World, tool: Exclude<EasyTool, ToyTool>, at: 
 
 export const HOT = 1.45;
 export const COLD = 0.55;
+/** Heat pressed in frost: about 25 °C, where the cells wake up and are not too hot yet. */
+export const WARM = 1.2;
 
 export type Weather = { night: boolean; hot: boolean; cold: boolean };
 /** What the sky does now, for the pressed look of the bubbles. Reads only. */
 export const weatherOf = (w: Pick<World, "lightPower" | "temp">): Weather => ({ night: w.lightPower < 0.5, hot: w.temp > 1.25, cold: w.temp < 0.75 });
 
-/** Light, heat and frost are switches: the second press brings the usual weather back. */
+const FREEZING: readonly string[] = ["frost", "snow"];
+
+/** Heat ends frost and snow, frost ends a drought. The sky then stays calm for a while; drying that the person has started goes on. */
+function calmSky(world: World, ends: readonly string[]) {
+  if (world.dryLock || !ends.includes(world.weather)) return;
+  world.weather = "clear";
+  world.weatherLeft = Math.max(world.weatherLeft, 60);
+}
+
+/**
+ * Light, heat and frost are switches: the second press brings the usual weather back. Out of the cold the first press of heat
+ * only warms the drop, so that the cells wake up; the next one makes it hot.
+ */
 export function applyElement(world: World, id: ElementId) {
   if (world.blood) return;
   const now = weatherOf(world);
@@ -274,8 +288,12 @@ export function applyElement(world: World, id: ElementId) {
     world.lightPower = now.night ? 1.2 : 0.2;
     world.holdSky("light");
   } else if (id === "heat" || id === "frost") {
+    const freezing = now.cold || FREEZING.includes(world.weather);
     const back = id === "heat" ? now.hot : now.cold;
-    world.temp = back ? 1 : id === "heat" ? HOT : COLD;
+    world.temp = id === "heat" && freezing ? WARM : back ? 1 : id === "heat" ? HOT : COLD;
+    // a switch turned off ends its own weather as well
+    calmSky(world, id === "heat" || back ? FREEZING : []);
+    calmSky(world, id === "frost" || back ? ["drought"] : []);
     world.holdSky("temp");
   } else if (id === "rain") {
     if (world.dryLock) world.pourFresh();

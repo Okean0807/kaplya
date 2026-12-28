@@ -2160,7 +2160,7 @@ function DropletMain() {
               ref={pillRef}
               className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : "absolute inset-x-0 top-1.5"} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
             >
-              {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} /> : null}
+              {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} shelf={fan !== null} /> : null}
               {fan !== null && wholeButton ? <div className="mr-1 self-end sm:absolute sm:right-3 sm:top-0.5 sm:mr-0">{wholeButton}</div> : null}
             </div>
           ) : null}

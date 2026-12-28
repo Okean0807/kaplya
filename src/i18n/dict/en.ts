@@ -2035,7 +2035,10 @@ export const EN: Words = {
   "нажмите на клетку, чтобы её прижечь": "tap a cell to burn it away",
   // src/ui/drop-env.ts
   "Слишком солёно: добавь Дождь в Стихиях": "Too salty: add Rain from Elements",
-  "На улице мороз: он пройдёт сам, клетки проснутся": "Frosty weather: it will pass and the cells wake up",
+  "На улице мороз: нажми Жару в Стихиях или подожди, пока он пройдёт": "Frosty weather: press Heat in Elements or wait until it passes",
+  "Закрепить шкалы": "Pin the scales",
+  "Открепить шкалы": "Unpin the scales",
+  "Открыть шкалы среды": "Open the scales of the medium",
   "Слишком холодно: выключи Мороз в Стихиях": "Too cold: turn off Frost in Elements",
   "Слишком жарко: выключи Жару в Стихиях": "Too hot: turn off Heat in Elements",
   "кисло": "acidic",
