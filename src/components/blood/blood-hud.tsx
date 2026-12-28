@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { clinicEntry } from "@/ui/clinic-tools";
 import { Chronicle, EVENT_TEXT, readWatch, type EventId, SIGNAL_NAME, SIGNAL_WORD, type Signal, testStrip } from "@/ui/blood-chronicle";
-import { RHYTHMS, rhythm, type RhythmId } from "@/ui/blood-rhythm";
+import { PICTURE_NOTE, RHYTHMS, rhythm, type RhythmId } from "@/ui/blood-rhythm";
 import { CASE_RULES, CONDITION_TEXT, type Duty, judge, LOSS_TEXT, readCase, RULE_TEXT, VERDICT_TEXT } from "@/ui/duty-case";
 import type { World } from "@/sim/world";
 
@@ -111,6 +111,7 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
               </li>
             ))}
           </ul>
+          <p className="mt-2 text-[11px] leading-snug text-muted">{PICTURE_NOTE}</p>
         </section>
       ) : null}
       {duty ? <CaseCard duty={duty} time={time} paused={paused} onDuty={onDuty} onCase={onCase} onEnd={onEndCase} onRun={onRun} /> : null}

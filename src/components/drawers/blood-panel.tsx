@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useScience } from "@/components/science-context";
 import { DISEASE_IDS } from "@/sim/blood/clinic";
 import type { World } from "@/sim/world";
+import { PICTURE_NOTE } from "@/ui/blood-rhythm";
 import { SANDBOX_NOTE, sowThreat, THREAT_TEXT, threatRefusal } from "@/ui/blood-threats";
 import { clinicEntry } from "@/ui/clinic-tools";
 import {
@@ -30,6 +31,7 @@ export function BloodPanel({ world, onScenario, onChanged, blind = false }: { wo
         {BLOOD_CARD[science ? "science" : "plain"].map((line) => (
           <li key={line}>{line}</li>
         ))}
+        {science ? <li>{PICTURE_NOTE}</li> : null}
       </ul>
 
       {blind ? (

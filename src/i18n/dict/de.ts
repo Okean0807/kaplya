@@ -4065,4 +4065,5 @@ export const DE: Words = {
   "Открыть карточку случая": "Fallkarte öffnen",
   "Свернуть карточку": "Karte einklappen",
   "Закончить случай": "Fall beenden",
+  "Ритм пульса, сети, гроздья антител и обводка клеток без метки — только рисунок: на расчёт они не влияют.": "Pulsrhythmus, Netze, Antikörperklumpen und der Umriss von Zellen ohne Marker sind nur Bild: Auf die Berechnung wirken sie nicht.",
 };

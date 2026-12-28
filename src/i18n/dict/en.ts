@@ -4065,4 +4065,5 @@ export const EN: Words = {
   "Открыть карточку случая": "Open the case card",
   "Свернуть карточку": "Fold the card away",
   "Закончить случай": "Finish the case",
+  "Ритм пульса, сети, гроздья антител и обводка клеток без метки — только рисунок: на расчёт они не влияют.": "The pulse rhythm, the nets, the antibody clumps and the outline of cells without a marker are pictures only: they do not change the calculation.",
 };

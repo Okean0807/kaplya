@@ -17,6 +17,9 @@ export const RHYTHMS: readonly { id: RhythmId; name: string; beats: number; alph
 export const RHYTHM_SPRITES = 2;
 
 /** Waves per second; fever up to one half faster. */
+/** Said where the pictures are explained: in the test strip and, in «Наука», in the panel of the drop. */
+export const PICTURE_NOTE = "Ритм пульса, сети, гроздья антител и обводка клеток без метки — только рисунок: на расчёт они не влияют.";
+
 export const beatsPerSecond = (id: RhythmId, fever: number) => RHYTHMS.find((r) => r.id === id)!.beats * (1 + 0.5 * Math.min(1, Math.max(0, fever)));
 
 export const rhythm = { id: "rest" as RhythmId };

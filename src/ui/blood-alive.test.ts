@@ -8,7 +8,7 @@ import { DISEASE_IDS, type DiseaseId } from "../sim/blood/clinic.ts";
 import { startBlood } from "./blood.ts";
 import { Chronicle, EVENT_TEXT, readWatch, testStrip, type EventId, type Watch } from "./blood-chronicle.ts";
 import { bloodSprites, FX_LIMIT, MAX_BLOOD_SPRITES, NET_GERMS } from "./blood-fx.ts";
-import { beatsPerSecond, rhythm, RHYTHM_SPRITES, rhythmSprites } from "./blood-rhythm.ts";
+import { beatsPerSecond, PICTURE_NOTE, rhythm, RHYTHM_SPRITES, rhythmSprites } from "./blood-rhythm.ts";
 import { SANDBOX_NOTE, sowThreat, THREAT_LIMIT, THREAT_TEXT, threatRefusal } from "./blood-threats.ts";
 import { DropFx, MAX_SPRITES, type Sprite } from "./drop-fx.ts";
 import { buildCase, CASE_RULES, type CaseReading, type CaseState, type DutyCase, dutyCase, judge, readCase, RULE_TEXT, startCase, threatLeft } from "./duty-case.ts";
@@ -371,6 +371,8 @@ describe("visual accents and the rhythm", () => {
     }
     rhythm.id = "rest";
     assert.equal(saved(w), before);
+    assert.match(PICTURE_NOTE, /только рисунок/);
+    for (const file of ["../components/blood/blood-hud.tsx", "../components/drawers/blood-panel.tsx"]) assert.match(source(file), /\{PICTURE_NOTE\}/, file);
     const water: Sprite[] = [];
     rhythmSprites(new World(3), 0, false, 400, water);
     assert.equal(water.length, 0);
