@@ -1,6 +1,7 @@
 import * as climate from "./climate.ts";
 import { simRandom } from "../physics/rng.ts";
 import { densityOf, fluidDensityKgM3, SETTLE_CLOCK, settlingVelocityUmPerSec } from "../physics/sediment.ts";
+import { surfaceHeightUm } from "../physics/droplet.ts";
 import { UM_PER_WORLD } from "../physics/units.ts";
 import { depositionChance, resuspensionRate, substrateOf } from "../physics/surface.ts";
 import type { World } from "../world.ts";
@@ -161,22 +162,35 @@ export function tickPlankton(w: World, dt: number) {
   }
 }
 
+/** Radius of a spore, µm: the size its sinking is counted with, and the height of its middle when it lies on the glass. */
+export const SPORE_RADIUS_UM = 5;
+
+/** Height of a spore at (x, y) that would be at `zUm`: on the glass at the lowest, under the surface at the highest. */
+export function sporeHeight(w: World, x: number, y: number, zUm: number): number {
+  const r = Math.hypot(x - CX, y - CY) * UM_PER_WORLD;
+  return Math.min(Math.max(SPORE_RADIUS_UM, zUm), surfaceHeightUm(w.geometry, r));
+}
+
+/**
+ * The picture and the model look at the drop from above, so a spore sinks along `z` to the glass, as a cell does
+ * (Phase 25). Before that it sank along the screen `y` and all spores gathered at the lower edge.
+ */
 export function tickSpores(w: World, dt: number) {
-  const floor = CY + w.membraneRadius(Math.PI / 2) * 0.5;
   for (const s of w.spores) {
     if (s.life <= 0) continue;
     s.age += dt;
     const sink =
       settlingVelocityUmPerSec(
-        5,
+        SPORE_RADIUS_UM,
         densityOf(s.genome.photo, Math.max(s.genome.spore, 0.7)),
         w.viscosityNow(),
         fluidDensityKgM3(w.salt, w.organic, w.chemicals.eps.mean()),
       ) * SETTLE_CLOCK;
-    const terminal = sink / UM_PER_WORLD;
-    s.vy += (terminal - s.vy) * Math.min(1, dt * 1.4);
+    s.z = sporeHeight(w, s.x, s.y, s.z - sink * dt);
     s.vx *= 0.992;
-    if (s.y > floor) s.banked = true;
+    s.vy *= 0.992;
+    // a spore that has reached the glass is in the bank of the sediment and keeps much longer
+    if (s.z <= SPORE_RADIUS_UM) s.banked = true;
     s.life -= dt * (s.banked ? 0.28 : 1);
     if (s.life <= 0) {
       w.chemicals.bury(s.carbon || 0, s.n || 0, s.p || 0);
@@ -193,6 +207,8 @@ export function tickSpores(w: World, dt: number) {
     const o = w.makeOrg(s.genome, s.lineage, s.generation, s.genes, s.domain, s.form);
     o.x = s.x;
     o.y = s.y;
+    // the new cell lies on its side where the spore lay, not with its middle inside the glass
+    o.z = Math.max(s.z, o.radius * UM_PER_WORLD);
     o.structuralC = s.carbon || 0;
     o.structuralN = s.n || 0;
     o.structuralP = s.p || 0;

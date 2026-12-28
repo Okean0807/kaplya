@@ -53,6 +53,12 @@ export function geometryFromFootprint(footprintUm: number, theta = CONTACT_ANGLE
   };
 }
 
+/** Height of the free surface above the substrate at `rUm` from the axis of the cap, µm; 0 outside the footprint. */
+export function surfaceHeightUm(g: DropletGeometry, rUm: number): number {
+  if (rUm >= g.footprintRadiusUm) return 0;
+  return Math.max(0, g.heightUm - g.radiusUm + Math.sqrt(Math.max(0, g.radiusUm * g.radiusUm - rUm * rUm)));
+}
+
 export function geometryFromRadiusScale(scale: number, theta = CONTACT_ANGLE): DropletGeometry {
   return geometryFromFootprint(Math.max(0.05, scale) * FOOTPRINT_WORLD_AT_SCALE_1 * UM_PER_WORLD, theta);
 }

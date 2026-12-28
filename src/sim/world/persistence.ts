@@ -417,6 +417,8 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.sample(0);
     w.markBooks();
     applyExact(w, data.exact);
+    // saves before Phase 25 have spores without a height: they lie on the glass (the drop has its final shape only now)
+    for (const s of w.spores) if (!Number.isFinite(s.z)) s.z = particles.sporeHeight(w, s.x, s.y, particles.SPORE_RADIUS_UM);
     return true;
   } catch {
     w.genesis();

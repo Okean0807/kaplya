@@ -335,11 +335,6 @@ export function think(w: World, o: Organism, dt: number) {
   const wanderW = o.dormant ? 0.05 : ambush && o.dash <= 0 ? 0.08 : 0.38;
   fx += Math.cos(o.wander) * wanderW;
   fy += Math.sin(o.wander) * wanderW;
-  if (o.dormant) fy += 0.55;
-  if (!o.dormant && o.photo > 0.45) {
-    const deep = (o.y - CY) / (w.membraneRadius(Math.PI / 2) + 1);
-    if (deep > 0.38) fy -= (deep - 0.2) * 1.6;
-  }
 
   const mag = Math.hypot(fx, fy) || 1;
   let spd = ((18 + o.speed * 74) * mobilityFactor(w.temperatureC, w.salt * 0.55 + w.silt * 0.2)) / (0.78 + o.size * 0.5);

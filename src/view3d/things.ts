@@ -10,7 +10,7 @@ export const THING_RADIUS = 0.12;
 
 /** Scene position of a thing, the same as that of its dot among the particles. */
 export function placeThing(world: World, t: Thing, out: Vec3): Vec3 {
-  return placeParticle(capOf(world.droplet), t.kind === "carrier" || t.kind === "particle" ? "phage" : t.kind, t.item.x, t.item.y, out);
+  return placeParticle(capOf(world.droplet), t.kind === "carrier" || t.kind === "particle" ? "phage" : t.kind, t.item.x, t.item.y, out, t.kind === "spore" ? t.item.z : undefined);
 }
 
 /** Thing closest to a ray, with its distance in pixels; `px` is the size of a pixel at distance 1. */

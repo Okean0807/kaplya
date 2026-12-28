@@ -13,6 +13,7 @@ import type { World } from "../world.ts";
 import { isBloodForm } from "./species22.ts";
 import { barren } from "./surgery.ts";
 import { GENE_KEYS, MAX_DET, MAX_NECTAR, MAX_SPORES, ROLE_LABEL, ROOTS, SPEC, clamp, cloneGenome, emptyHist, genomeDistance, radiusOf, roleOf } from "./shared.ts";
+import { sporeHeight } from "./particles.ts";
 import type { Genome, Lineage, Organism, Spore } from "./shared.ts";
 
 /** Phase 13 (A018): minimum fraction of adult structuralC required before a cell may divide. */
@@ -275,9 +276,12 @@ export function launchSpore(w: World, parent: Organism, g: Genome, genes?: Packe
     parent[key] -= bit;
     return bit;
   };
+  const x = parent.x + Math.cos(ang) * (parent.radius + 3);
+  const y = parent.y + Math.sin(ang) * (parent.radius + 3);
   w.spores.push({
-    x: parent.x + Math.cos(ang) * (parent.radius + 3),
-    y: parent.y + Math.sin(ang) * (parent.radius + 3),
+    x,
+    y,
+    z: sporeHeight(w, x, y, parent.z),
     vx: Math.cos(ang) * spd,
     vy: Math.sin(ang) * spd,
     e: 8,
