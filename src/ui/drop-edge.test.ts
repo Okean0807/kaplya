@@ -4,6 +4,7 @@ import { after, describe, it } from "node:test";
 import * as THREE from "three";
 import { CX, CY, World, type Organism } from "../sim/world.ts";
 import type { OrgFrame } from "../view3d/data.ts";
+import { depthOf, insideEdge, RIM_STEPS, speckInside, type Placed } from "./drop-edge.ts";
 import { startBlood } from "./blood.ts";
 import { actWithTool, RESIDENTS } from "./easy-tools.ts";
 import { recordingContext, type Mark } from "./recording-canvas.ts";
@@ -18,10 +19,23 @@ let now = 1000;
 let next: ((t: number) => void) | null = null;
 performance.now = () => now;
 const canvasOf = (g: CanvasRenderingContext2D) => ({ width: 0, height: 0, clientWidth: 443, clientHeight: 960, style: {}, getContext: () => g }) as unknown as HTMLCanvasElement;
+/** Half widths of the ovals that are wider than any body: a band or a shadow across the drop. */
+const wide: number[] = [];
+const watched = (g: CanvasRenderingContext2D) =>
+  new Proxy(g, {
+    get(t, k: string) {
+      const f = (t as unknown as Record<string, unknown>)[k];
+      if (k !== "ellipse") return f;
+      return (...a: number[]) => {
+        if (a[2]! > 90 && a[2]! > a[3]! * 1.5) wide.push(a[2]!);
+        return (f as (...a: number[]) => void)(...a);
+      };
+    },
+  });
 Object.assign(globalThis, {
   requestAnimationFrame: (f: (t: number) => void) => ((next = f), 1),
   cancelAnimationFrame: () => (next = null),
-  document: { createElement: () => canvasOf(recordingContext(() => {})) },
+  document: { createElement: () => canvasOf(watched(recordingContext(() => {}))) },
   window: { devicePixelRatio: 2 },
 });
 globalThis.ImageData ??= class {} as unknown as typeof ImageData;
@@ -74,8 +88,8 @@ function overRim(w: World, tight: boolean, zoom: number, frames: number) {
   let what = "";
   const met = new Set<string>();
   const base = recordingContext((points, pen, at, clipped) => {
-    // the outline of the drop is the only path of 81 points
-    if (!cell && points.length === 81) {
+    // the outline of the drop is the only path of so many points
+    if (!cell && points.length === RIM_STEPS + 1) {
       rim = [...points];
       mid = { x: at[0] * CX + at[2] * CY + at[4], y: at[1] * CX + at[3] * CY + at[5] };
     }
@@ -83,7 +97,7 @@ function overRim(w: World, tight: boolean, zoom: number, frames: number) {
     met.add(cell.o.form ?? "pond");
     for (const p of points) {
       // the outline is painted by equal angles: the piece in the direction of the point, between its two ends
-      const a = (((Math.atan2(p.y - mid.y, p.x - mid.x) / (Math.PI * 2)) * 80) % 80 + 80) % 80;
+      const a = (((Math.atan2(p.y - mid.y, p.x - mid.x) / (Math.PI * 2)) * RIM_STEPS) % RIM_STEPS + RIM_STEPS) % RIM_STEPS;
       const i = Math.floor(a);
       const [q, s] = [rim[i]!, rim[i + 1]!];
       const edge = Math.hypot(q.x - mid.x, q.y - mid.y) * (1 - a + i) + Math.hypot(s.x - mid.x, s.y - mid.y) * (a - i);
@@ -199,4 +213,69 @@ describe("every body lies inside the outline of the drop", () => {
       assert.equal(JSON.stringify(w.capture()), before, "the picture only reads the model");
     });
   }
+});
+
+describe("the picture of the edge", () => {
+  it("no dark band or shadow lies across the water, whatever the volume and the sediment", () => {
+    for (const blood of [false, true])
+      for (const volume of [0.5, 1, 2.9])
+        for (const sediment of [0.02, 0.08, 0.9])
+          for (const zoom of [1, 6]) {
+            const w = new World(2);
+            if (blood) startBlood(w, "healthy");
+            w.volume = volume;
+            w.sediment = sediment;
+            w.paused = true;
+            wide.length = 0;
+            const canvas = canvasOf(watched(recordingContext(() => {})));
+            focusOnWorld(CX, CY + 200, zoom, false);
+            const stop = bindCanvas(canvas, w, () => ({ top: 90, bottom: 120, tight: true }));
+            next?.((now += 17));
+            stop();
+            assert.deepEqual(wide, [], `volume ${volume}, sediment ${sediment}, zoom ${zoom}`);
+          }
+  });
+
+  it("cells of one size do not stand on one line at the edge, and a cell on its way out never turns back or jumps", () => {
+    const rim = 392;
+    const reach = { core: 1.2, back: 1.2, front: 1.2, tip: 1.2 };
+    const at = (id: number, d: number) => {
+      const p: Placed = { x: CX, y: CY + d, free: 0 };
+      insideEdge(p, { radius: 10, angle: 0, reach, depth: depthOf(id, 17, rim) }, 1.7, 2, () => rim);
+      return p.y - CY;
+    };
+    const ends = Array.from({ length: 12 }, (_, i) => at(i + 1, rim - 12));
+    assert.ok(Math.max(...ends) - Math.min(...ends) > 25, "different depths");
+    assert.ok(Math.max(...ends) + 1.2 * 17 < rim - 7, "clear water before the bright line");
+    for (const id of [1, 2, 3, 4, 5])
+      for (let d = 1, last = 0; d <= rim - 12; d++) {
+        const y = at(id, d);
+        assert.ok(y >= last && y - last < 2.5, `${id} at ${d}: ${last} -> ${y}`);
+        last = y;
+      }
+  });
+
+  it("spores that lie on one point of the model are drawn as a loose scatter inside the water", () => {
+    for (const volume of [0.4, 1, 2.9]) {
+      const w = new World(3);
+      w.volume = volume;
+      const rimAt = (a: number) => w.membraneRadius(a);
+      const pile = Array.from({ length: 30 }, () => ({ x: CX, y: CY + rimAt(Math.PI / 2) - 8 }));
+      const drawn = pile.map((m) => ({ ...speckInside(m, rimAt, { x: 0, y: 0 }) }));
+      for (const p of drawn) assert.ok(w.contains(p.x, p.y, 8));
+      const spread = (of: number[]) => (Math.max(...of) - Math.min(...of)) / rimAt(0);
+      assert.ok(spread(drawn.map((p) => p.x)) > 0.12 && spread(drawn.map((p) => p.y)) > 0.07);
+      assert.ok(pile.every((m) => m.x === CX), "the model is only read");
+      // the middle is not touched, and a grain that comes nearer to the edge is drawn nearer to it
+      const m = { x: CX, y: CY };
+      for (let d = 0, last = -1; d <= rimAt(Math.PI / 2) - 8; d += 2) {
+        m.y = CY + d;
+        const p = speckInside(m, rimAt, { x: 0, y: 0 });
+        if (d < rimAt(Math.PI / 2) * 0.6) assert.equal(p.y, m.y);
+        const far = Math.hypot(p.x - CX, p.y - CY) / rimAt(Math.atan2(p.y - CY, p.x - CX));
+        assert.ok(far >= last && w.contains(p.x, p.y, 7), `${d}`);
+        last = far;
+      }
+    }
+  });
 });

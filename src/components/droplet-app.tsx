@@ -13,6 +13,7 @@ import {
   bindCanvas,
   clientToWorld,
   placeOf,
+  placeOfSpeck,
   focusOnWorld,
   getCamera,
   panByScreen,
@@ -1226,7 +1227,7 @@ function DropletMain() {
     const world = worldRef.current;
     if (!canvas || !world) return [];
     const p = clientToWorld(canvas, clientX, clientY);
-    return hitsAt(world, p.x, p.y, clientToWorld(canvas, clientX + 1, clientY).x - p.x, placeOf);
+    return hitsAt(world, p.x, p.y, clientToWorld(canvas, clientX + 1, clientY).x - p.x, placeOf, (m) => placeOfSpeck(world, m));
   }
 
   function stepXray(dir: 1 | -1) {
