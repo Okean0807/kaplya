@@ -20,7 +20,7 @@ export function pressIn(d: number, most: number, room: number): number {
 export const MODEL_GAP = 2;
 
 /** The outline is painted by so many straight pieces: none of them can be seen as a corner at the closest zoom. */
-export const RIM_STEPS = 240;
+export const RIM_STEPS = 160;
 /** Clear water between a body and the bright line of the edge, world units: the soft shade of the meniscus lies there. */
 export const RIM_LINE = 7;
 /** Halos and rings around a cell need this much room, in its radii; at the edge they are drawn smaller. */

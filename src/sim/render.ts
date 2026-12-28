@@ -771,6 +771,7 @@ function drawSkyMood(ctx: CanvasRenderingContext2D, amb: Ambience, bw: number, b
 type Baked = { canvas: HTMLCanvasElement; key: string };
 const bakedSky: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
 const bakedWater: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
+const bakedRim: Baked = { canvas: null as unknown as HTMLCanvasElement, key: "" };
 
 /** Soft wide gradients are painted once into a small picture and then copied: they cost the most of a frame. */
 function baked(into: Baked, key: string, width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -805,10 +806,9 @@ function skyLayer(near: string, far: string, stage: string | null, amb: Ambience
 
 type Strokes = readonly (readonly [width: number, alpha: number])[];
 const GLOW_STROKES: Strokes = [[64, 0.07], [46, 0.09], [30, 0.12], [18, 0.14], [9, 0.18], [4, 0.3]];
-/** The edge itself: light around it, the shade of the water before it, and the glass. Half of each stroke is seen. */
-const HALO_STROKES: Strokes = [[30, 0.014], [26, 0.014], [22, 0.016], [18, 0.018], [14, 0.02], [10, 0.024], [6, 0.03]];
+/** The edge itself: the shade of the water before it, and the glass. The inner half of each stroke is seen. */
 const SHADE_STROKES: Strokes = [[76, 0.05], [58, 0.06], [42, 0.07], [28, 0.08]];
-const GLASS_STROKES: Strokes = [[20, 0.035], [16, 0.04], [12, 0.05], [8, 0.06], [4, 0.08]];
+const GLASS_STROKES: Strokes = [[18, 0.07], [12, 0.09], [6, 0.12]];
 /** World units of these widths. Close up they grow slower than the drop, so that the edge never turns into a broad band. */
 const rimUnit = () => Math.min(1, (1.1 * view.dpr) / view.scale);
 function strokeSoft(ctx: CanvasRenderingContext2D, strokes: Strokes, tone: string, unit: number, share = 1) {
@@ -1264,6 +1264,25 @@ function waterLayer(world: World, underlay: string | null, amb: Ambience | null,
   });
 }
 
+/**
+ * The water with the soft glass of its edge: it grows darker towards the edge, with a pale shine before the line. Wide
+ * strokes are slow, so they go into the picture of the water, which is painted again only when the wave of the edge has
+ * moved by about a unit. The outer half of the strokes is cut off by the outline of the drop.
+ */
+function edgedWater(world: World, water: HTMLCanvasElement, reach: number): HTMLCanvasElement {
+  const unit = stepped(rimUnit(), 0.1);
+  const side = 512;
+  return baked(bakedRim, [bakedWater.key, unit, stepped(world.time, 0.12), stepped(world.volume, 0.004)].join(), side, side, (ctx) => {
+    ctx.drawImage(water, 0, 0);
+    const k = side / (reach * 2);
+    ctx.setTransform(k, 0, 0, k, side / 2 - CX * k, side / 2 - CY * k);
+    ctx.lineJoin = "round";
+    traceMembrane(ctx, world);
+    strokeSoft(ctx, SHADE_STROKES, world.blood ? "34, 4, 14" : "3, 26, 38", unit);
+    strokeSoft(ctx, GLASS_STROKES, "214, 248, 255", unit);
+  });
+}
+
 /** Part of the plane that is on the screen. */
 function planeInView(ctx: CanvasRenderingContext2D) {
   return { x0: -view.ox / view.scale, y0: -view.oy / view.scale, x1: (ctx.canvas.width - view.ox) / view.scale, y1: (ctx.canvas.height - view.oy) / view.scale };
@@ -1288,16 +1307,14 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
   const t = reduceMotion ? 0 : world.time;
   const subStyle = resolve2DSubstrateStyle(world.substrate, lens.mode);
 
-  // the drop is seen from above: it throws no shadow to one side, only a faint light around it
-  const wide = rimUnit();
+  // the drop is seen from above: it throws no shadow to one side
   ctx.save();
-  ctx.lineJoin = "round";
   traceMembrane(ctx, world);
-  strokeSoft(ctx, HALO_STROKES, "196, 240, 250", wide);
   ctx.clip();
 
-  const reach = stepped(world.membraneRadius(0) + 40, 4);
-  ctx.drawImage(waterLayer(world, subStyle.underlayTint, amb, reach), CX - reach, CY - reach, reach * 2, reach * 2);
+  // the wave of the edge may stand a tenth farther out than its place at zero
+  const reach = stepped(world.membraneRadius(0) * 1.14 + 8, 4);
+  ctx.drawImage(edgedWater(world, waterLayer(world, subStyle.underlayTint, amb, reach), reach), CX - reach, CY - reach, reach * 2, reach * 2);
   if (amb) drawHaze(ctx, world);
   drawField(ctx, world);
 
@@ -1381,14 +1398,9 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
   ctx.restore();
 
   ctx.save();
+  // one thin light line; the soft glass before it is a part of the water
   traceMembrane(ctx, world);
   ctx.lineJoin = "round";
-  // the glass of the meniscus: inside the water it grows darker towards the edge and ends in one thin light line
-  ctx.save();
-  ctx.clip();
-  strokeSoft(ctx, SHADE_STROKES, world.blood ? "34, 4, 14" : "3, 26, 38", wide);
-  strokeSoft(ctx, GLASS_STROKES, "214, 248, 255", wide);
-  ctx.restore();
   const px = view.dpr / view.scale;
   ctx.strokeStyle = subStyle.rimAccent;
   ctx.lineWidth = 2 * px;
