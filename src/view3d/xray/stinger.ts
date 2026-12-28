@@ -16,20 +16,20 @@ export function buildStinger(shop: Workshop, plan: CellPlan): Anatomy {
   const body: Body = { x: 0.86, y: 0.56, z: 0.8, rod: 0, uneven: 0.025, seed: s % 17 };
   envelope(shop, body, seg, plan.wall ? "film" : null);
 
-  shop.part = "stingers";
   const n = 22;
   const up = new THREE.Vector3(0, 1, 0);
-  const shells: THREE.Matrix4[] = [];
+  // one draw for each capsule's shell, so that it can be lit alone; threads and lids of those that are left go together
   const coils: THREE.Matrix4[] = [];
   const lids: THREE.Matrix4[] = [];
   for (let i = 0; i < n; i++) {
+    shop.startPiece("stingers", i);
     const a = ((i + (hash01(s + i) - 0.5) * 0.3) / n) * Math.PI * 2;
     const rim = bodyPoint(body, Math.cos(a), 0, Math.sin(a), 0.05);
     const out = bodyPoint(body, Math.cos(a), 0, Math.sin(a), 0).sub(rim).normalize();
     const turn = new THREE.Quaternion().setFromUnitVectors(up, out);
     const mid = rim.clone().addScaledVector(out, -0.075).setY(0.005);
-    shells.push(new THREE.Matrix4().compose(mid, turn, new THREE.Vector3(1, 1.75, 1)));
-    lids.push(new THREE.Matrix4().compose(rim.clone().setY(0.005), turn, new THREE.Vector3(1, 1, 1)));
+    const shell = new THREE.Matrix4().compose(mid, turn, new THREE.Vector3(1, 1.75, 1));
+    const lid = new THREE.Matrix4().compose(rim.clone().setY(0.005), turn, new THREE.Vector3(1, 1, 1));
     shop.zone([mid.clone().addScaledVector(out, -0.04), rim], 0.045);
     const fired = !plan.cyst && i % 5 === 1;
     if (fired) {
@@ -37,9 +37,11 @@ export function buildStinger(shop: Workshop, plan: CellPlan): Anatomy {
       const far = Array.from({ length: 9 }, (_, k) => rim.clone().addScaledVector(out, k * 0.05).addScaledVector(side, Math.sin(k * 1.3 + i) * 0.025 * Math.min(1, k / 3)));
       shop.zone(far, 0.03, { outer: true });
       shop.tube(far, 0.0065, { color: 0xffb0e6, glow: 0.3 }, undefined, false, 4);
-    } else for (let k = 0; k < 5; k++) coils.push(new THREE.Matrix4().compose(mid.clone().addScaledVector(out, -0.04 + k * 0.02), turn, new THREE.Vector3(1, 1, 1)));
+    } else if (!shop.absent) for (let k = 0; k < 5; k++) coils.push(new THREE.Matrix4().compose(mid.clone().addScaledVector(out, -0.04 + k * 0.02), turn, new THREE.Vector3(1, 1, 1)));
+    if (!shop.absent) lids.push(lid);
+    shop.many(new THREE.SphereGeometry(0.043, 16, 12), { color: 0xc77be0, opacity: 0.42, rim: 0.9, rough: 0.15 }, [shell]);
   }
-  shop.many(new THREE.SphereGeometry(0.043, 16, 12), { color: 0xc77be0, opacity: 0.42, rim: 0.9, rough: 0.15 }, shells);
+  shop.part = "stingers";
   shop.many(new THREE.TorusGeometry(0.024, 0.0055, 5, 14).rotateX(Math.PI / 2), { color: 0xffb0e6, glow: 0.3 }, coils);
   shop.many(new THREE.ConeGeometry(0.018, 0.035, 10), { color: 0xffe08a, glow: 0.2 }, lids);
 

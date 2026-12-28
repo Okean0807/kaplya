@@ -330,7 +330,8 @@ function carryOxygen(w: World, o: Organism, b: BloodState, dt: number) {
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const free = env.oxygen.sample(uv.u, uv.v, uv.w);
   const cell = cellMass(w);
-  const target = o.lost && lacks(o, "carrier") ? 0 : (1.5 * cell * free * oxygenFactor(b, o.id)) / (free + O2_HALF);
+  const whole = o.lost && lacks(o, "carrier") ? 0 : (1.5 * cell * free * oxygenFactor(b, o.id)) / (free + O2_HALF);
+  const target = o.cuts ? whole * shareLeft(o, "carrier") : whole;
   const cur = b.bound.get(o.id) ?? 0;
   const delta = (target - cur) * Math.min(1, 0.9 * dt);
   if (delta > 0) {
@@ -394,7 +395,7 @@ function phagocytose(w: World, o: Organism, b: BloodState, dt: number, vigor: nu
     seen++;
     if (Math.hypot(n.x - o.x, n.y - o.y) > o.radius + n.radius) continue;
     if (o.lost && unarmed(o)) continue;
-    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * (o.cuts ? shareLeft(o, "feeder") : 1) * (b.clinic ? appetite(b.clinic, n) : 1) * dt)) continue;
+    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * (o.cuts ? shareLeft(o, "feeder") * shareLeft(o, "weapon") : 1) * (b.clinic ? appetite(b.clinic, n) : 1) * dt)) continue;
     const c = Math.max(0, n.structuralC) + Math.max(0, n.reduced);
     const nn = Math.max(0, n.structuralN) + Math.max(0, n.reducedN);
     const p = Math.max(0, n.structuralP) + Math.max(0, n.reducedP);

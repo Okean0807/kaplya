@@ -1,6 +1,6 @@
 import type { Organism } from "../sim/world/shared.ts";
 import type { World } from "../sim/world.ts";
-import { barren, canMend, guestsOf, isCounted, lossOf, shareLeft, type Loss } from "../sim/world/surgery.ts";
+import { barren, canMend, guestsOf, isCounted, lossOf, plasmidCut, shareLeft, type Loss } from "../sim/world/surgery.ts";
 import { PART_IDS, partName, type CellPart, type PartId } from "./xray-parts.ts";
 
 /** Words for taking a part out of a living cell and for putting it back («Чайник»). The effects are in `sim/world/surgery.ts`. */
@@ -54,6 +54,8 @@ export const mendText = (part: PartId): string => `Готово: «${partName(pa
 
 /** Words for one piece of a part that lies in the cell as several: its name, how many are left, and what the cell feels. */
 type Words = { one: string; kind: "f" | "m" | "n"; less: string; low: string; none: string };
+/** Where the model has no work for a single piece: the cell feels nothing until the last one goes. */
+const only = (one: string, kind: Words["kind"], still: string, none: string): Words => ({ one, kind, less: still, low: still, none });
 const PIECE: Partial<Record<PartId, Words>> = {
   mitochondria: { one: "Энергостанция", kind: "f", less: "энергии вырабатывается меньше", low: "клетка быстро устаёт", none: "Энергостанций не осталось — клетка скоро погибнет" },
   chloroplast: { one: "Зелёное тельце", kind: "n", less: "свет кормит клетку слабее", low: "света едва хватает, клетка голодает", none: "Зелёных телец не осталось — свет больше не кормит клетку" },
@@ -66,6 +68,25 @@ const PIECE: Partial<Record<PartId, Words>> = {
   contractile: { one: "Водяной насос", kind: "m", less: "клетка понемногу набухает", low: "клетка набухает быстрее", none: "Насосов не осталось — клетка набухнет и лопнет" },
   parasite: { one: "Паразит", kind: "m", less: "из клетки выйдет меньше паразитов", low: "клетка почти чиста", none: "Паразитов больше нет: клетка вылечена." },
   viruses: { one: "Вирус", kind: "m", less: "вирусы собираются дальше, вытаскивайте быстрее", low: "клетка почти чиста", none: "Вирусов больше нет: клетка вылечена." },
+  granules: { one: "Запасной комочек", kind: "m", less: "запас еды стал меньше", low: "запаса почти не осталось", none: "Запасов не осталось — копить еду негде, делиться не из чего" },
+  oil: { one: "Капля масла", kind: "f", less: "запас еды стал меньше", low: "запаса почти не осталось", none: "Капель масла не осталось — копить еду негде" },
+  plasmid: { one: "Кольцо с генами", kind: "n", less: "лишних генов стало меньше", low: "лишних генов почти нет", none: "Колец не осталось — передать лишние гены клетка не сможет" },
+  carboxysome: { one: "Ящичек для углекислого газа", kind: "m", less: "свет кормит клетку слабее", low: "клетка голодает", none: "Ящичков не осталось — свет больше не кормит клетку" },
+  thylakoids: { one: "Зелёный слой", kind: "m", less: "свет кормит клетку слабее", low: "света едва хватает, клетка голодает", none: "Зелёных слоёв не осталось — свет больше не кормит клетку" },
+  chromatin: only("Нить ДНК", "f", "клетка пока живёт и делится", "ДНК не осталось — клетка не может делиться и угасает"),
+  skeleton: only("Пучок опорных нитей", "m", "меняется только рисунок", "Опорных нитей не осталось — меняется только рисунок"),
+  budScars: only("След от почки", "m", "меняется только рисунок", "Следов не осталось — меняется только рисунок"),
+  stingers: { one: "Капсула с ядом", kind: "f", less: "клетка жалит слабее", low: "клетка жалит еле-еле", none: "Капсул не осталось — клетка безоружна" },
+  hooks: only("Пучок крючков", "m", "клетка всё ещё держится", "Крючков не осталось — клетка отцепилась и плывёт с водой"),
+  pili: only("Пучок волосков", "m", "клетка всё ещё держится", "Волосков не осталось — клетка отцепилась и плывёт с водой"),
+  enzymes: { one: "Группа капель-растворителей", kind: "f", less: "клетка ест меньше", low: "клетка почти не ест и слабеет", none: "Капель не осталось — клетка живёт на запасе" },
+  pumps: { one: "Группа дыхательных белков", kind: "f", less: "энергии вырабатывается меньше", low: "клетка быстро устаёт", none: "Дыхательных белков не осталось — клетка скоро погибнет" },
+  cilia: { one: "Пучок ресничек", kind: "m", less: "клетка плывёт медленнее", low: "клетка еле плывёт", none: "Ресничек не осталось — клетку просто несёт течение" },
+  hemoglobin: { one: "Порция гемоглобина", kind: "f", less: "клетка несёт меньше кислорода", low: "кислорода она несёт совсем мало", none: "Гемоглобина не осталось — клетка не носит кислород" },
+  weapons: { one: "Группа защитных капель", kind: "f", less: "клетка сражается слабее", low: "клетка еле сражается", none: "Защитных капель не осталось — клетка безоружна" },
+  receptors: only("Группа датчиков", "f", "клетка всё ещё замечает врагов", "Датчиков не осталось — клетка не замечает врагов"),
+  antibodies: { one: "Метка против врага", kind: "f", less: "клетка делает меньше меток", low: "меток почти нет", none: "Меток не осталось — клетка их больше не делает" },
+  markerTags: { one: "Метка на поверхности", kind: "f", less: "защитникам труднее её узнать", low: "защитники её почти не узнают", none: "Меток не осталось — защитники с датчиком её не узнают" },
 };
 const THIS = { f: "эту", m: "этот", n: "это" };
 const ONE = { f: "одну", m: "один", n: "одно" };
@@ -80,10 +101,26 @@ export function piecesOf(world: World, id: number, part: PartId, drawn: number |
   }
   const o = world.find(id);
   if (!o || !isCounted(part)) return null;
-  const cut = o.cuts?.[part];
-  const of = cut?.of ?? drawn ?? 1;
+  const cut = cutOf(o, part);
+  // a daughter leaves one more scar: the drawing can grow past the record
+  const of = Math.max(cut?.of ?? 0, drawn ?? 0);
   if (of < 2) return null;
-  return { left: o.lost?.includes(part) ? 0 : of - (cut?.gone.length ?? 0), of };
+  const none = o.lost?.includes(part) || (part === "plasmid" && !o.genes?.mobile.length);
+  return { left: none ? 0 : of - (cut?.gone.length ?? 0), of };
+}
+const cutOf = (o: Organism, part: PartId) => (part === "plasmid" ? plasmidCut(o.cuts?.[part], o.genes?.mobile.length ?? 0) : o.cuts?.[part]);
+
+/**
+ * The piece that is lit in the chosen part: the one that was touched, while it is there, else the next one that is still
+ * there after it. Viruses have no fixed places, only a touched one is lit.
+ */
+export function litPiece(world: World, id: number, part: PartId, of: number, picked: number | null): number | null {
+  if (part === "viruses") return picked;
+  const o = world.find(id);
+  if (!o || o.lost?.includes(part)) return null;
+  const gone = part === "parasite" ? (world.blood?.disease.parasites.get(id)?.gone ?? []) : (cutOf(o, part)?.gone ?? []);
+  const left = Array.from({ length: of }, (_, i) => i).filter((i) => !gone.includes(i));
+  return left.find((i) => i >= (picked ?? 0)) ?? left[0] ?? null;
 }
 
 /** «Осталось 2 из 3 — энергии вырабатывается меньше». */
@@ -112,6 +149,8 @@ export function cutState(part: PartId, id: number, lost: readonly string[], last
     const w = PIECE[part]!;
     const title = piecesTitle(part, pieces);
     const whole = pieces.left === pieces.of;
+    const forGood = !canMend(part);
+    if (pieces.left === 0 && forGood) return { can: null, label: "", note: piecesText(part, pieces), title };
     if (pieces.left === 0) return { can: "mend", label: "Вернуть все", act: "mendAll", note: piecesText(part, pieces), title, more: [{ act: "mendOne", label: `Вернуть ${ONE[w.kind]}` }] };
     const guest = loss === "guest";
     const back = pieces.of - pieces.left > 1 ? [{ act: "mendAll" as const, label: "Вернуть все" }] : [];
@@ -121,7 +160,7 @@ export function cutState(part: PartId, id: number, lost: readonly string[], last
       label: `${guest ? "Вытащить" : "Удалить"} ${(one ? THIS : ONE)[w.kind]}`,
       note: whole ? (last?.id === id && last.part === part ? last.text : null) : piecesText(part, pieces),
       title,
-      more: guest ? [{ act: "all", label: "Убрать все" }] : whole ? [] : [{ act: "mendOne", label: `Вернуть ${ONE[w.kind]}` }, ...back],
+      more: forGood ? [{ act: "all", label: "Убрать все" }] : whole ? [] : [{ act: "mendOne", label: `Вернуть ${ONE[w.kind]}` }, ...back],
     };
   }
   const said = last?.id === id && last.part === part ? last.text : null;

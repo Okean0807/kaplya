@@ -3,7 +3,7 @@ import { hash01 } from "../noise.ts";
 import { ribosomeGroups } from "./euk-parts.ts";
 import { COLOR, tangle } from "./organelles.ts";
 import type { Anatomy } from "./live.ts";
-import { place, type Workshop } from "./paint.ts";
+import { place, sectors, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import { bodyPoint, discGeometry, outline, rimGeometry, shellGeometry, type Body } from "./shape.ts";
 
@@ -70,7 +70,6 @@ export function buildArchaeon(shop: Workshop, plan: CellPlan): Anatomy {
   shop.zone(middle, 0.6, { flat: true });
   shop.mesh(discGeometry(body, 0.04, -0.09, seg), { color: 0x8a4a6e, opacity: 0.4, rim: 0, glow: 0.1 });
 
-  shop.part = "pumps";
   const knobs: THREE.Matrix4[] = [];
   const n = Math.round(56 * plan.detail);
   for (let i = 0; i < n; i++) {
@@ -78,8 +77,11 @@ export function buildArchaeon(shop: Workshop, plan: CellPlan): Anatomy {
     bodyPoint(body, Math.cos(a), 0, Math.sin(a), 0.03, v);
     knobs.push(place(v.x, 0.004, v.z, 0.9 + hash01(i * 3) * 0.4));
   }
-  for (const m of knobs) shop.zone([spotOf(m)], 0.016, { exact: true });
-  shop.many(new THREE.SphereGeometry(0.0165, 10, 8), { color: COLOR.power, glow: 0.18, channel: "power" }, knobs);
+  sectors(knobs, spotOf, body.z / body.x).forEach((group, k) => {
+    shop.startPiece("pumps", k);
+    for (const m of group) shop.zone([spotOf(m)], 0.016, { exact: true });
+    shop.many(new THREE.SphereGeometry(0.0165, 10, 8), { color: COLOR.power, glow: 0.18, channel: "power" }, group);
+  });
 
   shop.part = "nucleoid";
   const loop = tangle(s, 84, 0.4, 0.06, 0.3);
@@ -92,7 +94,7 @@ export function buildArchaeon(shop: Workshop, plan: CellPlan): Anatomy {
   for (let k = 0; k < plan.plasmids; k++) {
     const spot = new THREE.Vector3([0.6, -0.6, 0.05][k]!, 0, [0.12, -0.16, 0.47][k]!);
     const ring = Array.from({ length: 30 }, (_, i) => new THREE.Vector3(Math.cos((i / 30) * Math.PI * 2) * 0.05, 0.008 * Math.sin(i), Math.sin((i / 30) * Math.PI * 2) * 0.05));
-    shop.part = "plasmid";
+    shop.startPiece("plasmid", k);
     shop.zone([spot], 0.065);
     shop.tube(ring, 0.005, { color: COLOR.plasmid, glow: 0.3 }, undefined, true, 3).position.copy(spot);
   }

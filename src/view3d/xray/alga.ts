@@ -44,15 +44,17 @@ export function buildAlga(shop: Workshop, plan: CellPlan): Anatomy {
   shop.many(new THREE.CylinderGeometry(0.036, 0.036, 0.0082, 16), { color: COLOR.grana, glow: 0.14, channel: "leaf" }, discs);
 
   // starch in the bottom of the cup
-  shop.part = "granules";
   const stores = [
     [-0.4, 0.0, 1.35],
     [-0.31, 0.17, 1],
     [-0.31, -0.18, 1.1],
     [-0.14, 0.3, 0.8],
   ].map(([x, z, k]) => place(x!, 0, z!, k! * (0.9 + hash01(s + k!) * 0.2)));
-  for (const m of stores) shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.06);
-  shop.many(new THREE.SphereGeometry(0.05, 20, 14), { color: COLOR.granule, rim: 0.5, rough: 0.3 }, stores);
+  stores.forEach((m, k) => {
+    shop.startPiece("granules", k);
+    shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.06);
+    shop.many(new THREE.SphereGeometry(0.05, 20, 14), { color: COLOR.granule, rim: 0.5, rough: 0.3 }, [m]);
+  });
 
   const core = nucleus(shop, NUC, s, small);
   const onSheet = reticulum(shop, NUC, plan, 2, [2.2, 4]);

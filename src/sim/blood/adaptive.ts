@@ -275,7 +275,7 @@ function expand(w: World, o: Organism, b: BloodState, t: Tick) {
 function secrete(w: World, o: Organism, b: BloodState, t: Tick) {
   if (o.lost && (lacks(o, "antibodies") || lacks(o, "builder"))) return;
   const a = b.adaptive;
-  const c = Math.min(o.reduced * ANTIBODY_RATE * t.help * t.dt, o.reducedN / ANTIBODY_N);
+  const c = Math.min(o.reduced * ANTIBODY_RATE * t.help * t.dt * (o.cuts ? shareLeft(o, "antibodies") : 1), o.reducedN / ANTIBODY_N);
   if (c <= 1e-15) return;
   o.reduced -= c;
   o.reducedN -= c * ANTIBODY_N;
@@ -308,7 +308,7 @@ function strike(w: World, o: Organism, b: BloodState, t: Tick) {
   o.vx += ((dx / d) * (30 + 40 * o.speed) - o.vx) * Math.min(1, t.dt * 4);
   o.vy += ((dy / d) * (30 + 40 * o.speed) - o.vy) * Math.min(1, t.dt * 4);
   if (d > o.radius + target.radius + 2) return;
-  if (simRandom() > Math.min(1, LYSIS_RATE * t.help * t.dt)) return;
+  if (simRandom() > Math.min(1, LYSIS_RATE * t.help * t.dt * (o.cuts ? shareLeft(o, "weapon") : 1))) return;
   a.infected.delete(target.id);
   a.lymph.delete(target.id);
   kill(w, target, true, "predation");

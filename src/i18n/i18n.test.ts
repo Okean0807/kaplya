@@ -294,8 +294,11 @@ describe("screens in English and German", async () => {
     for (const lang of ["en", "de"] as const) {
       await showLang(lang);
       for (const part of counted)
-        for (const [left, of] of [[2, 3], [1, 4], [11, 12]] as const) {
-          const cut = cutState(part, 1, [], { id: 1, part, text: cutText(part) }, { left, of });
+        for (const [left, of, one] of [[2, 3, false], [1, 4, true], [11, 12, true], [0, 3, false]] as const) {
+          const cut = cutState(part, 1, [], { id: 1, part, text: cutText(part) }, { left, of }, one);
+          // German buttons speak of «a piece»: the gender of the Russian word must not leak into them
+          if (lang === "de" && cut?.act === "one") assert.match(tr(cut.label), /Stück|entfernen|heraus/, cut.label);
+          if (lang === "de") assert.doesNotMatch(tr(cut!.label || "—"), /Diese[nr]? (entfernen|herausziehen)|Eine[ns]? (entfernen|zurück)/, cut!.label);
           const html = renderToStaticMarkup(createElement(section.EasyXrayParts, { parts: counted, part, what: null, more: null, onPart: no, cut, onCut: no, counts: Object.fromEntries(counted.map((p) => [p, { left, of }])) }));
           assert.deepEqual(html.match(/[^<>"]*[а-яё][^<>"]*/gi) ?? [], [], `${lang} ${part}`);
           assert.equal(html.match(new RegExp(` ${left}/${of}<`, "g"))?.length, counted.length, "every chip keeps its count");

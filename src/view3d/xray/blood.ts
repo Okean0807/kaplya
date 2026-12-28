@@ -6,7 +6,7 @@ import { hash01 } from "../noise.ts";
 import { nucleus, reticulum, ribosomes, segments } from "./euk-parts.ts";
 import type { Anatomy } from "./live.ts";
 import { COLOR, golgi, mitochondrion, tangle, type Spot } from "./organelles.ts";
-import { place, type Workshop } from "./paint.ts";
+import { place, sectors, type Workshop } from "./paint.ts";
 import type { CellPlan } from "./plan.ts";
 import { bodyPoint, discGeometry, outline, rimGeometry, shellGeometry, type Body } from "./shape.ts";
 
@@ -49,19 +49,14 @@ function ygeometry(): THREE.BufferGeometry[] {
   return [stem, arm(1), arm(-1)];
 }
 
-function marks(shop: Workshop, body: Body, count: number, color: number, lift: number, make: () => THREE.BufferGeometry[]): THREE.Vector3[] {
-  const at: THREE.Vector3[] = [];
-  const places: THREE.Matrix4[] = [];
+/** Places of marks round the cell, each turned outwards. */
+function marks(body: Body, count: number, lift: number): THREE.Matrix4[] {
   const up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < count; i++) {
+  return Array.from({ length: count }, (_, i) => {
     const a = (i / count) * Math.PI * 2 + 0.17;
     const p = bodyPoint(body, Math.cos(a), 0, Math.sin(a), -lift);
-    at.push(p);
-    const out = p.clone().setY(0).normalize();
-    places.push(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(up, out), new THREE.Vector3(1, 1, 1)));
-  }
-  for (const g of make()) shop.many(g, { color, glow: 0.35, rim: 0.4 }, places);
-  return at;
+    return new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(up, p.clone().setY(0).normalize()), new THREE.Vector3(1, 1, 1));
+  });
 }
 
 /** A red cell: no nucleus, a disc with a thin middle, full of haemoglobin; the parasite lives inside when the model says so. */
@@ -83,18 +78,19 @@ function erythrocyte(shop: Workshop, plan: CellPlan): Anatomy {
   shop.zone([new THREE.Vector3()], 0.8, { flat: true });
   shop.mesh(discGeometry(body, 0.022, -0.035, seg), { color: RED.fill, opacity: 0.5, rim: 0, glow: 0.1 });
 
-  shop.part = "hemoglobin";
   const n = Math.round(220 * plan.detail);
-  const grains: THREE.Matrix4[] = [];
-  for (let i = 0; i < n; i++) {
+  const grains = Array.from({ length: n }, (_, i) => {
     const a = i * 2.39996;
     const r = 0.22 + 0.62 * Math.sqrt((i + 0.5) / n);
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
-    grains.push(place(x, -0.02, z, 0.8 + hash01(plan.seed + i) * 0.5));
-    if (i % 6 === 0) shop.zone([new THREE.Vector3(x, 0, z)], 0.02, { exact: true });
-  }
-  const hb = shop.many(new THREE.SphereGeometry(0.022, 8, 6), { color: 0xff6f61, glow: 0.2 }, grains)!;
+    return { at: place(x, -0.02, z, 0.8 + hash01(plan.seed + i) * 0.5), tap: i % 6 === 0 ? new THREE.Vector3(x, 0, z) : null, mid: new THREE.Vector3(x, 0, z) };
+  });
+  const hb = sectors(grains, (g) => g.mid).map((group, k) => {
+    shop.startPiece("hemoglobin", k);
+    for (const g of group) if (g.tap) shop.zone([g.tap], 0.02, { exact: true });
+    return shop.many(new THREE.SphereGeometry(0.022, 8, 6), { color: 0xff6f61, glow: 0.2 }, group.map((g) => g.at))!;
+  });
 
   let update: Anatomy["blood"];
   if (plan.blood?.parasite) {
@@ -138,8 +134,7 @@ function erythrocyte(shop: Workshop, plan: CellPlan): Anatomy {
     ...blank(body),
     blood: (look) => {
       // a cell that carries less oxygen is drawn paler
-      hb.scale.setScalar(1);
-      (hb.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.1 + 0.35 * look.oxygen;
+      for (const part of hb) (part.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.1 + 0.35 * look.oxygen;
       update?.(look);
     },
   };
@@ -154,7 +149,7 @@ function neutrophilNucleus(shop: Workshop, plan: CellPlan): THREE.Vector3[] {
     shop.zone([c], 0.17);
     const ball = shop.mesh(new THREE.SphereGeometry(0.17, 24, 16).scale(1, 0.55, 1), { color: COLOR.nucleus, opacity: 0.75, rim: 0.5 });
     ball.position.copy(c);
-    shop.part = "chromatin";
+    shop.startPiece("chromatin", i);
     const pts = tangle(plan.seed + i * 7, 14, 0.1, 0.02, 0.1).map((p) => p.add(c).setY(c.y + 0.07));
     shop.zone(pts, 0.022);
     shop.tube(pts, 0.008, { color: COLOR.chromatin, glow: 0.2 }, undefined, false, 6);
@@ -166,7 +161,6 @@ function neutrophilNucleus(shop: Workshop, plan: CellPlan): THREE.Vector3[] {
 }
 
 function weapons(shop: Workshop, plan: CellPlan, count: number, color: number, size: number, away: { x: number; z: number; r: number }[]) {
-  shop.part = "weapons";
   const places: THREE.Matrix4[] = [];
   const want = Math.round(count * Math.max(0.5, plan.detail));
   for (let i = 0; places.length < want && i < count * 6; i++) {
@@ -176,10 +170,15 @@ function weapons(shop: Workshop, plan: CellPlan, count: number, color: number, s
     const z = Math.sin(a) * r;
     if (away.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 0.05)) continue;
     places.push(place(x, -0.01, z, 0.8 + hash01(i) * 0.5));
-    shop.zone([new THREE.Vector3(x, 0, z)], 0.035, { exact: true });
   }
-  shop.many(new THREE.SphereGeometry(size, 10, 8), { color, glow: 0.25, rim: 0.4 }, places);
+  sectors(places, middle).forEach((group, k) => {
+    shop.startPiece("weapons", k);
+    for (const m of group) shop.zone([middle(m).setY(0)], 0.035, { exact: true });
+    shop.many(new THREE.SphereGeometry(size, 10, 8), { color, glow: 0.25, rim: 0.4 }, group);
+  });
+  shop.part = undefined;
 }
+const middle = (m: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPosition(m);
 
 const spots = (shop: Workshop, list: Spot[], s: number, small: number): THREE.Vector3[] => {
   list.forEach((p, i) => mitochondrion(shop, { ...p, y: 0.02 }, s + i, small));
@@ -255,12 +254,13 @@ function lymphocyte(shop: Workshop, plan: CellPlan, kind: "helper" | "killer" | 
   if (kind === "killer") weapons(shop, plan, 30, 0xff6b6b, 0.028, [{ x: nuc.x, z: nuc.z, r: nuc.r + 0.04 }]);
   if (kind === "helper") golgi(shop, { x: 0.46, z: 0.05, turn: 1.4, size: 0.5 }, plan.seed, plan.detail);
   const all = ribosomes(shop, body, plan, [nuc], sheet);
-  shop.part = "receptors";
-  const tips = marks(shop, body, Math.round(26 * Math.max(0.5, plan.detail)), tone.edge, 0.015, () => [new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6).translate(0, 0.02, 0), new THREE.SphereGeometry(0.02, 8, 6).translate(0, 0.065, 0)]);
-  tips.forEach((p) => shop.zone([p], 0.05, { outer: true }));
+  sectors(marks(body, Math.round(26 * Math.max(0.5, plan.detail)), 0.015), middle).forEach((group, k) => {
+    shop.startPiece("receptors", k);
+    for (const m of group) shop.zone([middle(m)], 0.05, { outer: true });
+    for (const g of [new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6).translate(0, 0.02, 0), new THREE.SphereGeometry(0.02, 8, 6).translate(0, 0.065, 0)]) shop.many(g, { color: tone.edge, glow: 0.35, rim: 0.4 }, group);
+  });
   const free: THREE.Object3D[] = [];
   if (kind === "bcell" && plan.blood?.antibodies) {
-    shop.part = "antibodies";
     const around = new THREE.Group();
     shop.group.add(around);
     free.push(around);
@@ -269,8 +269,11 @@ function lymphocyte(shop: Workshop, plan: CellPlan, kind: "helper" | "killer" | 
       const r = 0.9 + 0.08 * hash01(i + plan.seed);
       return new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * r, 0.02, Math.sin(a) * r), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)), new THREE.Vector3(1.3, 1.3, 1.3));
     });
-    for (const g of ygeometry()) shop.many(g, { color: 0xffe27a, glow: 0.4 }, places, around);
-    places.forEach((m) => shop.zone([new THREE.Vector3().setFromMatrixPosition(m)], 0.06, { outer: true }));
+    places.forEach((m, i) => {
+      shop.startPiece("antibodies", i);
+      shop.zone([middle(m)], 0.06, { outer: true });
+      for (const g of ygeometry()) shop.many(g, { color: 0xffe27a, glow: 0.4 }, [m], around);
+    });
   }
   shop.part = undefined;
   return { ...core, ribosomes: all, power, rim: rim(body), blood: (look) => free.forEach((o) => (o.visible = look.antibodyTotal > 0)) };
@@ -289,18 +292,21 @@ function blast(shop: Workshop, plan: CellPlan): Anatomy {
   const all = ribosomes(shop, body, many, [{ ...nuc, r: nuc.r - 0.02 }], []);
   let tags: THREE.Object3D | null = null;
   if (plan.blood?.marker) {
-    shop.part = "markerTags";
     const group = new THREE.Group();
     shop.group.add(group);
     tags = group;
     const count = Math.round(18 * Math.max(0.6, plan.detail));
-    for (let i = 0; i < count; i++) {
+    const spots = Array.from({ length: count }, (_, i) => {
       const a = (i / count) * Math.PI * 2 + 0.3;
-      const p = bodyPoint(body, Math.cos(a), 0, Math.sin(a), -0.03);
-      shop.zone([p], 0.05, { outer: true });
-      const tag = shop.mesh(new THREE.OctahedronGeometry(0.038, 0), { color: 0xffe14d, glow: 0.4 }, group);
-      tag.position.copy(p);
-    }
+      return bodyPoint(body, Math.cos(a), 0, Math.sin(a), -0.03);
+    });
+    sectors(spots, (p) => p).forEach((some, k) => {
+      shop.startPiece("markerTags", k);
+      for (const p of some) {
+        shop.zone([p], 0.05, { outer: true });
+        shop.mesh(new THREE.OctahedronGeometry(0.038, 0), { color: 0xffe14d, glow: 0.4 }, group).position.copy(p);
+      }
+    });
   }
   shop.part = "shieldCoat";
   shop.zone(outline(body, -0.07), 0.035, { closed: true, outer: true });

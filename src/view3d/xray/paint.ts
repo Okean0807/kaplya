@@ -37,6 +37,8 @@ const LEVEL = {
           diffuseColor.rgb = mix(vec3(grey) * 0.45, diffuseColor.rgb, 0.12 + 0.88 * uLevel);`,
 };
 
+const SIBLING = 0.4;
+
 /** Collects geometry and materials of a section, so that all of it is released together. */
 export class Workshop {
   readonly group = new THREE.Group();
@@ -123,7 +125,11 @@ export class Workshop {
     if (piece !== null || part === null) this.chosen.last = piece;
     u.uDim.value += ((part ? 1 : 0) - u.uDim.value) * k;
     if (!part) return;
-    for (const pick of this.picks.values()) pick.value += ((pick.part === part && (piece === null || pick.piece === undefined || pick.piece === piece) ? 1 : 0) - pick.value) * k;
+    for (const pick of this.picks.values()) {
+      // the other pieces of the chosen part stay half lit, so that the chosen one is seen among its own
+      const lit = pick.part !== part ? 0 : piece === null || pick.piece === undefined || pick.piece === piece ? 1 : SIBLING;
+      pick.value += (lit - pick.value) * k;
+    }
   }
 
   private pickOf(part: PartId | undefined, piece: number | undefined) {
@@ -269,6 +275,19 @@ export class Workshop {
     for (const m of this.paints.values()) m.dispose();
     this.group.clear();
   }
+}
+
+/** Things that are too many and too small to be taken out one by one go by groups. */
+export const GROUPS = 6;
+/** Splits small things into groups by sectors round the cell, none of them empty. `flat`: width of the cell as a share of its length. */
+export function sectors<T>(items: readonly T[], at: (item: T) => THREE.Vector3, flat = 1): T[][] {
+  const angle = (item: T) => {
+    const v = at(item);
+    return Math.atan2(v.z / flat, v.x);
+  };
+  const sorted = items.map((item) => ({ item, a: angle(item) })).sort((p, q) => p.a - q.a);
+  const n = Math.min(GROUPS, sorted.length);
+  return Array.from({ length: n }, (_, k) => sorted.slice(Math.floor((k * sorted.length) / n), Math.floor(((k + 1) * sorted.length) / n)).map((p) => p.item));
 }
 
 export function place(x: number, y: number, z: number, s = 1): THREE.Matrix4 {
