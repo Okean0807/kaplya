@@ -7,7 +7,7 @@ import { finishGenome, type Genome } from "./shared.ts";
  * a set of the usual genes, chosen so that its way of life is easy to see. Like `NEW_SPECIES` they stay out of PRESETS,
  * because that list decides the domain of cells in old saves, the starting pond and the benchmark scene.
  */
-export type PlaySpeciesId = "amoeba" | "ciliate" | "spirillum" | "diatom" | "chain" | "whale" | "harpoon" | "armadillo";
+export type PlaySpeciesId = "amoeba" | "ciliate" | "spirillum" | "diatom" | "chain" | "whale" | "harpoon" | "armadillo" | "cleaner";
 
 export const PLAY_SPECIES: Record<PlaySpeciesId, { genome: Genome; domain: Domain; form?: CellForm }> = {
   /** Large, slow and soft: walks up to its prey and closes around it. */
@@ -46,6 +46,12 @@ export const PLAY_SPECIES: Record<PlaySpeciesId, { genome: Genome; domain: Domai
   armadillo: {
     genome: finishGenome({ scavenge: 0.86, spore: 0.95, speed: 0.12, sense: 0.5, size: 0.66, armor: 0.96, life: 0.9, mutate: 0.24, hue: 30 }),
     domain: "prokaryote",
+  },
+  /** Phase 24: a rod like Pseudomonas. Its form, not a gene, carries the enzyme that destroys the drug. */
+  cleaner: {
+    genome: finishGenome({ scavenge: 0.8, speed: 0.55, sense: 0.6, size: 0.36, armor: 0.3, life: 0.66, mutate: 0.3, hue: 176 }),
+    domain: "prokaryote",
+    form: "cleaner",
   },
 };
 

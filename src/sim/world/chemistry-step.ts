@@ -29,7 +29,11 @@ export function tickChemistry(w: World, dt: number) {
   w.alkalinityBias *= Math.exp(-dt * 0.12);
   let decompPg = 0;
   for (const o of w.orgs) if (!o.dead && o.scavenge > 0.35) decompPg += o.biomass || 0;
-  w.decompSum += w.chemicals.decompose(dt, w.temperatureC, vol, decompMultiplier(decompPg));
+  const biotic = decompMultiplier(decompPg);
+  const boundN = w.chemicals.detritusN;
+  w.decompSum += w.chemicals.decompose(dt, w.temperatureC, vol, biotic);
+  // only the part that the decomposers add to the bare decay is theirs
+  w.activity?.mineralized(w, (boundN - w.chemicals.detritusN) * (1 - 1 / biotic), decompPg, dt);
   w.chemicals.relaxEps(dt);
   w.chemicals.relaxSignals(dt);
   // Plasma has no nitrifying bacteria: its ammonium stays for the cells (Phase 22D).

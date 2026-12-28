@@ -25,9 +25,14 @@ export function integrateWaterSlice(w: World, dt: number) {
   const bounds = volumeUlBounds(VOL_MIN, DROP_RADIUS_MAX);
   const before = w.geometry.volumeUl;
   let ul = before;
+  let runoff = 0;
+  let quiet = 0;
   if (refill) {
     const goalUl = geometryFromRadiusScale(w.volumeGoal(), w.contactAngle).volumeUl;
     const relax = 1 - Math.exp(-dt * 0.28);
+    runoff = Math.max(0, (ul - goalUl) * relax);
+    // Phase 24 (A059): rain and snow bring the gases of the air; the slow refill of a calm sky is left to the exchange through the surface
+    if (w.weather !== "rain" && w.weather !== "snow") quiet = Math.max(0, (goalUl - ul) * relax);
     ul += (goalUl - ul) * relax;
   }
   const humidity =
@@ -56,7 +61,7 @@ export function integrateWaterSlice(w: World, dt: number) {
   const overflow = Math.max(0, left - evaporated);
   const theta = livingAngle(substrateOf(w.substrate).contactAngle, w.chemicals.eps.mean());
   const shaped = geometryFromVolumeUl(stored, theta);
-  w.commitGeometry(shaped, true, evaporated, overflow);
+  w.commitGeometry(shaped, true, evaporated, overflow, runoff, quiet);
   const drop = Math.min(0.35, evaporativeCooling(evaporated, Math.max(1e-6, before)));
   w.temperature.surfaceC = relaxTemperature(w.temperature.surfaceC - drop * 1.7, w.temperature.airC, 1.3, dt);
   w.temperature.celsius = relaxTemperature(

@@ -36,6 +36,7 @@ import { ChemicalEnvironment } from "./chemistry/environment.ts";
 import { substanceOf, type SubstanceId } from "./chemistry/substances.ts";
 import { type DeathCause } from "./chemistry/metabolism.ts";
 import { mutationBoost } from "./chemistry/phase20.ts";
+import type { ActivityBook } from "./world/activity.ts";
 import { uvPulse } from "./world/molecular.ts";
 import type { ResourceOrigin } from "./physics/resources.ts";
 import { encodeTraits, geneticDistance, mutate as mutateGenes, recombine, type MutationEvent, type PackedGenome, type RngLike } from "./genetics/genome.ts";
@@ -161,6 +162,8 @@ export class World {
   blood: BloodState | null = null;
   /** Air bubbles that the person has put into the drop («Чайник»); null while there are none. */
   bubbles: toys.ToyBubble[] | null = null;
+  /** Read-only record of what the cells do, for the views (Phase 24). Never in a save, never read by the model. */
+  activity: ActivityBook | null = null;
   flux = { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 };
   readonly rng: Rng;
   /** Mean of the oxygen field, 0–1. Feeds carrying capacity, not the old metabolic formulas. */
@@ -261,7 +264,7 @@ export class World {
   }
 
   /** @internal world module */
-  commitGeometry(next: DropletGeometry, conserve: boolean, evaporatedUl: number, overflowUl = 0) {
+  commitGeometry(next: DropletGeometry, conserve: boolean, evaporatedUl: number, overflowUl = 0, runoffUl = 0, quietUl = 0) {
     const before = this.geometry.volumeUl;
     if (conserve) this.rememberSolutes();
     let g = next;
@@ -273,8 +276,16 @@ export class World {
     if (conserve) {
       this.projectSolutes();
       const after = this.geometry.volumeUl;
-      if (before > 1e-8 && after > 1e-8 && Math.abs(after - before) / before > 1e-8) {
+      // Phase 24: in water even the smallest change is followed, so that the books close; blood keeps its old threshold
+      if (before > 1e-8 && after > 1e-8 && Math.abs(after - before) / before > (this.blood ? 1e-8 : 0)) {
         this.chemicals.scaleDissolved(before / after);
+      }
+      if (this.exchange === "open" && !this.blood && before > 1e-8 && after > 1e-8) {
+        const left = Math.max(evaporatedUl + overflowUl + runoffUl, before - after);
+        this.chemicals.gasWithWater(before, after, left, this.temperature.celsius, quietUl);
+        // evaporated water leaves the poison behind, water that runs off takes it along
+        const share = Math.min(1, (overflowUl + runoffUl) / before);
+        if (share > 0) this.chemicals.lazy?.washOut(share, after);
       }
     } else this.rememberSolutes();
     this.noteWater(before, this.geometry.volumeUl, evaporatedUl, overflowUl);
@@ -1424,6 +1435,7 @@ export class World {
     this.tickMicrobes(dt);
     this.compact();
     this.recount();
+    this.activity?.sweep(this.orgs, this.time);
     meter.mark("chemistry");
     yield;
     this.tickChemistry(dt);
@@ -1664,13 +1676,14 @@ export class World {
   }
 
   /** @internal world module */
-  shedEps(o: Organism, u: number, v: number, w: number, dt: number) {
-    if (o.dormant || o.physio === "persister") return;
+  shedEps(o: Organism, u: number, v: number, w: number, dt: number): number {
+    if (o.dormant || o.physio === "persister") return 0;
     const shed = epsShedMass(o.school, o.armor, o.latch, o.quorumOn, o.reduced, dt);
-    if (shed <= 1e-12) return;
+    if (shed <= 1e-12) return 0;
     o.reduced -= shed;
     const vol = Math.max(1e-6, this.geometry.volumeUl);
     this.chemicals.eps.addAt(u, v, w, (shed / vol) * this.chemicals.cells());
+    return shed;
   }
 
   /** @internal world module */
