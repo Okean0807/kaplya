@@ -58,6 +58,8 @@ export type Pose = {
   waist: number;
   /** The body is full of food, 0..1. */
   full: number;
+  /** Room around the cell up to the edge of the drop, in its radii: ripples do not run out of the water. */
+  free?: number;
 };
 export const REST: Pose = { beat: 0, swim: 0, way: 0, gape: 0, mouth: 0, reach: 1.6, prey: 0.5, waist: 0, full: 0 };
 
@@ -336,9 +338,11 @@ function cilia(g: Ctx, kind: LiveKind, o: LiveBody, pts: Float32Array, n: number
   }
 }
 
+/** The ripples below reach so far. */
+const RIPPLES = 4.4;
 /** Faint ripples that a quick swimmer leaves behind. */
 function wake(g: Ctx, o: LiveBody, p: Pose, px: number) {
-  if (p.swim < 0.12) return;
+  if (p.swim < 0.12 || (p.free ?? RIPPLES) < RIPPLES) return;
   const r = o.radius;
   const back = p.way + Math.PI;
   g.lineWidth = Math.max(px, r * 0.04);

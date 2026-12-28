@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { cellMaterial, createCellUniforms, MOVE, MOVE_OF } from "./cell-material.ts";
+import { cellMaterial, createCellUniforms } from "./cell-material.ts";
 import { cellShape, shadowShape } from "./cell-shapes.ts";
 import {
   DEAD_BUCKET,
@@ -16,6 +16,7 @@ import {
   type OrgFrame,
 } from "./data.ts";
 import { FLAGELLA_MAX } from "./effects.ts";
+import { LASHED } from "./edge.ts";
 import { Motion } from "./motion.ts";
 
 const HALO_CAPACITY = 256;
@@ -29,8 +30,6 @@ const NEAR_MAX_SOLID = 6;
 const RED_CELL = ORG_BUCKETS.indexOf("erythrocyte");
 const GRAZER = ORG_BUCKETS.indexOf("graze");
 const ALGA = ORG_BUCKETS.indexOf("photo");
-/** Bodies that swim with a flagellum; the others have movers of their own. */
-const LASHED = ORG_BUCKETS.map((b) => (MOVE_OF[b] === MOVE.tail && b !== "whale") || b === "photo" || b === "armadillo" || b === "graze");
 
 const FLAG_SEGMENTS = 14;
 

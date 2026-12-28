@@ -741,7 +741,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       orgFrame.y[i] = shownAt.y;
       orgFrame.z[i] = shownAt.z;
     }
-    keepInCap(world, orgFrame, settings.cellScale);
+    keepInCap(world, orgFrame, settings.cellScale, organisms.flagellaOn, (id) => organisms.motion.stretchOf(id));
     rig.keepFramed(reach(), width / height, freeShare());
     collectParticles(world, QUALITY[level].particleScale, partFrame);
     collectLight(world, lightFrame);

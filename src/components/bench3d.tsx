@@ -83,7 +83,7 @@ export default function Bench3D() {
       <div className="absolute left-3 top-3 max-w-md rounded-2xl border border-line bg-ink-2/95 p-4">
         <h1 className="font-display text-2xl leading-tight">Тест FPS: 3D, {blood ? "капля крови" : "водная капля"}</h1>
         <p className="mt-1 text-sm text-muted">
-          Отдельный мир (~300 клеток, одно и то же зерно), по 10 с на каждом уровне качества с эффектами по умолчанию. Ваше сохранение не читается и не меняется.
+          Отдельный мир (~300 клеток, одно и то же зерно), по 10 с на трёх уровнях качества: низкое, среднее, высокое. Ваше сохранение не читается и не меняется.
         </p>
         <div className="mt-3 flex gap-2">
           <button type="button" disabled={phase === "run"} onClick={() => void start()} className="h-11 rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink disabled:opacity-50">
@@ -124,6 +124,7 @@ export default function Bench3D() {
                 ))}
               </tbody>
             </table>
+            <p className="mt-1 text-xs text-mist">FPS 5%: самые медленные 5% кадров, по ним видны рывки</p>
             <p className="mt-1 text-xs text-muted">Модель и рисование: обычное время процессора на кадр (медиана). Работа видеокарты сюда не входит.{pauses > 0 ? ` Долгих пауз: ${pauses}, в FPS они не входят.` : ""}</p>
             <button type="button" onClick={() => void copy()} className="mt-3 h-10 rounded-full bg-ink-2 px-4 text-sm text-mist">
               {copied ? "Скопировано" : "Скопировать"}

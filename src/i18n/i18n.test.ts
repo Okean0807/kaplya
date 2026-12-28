@@ -221,6 +221,7 @@ describe("screens in English and German", async () => {
   const { readCellDetails } = await import("../ui/inspect.ts");
   const { easyPartText } = await import("../ui/easy-xray.ts");
   const { cutState, cutText, mendText, piecesOf } = await import("../ui/surgery.ts");
+  const { isCounted } = await import("../sim/world/surgery.ts");
   const { PART_IDS: parts } = await import("../ui/xray-parts.ts");
   const no = () => {};
   /** Every scale out of its green zone, with a line of advice. */
@@ -285,6 +286,22 @@ describe("screens in English and German", async () => {
       assert.ok(words > 100_000, String(words));
     });
   }
+  it("one piece of a part taken out: the chip and the card speak the language of the screen, for every part", async () => {
+    const counted = parts.filter((p) => isCounted(p) || p === "parasite" || p === "viruses");
+    assert.ok(counted.length >= 11);
+    for (const lang of ["en", "de"] as const) {
+      await showLang(lang);
+      for (const part of counted)
+        for (const [left, of] of [[2, 3], [1, 4], [11, 12]] as const) {
+          const cut = cutState(part, 1, [], { id: 1, part, text: cutText(part) }, { left, of });
+          const html = renderToStaticMarkup(createElement(section.EasyXrayParts, { parts: counted, part, what: null, more: null, onPart: no, cut, onCut: no, counts: Object.fromEntries(counted.map((p) => [p, { left, of }])) }));
+          assert.deepEqual(html.match(/[^<>"]*[а-яё][^<>"]*/gi) ?? [], [], `${lang} ${part}`);
+          assert.equal(html.match(new RegExp(` ${left}/${of}<`, "g"))?.length, counted.length, "every chip keeps its count");
+        }
+    }
+    const chip = renderToStaticMarkup(createElement(section.EasyXrayParts, { parts: ["mitochondria"], part: null, what: null, more: null, onPart: no, counts: { mitochondria: { left: 2, of: 3 } } }));
+    assert.match(chip, />Kraftwerke 2\/3</);
+  });
   it("a page of law: pure German in German, the binding German text with an explanation elsewhere", async () => {
     for (const id of ["impressum", "datenschutz"] as const) {
       const draw = () => renderToStaticMarkup(createElement(legal.LegalPage, { id }));

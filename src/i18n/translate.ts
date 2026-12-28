@@ -59,6 +59,8 @@ const CUTS: readonly [RegExp, boolean][] = [
   [/(: )/, false],
   [/(, )/, false],
   [/( [→—–/+] )/, false],
+  // pieces that are left of a part: «Энергостанции 2/3»
+  [/( \d+\/\d+)$/, false],
   // the name of a lineage: a word and a number
   [/(-\d+)$/, false],
   // a count before a label: «57 живёт на свету»
