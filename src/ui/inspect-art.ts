@@ -4,7 +4,7 @@
  */
 import type { IconId } from "../components/easy/icons.tsx";
 import type { World } from "../sim/world.ts";
-import { DISC, lookOfRed, paintRedCell } from "./blood-2d.ts";
+import { DISC, lookOfRed, paintRedCell, paintSickle } from "./blood-2d.ts";
 import type { Target } from "./hit-list.ts";
 import { liveKindOf, paintLive, REST, type LiveBody, type Looks } from "./live-body.ts";
 
@@ -32,14 +32,14 @@ export function artOf(target: Exclude<Target, { type: "cell" }>): Art {
 
 export type Portrait = Looks & LiveBody;
 
-/** Paints a cell at rest into a square of `size` canvas pixels. `stage`: the parasite inside a red cell. */
-export function paintPortrait(g: CanvasRenderingContext2D, size: number, cell: Portrait, stage: number | null) {
+/** Paints a cell at rest into a square of `size` canvas pixels. `stage`: the parasite inside a red cell; `sickle`: it has bent. */
+export function paintPortrait(g: CanvasRenderingContext2D, size: number, cell: Portrait, stage: number | null, sickle = false) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, size, size);
   g.translate(size / 2, size / 2);
   const kind = liveKindOf(cell);
   if (!kind) {
-    paintRedCell(g, size * 0.3 * DISC, lookOfRed(cell.id), 2, stage);
+    (sickle ? paintSickle : paintRedCell)(g, size * 0.3 * DISC, lookOfRed(cell.id), 2, stage);
     return;
   }
   // the body is painted at one size for every cell: a portrait shows the look, not how big the cell is; the big eater is wider than its radius
@@ -49,3 +49,5 @@ export function paintPortrait(g: CanvasRenderingContext2D, size: number, cell: P
 
 /** The parasite stage of a red cell, read only. */
 export const stageInside = (world: World, id: number) => world.blood?.disease.parasites.get(id)?.stage ?? null;
+/** A red cell of the sickle trait that has bent now, read only (A073). */
+export const bentInside = (world: World, id: number) => world.blood?.traits?.sickled.has(id) ?? false;

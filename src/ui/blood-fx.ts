@@ -2,6 +2,7 @@ import type { Organism, World } from "../sim/world.ts";
 import { DRIP_ACTS, PATCH, STEROID_ACTS, type Patch, type PatchKind } from "../sim/blood/clinic.ts";
 import { HIS, histamineTotal } from "../sim/blood/allergy.ts";
 import { CLUMP, TEAR, woundPoint } from "../sim/blood/vessel.ts";
+import { proteinTotal, SICKLE, THICK } from "../sim/blood/traits.ts";
 import { CX, CY } from "../sim/world/shared.ts";
 import { antibodyCover } from "./blood-look.ts";
 import type { FxShape, Rgb, Sprite } from "./drop-fx.ts";
@@ -35,14 +36,16 @@ const RAGE: Rgb = [255, 70, 60];
 const GOLD: Rgb = [255, 214, 90];
 
 /** So many of each are drawn at most: the picture stays light on a phone. */
-export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24, escaped: 60, coated: 24, nets: 6, pollen: 60, haze: 14 } as const;
+export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24, escaped: 60, coated: 24, nets: 6, pollen: 60, haze: 14, veil: 9 } as const;
 /** The most sprites that blood asks for in one frame. */
-export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40 + 60 * 2 + 24 * 3 + 6 + TEAR.max + CLUMP.most + 60 + 14;
+export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40 + 60 * 2 + 24 * 3 + 6 + TEAR.max + CLUMP.most + 60 + 14 + SICKLE.links + FX_LIMIT.veil;
 
 const PLUG_HAZE: Rgb = [255, 150, 170];
 const CLUMP_HAZE: Rgb = [188, 112, 168];
 const POLLEN: Rgb = [255, 218, 96];
 const HISTAMINE: Rgb = [255, 176, 84];
+const MICROCLOT: Rgb = [112, 24, 66];
+const VEIL: Rgb = [240, 220, 178];
 
 /** Where antibodies turn away more than this share of the entries, the drop shows them on the enemies. */
 export const COATED = 0.35;
@@ -198,6 +201,7 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
   }
   vesselSprites(w, out, place);
   allergySprites(w, now, out);
+  traitSprites(w, out, place);
   escapedSprites(w, out, place, time);
   coatSprites(w, out, place);
   netSprites(w, out, place);
@@ -250,6 +254,32 @@ function allergySprites(w: World, now: number, out: Sprite[]) {
     }
   columns.sort((p, q) => q.sum - p.sum);
   for (const c of columns.slice(0, FX_LIMIT.haze)) out.push({ shape: "cloud", x: c.x, y: c.y, size: span / nx * 3.2, tone: HISTAMINE, alpha: Math.min(0.5, 0.12 + (0.38 * c.sum) / (HIS.ref * 4)), turn: 0, rim: null, zUm: w.geometry.heightUm / 2 });
+}
+
+/** A dark haze where two bent cells hold each other (A073), and a milky veil over thick plasma (A074). Both stand still. */
+function traitSprites(w: World, out: Sprite[], place: (o: Organism) => { x: number; y: number }) {
+  const t = w.blood!.traits;
+  if (!t) return;
+  if (t.links.length) {
+    const at = new Map<number, Organism>();
+    for (const o of w.orgs) if (!o.dead) at.set(o.id, o);
+    for (const [a, b] of t.links.slice(0, SICKLE.links)) {
+      const p = at.get(a);
+      const q = at.get(b);
+      if (!p || !q) continue;
+      const s = place(p);
+      const d = place(q);
+      out.push({ shape: "cloud", x: (s.x + d.x) / 2, y: (s.y + d.y) / 2, size: Math.hypot(d.x - s.x, d.y - s.y) + 30, tone: MICROCLOT, alpha: 0.6, turn: 0, rim: null, zUm: (p.z + q.z) / 2 });
+    }
+  }
+  const level = proteinTotal(t) / THICK.half;
+  if (level < 0.1) return;
+  const span = w.geometry.footprintRadiusWorld;
+  for (let i = 0; i < FX_LIMIT.veil; i++) {
+    const a = i * 2.39996;
+    const r = span * 0.62 * Math.sqrt(i / FX_LIMIT.veil);
+    out.push({ shape: "cloud", x: CX + Math.cos(a) * r, y: CY + Math.sin(a) * r, size: span * 0.95, tone: VEIL, alpha: Math.min(0.2, 0.04 + 0.1 * level), turn: i, rim: null, zUm: w.geometry.heightUm / 2 });
+  }
 }
 
 /** A blast without its marker (the number of the model): pale, in a broken outline. The hunters hardly see it. */

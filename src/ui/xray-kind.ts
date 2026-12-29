@@ -16,6 +16,8 @@ export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & Part
   if (d.form === "yeast" || d.form === "candida") return "yeast";
   // a mast cell has no model of its own: the granular neutrophil stands for it
   if (d.form === "mast") return "neutrophil";
+  // a plasma cell is a B cell grown into a factory: the model of the B cell stands for it
+  if (d.form === "plasmocyte") return "bcell";
   if (d.form && isBloodKind(d.form)) return d.form;
   if (d.domain !== "eukaryote") {
     if (d.role === "latch") return "parasite";

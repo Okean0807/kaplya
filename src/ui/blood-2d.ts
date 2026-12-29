@@ -145,6 +145,44 @@ export function paintRedCell(g: Ctx, R: number, look: number, focus: 0 | 1 | 2, 
   g.restore();
 }
 
+/**
+ * A red cell of the sickle trait that has bent (A073): a crescent of the same matter and light as the disc, with no drawn
+ * outline. `R` is the radius of the disc it was.
+ */
+export function paintSickle(g: Ctx, R: number, look: number, focus: 0 | 1 | 2, stage: number | null) {
+  g.save();
+  g.rotate(look * 0.79);
+  // the crescent sits lower than its chord, so it is moved to stand on the place of the disc
+  g.translate(0, R * 0.24);
+  const body = g.createLinearGradient(0, -R * 0.95, 0, R * 0.55);
+  body.addColorStop(0, "rgba(238, 82, 90, 0.98)");
+  body.addColorStop(0.55, "rgba(197, 46, 62, 0.96)");
+  body.addColorStop(1, "rgba(140, 18, 44, 0.92)");
+  g.fillStyle = body;
+  g.beginPath();
+  g.moveTo(-R * 1.34, R * 0.5);
+  g.bezierCurveTo(-R * 0.86, -R * 0.66, -R * 0.36, -R * 0.96, 0, -R * 0.96);
+  g.bezierCurveTo(R * 0.36, -R * 0.96, R * 0.86, -R * 0.66, R * 1.34, R * 0.5);
+  g.bezierCurveTo(R * 0.6, -R * 0.02, R * 0.3, -R * 0.14, 0, -R * 0.14);
+  g.bezierCurveTo(-R * 0.3, -R * 0.14, -R * 0.6, -R * 0.02, -R * 1.34, R * 0.5);
+  g.closePath();
+  g.fill();
+  if (stage !== null) {
+    g.save();
+    g.translate(0, -R * 0.54);
+    parasite(g, R * 0.6, stage, look + stage * 11);
+    g.restore();
+  }
+  // the light along the back of the crescent
+  g.save();
+  g.translate(-R * 0.22, -R * 0.68);
+  g.rotate(-0.22);
+  g.scale(1, 0.3);
+  soft(g, 0, 0, R * 0.52, `rgba(255, 232, 228, ${[0.22, 0.34, 0.46][focus]})`, "rgba(255, 232, 228, 0)");
+  g.restore();
+  g.restore();
+}
+
 /** Sizes of the ready pictures: radius of the disc in device pixels. */
 const RED_SIZES = [8, 12, 18, 27, 40, 60, 90, 128] as const;
 /** Pictures kept at most; far more than a drop can ask for at one zoom. */
@@ -163,18 +201,20 @@ export class RedCells {
   }
 
   /** Copies a red cell of radius `radius` to the origin of a canvas that is not turned. `px`: that radius on the screen. */
-  draw(g: Ctx, look: number, focus: 0 | 1 | 2, stage: number | null, radius: number, px: number) {
+  draw(g: Ctx, look: number, focus: 0 | 1 | 2, stage: number | null, radius: number, px: number, sickle = false) {
     let n = 0;
     while (n < RED_SIZES.length - 1 && RED_SIZES[n]! < px * DISC * 0.9) n++;
-    const key = (((n * 8 + look) * 3 + focus) * 4) + (stage === null ? 0 : stage + 1);
+    const key = ((((n * 8 + look) * 3 + focus) * 4) + (stage === null ? 0 : stage + 1)) * 2 + (sickle ? 1 : 0);
     let pic = this.kept.get(key);
     if (!pic) {
       if (this.kept.size >= RED_KEPT) this.kept.clear();
       const R = RED_SIZES[n]!;
-      pic = this.sheet(Math.ceil(R * 2.2), Math.ceil(R * 2.2));
+      // the tips of a sickle reach a little past the disc
+      const wide = sickle ? 2.8 : 2.2;
+      pic = this.sheet(Math.ceil(R * wide), Math.ceil(R * wide));
       const c = pic.getContext("2d")!;
       c.setTransform(1, 0, 0, 1, pic.width / 2, pic.height / 2);
-      paintRedCell(c, R, look, focus, stage);
+      (sickle ? paintSickle : paintRedCell)(c, R, look, focus, stage);
       this.kept.set(key, pic);
     }
     const half = (radius * DISC * pic.width) / (2 * RED_SIZES[n]!);

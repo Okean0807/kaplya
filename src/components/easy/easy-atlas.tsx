@@ -28,6 +28,7 @@ const LOOK: Record<string, readonly [IconId, string]> = {
   "blood-blast": ["blast", "#8a3fa8"],
   "blood-platelet": ["platelet", "#c4447f"],
   "blood-mast": ["mast", "#d9803f"],
+  "blood-plasmocyte": ["plasmocyte", "#5a7fd0"],
   "blood-candida": ["fungus", "#b98a3a"],
   "blood-virus": ["virus", "#c4447f"],
   dna: ["dna", "#2b86a8"],

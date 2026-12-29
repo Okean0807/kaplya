@@ -107,7 +107,7 @@ describe("the other world", () => {
       assert.equal(w.paused, true, id);
     }
     const app = read("components/droplet-app.tsx");
-    assert.equal(app.match(/keepingPace\(world, \(\) => (applyEnvironmentProfile|startBlood)\(/g)?.length, 2);
+    assert.equal(app.match(/keepingPace\(world, \(\) => (applyEnvironmentProfile|startBlood)\(/g)?.length, 3);
     assert.ok(!/paused = false|\.togglePause\(\)/.test(app), "nobody starts the time behind the back of the person");
   });
 

@@ -675,6 +675,22 @@ const ART = {
       {eye(18.7, 14.5)}
     </>
   ),
+  plasmocyte: (
+    <>
+      <ellipse cx="16" cy="16" rx="13" ry="11" fill="#9db8ee" />
+      <circle cx="10" cy="17" r="5.6" fill="#5a3f9a" stroke="none" />
+      {[[8, 15], [12, 15], [8, 19], [12, 19]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.3" fill="#2f1f5c" stroke="none" />)}
+      {eye(18.6, 13.5)}
+      {eye(23.4, 13.5)}
+    </>
+  ),
+  sickle: (
+    <>
+      <path d="M3 22C7 7 25 7 29 22C22 16 10 16 3 22Z" fill="#e0525a" />
+      {eye(13, 14)}
+      {eye(19, 14)}
+    </>
+  ),
   antibody: (
     <>
       <path d="M16 28V17L7 7M16 17l9-10" fill="none" stroke="#0b2a36" strokeWidth="7" />

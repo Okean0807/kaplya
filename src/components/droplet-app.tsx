@@ -104,6 +104,8 @@ import { LayersPanel } from "@/components/hud/layers-panel";
 import { useLivingDrop } from "@/components/use-living-drop";
 import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { startBlood, type BloodScenarioId } from "@/ui/blood";
+import type { TraitChoice } from "@/sim/blood/traits";
+import type { DiseaseId } from "@/sim/blood/clinic";
 import { keepingPace, togglePauseWhole } from "@/ui/world-switch";
 import { EASY_BLOOD_PACE, livePace } from "@/ui/live-clock";
 import { bloodFamilies, bloodLineageName, readBloodLook } from "@/ui/blood-look";
@@ -1890,6 +1892,20 @@ function DropletMain() {
     sync(true);
   }
 
+  /** A new smear of a body with these traits (A073–A076), with the threats of a preset on it. */
+  function handleNewBody(traits: TraitChoice, threats: readonly DiseaseId[] = []) {
+    const world = worldRef.current;
+    if (!world?.blood) return;
+    leaveLab();
+    stashRef.current = null;
+    closeXray();
+    objects.clear();
+    keepingPace(world, () => startBlood(world, "healthy", traits, threats));
+    dropFx.clear();
+    setActiveProfileId("plasma");
+    sync(true);
+  }
+
   /** A new unknown smear: the plasma on the screen is replaced by the drop of the case, which stands paused. */
   function startDutyCase() {
     const world = worldRef.current;
@@ -2029,6 +2045,7 @@ function DropletMain() {
       getWorld={getWorld}
       duty={duty}
       onDuty={changeDuty}
+      onBody={handleNewBody}
       onCase={easy ? startDutyCase : null}
       onEndCase={() => setDuty(null)}
       onRun={() => {

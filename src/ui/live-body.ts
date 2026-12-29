@@ -10,7 +10,7 @@ import { bodyOf, paintSpark, paintSpike, type BeingBody } from "./bodies.ts";
  * from the genes and from the state of the cell; nothing here writes to it, and no random numbers are used.
  */
 type Ctx = CanvasRenderingContext2D;
-export type LiveKind = BeingBody | "swimmer" | "hunter" | "grazer" | "filterer" | "jelly" | "rod" | "glider" | "leech" | "alga" | "ball" | "archaeon" | "macrophage" | "neutrophil" | "platelet" | "mast" | "lymph";
+export type LiveKind = BeingBody | "swimmer" | "hunter" | "grazer" | "filterer" | "jelly" | "rod" | "glider" | "leech" | "alga" | "ball" | "archaeon" | "macrophage" | "neutrophil" | "platelet" | "mast" | "plasmocyte" | "lymph";
 export type Mover = "flagella" | "cilia" | "arms" | "wave" | "tentacles" | "glide" | "none";
 export type Looks = Pick<Organism, "domain" | "form" | "photo" | "graze" | "hunt" | "scavenge" | "filter" | "sip" | "venom" | "latch" | "speed" | "size" | "armor" | "school" | "spore">;
 
@@ -24,6 +24,7 @@ export const MOVER: Record<LiveKind, Mover> = {
   diatom: "glide", chain: "glide", ball: "glide",
   budding: "none",
   mast: "none",
+  plasmocyte: "none",
 };
 
 const BY_ROLE: Record<Role, LiveKind> = { hunt: "hunter", graze: "grazer", filter: "filterer", venom: "jelly", sip: "rod", scavenge: "glider", latch: "leech", photo: "alga" };
@@ -31,7 +32,7 @@ const BY_ROLE: Record<Role, LiveKind> = { hunt: "hunter", graze: "grazer", filte
 /** Null for an erythrocyte: the disc of the overview already shows what matters, the parasite inside. */
 export function liveKindOf(o: Looks): LiveKind | null {
   if (o.form === "erythrocyte") return null;
-  if (o.form === "macrophage" || o.form === "neutrophil" || o.form === "platelet" || o.form === "mast") return o.form;
+  if (o.form === "macrophage" || o.form === "neutrophil" || o.form === "platelet" || o.form === "mast" || o.form === "plasmocyte") return o.form;
   if (o.form === "bacterium") return "rod";
   if (o.form && o.form !== "yeast" && o.form !== "candida" && o.form !== "cleaner") return "lymph";
   const body = bodyOf(o);
@@ -88,6 +89,7 @@ const PLAN: Record<LiveKind, Plan> = {
   neutrophil: { a: 1.06, b: 1.03 },
   platelet: { a: 1.05, b: 1 },
   mast: { a: 1.08, b: 1.06 },
+  plasmocyte: { a: 1.22, b: 1.02 },
   lymph: { a: 1.04, b: 1.02, core: [-0.08, 0, 0.7, 0.68] },
   ciliate: { a: 1.26, b: 0.74, core: [-0.28, -0.08, 0.36, 0.22] },
   grazer: { a: 1.2, b: 0.76, core: [-0.2, 0.06, 0.32, 0.24] },
@@ -424,6 +426,20 @@ function bloodNucleus(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
       lobe(g, dx - 0.42 * r, -0.16 * r, 0.31 * r, 0.27 * r, 0.5, 34);
       lobe(g, dx + 0.36 * r, -0.2 * r, 0.3 * r, 0.26 * r, -0.4, 34);
       lobe(g, dx + 0.02 * r, 0.4 * r, 0.31 * r, 0.25 * r, 0.1, 34);
+    } else if (kind === "plasmocyte") {
+      // the nucleus lies to one side, its chromatin in a ring of clumps; beside it the pale court where the protein is packed
+      g.beginPath();
+      dot(g, dx + 0.14 * r, 0, 0.34 * r);
+      g.fillStyle = tone(210, 70, 88, 0.45);
+      g.fill();
+      lobe(g, dx - 0.52 * r, 0.04 * r, 0.52 * r, 0.5 * r, 0.1, 38);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + o.id;
+        g.beginPath();
+        dot(g, dx - 0.52 * r + Math.cos(a) * 0.3 * r, 0.04 * r + Math.sin(a) * 0.3 * r, 0.11 * r);
+        g.fillStyle = tone(264, 55, 22, 0.75);
+        g.fill();
+      }
     } else if (kind === "mast") {
       // a small round nucleus, almost hidden by large granules that crowd the whole body
       lobe(g, dx - 0.04 * r, 0.02 * r, 0.3 * r, 0.27 * r, 0.3, 40);

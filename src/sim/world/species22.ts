@@ -6,8 +6,8 @@ import { finishGenome, type Genome } from "./shared.ts";
  * Phase 22A: representative cells of the plasma world. These genomes are not in PRESETS: the water drop never meets them.
  * hunt/graze stay 0 on purpose: the generic predation code must not touch blood cells; phagocytosis is the blood module's own step.
  */
-export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell" | "blast" | "candida" | "platelet" | "mast";
-export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell", "blast", "candida", "platelet", "mast"];
+export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell" | "blast" | "candida" | "platelet" | "mast" | "plasmocyte";
+export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell", "blast", "candida", "platelet", "mast", "plasmocyte"];
 /** Phase 22C: cells of the adaptive answer. */
 export const LYMPH_FORMS = ["helper", "killer", "bcell"] as const;
 export type LymphForm = (typeof LYMPH_FORMS)[number];
@@ -81,6 +81,12 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     genome: finishGenome({ photo: 0, speed: 0.03, sense: 0.3, size: 0.68, armor: 0.05, life: 1, mutate: 0, hue: 16 }),
     domain: "eukaryote",
     form: "mast",
+  },
+  /** Stage B4 (A074): a plasma cell gone wrong, a factory of M protein. It only comes with the trait of thick blood. */
+  plasmocyte: {
+    genome: finishGenome({ photo: 0, speed: 0.04, sense: 0.2, size: 0.6, armor: 0.05, life: 1, mutate: 0, hue: 224 }),
+    domain: "eukaryote",
+    form: "plasmocyte",
   },
 };
 

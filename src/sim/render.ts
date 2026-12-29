@@ -1939,7 +1939,7 @@ const STAMP_LIMIT = 256;
 /** Half width and half height of a body in its radii. A tight picture matters: every empty pixel of it is paid for as well. */
 const EXTENT: Partial<Record<string, readonly [number, number]>> = {
   venom: [1.9, 1.05], filter: [1.36, 0.92], sip: [2, 0.5], hunt: [1.64, 0.6], graze: [1.65, 1.05], scavenge: [1.45, 1.2], latch: [1, 1],
-  erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08], platelet: [1.72, 1.72], mast: [1.4, 1.4],
+  erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08], platelet: [1.72, 1.72], mast: [1.4, 1.4], plasmocyte: [1.55, 1.3],
 };
 function extentOf(o: Organism, role: string): readonly [number, number] {
   const body = bodyOf(o);
@@ -2045,7 +2045,7 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
       // lit from above whatever way the cell is turned, so it is not turned at all; it breathes as it did
       const stuck = world.blood?.groups?.stuck.get(o.id) !== undefined;
       if (stuck) paintClumpCoat(ctx, o.radius);
-      redCells.draw(ctx, lookOfRed(o.id), focusOf(depth), stageOf(world, o), o.radius * (1 + Math.sin(t * 3 + o.id) * 0.02), r);
+      redCells.draw(ctx, lookOfRed(o.id), focusOf(depth), stageOf(world, o), o.radius * (1 + Math.sin(t * 3 + o.id) * 0.02), r, world.blood?.traits?.sickled.has(o.id) ?? false);
       if (stuck) paintClumpShade(ctx, o.radius);
       ctx.restore();
       return;
@@ -2241,6 +2241,28 @@ function drawBloodCell(ctx: CanvasRenderingContext2D, o: Shape, form: Exclude<Bl
       const a = i * 2.399 + o.id;
       const d = r * (0.3 + 0.62 * ((i * 0.618) % 1));
       disc(Math.cos(a) * d, Math.sin(a) * d, r * (0.13 + 0.03 * (i % 3)), hsl(o.hue - 10, 62, 38, 0.7));
+    }
+    return;
+  }
+
+  if (form === "plasmocyte") {
+    // an oval factory of protein: the nucleus lies to one side, with a pale court beside it and a soft skin
+    const body = ctx.createRadialGradient(r * 0.25, -r * 0.2, r * 0.1, 0, 0, r * 1.45);
+    body.addColorStop(0, hsl(o.hue, 62, 80, 0.97));
+    body.addColorStop(1, hsl(o.hue + 4, 56, 56, 0.97));
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.38, r * 1.12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = hsl(o.hue, 70, 88, 0.55);
+    ctx.lineWidth = Math.max(0.6, r * 0.09);
+    ctx.stroke();
+    disc(r * 0.08, 0, r * 0.36, "rgba(255, 255, 255, 0.45)");
+    disc(-r * 0.6, r * 0.04, r * 0.6, nucleus);
+    // the clumps of chromatin stand round like the hours of a clock
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + o.id;
+      disc(-r * 0.6 + Math.cos(a) * r * 0.36, r * 0.04 + Math.sin(a) * r * 0.36, r * 0.12, hsl(265, 45, 20, 0.85));
     }
     return;
   }

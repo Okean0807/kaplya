@@ -28,7 +28,7 @@ const FIRST_BODY = ROLE_BUCKETS.length + BLOOD_BUCKETS.length;
 /** Water cells that died lie in the dead bucket; plasma cells carry the flag instead. */
 export const isDeadAt = (f: { bucket: Uint8Array; flags: Uint8Array }, i: number) => f.bucket[i] === DEAD_BUCKET || (f.flags[i]! & FLAG_DEAD) !== 0;
 
-const BLOOD_BUCKET_OF: Record<string, BloodBucket> = { erythrocyte: "erythrocyte", macrophage: "macrophage", neutrophil: "neutrophil", helper: "lymphocyte", killer: "lymphocyte", bcell: "lymphocyte", blast: "blast", bacterium: "germ", platelet: "platelet", mast: "neutrophil" };
+const BLOOD_BUCKET_OF: Record<string, BloodBucket> = { erythrocyte: "erythrocyte", macrophage: "macrophage", neutrophil: "neutrophil", helper: "lymphocyte", killer: "lymphocyte", bcell: "lymphocyte", blast: "blast", bacterium: "germ", platelet: "platelet", mast: "neutrophil", plasmocyte: "lymphocyte" };
 
 export const FLAG_DORMANT = 1;
 export const FLAG_ATTACHED = 2;

@@ -8,6 +8,7 @@ import type { World } from "../world.ts";
 import { addBloodCell, cytokineTotal, isForeign, releaseCytokine, type BloodState } from "./blood.ts";
 import { killerPace, viralPace, virusClearing } from "./clinic.ts";
 import { splitCell, takeNutrients } from "./disease.ts";
+import { lysisGain } from "./traits.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
 import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
 
@@ -308,7 +309,7 @@ function strike(w: World, o: Organism, b: BloodState, t: Tick) {
   o.vx += ((dx / d) * (30 + 40 * o.speed) - o.vx) * Math.min(1, t.dt * 4);
   o.vy += ((dy / d) * (30 + 40 * o.speed) - o.vy) * Math.min(1, t.dt * 4);
   if (d > o.radius + target.radius + 2) return;
-  if (simRandom() > Math.min(1, LYSIS_RATE * t.help * t.dt * killerPace(b.clinic) * (o.cuts ? shareLeft(o, "weapon") : 1))) return;
+  if (simRandom() > Math.min(1, LYSIS_RATE * t.help * t.dt * killerPace(b.clinic) * lysisGain(b) * (o.cuts ? shareLeft(o, "weapon") : 1))) return;
   a.infected.delete(target.id);
   a.lymph.delete(target.id);
   kill(w, target, true, "predation");

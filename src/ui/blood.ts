@@ -7,6 +7,10 @@ import { addBloodCell, BLOOD_LIFESPAN, BLOOD_WEIGHT, countForm, cytokineTotal, e
 import { infectBacteria, infectMalaria, parasitemia, setTreatment } from "../sim/blood/disease.ts";
 import { chemoTotal, countBlasts, giveChemo, seedBlasts, setCarT } from "../sim/blood/leukemia.ts";
 import { STORM_THRESHOLD } from "../sim/blood/profile.ts";
+import { guardGate, proteinTotal, setTraits, THICK, type TraitChoice, type TraitId } from "../sim/blood/traits.ts";
+import { proteinWord } from "./blood-look.ts";
+import { CX, CY } from "../sim/world/shared.ts";
+import type { DiseaseId } from "../sim/blood/clinic.ts";
 import type { World } from "../sim/world.ts";
 import type { LymphForm } from "../sim/world/species22.ts";
 
@@ -23,29 +27,43 @@ export const BLOOD_SCENARIOS: readonly { id: BloodScenarioId; name: Pair; note: 
   { id: "leukemia", name: ["Лейкоз: незрелые клетки", "Лейкоз (бласты)"], note: ["Незрелые клетки быстро растут и закисляют кровь.", "Бласты, в том числе стволовые; гликолиз и кислотность."] },
 ];
 
-function cells(w: World, erythrocytes: number, macrophages: number, neutrophils: number, lymph: number) {
+function cells(w: World, erythrocytes: number, macrophages: number, neutrophils: number, lymph: number, traits: TraitChoice) {
+  // weak immunity: every second guard of the usual mix stays away (A075)
+  const comes = guardGate(traits);
   for (let i = 0; i < erythrocytes; i++) addBloodCell(w, "erythrocyte");
-  for (let i = 0; i < macrophages; i++) addBloodCell(w, "macrophage");
-  for (let i = 0; i < neutrophils; i++) addBloodCell(w, "neutrophil");
-  for (const form of ["helper", "killer", "bcell"] as const satisfies readonly LymphForm[]) for (let i = 0; i < lymph; i++) addLymph(w, form);
+  for (let i = 0; i < macrophages; i++) if (comes()) addBloodCell(w, "macrophage");
+  for (let i = 0; i < neutrophils; i++) if (comes()) addBloodCell(w, "neutrophil");
+  for (const form of ["helper", "killer", "bcell"] as const satisfies readonly LymphForm[]) for (let i = 0; i < lymph; i++) if (comes()) addLymph(w, form);
 }
 
-/** A new closed plasma drop with the mix of the scenario. It replaces whatever was in the drop. */
-export function startBlood(w: World, id: BloodScenarioId) {
+/** The traits of the body that the drop on the screen belongs to (A073–A076); none in water or in a plain drop. */
+export const traitsOf = (w: World): TraitChoice => ({ ...w.blood?.traits?.on });
+
+/**
+ * A new closed plasma drop with the mix of the scenario. It replaces whatever was in the drop. The traits of the body stay
+ * unless other ones are given: they are inborn, a new smear of the same person has them too.
+ */
+export function startBlood(w: World, id: BloodScenarioId, traits: TraitChoice = traitsOf(w), threats: readonly DiseaseId[] = []) {
   enableBlood(w);
   // The protocol lock of the model also holds the frame clock, which is meant for a lab run that steps the drop itself.
   // Here the person watches the drop, so the clock runs; the lock stays and keeps the water tools out.
   w.experimentHold = false;
   if (id === "leukemia") {
-    cells(w, 24, 3, 2, 3);
+    cells(w, 24, 3, 2, 3, traits);
     seedBlasts(w, 10, 2);
   } else {
-    cells(w, 40, 3, 4, id === "helperVirus" ? 4 : 3);
+    cells(w, 40, 3, 4, id === "helperVirus" ? 4 : 3, traits);
     if (id === "bacteria") infectBacteria(w, 12);
     if (id === "malaria") infectMalaria(w, 3);
     if (id === "helperVirus") releaseVirus(w, "helperVirus", 24);
     if (id === "macrophageVirus") releaseVirus(w, "macrophageVirus", 6);
   }
+  setTraits(w, traits);
+  // two threats of the sandbox at once, set down on the two sides of the drop (the presets of co-infections)
+  threats.forEach((threat, i) => {
+    const a = i * Math.PI + Math.PI / 4;
+    w.treat(threat, CX + Math.cos(a) * 90, CY + Math.sin(a) * 90);
+  });
   w.markBooks();
 }
 
@@ -103,6 +121,17 @@ export function bloodReadings(w: World): BloodReading[] {
   if (viral || b.adaptive.particles.length) count("virus", ["Вирусы: в крови и в клетках", "Частицы и заражённые клетки"], viral + b.adaptive.particles.length, true);
   const blasts = countBlasts(w);
   if (blasts) count("blast", ["Незрелые клетки", "Бласты"], blasts, true);
+  const t = b.traits;
+  if (t?.on.sickle) {
+    count("sickle", ["Серповидные клетки", "Серповидные эритроциты"], t.sickled.size, t.sickled.size > 0);
+    if (t.links.length) count("microclot", ["Склейки серпов", "Связки микротромбов"], t.links.length, true);
+  }
+  if (t?.on.thick) {
+    count("plasmocyte", ["Клетки-фабрики белка", "Плазмоциты"], countForm(w, "plasmocyte"), countForm(w, "plasmocyte") > 0);
+    const level = proteinTotal(t) / THICK.half;
+    rows.push({ id: "protein", label: ["Лишний белок в крови", "М-белок плазмы"], value: proteinWord(level), warn: level >= 0.2 });
+  }
+  if (t && t.rage > 0 && !(clinic && clinic.rage > 0)) rows.push({ id: "rage", label: ["Сбой защиты", "Аутоиммунная атака"], value: "идёт", warn: true });
   const signal = cytokineTotal(b) / STORM_THRESHOLD;
   rows.push({ id: "alarm", label: ["Тревога в крови", "Цитокины"], value: signal >= 1 ? "буря" : signal >= 0.4 ? "сильная" : signal >= 0.05 ? "есть" : "тихо", warn: signal >= 1 });
   if (chemoTotal(b.leukemia) > 1e-6) rows.push({ id: "chemo", label: ["Яд для быстрых клеток в крови", "Химиопрепарат в плазме"], value: "есть" });
@@ -125,3 +154,26 @@ export const BLOOD_CARD = {
     "Учебная модель, не медицинский совет.",
   ],
 } as const;
+
+/** «Особенности организма» (A073–A076): the name of each and one line about it. */
+export const TRAITS: readonly { id: TraitId; name: string; hint: string }[] = [
+  { id: "sickle", name: "Серповидная черта", hint: "Клетки гнутся серпом в кислой крови. Паразиту в них тесно, зато они слипаются" },
+  { id: "thick", name: "Густая кровь", hint: "Переродившиеся клетки льют белок, и всё в плазме движется медленнее" },
+  { id: "weak", name: "Иммунодефицит", hint: "Защитников на старте вдвое меньше" },
+  { id: "strong", name: "Сверх-иммунитет", hint: "Защитники быстрее и злее, но чаще бьют своих" },
+];
+
+/** One trait is turned over. A weak and an over-eager defence shut each other out. */
+export function flipTrait(chosen: TraitChoice, id: TraitId): TraitChoice {
+  const next: TraitChoice = { ...chosen, [id]: !chosen[id] };
+  if (next[id] && id === "weak") delete next.strong;
+  if (next[id] && id === "strong") delete next.weak;
+  if (!next[id]) delete next[id];
+  return next;
+}
+
+/** The two presets of co-infections: threats of the sandbox set down together on a new smear. */
+export const COINFECTIONS: readonly { id: string; name: string; threats: readonly DiseaseId[] }[] = [
+  { id: "spy-fungus", name: "Вирус-шпион + грибок", threats: ["spyVirus", "candida"] },
+  { id: "sepsis-clots", name: "Сепсис + тромбы", threats: ["sepsis", "clot"] },
+];
