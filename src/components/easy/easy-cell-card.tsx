@@ -2,6 +2,7 @@ import { type CSSProperties, type ReactNode, useState } from "react";
 import { Hand } from "lucide-react";
 import { Bubble } from "@/components/easy/bubble";
 import { Icon, type IconId } from "@/components/easy/icons";
+import { GLASS, InspectHead, Medallion } from "@/components/hud/inspect-card";
 import type { CellDial, CellDials } from "@/sim/world/sandbox";
 import type { EasyCell, Face } from "@/ui/easy";
 import { dialWord } from "@/ui/easy-dials";
@@ -17,6 +18,7 @@ const DIALS: readonly { id: CellDial; title: string; icon: IconId; tone: string 
 
 /** The workshop of one cell: its mood, four dials and big buttons. No numbers, no genes. */
 export function EasyCellCard({
+  art,
   name,
   cell,
   dials,
@@ -31,6 +33,8 @@ export function EasyCellCard({
   onInside,
   onClose,
 }: {
+  /** The portrait of the cell; without it the face of its mood stands there. */
+  art?: ReactNode;
   name: string;
   cell: EasyCell;
   dials: CellDials | null;
@@ -49,19 +53,30 @@ export function EasyCellCard({
   onClose: () => void;
 }) {
   return (
-    <section aria-label={name} className="kaplya-panel kaplya-pop pointer-events-auto mx-auto max-h-full w-full max-w-sm overflow-y-auto overscroll-contain p-2.5">
-      <div className="flex items-center gap-2">
-        <span className="kaplya-bubble size-10 shrink-0" style={{ "--tone": MOOD_TONE[cell.mood.face] } as CSSProperties}>
-          <Icon id={cell.mood.face} className="size-7" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate font-display text-lg leading-tight text-white">{name}</h2>
-          <p role="status" className="text-xs font-medium leading-snug text-mist">
-            {cell.mood.text}
-          </p>
-        </div>
-        <Bubble size="sm" tone="#24515f" icon="close" label="Закрыть карточку" onClick={onClose} />
-      </div>
+    <section aria-label={name} data-inspect="cell" className={`${GLASS} mx-auto max-h-full w-full max-w-sm overflow-y-auto overscroll-contain p-2.5`}>
+      <InspectHead
+        art={
+          art ? (
+            <span className="relative shrink-0">
+              {art}
+              <span aria-hidden="true" data-mood={cell.mood.face} className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-ink/90">
+                <Icon id={cell.mood.face} className="size-4.5" />
+              </span>
+            </span>
+          ) : (
+            <Medallion tone={MOOD_TONE[cell.mood.face]}>
+              <Icon id={cell.mood.face} className="size-7" />
+            </Medallion>
+          )
+        }
+        title={name}
+        closeLabel="Закрыть карточку"
+        onClose={onClose}
+      >
+        <p role="status" className="mt-0.5 text-xs font-medium leading-snug text-mist">
+          {cell.mood.text}
+        </p>
+      </InspectHead>
       {doing}
       {tip ? (
         <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 py-1.5 text-center text-xs font-medium text-white">

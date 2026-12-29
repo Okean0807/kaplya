@@ -234,6 +234,12 @@ describe("screens in English and German", async () => {
   const forms = new Map(plasma.orgs.filter((o) => !o.dead).map((o) => [o.form ?? "", o.id]));
   const bloodCells = [...forms.values()].map((id) => readCellDetails(plasma, id)!);
   const acts = { microscopeOn: true, matePending: false, highlightedLineage: false, onEnterMicroscope: no, onOpenLab: no, onSplit: no, onMutate: no, onCross: no, onShed: no, onKin: no, onRemove: no };
+  const picker = await import("../components/hud/object-picker.tsx");
+  const { SPECK_NAME } = await import("../ui/hit-list.ts");
+  const { listThings, THING_GROUPS } = await import("../ui/xray-target.ts");
+  const specks = Object.keys(SPECK_NAME);
+  const things = THING_GROUPS.flatMap((group) => listThings(water, group));
+  const mote = { x: 0, y: 0, vx: 0, vy: 0, e: 1, life: 1 };
   const shared = { onFan: no, hint: null, peek: { onNearest: no, onAtlas: no, atlasLabel: "Атлас" }, onClick: no, tool: null, onTool: no };
   const list: [string, ComponentType<never>, object][] = [
     ["drop", DropletApp, {}],
@@ -271,6 +277,9 @@ describe("screens in English and German", async () => {
       [`card ${details.name}`, card.CellCard, { details, follow: false, onToggleFollow: no, onFeed: no, onClose: no, ...acts }],
       [`inspector ${details.name}`, inspector.CellInspector, { details, ...acts }],
     ]),
+    // the cards of everything that is not a cell, and the list of what lies under one finger
+    ...[...specks.map((kind) => ({ type: "speck", speck: { kind, item: mote } })), ...things.map((thing) => ({ type: "thing", thing }))].map((target): [string, ComponentType<never>, object] => [`object ${target.type}`, picker.ObjectCard, { world: water, target, onOpen: no, onClose: no }]),
+    ["object picker", picker.ObjectPicker, { world: water, targets: [{ type: "cell", id: cells[0]!.id }, ...specks.map((kind) => ({ type: "speck", speck: { kind, item: mote } }))], onPick: no, onClose: no }],
   ];
   for (const lang of ["en", "de"] as const) {
     it(`show no Cyrillic letter (${lang})`, async () => {
