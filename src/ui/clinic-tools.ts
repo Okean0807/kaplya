@@ -20,13 +20,13 @@ export const DISEASES: readonly Entry<DiseaseId>[] = [
 ];
 
 export const DRUGS: readonly Entry<DrugId>[] = [
-  { id: "antibiotic", name: "Антибиотик", habit: "Только от бактерий", hint: "ведите по бактериям", icon: "pill", tone: "#d1566a" },
+  { id: "antibiotic", name: "Антибиотик", habit: "Только от бактерий", hint: "ведите по бактериям. Разом лопнувшая густая куча отравляет кровь", icon: "pill", tone: "#d1566a" },
   { id: "antiviral", name: "От вирусов", habit: "Тормозит вирус", hint: "ведите по вирусам и больным клеткам", icon: "antiviral", tone: "#3f7fd0" },
   { id: "antiparasite", name: "От малярии", habit: "Чистит красные клетки", hint: "ведите по клеткам с паразитом", icon: "antiparasite", tone: "#c9872a" },
   { id: "antifungal", name: "От грибка", habit: "Рвёт нити грибка", hint: "ведите по грибку", icon: "antifungal", tone: "#3f9a5a" },
   { id: "chemo", name: "Химиотерапия", habit: "Бьёт быстрых", hint: "ведите по раковым клеткам. Своих задевает слегка", icon: "chemo", tone: "#8a5bd0" },
   { id: "lytic", name: "От тромбов", habit: "Растворяет сеть", hint: "ведите по сгустку", icon: "unclot", tone: "#159a92" },
-  { id: "steroid", name: "Успокоитель", habit: "Гасит бурю защиты", hint: "нажмите, чтобы утихли буря и сбой защиты", icon: "soothed", tone: "#5a6bc4" },
+  { id: "steroid", name: "Успокоитель", habit: "Гасит бурю защиты", hint: "нажмите, и буря со сбоем стихнут, а защита на время ослабнет", icon: "soothed", tone: "#5a6bc4" },
   { id: "cooler", name: "От жара", habit: "Жар и кислота вниз", hint: "нажмите, чтобы сбить жар и убрать кислоту", icon: "cooler", tone: "#3d8fd6" },
 ];
 

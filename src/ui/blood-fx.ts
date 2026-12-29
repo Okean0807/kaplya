@@ -1,5 +1,5 @@
 import type { Organism, World } from "../sim/world.ts";
-import type { Patch, PatchKind } from "../sim/blood/clinic.ts";
+import { DRIP_ACTS, PATCH, STEROID_ACTS, type Patch, type PatchKind } from "../sim/blood/clinic.ts";
 import { antibodyCover } from "./blood-look.ts";
 import type { FxShape, Rgb, Sprite } from "./drop-fx.ts";
 
@@ -79,10 +79,13 @@ const spread = (i: number, salt: number) => {
 
 function patchSprites(p: Patch, time: number, out: Sprite[]) {
   const tone = DRUG_TONE[p.kind];
-  const alpha = Math.min(1, p.life / 1.2);
+  // a steroid and a drip work for a few seconds; after that only a faint trace says that their effect still holds
+  const acts = p.kind === "steroid" ? STEROID_ACTS : p.kind === "drip" ? DRIP_ACTS : null;
+  const spent = acts !== null && p.life <= PATCH[p.kind].life - acts;
+  const alpha = Math.min(1, p.life / 1.2) * (spent ? 0.35 : 1);
   const add = (shape: FxShape, dx: number, dy: number, size: number, a: number, turn = 0, colour = tone, lift = 0.6) => out.push({ shape, x: p.x + dx, y: p.y + dy, size, tone: colour, alpha: a * alpha, turn, rim: null, lift });
   add("cloud", 0, 0, p.r * (p.kind === "toxin" ? 2.4 : 2.2), p.kind === "toxin" ? 0.6 : 0.42, time * 0.12 + p.x, tone, 0.45);
-  if (p.kind === "toxin") return;
+  if (p.kind === "toxin" || spent) return;
   if (p.kind === "filter") {
     for (let i = 0; i < 3; i++) {
       const t = (time * 0.7 + i / 3) % 1;

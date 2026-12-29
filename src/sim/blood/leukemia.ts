@@ -9,7 +9,7 @@ import { isLymphForm } from "../world/species22.ts";
 import type { World } from "../world.ts";
 import type { Lymph } from "./adaptive.ts";
 import { addBloodCell, releaseAcid, releaseCytokine, takeAt, type BloodState } from "./blood.ts";
-import { blastRoom, PACE, SOUR } from "./clinic.ts";
+import { blastRoom, SOUR, blastPace } from "./clinic.ts";
 import { splitCell, takeNutrients, type TreatLevel } from "./disease.ts";
 import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
 
@@ -311,7 +311,7 @@ export function tickLeukemia(w: World, b: BloodState, dt: number) {
     const st = l.blasts.get(o.id);
     if (st) {
       const scale = st.stem ? stemScale(w, o, l) : 1;
-      const pace = b.clinic ? PACE.blast : 1;
+      const pace = blastPace(b.clinic);
       warburg(w, o, l, scale, dt * pace);
       grow(w, o, b, l, st, scale, dt * pace);
       strandBreaks(w, l, o, scale, dt);
