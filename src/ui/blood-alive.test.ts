@@ -231,7 +231,7 @@ describe("doctor on duty", () => {
 // ---------------------------------------------------------------- chronicle and test strip
 
 describe("chronicle and test strip", () => {
-  const calm: Watch = { time: 0, red: new Map(Array.from({ length: 10 }, (_, i) => [i, 5])), storm: 0, fever: 0, antibodies: 0, unmarked: 0, ph: 7.4, oxygen: 0.7 };
+  const calm: Watch = { time: 0, red: new Map(Array.from({ length: 10 }, (_, i) => [i, 5])), storm: 0, fever: 0, antibodies: 0, unmarked: 0, ph: 7.4, oxygen: 0.7, shock: 0, damped: false, sugar: false, fed: false };
   const feed = (book: Chronicle, readings: Partial<Watch>[], step = 1) => readings.map((r, i) => book.feed({ ...calm, ...r, time: (i + 1) * step }, (i + 1) * 5000));
 
   it("says nothing in a healthy drop, also while its cells die of age", () => {
@@ -266,8 +266,26 @@ describe("chronicle and test strip", () => {
     const lost = new Chronicle();
     lost.feed(calm, 0);
     assert.equal(lost.feed({ ...calm, time: 2, red: new Map([...calm.red].slice(0, 4)) }, 5000), "lysis");
-    const all: EventId[] = ["lysis", "storm", "antibody", "escape", "acid", "oxygen", "fever"];
+    const all: EventId[] = ["lysis", "storm", "antibody", "escape", "acid", "oxygen", "fever", "shock", "damped", "fed", "sugar"];
     assert.deepEqual(Object.keys(EVENT_TEXT).sort(), all.sort());
+  });
+
+  it("tells the prices of stage B1: the sugar is the blasts' only where they are", () => {
+    const told = (sown: boolean, tool: "drip" | "steroid") => {
+      const w = healthy();
+      if (sown) sow(w, "blasts");
+      const book = new Chronicle();
+      book.feed(readWatch(w), 0);
+      actWithTool(w, { kind: "clinic", id: tool }, { x: CX, y: CY }, false);
+      run(w, 0.5);
+      return book.feed(readWatch(w), 5000);
+    };
+    assert.equal(told(true, "drip"), "fed");
+    assert.equal(told(false, "drip"), "sugar");
+    assert.equal(told(false, "steroid"), "damped");
+    const book = new Chronicle();
+    book.feed(calm, 0);
+    assert.equal(book.feed({ ...calm, time: 1, shock: 3 }, 5000), "shock");
   });
 
   it("reads only", () => {

@@ -38,15 +38,35 @@ export const PATCH: Record<PatchKind, { r: number; life: number }> = {
   antifungal: { r: 88, life: 6 },
   chemo: { r: 88, life: 6 },
   lytic: { r: 80, life: 5 },
-  steroid: { r: 100, life: 6 },
+  // calms for STEROID_ACTS, then what is left of the patch only holds the guards down (A065)
+  steroid: { r: 100, life: 24 },
   cooler: { r: 100, life: 6 },
   serum: { r: 92, life: 7 },
   vaccine: { r: 110, life: 6 },
   filter: { r: 80, life: 1.2 },
-  drip: { r: 76, life: 2 },
+  // feeds the weak cells for DRIP_ACTS; its sugar stays in the blood for the rest (A067)
+  drip: { r: 76, life: 16 },
   toxin: { r: 34, life: 4 },
 };
 const MAX_PATCHES = 40;
+/** Model seconds a fresh steroid patch still calms the storm and the attack on the own cells. */
+export const STEROID_ACTS = 6;
+/** Model seconds a fresh drip patch still feeds the cells around it. */
+export const DRIP_ACTS = 2;
+/**
+ * A065: while a steroid holds the guards, a virus and a yeast run this many times faster, the killers this much slower,
+ * free virus is cleared this much slower, and the unchecked yeast grows into the own cells within `reach` of it.
+ */
+export const DAMPED = { virus: 2, yeast: 2, killer: 0.25, clear: 0.2, reach: 60, invade: 9 } as const;
+/**
+ * A066: with at least so many bacteria in the drop, each one the antibiotic tears open spills its reserve and leaves a
+ * cloud of poison. Below that the germs die one by one and the plasma copes.
+ */
+export const SHOCK = { germs: 24, r: 70, life: 6, clouds: 24, drain: 10, acid: 0.08, fever: 0.03 } as const;
+/** A067: sugar of the drip makes the blasts run this many times faster, their ferment and its acid with them. */
+export const SWEET = 1.35;
+/** A067: at this mean pH of the sandbox plasma the blasts stop souring it, with the drip or without it. */
+export const SOUREST = 6.5;
 const MAX_TOXINS = 12;
 
 /** A thread between two cells: fibrin of a clot, or the hypha that joins a yeast with its bud. */
@@ -77,7 +97,7 @@ export type Clinic = {
   fever: number;
   toxinClock: number;
   /** Counted again at the start of every step, so it is not saved. */
-  now: { germs: number; yeasts: number; tied: Map<number, number>; slowed: boolean };
+  now: { germs: number; yeasts: number; tied: Map<number, number>; slowed: boolean; damped: boolean; sweet: boolean };
 };
 export type ClinicPack = Pick<Clinic, "patches" | "threads" | "phages" | "rage" | "trained" | "fever" | "toxinClock"> & { sticky: number[]; resistant: number[]; cart: number[]; lysis: [number, number][]; tags: [number, number][] };
 
@@ -101,7 +121,7 @@ const PHAGE_SPEED = 120;
 const KILL_RATE = 34;
 
 export function newClinic(): Clinic {
-  return { patches: [], threads: [], sticky: new Set(), resistant: new Set(), phages: [], lysis: new Map(), tags: new Map(), cart: new Set(), rage: 0, trained: 0, fever: 0, toxinClock: 0, now: { germs: 0, yeasts: 0, tied: new Map(), slowed: false } };
+  return { patches: [], threads: [], sticky: new Set(), resistant: new Set(), phages: [], lysis: new Map(), tags: new Map(), cart: new Set(), rage: 0, trained: 0, fever: 0, toxinClock: 0, now: { germs: 0, yeasts: 0, tied: new Map(), slowed: false, damped: false, sweet: false } };
 }
 
 export function packClinic(c: Clinic): ClinicPack {
@@ -346,6 +366,8 @@ function tally(w: World, c: Clinic) {
     now.tied.set(t.b, (now.tied.get(t.b) ?? 0) + 1);
   }
   now.slowed = c.patches.some((p) => p.kind === "antiviral");
+  now.damped = c.patches.some((p) => p.kind === "steroid");
+  now.sweet = c.patches.some((p) => p.kind === "drip");
 }
 
 /** Called once before the cells of a step. */
@@ -362,8 +384,14 @@ export function appetite(c: Clinic, prey: Organism): number {
   return (prey.form === "candida" ? 0.006 : 1) * (c.tags.has(prey.id) ? 5 : 1);
 }
 
-/** Rate of a viral infection against the scenarios. */
-export const viralPace = (c: Clinic | undefined) => (c ? (c.now.slowed ? 0.3 : PACE.virus) : 1);
+/** Rate of a viral infection against the scenarios. The antiviral holds it whatever else is in the drop. */
+export const viralPace = (c: Clinic | undefined) => (c ? (c.now.slowed ? 0.3 : PACE.virus * (c.now.damped ? DAMPED.virus : 1)) : 1);
+/** Share of its own rate at which a killer lyses an infected cell. */
+export const killerPace = (c: Clinic | undefined) => (c?.now.damped ? DAMPED.killer : 1);
+/** Share of its own rate at which a free virus is cleared from the plasma. */
+export const virusClearing = (c: Clinic | undefined) => (c?.now.damped ? DAMPED.clear : 1);
+/** Rate of the blasts against the scenarios. */
+export const blastPace = (c: Clinic | undefined) => (c ? PACE.blast * (c.now.sweet ? SWEET : 1) : 1);
 /** Room for one more bacterium. */
 export const germRoom = (c: Clinic | undefined) => !c || c.now.germs < MOST.bacterium;
 export const blastRoom = (c: Clinic | undefined, blasts: number) => !c || blasts < MOST.blast;
@@ -395,11 +423,12 @@ export function stepCandida(w: World, o: Organism, b: BloodState, dt: number) {
   const env = w.chemicals;
   const uv = uvOf(w, o);
   const cap = w.geometry.volumeUl / env.doc.values.length;
-  const got = takeNutrients(env, uv, (0.085 * dt * o.structuralC) / cap) * cap;
+  const bloom = c.now.damped ? DAMPED.yeast : 1;
+  const got = takeNutrients(env, uv, (0.085 * bloom * dt * o.structuralC) / cap) * cap;
   o.reduced += got;
   o.reducedN += got * 0.16;
   o.reducedP += got * 0.03;
-  o.energy = Math.min(60, o.energy + (got > 0 ? 1.4 : -0.6) * dt);
+  o.energy = Math.min(60, o.energy + (got > 0 ? 1.4 * bloom : -0.6) * dt);
   if (o.reduced < o.structuralC || o.reducedN < o.structuralN || o.reducedP < o.structuralP || o.energy <= 12 || c.now.yeasts >= MOST.candida) return;
   const child = splitCell(w, o);
   if (!child) return;
@@ -506,7 +535,12 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
   };
   switch (p.kind) {
     case "antibiotic":
-      for (const o of cells) if (o.form === "bacterium" && !c.resistant.has(o.id) && inside(o, o.radius)) hurt(o);
+      for (const o of cells) {
+        if (o.form !== "bacterium" || c.resistant.has(o.id) || !inside(o, o.radius)) continue;
+        const was = o.energy;
+        hurt(o);
+        if (was > 0 && o.energy <= 0 && c.now.germs >= SHOCK.germs) shock(w, b, c, o);
+      }
       return;
     case "antifungal":
       for (const o of cells) if (o.form === "candida" && inside(o, o.radius)) hurt(o);
@@ -547,6 +581,7 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
       for (const o of cells) if (c.sticky.has(o.id) && inside(o, o.radius) && simRandom() < 1.5 * dt) c.sticky.delete(o.id);
       return;
     case "steroid":
+      if (p.life <= PATCH.steroid.life - STEROID_ACTS) return;
       // it spreads with the blood, so the storm falls in the whole drop, and first of all around the finger
       columns(w, p.x, p.y, p.r, (i) => takeCytokine(w, b, i, 1 - Math.exp(-2.5 * dt), false));
       for (let i = 0; i < b.cyto.values.length; i++) takeCytokine(w, b, i, 1 - Math.exp(-0.5 * dt), false);
@@ -586,6 +621,7 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
       touchFields(w, b);
       return;
     case "drip":
+      if (p.life <= PATCH.drip.life - DRIP_ACTS) return;
       for (const o of cells) {
         if (!own(o) || !inside(o, o.radius)) continue;
         o.energy = Math.min(60, o.energy + 16 * dt);
@@ -594,9 +630,27 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
         if (d !== undefined) b.leukemia.damage.set(o.id, Math.max(0, d - 0.3 * dt));
       }
       return;
-    case "toxin":
-      for (const o of cells) if (own(o) && inside(o, o.radius)) o.energy -= 3 * dt;
+    case "toxin": {
+      // the cloud of a torn heap is the stronger poison (A066)
+      const drain = p.r === SHOCK.r ? SHOCK.drain : 3;
+      for (const o of cells) if (own(o) && inside(o, o.radius)) o.energy -= drain * dt;
+    }
   }
+}
+
+/**
+ * A066: a germ torn open in a dense heap gives its reserve to the plasma as signal (carbon and nitrogen stay in the books,
+ * the rest goes with the dead body), sours the place and leaves a poison that hurts the own cells around.
+ */
+function shock(w: World, b: BloodState, c: Clinic, germ: Organism) {
+  releaseCytokine(w, germ, b, germ.reduced);
+  const env = w.chemicals;
+  releaseAcid(w, env.coords(germ.x, germ.y, germ.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm), SHOCK.acid);
+  c.fever = Math.min(1, c.fever + SHOCK.fever);
+  let clouds = 0;
+  for (const p of c.patches) if (p.kind === "toxin" && p.r === SHOCK.r) clouds++;
+  if (clouds < SHOCK.clouds) c.patches.push({ kind: "toxin", x: germ.x, y: germ.y, r: SHOCK.r, life: SHOCK.life });
+  if (c.patches.length > MAX_PATCHES) c.patches.shift();
 }
 
 function threadInside(w: World, t: Thread, p: Patch): boolean {
@@ -802,6 +856,16 @@ function stepToxins(w: World, c: Clinic, cells: readonly Organism[], dt: number)
   releaseAcid(w, uvOf(w, o), 0.004);
 }
 
+/** A065: with the guards held down the threads of the yeast grow into the cells beside it. */
+function stepInvasion(c: Clinic, cells: readonly Organism[], dt: number) {
+  if (!c.now.damped || c.now.yeasts === 0) return;
+  const yeasts = cells.filter((o) => o.form === "candida" && !o.dead);
+  for (const o of cells) {
+    if (o.dead || !own(o)) continue;
+    if (yeasts.some((y) => Math.hypot(y.x - o.x, y.y - o.y) < y.radius + o.radius + DAMPED.reach)) o.energy -= DAMPED.invade * dt;
+  }
+}
+
 /** The blood runs, so food comes to a heap of growing cells from the whole drop. Every total stays as it was. */
 function stirFood(w: World, dt: number) {
   const env = w.chemicals;
@@ -839,6 +903,7 @@ export function tickClinic(w: World, b: BloodState, dt: number) {
   }
   c.patches = c.patches.filter((p) => p.life > 0);
   stepToxins(w, c, cells, dt);
+  stepInvasion(c, cells, dt);
   stepThreads(w, c, cells, at, dt);
   stepPhages(w, c, cells, dt);
   stepCart(w, b, c, cells, dt);

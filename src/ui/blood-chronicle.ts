@@ -4,6 +4,7 @@
  */
 import { antibodyTotal } from "../sim/blood/adaptive.ts";
 import { BLOOD_LIFESPAN, cytokineTotal } from "../sim/blood/blood.ts";
+import { SHOCK } from "../sim/blood/clinic.ts";
 import { STORM_THRESHOLD } from "../sim/blood/profile.ts";
 import type { World } from "../sim/world.ts";
 
@@ -36,6 +37,13 @@ export type Watch = {
   unmarked: number;
   ph: number;
   oxygen: number;
+  /** Clouds of poison left by germs torn open in a heap (A066). */
+  shock: number;
+  /** A steroid holds the guards (A065). */
+  damped: boolean;
+  /** The sugar of a drip is in the blood (A067); `fed` when there are blasts it drives. */
+  sugar: boolean;
+  fed: boolean;
 };
 
 export function readWatch(w: World): Watch {
@@ -44,12 +52,20 @@ export function readWatch(w: World): Watch {
   for (const o of w.orgs) if (!o.dead && o.form === "erythrocyte") red.set(o.id, o.age);
   let unmarked = 0;
   for (const o of w.orgs) if (!o.dead && o.form === "blast" && (b.leukemia.blasts.get(o.id)?.marker ?? 1) <= 0) unmarked++;
-  return { time: w.time, red, storm: cytokineTotal(b) / STORM_THRESHOLD, fever: b.clinic?.fever ?? 0, antibodies: antibodyTotal(b.adaptive), unmarked, ph: w.chemicals.pHMean(), oxygen: w.chemicals.oxygen.mean() };
+  const patches = b.clinic?.patches ?? [];
+  const sugar = patches.some((p) => p.kind === "drip");
+  return {
+    time: w.time, red, storm: cytokineTotal(b) / STORM_THRESHOLD, fever: b.clinic?.fever ?? 0, antibodies: antibodyTotal(b.adaptive), unmarked, ph: w.chemicals.pHMean(), oxygen: w.chemicals.oxygen.mean(),
+    shock: patches.filter((p) => p.kind === "toxin" && p.r === SHOCK.r).length,
+    damped: patches.some((p) => p.kind === "steroid"),
+    sugar,
+    fed: sugar && b.leukemia.blasts.size > 0,
+  };
 }
 
-export type EventId = "lysis" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever";
+export type EventId = "lysis" | "shock" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever" | "damped" | "fed" | "sugar";
 /** The most urgent first. */
-const ORDER: readonly EventId[] = ["lysis", "storm", "escape", "acid", "fever", "oxygen", "antibody"];
+const ORDER: readonly EventId[] = ["lysis", "shock", "storm", "escape", "fed", "acid", "fever", "oxygen", "damped", "sugar", "antibody"];
 
 /** `open` is said when the diagnosis is known; `hidden` never names an illness or a kind of cell that would give it away. */
 export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
@@ -60,6 +76,11 @@ export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
   acid: { open: "Кровь закисает", hidden: "Кровь закисает" },
   oxygen: { open: "Кислорода стало мало", hidden: "Кислорода стало мало" },
   fever: { open: "Поднялся жар", hidden: "Поднялся жар" },
+  shock: { open: "Много бактерий распалось разом: в крови яд", hidden: "В крови прибавилось яда" },
+  damped: { open: "Защита придавлена успокоителем", hidden: "Защита придавлена успокоителем" },
+  // the blind line of the two is the same: it must not tell whether there is anything for the sugar to feed
+  fed: { open: "Сахар из капельницы разогнал незрелые клетки", hidden: "В крови прибавилось сахара" },
+  sugar: { open: "В крови прибавилось сахара", hidden: "В крови прибавилось сахара" },
 };
 
 /** Lines for the changes between two readings, one at a time. The first reading only sets the start. */
@@ -99,6 +120,10 @@ export class Chronicle {
     if (was.ph >= L.ph && cur.ph < L.ph) seen.push("acid");
     if (was.oxygen >= L.oxygen && cur.oxygen < L.oxygen) seen.push("oxygen");
     if (was.fever < L.fever && cur.fever >= L.fever) seen.push("fever");
+    if (was.shock === 0 && cur.shock > 0) seen.push("shock");
+    if (!was.damped && cur.damped) seen.push("damped");
+    if (!was.fed && cur.fed) seen.push("fed");
+    else if (!was.sugar && cur.sugar) seen.push("sugar");
     for (const id of seen) if (!this.waiting.includes(id) && now - (this.said.get(id) ?? Number.NEGATIVE_INFINITY) >= L.again) this.waiting.push(id);
     if (now - this.last < L.gap || this.waiting.length === 0) return null;
     this.waiting.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));

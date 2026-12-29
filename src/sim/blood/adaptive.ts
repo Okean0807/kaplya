@@ -6,7 +6,7 @@ import { kill } from "../world/reproduction.ts";
 import { isLymphForm, type LymphForm } from "../world/species22.ts";
 import type { World } from "../world.ts";
 import { addBloodCell, cytokineTotal, isForeign, releaseCytokine, type BloodState } from "./blood.ts";
-import { viralPace } from "./clinic.ts";
+import { killerPace, viralPace, virusClearing } from "./clinic.ts";
 import { splitCell, takeNutrients } from "./disease.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
 import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
@@ -308,7 +308,7 @@ function strike(w: World, o: Organism, b: BloodState, t: Tick) {
   o.vx += ((dx / d) * (30 + 40 * o.speed) - o.vx) * Math.min(1, t.dt * 4);
   o.vy += ((dy / d) * (30 + 40 * o.speed) - o.vy) * Math.min(1, t.dt * 4);
   if (d > o.radius + target.radius + 2) return;
-  if (simRandom() > Math.min(1, LYSIS_RATE * t.help * t.dt * (o.cuts ? shareLeft(o, "weapon") : 1))) return;
+  if (simRandom() > Math.min(1, LYSIS_RATE * t.help * t.dt * killerPace(b.clinic) * (o.cuts ? shareLeft(o, "weapon") : 1))) return;
   a.infected.delete(target.id);
   a.lymph.delete(target.id);
   kill(w, target, true, "predation");
@@ -399,13 +399,14 @@ function stepParticles(w: World, b: BloodState, dt: number) {
     else hosts.set(o.form, [o]);
   }
   const kept: Particle[] = [];
+  const clearing = virusClearing(b.clinic);
   for (const p of a.particles) {
     const spec = VIRUS[p.kind];
-    p.life -= dt;
+    p.life -= dt * clearing;
     const flow = w.flowAt(p.x, p.y);
     p.x += (simGauss() * 6 + flow.x * 0.5) * Math.sqrt(dt);
     p.y += (simGauss() * 6 + flow.y * 0.5) * Math.sqrt(dt);
-    if (p.life <= 0 || simRandom() < 1 - Math.exp(-spec.decay * dt)) continue;
+    if (p.life <= 0 || simRandom() < 1 - Math.exp(-spec.decay * clearing * dt)) continue;
     let entered = false;
     for (const h of hosts.get(spec.host) ?? []) {
       if (h.dead || a.infected.has(h.id)) continue;

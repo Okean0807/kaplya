@@ -69,6 +69,9 @@ import {
   epsShedMass,
 } from "./physiology/model.ts";
 
+/** Dissolved solids of a new pond drop. */
+const POND_SALT = 0.18;
+
 export class World {
   orgs: Organism[] = [];
   motes: Mote[] = [];
@@ -413,8 +416,55 @@ export class World {
     return d <= this.membraneRadius(a) - margin;
   }
 
+  /** The object already holds a drop, so the next genesis has to leave nothing of it behind. */
+  private used = false;
+
+  /**
+   * What genesis() does not set anew goes back to the values of a new object. Without this a second drop in the same World
+   * kept the chemistry, the substances, the journal and the climate of the first one. View preferences (field view,
+   * performance mode) belong to the person and stay.
+   */
+  private wipe() {
+    this.chemicals = new ChemicalEnvironment();
+    // the first genesis of a new world leaves the solids at the salt of the pond; a reused object must not differ by a bit
+    this.chemicals.syncSolids(POND_SALT);
+    this.geometry = geometryFromRadiusScale(1);
+    this.temperature = new TemperatureField(20);
+    this.mode = "sandbox";
+    this.exchange = "open";
+    this.simulationAssist = true;
+    this.flux = { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 };
+    this.journal = [];
+    this.mutationLog = [];
+    this.phylogeny = [];
+    this.microClock = {};
+    this.oxygenMean = 0.72;
+    this.mineralMoteOrigin = "closed-cycle";
+    this.seepOrigin = "open-input";
+    this.photoSum = 0;
+    this.respSum = 0;
+    this.birthSum = 0;
+    this.deathSum = 0;
+    this.predationSum = 0;
+    this.decompSum = 0;
+    this.predationRate = 0;
+    this.decompositionRate = 0;
+    this.alkalinityBias = 0;
+    this.rateClock = 0;
+    this.rates = { birth: 0, death: 0, photo: 0, resp: 0 };
+    this.lastDeathNote = -20;
+    this.producers = 0;
+    this.latchers = 0;
+    this.venoms = 0;
+    this.headcount = 0;
+    this.mated.clear();
+    this.occupied.clear();
+  }
+
   genesis() {
     bindSimRng(this.rng);
+    if (this.used) this.wipe();
+    this.used = true;
     this.blood = null;
     this.bubbles = null;
     this.chemicals.heldC = 0;
@@ -469,7 +519,7 @@ export class World {
     this.exposure = 0.72;
     this.mineralRich = 0.42;
     this.organic = 0.24;
-    this.salt = 0.18;
+    this.salt = POND_SALT;
     this.silt = 0.06;
     this.influx = 0.05;
     this.flood = 0;
