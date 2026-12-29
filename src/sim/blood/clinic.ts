@@ -65,6 +65,8 @@ export const DAMPED = { virus: 2, yeast: 2, killer: 0.25, clear: 0.2, reach: 60,
 export const SHOCK = { germs: 24, r: 70, life: 6, clouds: 24, drain: 10, acid: 0.08, fever: 0.03 } as const;
 /** A067: sugar of the drip makes the blasts run this many times faster, their ferment and its acid with them. */
 export const SWEET = 1.35;
+/** A067: at this mean pH of the sandbox plasma the blasts stop souring it, with the drip or without it. */
+export const SOUREST = 6.5;
 const MAX_TOXINS = 12;
 
 /** A thread between two cells: fibrin of a clot, or the hypha that joins a yeast with its bud. */

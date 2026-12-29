@@ -11,7 +11,7 @@ import { falseClaim, ASSUMPTIONS } from "../validate/registry.ts";
 import { World } from "../world.ts";
 import { addLymph } from "./adaptive.ts";
 import { addBloodCell, countForm, cytokineTotal, enableBlood } from "./blood.ts";
-import { PATCH, SHOCK, STEROID_ACTS, stormOf, type ClinicId } from "./clinic.ts";
+import { PATCH, SHOCK, SOUREST, STEROID_ACTS, stormOf, type ClinicId } from "./clinic.ts";
 import { countBlasts } from "./leukemia.ts";
 
 const DT = 0.1;
@@ -218,6 +218,26 @@ describe("A067: the sugar of the drip feeds the blasts", () => {
     assert.ok(fed.full < calm.full * 0.85, `${fed.full} vs ${calm.full}`);
     assert.ok(fed.pH < calm.pH - 0.15, `${fed.pH} vs ${calm.pH}`);
     balanced(fed.w, "drip");
+  });
+
+  it(`the blasts stop souring the plasma at pH ${SOUREST}, with the drip or without it`, () => {
+    for (const tool of [undefined, "drip"] as const) {
+      const w = run(drop(tool).w, 180, tool, 4);
+      let low = w.chemicals.pHMean();
+      for (let i = 0; i < 200; i++) {
+        if (tool && i % 40 === 0) at(w, tool);
+        w.step(DT);
+        low = Math.min(low, w.chemicals.pHMean());
+      }
+      assert.ok(low > SOUREST - 0.05 && w.chemicals.pHMean() < SOUREST + 0.05, `${tool ?? "no drip"}: ${low} ${w.chemicals.pHMean()}`);
+      balanced(w, "floor");
+      const raw = JSON.stringify(capture(w));
+      const twin = new World(1);
+      assert.equal(applyCapture(twin, raw), true);
+      run(w, 5);
+      run(twin, 5);
+      assert.equal(JSON.stringify(capture(twin)), JSON.stringify(capture(w)));
+    }
   });
 
   it("adds no field to the save", () => {

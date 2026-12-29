@@ -9,7 +9,7 @@ import { isLymphForm } from "../world/species22.ts";
 import type { World } from "../world.ts";
 import type { Lymph } from "./adaptive.ts";
 import { addBloodCell, releaseAcid, releaseCytokine, takeAt, type BloodState } from "./blood.ts";
-import { blastRoom, SOUR, blastPace } from "./clinic.ts";
+import { blastRoom, SOUR, SOUREST, blastPace } from "./clinic.ts";
 import { splitCell, takeNutrients, type TreatLevel } from "./disease.ts";
 import { barren, lacks, shareLeft, unarmed } from "../world/surgery.ts";
 
@@ -209,14 +209,14 @@ function strandBreaks(w: World, l: Leukemia, o: Organism, division: number, dt: 
 }
 
 /** The blast burns glucose mostly to lactate even with oxygen, and the proton of the lactate lowers the pH (A048). */
-function warburg(w: World, o: Organism, l: Leukemia, scale: number, dt: number) {
+function warburg(w: World, o: Organism, l: Leukemia, scale: number, dt: number, soured: boolean) {
   const env = w.chemicals;
   const uv = gridUv(w, o);
   const want = BLAST_GLUCOSE * scale * dt;
   const got = takeAt(env.ensureLazy("glucose"), uv.u, uv.v, uv.w, want);
   if (got > 0) {
     env.doc.addAt(uv.u, uv.v, uv.w, got);
-    const acid = o.lost && lacks(o, "acid") ? 0 : got * FERMENT_SHARE * LACTATE_ACID * (w.blood!.clinic ? SOUR : 1);
+    const acid = soured || (o.lost && lacks(o, "acid")) ? 0 : got * FERMENT_SHARE * LACTATE_ACID * (w.blood!.clinic ? SOUR : 1);
     releaseAcid(w, uv, acid);
     l.books.acidMade += (acid * w.geometry.volumeUl) / CELLS;
   }
@@ -306,13 +306,15 @@ export function tickLeukemia(w: World, b: BloodState, dt: number) {
   const l = b.leukemia;
   if (!l.active) return;
   const cells = w.orgs.filter((o) => !o.dead);
+  // A067: the sandbox plasma has a floor of its own, read once a step
+  const soured = b.clinic !== undefined && w.chemicals.pHMean() <= SOUREST;
   for (const o of cells) {
     if (o.dead) continue;
     const st = l.blasts.get(o.id);
     if (st) {
       const scale = st.stem ? stemScale(w, o, l) : 1;
       const pace = blastPace(b.clinic);
-      warburg(w, o, l, scale, dt * pace);
+      warburg(w, o, l, scale, dt * pace, soured);
       grow(w, o, b, l, st, scale, dt * pace);
       strandBreaks(w, l, o, scale, dt);
     } else if (isLymphForm(o.form)) {
