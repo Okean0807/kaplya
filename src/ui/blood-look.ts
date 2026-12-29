@@ -2,6 +2,7 @@ import { guestsOf } from "../sim/world/surgery.ts";
 import { num } from "./num.ts";
 import { antibodyTotal, entryFactor, type LymphState } from "../sim/blood/adaptive.ts";
 import { STAGE_SECONDS } from "../sim/blood/disease.ts";
+import { caughtCell, proteinTotal, THICK } from "../sim/blood/traits.ts";
 import type { BloodForm } from "../sim/world/species22.ts";
 import { isBloodForm } from "../sim/world/species22.ts";
 import { CX, CY, type Organism } from "../sim/world/shared.ts";
@@ -25,6 +26,7 @@ export const BLOOD_NAME: Record<BloodForm, Pair> = {
   candida: ["Грибок крови", "Candida (дрожжи крови)"],
   platelet: ["Клетка-заплатка", "Тромбоцит"],
   mast: ["Тучная клетка", "Тучная клетка (мастоцит)"],
+  plasmocyte: ["Клетка-фабрика белка", "Плазмоцит (миеломный)"],
 };
 
 /** Says openly that the look is conditional. */
@@ -40,6 +42,7 @@ export const BLOOD_NOTE: Record<BloodForm, Pair> = {
   candida: ["Нарисован крупным шаром с почкой. Форма условная", "Образец: почкующаяся Candida с гифой. Форма условная"],
   platelet: ["Нарисована маленьким осколком с усиками. Форма условная", "Образец: активированный тромбоцит без ядра. Форма условная"],
   mast: ["Нарисована круглой, с крупными зёрнами. Форма условная", "Образец: тучная клетка с гранулами гистамина. Форма условная"],
+  plasmocyte: ["Нарисована овальной, ядро сбоку. Форма условная", "Образец: плазматическая клетка с ядром у края. Форма условная"],
 };
 
 export const LYMPH_STATE: Record<LymphState, Pair> = {
@@ -95,6 +98,11 @@ export type BloodLook = {
   raging?: boolean;
   /** Mast cell only (A071): it has just emptied its granules and rests. */
   resting?: boolean;
+  /** A red cell of a sickle carrier (A073): bent now, and caught in a microclot. */
+  sickle?: boolean;
+  caught?: boolean;
+  /** Plasma cell only (A074): the protein in the plasma, in the amounts that halve the pace. */
+  protein?: number;
 };
 
 const CELLS_OXYGEN = 0.5;
@@ -145,6 +153,8 @@ export function readBloodLook(world: World, id: number): BloodLook | null {
         }
       : {}),
     ...(o.form === "mast" ? { resting: b.allergy?.rest.has(id) ?? false } : {}),
+    ...(o.form === "erythrocyte" && b.traits?.on.sickle ? { sickle: b.traits.sickled.has(id), caught: caughtCell(b, id) } : {}),
+    ...(o.form === "plasmocyte" ? { protein: proteinTotal(b.traits) / THICK.half } : {}),
   };
 }
 
@@ -191,6 +201,9 @@ export const bloodNote = (form: BloodForm, science: boolean) => BLOOD_NOTE[form]
 
 export type BloodRow = { id: string; label: string; value: string; bad?: boolean };
 
+/** How much M protein the plasma holds, in one word; `level` in the amounts that halve the pace of the cells. */
+export const proteinWord = (level: number) => (level >= 1 ? "очень много" : level >= 0.2 ? "много" : "мало");
+
 /** The readings of one plasma cell for the side panel: the model's own fields, in words. */
 export function bloodRows(l: BloodLook, science: boolean): BloodRow[] {
   const i = science ? 1 : 0;
@@ -199,11 +212,14 @@ export function bloodRows(l: BloodLook, science: boolean): BloodRow[] {
   const rows: BloodRow[] = [{ id: "energy", label: word(["Запас сил", "Энергия"]), value: l.energy > 25 ? word(["есть", "в норме"]) : word(["мало", "низкая"]), bad: l.energy <= 25 }];
   if (l.form === "erythrocyte") {
     rows.push({ id: "oxygen", label: word(["Несёт кислород", "Связанный O₂"]), value: percent(l.oxygen) });
+    if (l.sickle !== undefined) rows.push({ id: "shape", label: word(["Форма клетки", "Морфология"]), value: l.sickle ? word(["изогнута серпом", "серповидная"]) : word(["круглая", "двояковогнутый диск"]), bad: l.sickle });
+    if (l.caught) rows.push({ id: "caught", label: word(["Слиплась с другими", "Микротромб"]), value: word(["кислорода носит меньше", "перенос кислорода снижен"]), bad: true });
     if (l.stuck) rows.push({ id: "stuck", label: word(["Слиплась в комок", "Агглютинация"]), value: word(["не носит кислород", "кислород не переносит"]), bad: true });
     if (l.stage !== null) rows.push({ id: "parasite", label: word(["Паразит внутри", "Стадия паразита"]), value: word(STAGE_NAME[l.stage]!), bad: true });
   }
   if (l.form === "macrophage" || l.form === "neutrophil") rows.push({ id: "load", label: word(["Переваривает чужих", "Загрузка фагоцита"]), value: String(Math.round(l.load)) });
   if (l.form === "mast") rows.push({ id: "granules", label: word(["Зёрна с гистамином", "Гранулы"]), value: l.resting ? word(["опустели", "дегранулирована"]) : word(["полные", "заполнены"]), bad: !!l.resting });
+  if (l.form === "plasmocyte") rows.push({ id: "protein", label: word(["Белок в крови", "М-белок плазмы"]), value: proteinWord(l.protein ?? 0), bad: (l.protein ?? 0) >= 0.2 });
   if (l.state) rows.push({ id: "state", label: word(["Что делает", "Состояние"]), value: word(LYMPH_STATE[l.state]) });
   if (l.infected) rows.push({ id: "infected", label: word(["Вирус внутри", "Инфекция"]), value: word(["да", "заражена"]), bad: true });
   if (l.form === "blast") {

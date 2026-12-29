@@ -10,6 +10,7 @@ import { STAGE_SECONDS, splitCell, takeNutrients } from "./disease.ts";
 import { killerPh, SHIELD } from "./leukemia.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
 import { sprinkle, takeHistamine } from "./allergy.ts";
+import { parasitePace, THICK, washProtein } from "./traits.ts";
 import { groupsOf, receive, tear, type BloodGroup } from "./vessel.ts";
 
 /**
@@ -347,6 +348,11 @@ function buzz(w: World, c: Clinic, x: number, y: number) {
     const hit = p !== undefined && q !== undefined && Math.hypot((p.x + q.x) / 2 - x, (p.y + q.y) / 2 - y) < BUZZ_REACH;
     return !hit || simRandom() > (t.kind === "fibrin" ? 0.9 : 0.35);
   });
+  const traits = w.blood?.traits;
+  if (traits) {
+    const shaken = new Set(inside.map((o) => o.id));
+    traits.links = traits.links.filter(([a, b]) => !(shaken.has(a) || shaken.has(b)) || simRandom() > 0.9);
+  }
   const germs = inside.filter((o) => isForeign(o));
   for (const o of inside) {
     if (c.sticky.has(o.id) && simRandom() < 0.85) c.sticky.delete(o.id);
@@ -596,11 +602,13 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
         const rate = st ? (st.stem ? 0.2 : 0.62) : isLymphForm(o.form) ? (b.adaptive.lymph.get(o.id)?.state === "activated" ? 0.2 : 0.05) : 0;
         if (rate > 0) l.damage.set(o.id, Math.min(1.2, (l.damage.get(o.id) ?? 0) + rate * dt));
         else if (o.form === "neutrophil") o.energy -= 3 * dt;
+        else if (o.form === "plasmocyte") o.energy -= 14 * dt;
       }
       return;
     }
     case "lytic":
       c.threads = c.threads.filter((t) => t.kind !== "fibrin" || simRandom() > 1.5 * dt || !threadInside(w, t, p));
+      if (b.traits) b.traits.links = b.traits.links.filter((l) => simRandom() > 1.5 * dt || !linkInside(w, l, p));
       for (const o of cells) if (c.sticky.has(o.id) && inside(o, o.radius) && simRandom() < 1.5 * dt) c.sticky.delete(o.id);
       return;
     case "steroid":
@@ -651,6 +659,11 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
         takeCytokine(w, b, i, 1 - Math.exp(-3 * dt), true);
         takeAcid(w, i, 1 - Math.exp(-3 * dt));
       });
+      if (b.traits?.protein) {
+        // the whole blood runs through the filter, the protein with it (A074)
+        for (let i = 0; i < b.traits.protein.values.length; i++) washProtein(w, b.traits, i, 1 - Math.exp(-THICK.wash * dt));
+        b.traits.protein.touch();
+      }
       touchFields(w, b);
       return;
     case "drip":
@@ -684,6 +697,14 @@ function shock(w: World, b: BloodState, c: Clinic, germ: Organism) {
   for (const p of c.patches) if (p.kind === "toxin" && p.r === SHOCK.r) clouds++;
   if (clouds < SHOCK.clouds) c.patches.push({ kind: "toxin", x: germ.x, y: germ.y, r: SHOCK.r, life: SHOCK.life });
   if (c.patches.length > MAX_PATCHES) c.patches.shift();
+}
+
+/** A073: one of the two bent cells that hold each other lies in the patch. */
+function linkInside(w: World, [a, b]: [number, number], p: Patch): boolean {
+  return [a, b].some((id) => {
+    const o = w.find(id);
+    return o != null && Math.hypot(o.x - p.x, o.y - p.y) < p.r;
+  });
 }
 
 function threadInside(w: World, t: Thread, p: Patch): boolean {
@@ -795,22 +816,24 @@ function stepCart(w: World, b: BloodState, c: Clinic, cells: readonly Organism[]
   if (c.cart.size === 0) return;
   const l = b.leukemia;
   const blasts = cells.filter((o) => l.blasts.has(o.id));
-  if (blasts.length === 0) return;
+  // a targeted strike reaches the plasma cells of thick blood too, after the blasts (A074)
+  const plasma = cells.filter((o) => o.form === "plasmocyte");
+  if (blasts.length === 0 && plasma.length === 0) return;
   const marked = blasts.filter((o) => (l.blasts.get(o.id)?.marker ?? 0) > 0);
   for (const o of cells) {
     if (o.dead || !c.cart.has(o.id)) continue;
-    const target = closest(marked, o, Infinity) ?? closest(blasts, o, Infinity);
+    const target = closest(marked, o, Infinity) ?? closest(blasts, o, Infinity) ?? closest(plasma, o, Infinity);
     if (!target) return;
     const uv = uvOf(w, o);
     const pace = killerPh(w.chemicals.sampleAt(uv.u, uv.v, uv.w).pH);
     if (!rush(w, o, target, HUNT_SPEED * (0.5 + 0.5 * pace), dt)) continue;
-    const seen = (l.blasts.get(target.id)?.marker ?? 0) > 0 ? 1 : 0.15;
+    const seen = target.form === "plasmocyte" || (l.blasts.get(target.id)?.marker ?? 0) > 0 ? 1 : 0.15;
     if (simRandom() > 1.3 * pace * seen * dt) continue;
     releaseCytokine(w, target, b, target.reduced * 0.05);
     l.blasts.delete(target.id);
     l.damage.delete(target.id);
     kill(w, target, true, "predation");
-    l.books.lysed++;
+    if (target.form !== "plasmocyte") l.books.lysed++;
   }
 }
 
@@ -818,9 +841,14 @@ function stepCart(w: World, b: BloodState, c: Clinic, cells: readonly Organism[]
 function stepRage(w: World, b: BloodState, c: Clinic, cells: readonly Organism[], dt: number) {
   if (c.rage <= 0) return;
   c.rage = Math.max(0, c.rage - dt);
+  attackOwn(w, b, cells, dt, c.cart);
+}
+
+/** One step of that attack; engineered killers (`spare`) keep out of it. */
+export function attackOwn(w: World, b: BloodState, cells: readonly Organism[], dt: number, spare?: ReadonlySet<number>) {
   const red = cells.filter((o) => o.form === "erythrocyte");
   for (const o of cells) {
-    if (o.dead || (o.form !== "macrophage" && o.form !== "neutrophil" && o.form !== "killer") || c.cart.has(o.id)) continue;
+    if (o.dead || (o.form !== "macrophage" && o.form !== "neutrophil" && o.form !== "killer") || spare?.has(o.id)) continue;
     const target = closest(red, o, 190);
     if (!target || !rush(w, o, target, 44, dt)) continue;
     target.energy -= 9 * dt;
@@ -867,10 +895,10 @@ function stepWaves(w: World, b: BloodState, dt: number) {
   if (parasites.size === 0) return;
   const strikes = Math.floor(w.time / WAVE_SECONDS) !== Math.floor((w.time - dt) / WAVE_SECONDS);
   const ripe = STAGE_SECONDS[2] - 0.5;
-  for (const p of parasites.values()) {
+  for (const [id, p] of parasites) {
     if (p.stage === 2 && p.t >= ripe) p.t = strikes ? STAGE_SECONDS[2] : ripe;
     else {
-      p.t += dt * (PACE.parasite - 1);
+      p.t += dt * (PACE.parasite - 1) * parasitePace(b, id);
       if (p.stage === 2) p.t = Math.min(p.t, ripe);
     }
   }

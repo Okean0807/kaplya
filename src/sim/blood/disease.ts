@@ -4,6 +4,7 @@ import { BLOOD_SPECIES, isBloodForm } from "../world/species22.ts";
 import { kill } from "../world/reproduction.ts";
 import type { World } from "../world.ts";
 import { germRoom, inheritResistance, PACE } from "./clinic.ts";
+import { parasitePace } from "./traits.ts";
 import { addBloodCell, countForm, cytokineTotal, releaseAcid, takeAt, type BloodState } from "./blood.ts";
 
 /**
@@ -210,7 +211,8 @@ export function stepParasites(w: World, b: BloodState, dt: number) {
       d.parasites.delete(id);
       continue;
     }
-    p.t += dt;
+    const slow = parasitePace(b, id);
+    p.t += dt * slow;
     if (p.stage < 2 && simRandom() < ANTIMALARIAL_RATE[d.antimalarial] * dt) {
       env.bury(p.pC, p.pN, 0);
       d.parasites.delete(id);
@@ -220,7 +222,7 @@ export function stepParasites(w: World, b: BloodState, dt: number) {
     if (p.stage === 1) {
       const uv = env.coords(host.x, host.y, host.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
       const g = glucose.sample(uv.u, uv.v, uv.w);
-      const amount = takeNutrients(env, uv, (PARASITE_GROWTH * dt * (g / (g + GLUCOSE_HALF)) * host.structuralC) / cap, false);
+      const amount = takeNutrients(env, uv, (PARASITE_GROWTH * slow * dt * (g / (g + GLUCOSE_HALF)) * host.structuralC) / cap, false);
       if (amount > 0) {
         p.pC += amount * cap;
         p.pN += amount * cap * 0.16;

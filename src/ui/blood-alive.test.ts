@@ -231,7 +231,7 @@ describe("doctor on duty", () => {
 // ---------------------------------------------------------------- chronicle and test strip
 
 describe("chronicle and test strip", () => {
-  const calm: Watch = { time: 0, red: new Map(Array.from({ length: 10 }, (_, i) => [i, 5])), storm: 0, fever: 0, antibodies: 0, unmarked: 0, ph: 7.4, oxygen: 0.7, shock: 0, damped: false, sugar: false, fed: false, wounds: 0, clumped: 0, bursts: 0, histamine: 0 };
+  const calm: Watch = { time: 0, red: new Map(Array.from({ length: 10 }, (_, i) => [i, 5])), storm: 0, fever: 0, antibodies: 0, unmarked: 0, ph: 7.4, oxygen: 0.7, shock: 0, damped: false, sugar: false, fed: false, wounds: 0, clumped: 0, bursts: 0, histamine: 0, sickled: 0, links: 0, protein: 0, rage: false };
   const feed = (book: Chronicle, readings: Partial<Watch>[], step = 1) => readings.map((r, i) => book.feed({ ...calm, ...r, time: (i + 1) * step }, (i + 1) * 5000));
 
   it("says nothing in a healthy drop, also while its cells die of age", () => {
@@ -266,7 +266,7 @@ describe("chronicle and test strip", () => {
     const lost = new Chronicle();
     lost.feed(calm, 0);
     assert.equal(lost.feed({ ...calm, time: 2, red: new Map([...calm.red].slice(0, 4)) }, 5000), "lysis");
-    const all: EventId[] = ["lysis", "storm", "antibody", "escape", "acid", "oxygen", "fever", "shock", "damped", "fed", "sugar", "wound", "sealed", "clumps", "histamine", "calmed"];
+    const all: EventId[] = ["lysis", "storm", "antibody", "escape", "acid", "oxygen", "fever", "shock", "damped", "fed", "sugar", "wound", "sealed", "clumps", "histamine", "calmed", "sickle", "microclot", "thick", "thinned", "misfire"];
     assert.deepEqual(Object.keys(EVENT_TEXT).sort(), all.sort());
   });
 

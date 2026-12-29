@@ -7,6 +7,7 @@ import { BLOOD_LIFESPAN, cytokineTotal } from "../sim/blood/blood.ts";
 import { SHOCK } from "../sim/blood/clinic.ts";
 import { HIS, histamineTotal } from "../sim/blood/allergy.ts";
 import { openWounds } from "../sim/blood/vessel.ts";
+import { proteinTotal, THICK } from "../sim/blood/traits.ts";
 import { STORM_THRESHOLD } from "../sim/blood/profile.ts";
 import type { World } from "../sim/world.ts";
 
@@ -19,6 +20,9 @@ export const WATCH_LIMIT = {
   fever: 0.5,
   /** So many full doses of histamine in the plasma are a cloud; the reaction is called over when it falls to a fifth of that. */
   cloud: 2,
+  /** So many bent red cells are a sickle crisis; the M protein (in the amounts that halve the pace) that makes thick plasma. */
+  crisis: 4,
+  thick: 0.5,
   antibodies: 1e-6,
   /** So many red cells lost within this many model seconds are a mass loss. */
   lysis: 4,
@@ -55,6 +59,11 @@ export type Watch = {
   /** Mast cells that have emptied their granules so far (A071), and the histamine in the plasma in full doses. */
   bursts: number;
   histamine: number;
+  /** Bent red cells and the links of their microclot (A073), the M protein (A074), the attack of over-eager guards (A076). */
+  sickled: number;
+  links: number;
+  protein: number;
+  rage: boolean;
 };
 
 export function readWatch(w: World): Watch {
@@ -75,12 +84,16 @@ export function readWatch(w: World): Watch {
     clumped: b.groups?.stuck.size ?? 0,
     bursts: b.allergy?.books.bursts ?? 0,
     histamine: histamineTotal(b.allergy) / HIS.ref,
+    sickled: b.traits?.sickled.size ?? 0,
+    links: b.traits?.links.length ?? 0,
+    protein: proteinTotal(b.traits) / THICK.half,
+    rage: (b.traits?.rage ?? 0) > 0,
   };
 }
 
-export type EventId = "lysis" | "shock" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever" | "damped" | "fed" | "sugar" | "wound" | "sealed" | "clumps" | "histamine" | "calmed";
+export type EventId = "lysis" | "shock" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever" | "damped" | "fed" | "sugar" | "wound" | "sealed" | "clumps" | "histamine" | "calmed" | "sickle" | "microclot" | "thick" | "thinned" | "misfire";
 /** The most urgent first. */
-const ORDER: readonly EventId[] = ["lysis", "shock", "clumps", "wound", "histamine", "storm", "escape", "fed", "acid", "fever", "oxygen", "damped", "sugar", "sealed", "calmed", "antibody"];
+const ORDER: readonly EventId[] = ["lysis", "shock", "clumps", "wound", "histamine", "misfire", "microclot", "sickle", "thick", "storm", "escape", "fed", "acid", "fever", "oxygen", "damped", "sugar", "sealed", "calmed", "thinned", "antibody"];
 
 /** `open` is said when the diagnosis is known; `hidden` never names an illness or a kind of cell that would give it away. */
 export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
@@ -101,6 +114,11 @@ export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
   clumps: { open: "Не та группа, клетки слипаются", hidden: "Красные клетки слипаются в комки" },
   histamine: { open: "Тучные клетки выбросили гистамин", hidden: "Клетки выбросили свои зёрна" },
   calmed: { open: "Выброс гистамина стих", hidden: "Выброс стих" },
+  sickle: { open: "Красные клетки гнутся серпами", hidden: "Часть клеток изменила форму" },
+  microclot: { open: "Серпы слиплись в микротромб", hidden: "Клетки слиплись в комок" },
+  thick: { open: "Плазма густеет от лишнего белка", hidden: "Плазма загустела" },
+  thinned: { open: "Плазма снова жидкая", hidden: "Плазма снова жидкая" },
+  misfire: { open: "Защита перестаралась и бьёт своих", hidden: "Свои бьют своих" },
 };
 
 /** Lines for the changes between two readings, one at a time. The first reading only sets the start. */
@@ -110,6 +128,7 @@ export class Chronicle {
   private waiting: EventId[] = [];
   private said = new Map<EventId, number>();
   private cloudy = false;
+  private stiff = false;
   private last = Number.NEGATIVE_INFINITY;
 
   reset() {
@@ -118,6 +137,7 @@ export class Chronicle {
     this.waiting = [];
     this.said.clear();
     this.cloudy = false;
+    this.stiff = false;
     this.last = Number.NEGATIVE_INFINITY;
   }
 
@@ -156,6 +176,17 @@ export class Chronicle {
       this.cloudy = false;
       seen.push("calmed");
     }
+    if (was.sickled < L.crisis && cur.sickled >= L.crisis) seen.push("sickle");
+    if (was.links === 0 && cur.links > 0) seen.push("microclot");
+    // thick and thin again, with a gap between so that the line does not flicker
+    if (!this.stiff && cur.protein >= L.thick) {
+      this.stiff = true;
+      seen.push("thick");
+    } else if (this.stiff && cur.protein < L.thick / 2) {
+      this.stiff = false;
+      seen.push("thinned");
+    }
+    if (!was.rage && cur.rage) seen.push("misfire");
     for (const id of seen) if (!this.waiting.includes(id) && now - (this.said.get(id) ?? Number.NEGATIVE_INFINITY) >= L.again) this.waiting.push(id);
     if (now - this.last < L.gap || this.waiting.length === 0) return null;
     this.waiting.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));

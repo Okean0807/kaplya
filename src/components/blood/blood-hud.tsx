@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { clinicEntry } from "@/ui/clinic-tools";
+import { COINFECTIONS, flipTrait, TRAITS, traitsOf } from "@/ui/blood";
+import { Icon } from "@/components/easy/icons";
+import type { DiseaseId } from "@/sim/blood/clinic";
+import type { TraitChoice } from "@/sim/blood/traits";
 import { Chronicle, EVENT_TEXT, readWatch, type EventId, SIGNAL_NAME, SIGNAL_WORD, type Signal, testStrip } from "@/ui/blood-chronicle";
 import { PICTURE_NOTE, RHYTHMS, rhythm, type RhythmId } from "@/ui/blood-rhythm";
 import { CASE_RULES, CONDITION_TEXT, type Duty, judge, LOSS_TEXT, readCase, RULE_TEXT, VERDICT_TEXT } from "@/ui/duty-case";
@@ -26,13 +30,18 @@ export type BloodHudProps = {
   onCase: (() => void) | null;
   onEndCase: () => void;
   onRun: () => void;
+  /** A new smear of a body with these traits, with the threats of a preset on it. */
+  onBody: (traits: TraitChoice, threats?: readonly DiseaseId[]) => void;
 };
 
 /** The test strip and the rhythm of the plasma, and the card of the duty doctor. */
-export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: BloodHudProps) {
+export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onBody }: BloodHudProps) {
   const [signals, setSignals] = useState<Signal[]>([]);
   const [open, setOpen] = useState(false);
   const [beat, setBeat] = useState<RhythmId>(rhythm.id);
+  // the traits of the drop on the screen, and the ones being chosen while the panel is open
+  const [active, setActive] = useState("");
+  const [body, setBody] = useState<TraitChoice | null>(null);
   const [time, setTime] = useState(0);
   const [paused, setPaused] = useState(false);
   // per cent of the oxygen the red cells held before a transfusion that knew the groups; null until then
@@ -51,6 +60,8 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
         setSignals(next);
       }
       setPaused(world.paused);
+      const on = traitsOf(world);
+      setActive(TRAITS.filter((t) => on[t.id]).map((t) => t.id).join(" "));
       const share = workingOxygen(world);
       setCarried(share === null ? null : Math.round(share * 100));
       const d = dutyRef.current;
@@ -73,6 +84,17 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
     return () => window.clearInterval(timer);
   }, [getWorld, onDuty]);
   const blind = duty !== null && !duty.revealed;
+  const inborn = TRAITS.filter((t) => active.split(" ").includes(t.id));
+  const toggleBody = () => {
+    setOpen(false);
+    setBody(body ? null : Object.fromEntries(inborn.map((t) => [t.id, true])));
+  };
+  const newBody = (threats?: readonly DiseaseId[]) => {
+    if (!body) return;
+    onBody(body, threats);
+    setActive(TRAITS.filter((t) => body[t.id]).map((t) => t.id).join(" "));
+    setBody(null);
+  };
   const nextBeat = () => {
     const i = RHYTHMS.findIndex((r) => r.id === beat);
     rhythm.id = RHYTHMS[(i + 1) % RHYTHMS.length]!.id;
@@ -81,7 +103,17 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
   return (
     <div data-blood-hud="" className="pointer-events-none flex max-w-[calc(100vw-1rem)] flex-col items-start gap-1.5">
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-test-strip="" aria-label="Тест-полоска" aria-expanded={open} onClick={() => setOpen(!open)} className={CHIP}>
+        <button
+          type="button"
+          data-test-strip=""
+          aria-label="Тест-полоска"
+          aria-expanded={open}
+          onClick={() => {
+            setBody(null);
+            setOpen(!open);
+          }}
+          className={CHIP}
+        >
           {signals.map((s) => (
             <span key={s.id} data-signal={s.id} data-level={s.level} role="img" aria-label={SIGNAL_NAME[s.id]} className="size-3.5 rounded-full border border-white/60" style={{ background: TONES[s.level] }} />
           ))}
@@ -90,12 +122,58 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
           <span aria-hidden="true">♥</span>
           <span>{RHYTHMS.find((r) => r.id === beat)!.name}</span>
         </button>
+        {duty ? null : (
+          <button type="button" data-body="" aria-label="Особенности организма" aria-expanded={body !== null} onClick={toggleBody} className={`${CHIP} relative`}>
+            <Icon id="dna" className="size-5" />
+            {/* on the corner: the row of chips stays as wide as it was */}
+            {inborn.length ? <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-[#ffd98a] text-[10px] font-bold tabular-nums text-ink">{inborn.length}</span> : null}
+          </button>
+        )}
         {onCase && !duty ? (
           <button type="button" data-case-start="" onClick={onCase} className={CHIP}>
             Случайная капля
           </button>
         ) : null}
       </div>
+      {!duty && !body && inborn.length ? (
+        <p data-traits={active} className="pointer-events-auto flex max-w-full flex-wrap gap-1">
+          {inborn.map((t) => (
+            <span key={t.id} className="rounded-full border border-[#ffd98a]/60 bg-ink/85 px-2.5 py-1 text-[11px] font-semibold text-[#ffd98a]">
+              {t.name}
+            </span>
+          ))}
+        </p>
+      ) : null}
+      {!duty && body ? (
+        <section aria-label="Особенности организма" className="kaplya-panel pointer-events-auto max-h-[57vh] w-72 max-w-full overflow-y-auto p-3 text-xs text-mist">
+          <p className="font-semibold text-white">Особенности организма</p>
+          <p className="mt-0.5 leading-snug text-muted">Они врождённые и действуют в новой капле</p>
+          <div className="mt-1.5 grid gap-1.5">
+            {TRAITS.map((t) => (
+              <button key={t.id} type="button" role="switch" data-trait={t.id} aria-checked={!!body[t.id]} onClick={() => setBody(flipTrait(body, t.id))} className="flex min-h-10 w-full items-center justify-between gap-2 text-left">
+                <span>
+                  <span className="block text-sm font-semibold text-white">{t.name}</span>
+                  <span className="block text-[11px] leading-snug text-muted">{t.hint}</span>
+                </span>
+                <span aria-hidden="true" className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 ${body[t.id] ? "justify-end bg-biolume" : "justify-start bg-line"}`}>
+                  <span className={`size-5 rounded-full ${body[t.id] ? "bg-biolume-ink" : "bg-mist"}`} />
+                </span>
+              </button>
+            ))}
+          </div>
+          <button type="button" data-body-start="" onClick={() => newBody()} className={`${BUTTON} mt-2 w-full bg-biolume text-biolume-ink`}>
+            Начать новую каплю
+          </button>
+          <p className="mt-2.5 font-semibold text-white">Две угрозы сразу</p>
+          <div className="mt-1 grid gap-1.5">
+            {COINFECTIONS.map((c) => (
+              <button key={c.id} type="button" data-preset={c.id} onClick={() => newBody(c.threats)} className={`${BUTTON} w-full bg-line text-mist`}>
+                {c.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {carried !== null ? (
         <p data-working-oxygen={carried} className="pointer-events-auto rounded-2xl border border-white/25 bg-ink/85 px-3 py-1.5 text-xs font-semibold leading-tight text-white">
           <span>Кислород в рабочих красных клетках</span> <span className="tabular-nums">{`${carried}%`}</span>
