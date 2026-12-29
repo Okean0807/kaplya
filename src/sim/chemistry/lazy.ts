@@ -343,7 +343,9 @@ export class LazySubstances {
 
   /**
    * Phase 24 (A059): water that runs off takes its share of the drug, of H₂O₂ and of the free copper. What slime and EDTA hold stays.
+   * A077: so do glucose, bicarbonate, acid, base and hardness. The books of the last four hold what came in less what ran off.
    * `volumeUl` is the volume after the change, when the concentrations are already scaled to it.
+   * Returns the carbon and the oxygen that left, for the books of the drop.
    */
   washOut(share: number, volumeUl: number) {
     const take = (f: ScalarField | undefined) => {
@@ -354,7 +356,14 @@ export class LazySubstances {
     };
     this.books.antibioticOut += take(this.fields.antibiotic);
     this.books.copperOut += take(this.fields.copper);
-    this.reagentBooks.peroxideOut += take(this.fields.peroxide);
+    const oxygen = take(this.fields.peroxide);
+    this.reagentBooks.peroxideOut += oxygen;
+    const bicarbonate = take(this.fields.bicarbonate);
+    this.reagentBooks.bicarbonateIn -= bicarbonate;
+    this.reagentBooks.acidIn -= take(this.fields.acid);
+    this.reagentBooks.baseIn -= take(this.fields.base);
+    this.reagentBooks.hardnessIn -= take(this.fields.hardness);
+    return { carbon: take(this.fields.glucose) + bicarbonate, oxygen };
   }
 
   /**

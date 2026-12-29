@@ -287,9 +287,14 @@ export class World {
       if (this.exchange === "open" && !this.blood && before > 1e-8 && after > 1e-8) {
         const left = Math.max(evaporatedUl + overflowUl + runoffUl, before - after);
         this.chemicals.gasWithWater(before, after, left, this.temperature.celsius, quietUl);
-        // evaporated water leaves the poison behind, water that runs off takes it along
+        // evaporated water leaves what is dissolved behind, water that runs off takes it along (A059, A077)
         const share = Math.min(1, (overflowUl + runoffUl) / before);
-        if (share > 0) this.chemicals.lazy?.washOut(share, after);
+        if (share > 0) {
+          this.chemicals.runOff(share, after);
+          this.salt *= 1 - share;
+          this.mineralRich *= 1 - share;
+          this.organic *= 1 - share;
+        }
       }
     } else this.rememberSolutes();
     this.noteWater(before, this.geometry.volumeUl, evaporatedUl, overflowUl);

@@ -271,6 +271,26 @@ export class ChemicalEnvironment {
     }
   }
 
+  /**
+   * A077: water that runs off an open drop takes its share of everything dissolved, and the books see it leave. Slime (EPS) and
+   * detritus stay. Call it after the volume has changed and `scaleDissolved` has run; `volumeUl` is the volume after the change.
+   */
+  runOff(share: number, volumeUl: number) {
+    const take = (f: ScalarField) => {
+      const held = f.mean();
+      f.scale(1 - share);
+      return (held - f.mean()) * volumeUl;
+    };
+    this.books.carbonOut += take(this.doc) + take(this.signalA) + take(this.signalB) + take(this.signalC);
+    this.books.nitrogenOut += take(this.ammonium) + take(this.nitrate);
+    this.books.phosphorusOut += take(this.phosphate);
+    this.dissolvedSolids.scale(1 - share);
+    if (!this.lazy) return;
+    const { carbon, oxygen } = this.lazy.washOut(share, volumeUl);
+    this.books.carbonOut += carbon;
+    this.books.oxygenOut += oxygen;
+  }
+
   syncSolids(bulk: number) {
     this.dissolvedSolids.scaleToMean(Math.max(0, bulk));
   }
