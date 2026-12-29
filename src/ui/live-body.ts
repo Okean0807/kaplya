@@ -1,5 +1,6 @@
 import type { Organism } from "../sim/world.ts";
 import { roleOf, type Role } from "../sim/world/shared.ts";
+import { isBloodForm } from "../sim/world/species22.ts";
 import { lacks } from "../sim/world/surgery.ts";
 import { bodyOf, paintSpark, paintSpike, type BeingBody } from "./bodies.ts";
 
@@ -373,6 +374,76 @@ function membrane(g: Ctx, o: LiveBody, px: number, thick = 1) {
   g.stroke();
 }
 
+/** The defenders, the platelets and the blasts: soft jelly in the plasma, where the germs keep a clear skin. */
+export const isBloodJelly = (form: Organism["form"]) => isBloodForm(form) && form !== "bacterium" && form !== "candida" && form !== "erythrocyte";
+
+/** A thin half clear skin with a soft halo of the same line: no white outline. */
+function jellySkin(g: Ctx, o: LiveBody, px: number) {
+  g.lineWidth = Math.max(px * 2.6, o.radius * 0.2);
+  g.strokeStyle = tone(o.hue, 72, 72, 0.2);
+  g.stroke();
+  g.lineWidth = Math.max(px * 0.9, Math.min(px * 1.6, o.radius * 0.05));
+  g.strokeStyle = tone(o.hue, 76, 78, 0.56);
+  g.stroke();
+}
+
+/** A soft round spot of the nucleus, dense in the middle and gone at its border. */
+function lobe(g: Ctx, x: number, y: number, a: number, b: number, turn: number, light: number) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(a, b);
+  const f = g.createRadialGradient(-0.2, -0.2, 0, 0, 0, 1.08);
+  f.addColorStop(0, tone(264, 44, light + 8, 0.82));
+  f.addColorStop(0.72, tone(264, 48, light - 6, 0.76));
+  f.addColorStop(1, tone(264, 48, light, 0));
+  g.fillStyle = f;
+  g.beginPath();
+  g.arc(0, 0, 1.08, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+/** The nucleus of a plasma cell and its clumps: what tells a lymphocyte, a blast, a neutrophil and a macrophage apart. */
+function bloodNucleus(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
+  const r = o.radius;
+  const apart = p.waist > 0.15 ? [-0.62 * p.waist, 0.62 * p.waist] : [0];
+  for (const shift of apart) {
+    const dx = shift * r;
+    if (kind === "neutrophil") {
+      // three lobes on one thin thread
+      g.beginPath();
+      g.moveTo(dx - 0.42 * r, -0.16 * r);
+      g.quadraticCurveTo(dx - 0.02 * r, -0.44 * r, dx + 0.36 * r, -0.2 * r);
+      g.quadraticCurveTo(dx + 0.36 * r, 0.26 * r, dx + 0.02 * r, 0.4 * r);
+      g.lineWidth = r * 0.09;
+      g.strokeStyle = tone(264, 46, 32, 0.6);
+      g.stroke();
+      lobe(g, dx - 0.42 * r, -0.16 * r, 0.31 * r, 0.27 * r, 0.5, 34);
+      lobe(g, dx + 0.36 * r, -0.2 * r, 0.3 * r, 0.26 * r, -0.4, 34);
+      lobe(g, dx + 0.02 * r, 0.4 * r, 0.31 * r, 0.25 * r, 0.1, 34);
+    } else if (kind === "macrophage") {
+      // a kidney: two spots that run into one
+      lobe(g, dx - 0.36 * r, -0.04 * r, 0.42 * r, 0.3 * r, 0.7, 34);
+      lobe(g, dx - 0.12 * r, 0.18 * r, 0.36 * r, 0.27 * r, -0.2, 34);
+    } else if (kind === "lymph") {
+      const blast = o.form === "blast";
+      const k = blast ? 0.78 : 0.64;
+      lobe(g, dx - 0.08 * r, 0, k * r, k * 0.96 * r, 0.2, blast ? 44 : 32);
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = i * 2.4 + o.id;
+        const d = k * r * (0.2 + 0.55 * ((i * 0.37) % 1));
+        dot(g, dx - 0.08 * r + Math.cos(a) * d, Math.sin(a) * d, r * (0.07 + 0.03 * (i % 3)));
+      }
+      g.fillStyle = tone(264, 55, blast ? 28 : 18, 0.3);
+      g.fill();
+      // a blast keeps the nucleolus of a young nucleus
+      if (blast) lobe(g, dx + 0.16 * r, -0.22 * r, 0.2 * r, 0.19 * r, 0, 66);
+    }
+  }
+}
+
 /** Extra signs that make a kind known at a glance; faint, all of them are seen through the body. */
 function signs(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
   const r = o.radius;
@@ -439,11 +510,6 @@ function signs(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
     g.lineWidth = r * 0.045;
     g.strokeStyle = tone(o.hue, 85, 88, 0.9);
     g.stroke();
-  } else if (kind === "neutrophil") {
-    veil(265, 45, 34, 0.34);
-    g.beginPath();
-    for (const [x, y] of [[-0.42, -0.16], [0.36, -0.2], [0.02, 0.4]] as const) dot(g, x * r, y * r, 0.3 * r);
-    g.fill();
   } else if (kind === "lymph" && o.form === "killer") {
     // the grains with which it kills
     veil(48, 95, 78, 0.9);
@@ -463,7 +529,7 @@ function signs(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
       g.lineTo((c * 1.24 + s * 0.1) * r, (s * 1.24 - c * 0.1) * r);
     }
     g.lineWidth = r * 0.07;
-    g.strokeStyle = tone(o.hue, 85, 90, 0.95);
+    g.strokeStyle = tone(o.hue, 85, 90, 0.82);
     g.stroke();
   } else if (kind === "cleaner") {
     paintSpark(g, 0.1 * r, 0, 0.36 * r);
@@ -574,7 +640,13 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
   const fine = r / px > FINE_PX;
   const n = fine ? RIM : r / px > 13 ? RIM / 2 : 24;
   const pts = outlineOf(kind, o, p, n);
-  if (!stuck && MOVER[kind] === "cilia") cilia(g, kind, o, pts, n, p, px);
+  if (!stuck && MOVER[kind] === "cilia") {
+    // the fuzz of a lymphocyte is faint: a bright one reads as a drawing
+    const full = g.globalAlpha;
+    if (isBloodJelly(o.form)) g.globalAlpha = full * 0.55;
+    cilia(g, kind, o, pts, n, p, px);
+    g.globalAlpha = full;
+  }
   if (kind === "harpoon") paintSpike(g, { radius: r, hue: o.hue }, 0.95);
 
   // volume: the light comes from above, the far edge is in shade
@@ -584,18 +656,29 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
   const ly = (-0.4 * s - 0.5 * c) * plan.b * r;
   const fill = g.createRadialGradient(lx, ly, 0.08 * r, 0, 0, Math.max(plan.a, plan.b) * 1.12 * r);
   const glass = kind === "diatom" || kind === "jelly" ? 0.72 : 1;
-  fill.addColorStop(0, tone(o.hue, 84, 84, 0.62 * glass));
-  fill.addColorStop(0.5, tone(o.hue, 74, 60, 0.6 * glass));
-  fill.addColorStop(1, tone(o.hue, 74, 34, 0.82 * glass));
+  const jelly = isBloodJelly(o.form);
+  if (jelly) {
+    fill.addColorStop(0, tone(o.hue, 74, 78, 0.6));
+    fill.addColorStop(0.55, tone(o.hue, 66, 58, 0.56));
+    fill.addColorStop(1, tone(o.hue, 68, 40, 0.74));
+  } else {
+    fill.addColorStop(0, tone(o.hue, 84, 84, 0.62 * glass));
+    fill.addColorStop(0.5, tone(o.hue, 74, 60, 0.6 * glass));
+    fill.addColorStop(1, tone(o.hue, 74, 34, 0.82 * glass));
+  }
   trace(g, pts, n, r);
   g.fillStyle = fill;
   g.fill();
   // the same line serves the skin; what lies inside does not reach it
-  membrane(g, o, px, kind === "diatom" || kind === "armadillo" ? 1.35 : 1);
+  if (jelly) jellySkin(g, o, px);
+  else membrane(g, o, px, kind === "diatom" || kind === "armadillo" ? 1.35 : 1);
 
   // what is seen through the body: soft shades and nothing more
   const flow = p.beat * 0.05;
-  if (plan.core && !(o.lost !== undefined && lacks(o, "core"))) {
+  const core = !(o.lost !== undefined && lacks(o, "core"));
+  if (jelly) {
+    if (core) bloodNucleus(g, kind, o, p);
+  } else if (plan.core && core) {
     const [cx, cy, ca, cb] = plan.core;
     const apart = p.waist > 0.15 ? [-0.62 * p.waist, 0.62 * p.waist] : [0];
     for (const dx of apart)
@@ -609,7 +692,7 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
   g.beginPath();
   dot(g, 0.42 * plan.a * r, (0.36 + 0.04 * Math.sin(flow)) * plan.b * r, 0.15 * plan.b * r);
   dot(g, -0.6 * plan.a * r, (-0.28 + 0.04 * Math.cos(flow)) * plan.b * r, 0.12 * plan.b * r);
-  g.fillStyle = tone(o.hue, 85, 92, 0.24);
+  g.fillStyle = tone(o.hue, 85, 92, jelly ? 0.13 : 0.24);
   g.fill();
   signs(g, kind, o, p);
   if (r / px > GRAIN_PX) {
@@ -627,7 +710,7 @@ export function paintLive(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose, px: numb
   // a gleam on the wet skin
   g.beginPath();
   g.ellipse(lx * 1.05, ly * 1.05, 0.26 * plan.b * r, 0.1 * plan.b * r, -turn - 0.7, 0, Math.PI * 2);
-  g.fillStyle = "rgba(255, 255, 255, 0.34)";
+  g.fillStyle = jelly ? "rgba(255, 255, 255, 0.19)" : "rgba(255, 255, 255, 0.34)";
   g.fill();
 }
 

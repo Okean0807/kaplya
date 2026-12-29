@@ -17,9 +17,11 @@ import {
   type SubstratePattern2D,
 } from "@/view3d/substrate-visuals";
 import { HAZE_SIDE } from "@/ui/drop-env";
-import { dropFx, type Ambience, type FxShape } from "@/ui/drop-fx";
+import { dropFx, type Ambience, type FxShape, type Rgb } from "@/ui/drop-fx";
 import { lightLevelAt } from "@/sim/world/views";
 import { paintFx } from "@/ui/fx-paint";
+import { addFibre, depthAlpha, depthOf01, FIBRE_TONE, fibresOf, focusOf, hash01, isSoftShape, lookOfRed, breathAlpha, paintCurrent, paintRedCell, paintSoft, redCells, SEEDLING_LOOKS, DISC, type SoftShape } from "@/ui/blood-2d";
+import { pulseNow } from "@/ui/blood-rhythm";
 import { BODY_EXTENT, bodyOf, paintBeing } from "@/ui/bodies";
 import { ACT_MS, cellActs } from "@/ui/cell-acts";
 import { paintOver, paintUnder, type Spot } from "@/ui/acts-paint";
@@ -884,26 +886,56 @@ function drawBubbles(ctx: CanvasRenderingContext2D, bubbles: NonNullable<World["
   }
 }
 
-/** All threads of the clots are one path and one stroke: a dense clot costs as much as a loose one, and crossings do not pile up. */
+/**
+ * All threads of the clots are one path: a soft glow is one stroke of it and the fibres are one fill, so a dense clot
+ * costs as much as a loose one, and crossings do not pile up.
+ */
 function drawFibrin(ctx: CanvasRenderingContext2D, sprites: ReturnType<typeof dropFx.sprites>) {
-  let tone: readonly number[] | null = null;
-  let i = 0;
+  const threads = sprites.filter((s) => s.shape === "fibrin");
+  if (threads.length === 0) return;
+  // the bars between coated germs share the shape of a thread, but keep the colour of their antibodies when alone
+  const tone = threads.some((s) => s.seed !== undefined) ? FIBRE_TONE : threads[0]!.tone;
+  const px = view.dpr / view.scale;
   ctx.beginPath();
-  for (const s of sprites) {
-    if (s.shape !== "fibrin") continue;
-    tone = s.tone;
-    const x = Math.cos(s.turn) * s.size * 0.5;
-    const y = Math.sin(s.turn) * s.size * 0.5;
-    // threads sag a little, each to its own side
-    const bend = (i++ % 2 === 0 ? 1 : -1) * (0.12 + 0.05 * (i % 3));
-    ctx.moveTo(s.x - x, s.y - y);
-    ctx.quadraticCurveTo(s.x - y * bend * 2, s.y + x * bend * 2, s.x + x, s.y + y);
-  }
-  if (!tone) return;
-  ctx.lineCap = "round";
-  ctx.lineWidth = Math.max(1.05, (1.2 * view.dpr) / view.scale);
-  ctx.strokeStyle = `rgba(${tone.join()}, 0.82)`;
+  for (const fibre of fibresOf(threads)) addFibre(ctx, fibre, 0.3 * px);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(2.6, 3.5 * px);
+  ctx.strokeStyle = `rgba(${tone.join()}, 0.12)`;
   ctx.stroke();
+  ctx.fillStyle = `rgba(${tone.join()}, 0.6)`;
+  ctx.fill();
+}
+
+/** Ready pictures of the soft bodies of the plasma, by their colour, shape and look. */
+const softStamps = new Map<string, HTMLCanvasElement>();
+function softStamp(shape: SoftShape, tone: Rgb, look: number): HTMLCanvasElement {
+  const key = `${shape}${tone.join()}|${look}`;
+  let c = softStamps.get(key);
+  if (c) return c;
+  if (softStamps.size > 24) softStamps.clear();
+  c = document.createElement("canvas");
+  c.width = c.height = 96;
+  const g = c.getContext("2d")!;
+  g.setTransform(96, 0, 0, 96, 48, 48);
+  paintSoft(g, shape, tone, look);
+  softStamps.set(key, c);
+  return c;
+}
+
+/** A young parasite, a particle of the «storm» or a thread of the fungus, at the place of its sprite. */
+function drawSoft(ctx: CanvasRenderingContext2D, s: ReturnType<typeof dropFx.sprites>[number], shape: SoftShape) {
+  const seed = s.seed ?? 0;
+  const young = shape === "seedling";
+  // the young ones of a swarm lie as they fell, not in a flower
+  const x = s.x + (young ? (hash01(seed, 1) - 0.5) * 11 : 0);
+  const y = s.y + (young ? (hash01(seed, 2) - 0.5) * 11 : 0);
+  const size = s.size * (young ? 0.8 + 0.4 * hash01(seed, 3) : 1.05);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(young ? hash01(seed, 4) * Math.PI * 2 + s.turn * 0.25 : s.turn);
+  ctx.globalAlpha = s.alpha;
+  ctx.drawImage(softStamp(shape, s.tone, young ? seed % SEEDLING_LOOKS : 0), -size / 2, -size / 2, size, size);
+  ctx.restore();
 }
 
 /** Splashes, ripples, crystals and the signs over cells. */
@@ -918,7 +950,12 @@ function drawFx(ctx: CanvasRenderingContext2D, world: World, amb: Ambience, now:
   }
   drawFibrin(ctx, sprites);
   for (const s of sprites) {
-    if (s.shape === "fibrin" || !inView(screen, s.x, s.y, s.size * 0.25)) continue;
+    // the waves of the pulse are the breath of the plasma, painted with the water
+    if (s.shape === "fibrin" || s.pulse || !inView(screen, s.x, s.y, s.size * 0.25)) continue;
+    if (world.blood && isSoftShape(s.shape)) {
+      drawSoft(ctx, s, s.shape);
+      continue;
+    }
     const edge = s.rim === null ? 1 : world.membraneRadius(s.rim) / world.membraneRadius(0);
     ctx.save();
     ctx.translate(CX + (s.x - CX) * edge, CY + (s.y - CY) * edge);
@@ -1314,9 +1351,16 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
 
   // the wave of the edge may stand a tenth farther out than its place at zero
   const reach = stepped(world.membraneRadius(0) * 1.14 + 8, 4);
+  // the plasma of the blood breathes with the pulse; in a calm picture it neither breathes nor flows
+  const pulse = world.blood ? pulseNow() : null;
+  const phase = pulse === null || reduceMotion ? 0.125 : pulse.phase;
+  if (pulse) ctx.globalAlpha = breathAlpha(phase, pulse.strength);
   ctx.drawImage(edgedWater(world, waterLayer(world, subStyle.underlayTint, amb, reach), reach), CX - reach, CY - reach, reach * 2, reach * 2);
+  ctx.globalAlpha = 1;
   if (amb) drawHaze(ctx, world);
   drawField(ctx, world);
+
+  if (pulse) paintCurrent(ctx, CX, CY, world.membraneRadius(0), pulse.tone, pulse.strength, phase, lens.zoom, view.dpr / view.scale);
 
   ctx.strokeStyle = "rgba(190, 255, 246, 0.07)";
   ctx.lineWidth = 1.4;
@@ -1324,7 +1368,7 @@ function drawDroplet(ctx: CanvasRenderingContext2D, world: World, density: boole
   const left = CX - half;
   const right = CX + half;
   const step = Math.max(16, half / 26);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < (world.blood ? 0 : 5); i++) {
     ctx.beginPath();
     for (let x = left; x <= right; x += step) {
       const y = CY + Math.sin(x * 0.02 + t * 0.8 + i) * 16 + (i - 2) * 42 * Math.min(1.4, world.volume) + Math.sin(t * 0.3 + i) * 8;
@@ -1986,6 +2030,16 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
     ctx.scale(big, big);
     if (held?.held) ctx.scale(HELD_SIZE, HELD_SIZE);
     drawMarks(ctx, world, o, halo * (1 - live), mood !== undefined && k1 > 0.5);
+    // depth: in the plasma a far cell is dimmer and softer; a chosen one stands in full light
+    const chosen = own || o.favored || o.id === world.mateId || o.lineage === world.highlightLineage;
+    const depth = !world.blood || chosen ? 1 : depthOf01(o.z, world.geometry.heightUm);
+    ctx.globalAlpha *= world.blood ? depthAlpha(depth) : 1;
+    if (o.form === "erythrocyte" && !o.dormant) {
+      // lit from above whatever way the cell is turned, so it is not turned at all; it breathes as it did
+      redCells.draw(ctx, lookOfRed(o.id), focusOf(depth), stageOf(world, o), o.radius * (1 + Math.sin(t * 3 + o.id) * 0.02), r);
+      ctx.restore();
+      return;
+    }
     ctx.rotate(o.angle);
     if (many && !own && live === 0 && r <= STAMP_MAX_PX) {
       const extent = extentOf(o, roleOf(o));
@@ -2085,35 +2139,7 @@ function drawBloodCell(ctx: CanvasRenderingContext2D, o: Shape, form: Exclude<Bl
   const nucleus = hsl(265, 45, 34, 0.95);
 
   if (form === "erythrocyte") {
-    // biconcave disc: a light thick rim, a dimple in shadow and a gleam on the rim
-    disc(0, 0, r * 1.25, hsl(356, 80, 62, 0.98));
-    ctx.stroke();
-    disc(0, r * 0.06, r * 0.72, hsl(352, 66, 40, 0.95));
-    disc(0, r * 0.18, r * 0.5, hsl(354, 68, 48, 0.9));
-    ctx.strokeStyle = "rgba(255, 226, 222, 0.85)";
-    ctx.lineWidth = Math.max(0.5, r * 0.16);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.98, Math.PI * 1.08, Math.PI * 1.5);
-    ctx.stroke();
-    if (stage === null) return;
-    if (stage === 0) {
-      ctx.strokeStyle = hsl(268, 85, 82, 0.95);
-      ctx.lineWidth = Math.max(0.7, r * 0.14);
-      ctx.beginPath();
-      ctx.arc(r * 0.35, -r * 0.2, r * 0.26, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (stage === 1) {
-      disc(r * 0.2, -r * 0.1, r * 0.6, hsl(268, 85, 82, 0.95));
-      disc(r * 0.2, -r * 0.1, r * 0.48, hsl(268, 55, 42, 0.95));
-      disc(r * 0.36, -r * 0.2, r * 0.14, "rgba(20, 8, 30, 0.9)");
-    } else {
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const d = i === 6 ? 0 : r * 0.55;
-        disc(Math.cos(a) * d, Math.sin(a) * d, r * 0.3, hsl(268, 85, 82, 0.96));
-        disc(Math.cos(a) * d, Math.sin(a) * d, r * 0.21, hsl(268, 58, 40, 0.96));
-      }
-    }
+    paintRedCell(ctx, r * DISC, lookOfRed(o.id), 2, stage);
     return;
   }
 
