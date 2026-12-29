@@ -158,7 +158,7 @@ import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { Bubble } from "@/components/easy/bubble";
 import { DropPulse } from "@/components/easy/drop-pulse";
 import { BloodChronicle, BloodHud } from "@/components/blood/blood-hud";
-import { threatRefusal } from "@/ui/blood-threats";
+import { threatRefusal, woundRefusal } from "@/ui/blood-threats";
 import { buildCase, type Duty, dutyCase, readCase, startCase } from "@/ui/duty-case";
 import { EasyAtlas } from "@/components/easy/easy-atlas";
 import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/easy-dock";
@@ -1037,7 +1037,10 @@ function DropletMain() {
       dropTool();
       return;
     }
-    setEasyTool(next);
+    // the transfusion in hand gives the drop its group; the donor starts as the same one, the person may change it
+    const world = worldRef.current;
+    const pick = next.kind === "clinic" && next.id === "transfusion" && !next.donor && world?.blood ? { ...next, donor: world.typeDrop() ?? undefined } : next;
+    setEasyTool(pick);
     setTool("easy");
     applyFollow(false);
     sync();
@@ -1070,11 +1073,11 @@ function DropletMain() {
     }
     const threat = threatOf(held);
     if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) {
-      const why = threat ? threatRefusal(world, threat) : null;
+      const why = threat ? threatRefusal(world, threat) : held.kind === "clinic" && held.id === "wound" && !stroke ? woundRefusal(world, p.x, p.y) : null;
       if (why) setNotice({ text: why, at: now });
       return;
     }
-    if (held.kind === "clinic" && !threat) markActed();
+    if (held.kind === "clinic" && !threat && held.id !== "wound") markActed();
     splashAt(dropFx, splashOf(held), p.x, p.y, now, !stroke);
     living.cue(cueOf(held));
     sync(!stroke);
@@ -2042,7 +2045,7 @@ function DropletMain() {
     hint:
       easyTool || fan === "peek" ? (
         <div className="kaplya-panel pointer-events-auto flex max-w-full items-center gap-1 py-1 pl-4 pr-1 text-sm font-medium text-white" role="status">
-          {easyTool ? <ToolHint tool={easyTool} blood={kind === "blood"} onSide={(alt) => easyTool.kind === "toy" && holdEasy({ ...easyTool, alt })} /> : "Нажмите на любую клетку"}
+          {easyTool ? <ToolHint tool={easyTool} blood={kind === "blood"} onSide={(alt) => easyTool.kind === "toy" && holdEasy({ ...easyTool, alt })} group={worldRef.current?.blood?.groups?.own ?? null} onDonor={(donor) => easyTool.kind === "clinic" && holdEasy({ ...easyTool, donor })} /> : "Нажмите на любую клетку"}
           <Bubble
             size="sm"
             tone="#24515f"

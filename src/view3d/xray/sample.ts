@@ -23,7 +23,7 @@ export function buildSample(shop: Workshop, m: AtlasModel, level: QualityLevel):
   };
   const cell = buildCell(shop, plan);
   // a sample of a parasite stands in its growth stage
-  if (m.parasite) cell.blood?.({ form: "erythrocyte", energy: 40, swelling: 0, stage: 1, stageShare: 0.5, oxygen: 0.7, load: 0, state: null, infected: false, viruses: 0, brood: [], marker: null, shield: 0, stem: false, damage: 0, pH: 7.4, acid: 0, antibodyTotal: 0 });
+  if (m.parasite) cell.blood?.({ form: "erythrocyte", energy: 40, swelling: 0, stage: 1, stageShare: 0.5, oxygen: 0.7, stuck: false, load: 0, state: null, infected: false, viruses: 0, brood: [], marker: null, shield: 0, stem: false, damage: 0, pH: 7.4, acid: 0, antibodyTotal: 0 });
   // half-open, so that the sleeper is seen
   if (cyst) wrapCyst(shop, plan)(1);
   return {};

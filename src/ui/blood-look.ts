@@ -65,6 +65,8 @@ export type BloodLook = {
   stageShare: number;
   /** Oxygen held by an erythrocyte, share of the most it can carry in the model. */
   oxygen: number;
+  /** Stuck in a clump of a wrong blood group (A069). */
+  stuck: boolean;
   /** Foreign cells being digested by a phagocyte. */
   load: number;
   state: LymphState | null;
@@ -116,6 +118,7 @@ export function readBloodLook(world: World, id: number): BloodLook | null {
     stage: parasite ? parasite.stage : null,
     stageShare: parasite ? Math.min(1, parasite.t / STAGE_SECONDS[parasite.stage]) : 0,
     oxygen: most > 0 ? Math.min(1, held / most) : 0,
+    stuck: b.groups?.stuck.has(id) ?? false,
     load: b.load.get(id) ?? 0,
     state: b.adaptive.lymph.get(id)?.state ?? null,
     infected: b.adaptive.infected.has(id),
@@ -191,6 +194,7 @@ export function bloodRows(l: BloodLook, science: boolean): BloodRow[] {
   const rows: BloodRow[] = [{ id: "energy", label: word(["Запас сил", "Энергия"]), value: l.energy > 25 ? word(["есть", "в норме"]) : word(["мало", "низкая"]), bad: l.energy <= 25 }];
   if (l.form === "erythrocyte") {
     rows.push({ id: "oxygen", label: word(["Несёт кислород", "Связанный O₂"]), value: percent(l.oxygen) });
+    if (l.stuck) rows.push({ id: "stuck", label: word(["Слиплась в комок", "Агглютинация"]), value: word(["не носит кислород", "кислород не переносит"]), bad: true });
     if (l.stage !== null) rows.push({ id: "parasite", label: word(["Паразит внутри", "Стадия паразита"]), value: word(STAGE_NAME[l.stage]!), bad: true });
   }
   if (l.form === "macrophage" || l.form === "neutrophil") rows.push({ id: "load", label: word(["Переваривает чужих", "Загрузка фагоцита"]), value: String(Math.round(l.load)) });

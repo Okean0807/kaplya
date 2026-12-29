@@ -9,6 +9,7 @@ import { addBloodCell, CYTOKINE_N, cytokineTotal, isForeign, releaseAcid, releas
 import { STAGE_SECONDS, splitCell, takeNutrients } from "./disease.ts";
 import { killerPh, SHIELD } from "./leukemia.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
+import { groupsOf, receive, tear, type BloodGroup } from "./vessel.ts";
 
 /**
  * The clinic (A058): illnesses and treatments that the person puts into the plasma with a finger. A teaching toy, not
@@ -21,11 +22,13 @@ export const DISEASE_IDS = ["sepsis", "malaria", "spyVirus", "stormVirus", "blas
 export const DRUG_IDS = ["antibiotic", "antiviral", "antiparasite", "antifungal", "chemo", "lytic", "steroid", "cooler"] as const;
 export const BIOTECH_IDS = ["serum", "cart", "phage", "vaccine", "transfusion", "macrophage", "neutrophil", "killer", "platelet"] as const;
 export const PROCEDURE_IDS = ["filter", "ultrasound", "drip"] as const;
+/** Stage B2 (A068): a tear of the vessel wall. Its own list: the numbers of the duty cases follow `DISEASE_IDS`. */
+export const VESSEL_IDS = ["wound"] as const;
 export type DiseaseId = (typeof DISEASE_IDS)[number];
 export type DrugId = (typeof DRUG_IDS)[number];
 export type BiotechId = (typeof BIOTECH_IDS)[number];
 export type ProcedureId = (typeof PROCEDURE_IDS)[number];
-export type ClinicId = DiseaseId | DrugId | BiotechId | ProcedureId;
+export type ClinicId = DiseaseId | DrugId | BiotechId | ProcedureId | (typeof VESSEL_IDS)[number];
 
 /** What stands in the plasma around a touched point for a while. `toxin` comes from the bacteria themselves. */
 export type PatchKind = DrugId | "serum" | "vaccine" | "filter" | "drip" | "toxin";
@@ -253,20 +256,22 @@ function join(c: Clinic, a: Organism, b: Organism, kind: Thread["kind"]) {
   c.threads.push({ a: a.id, b: b.id, rest: a.radius + b.radius + (kind === "hypha" ? 7 : 8), kind });
 }
 
-/** One touch of a tool. False when nothing happened: a point outside, no room, nobody to infect. */
-export function treat(w: World, id: ClinicId, x: number, y: number, stroke = false): boolean {
+/** One touch of a tool. False when nothing happened: a point outside, no room, nobody to infect. `donor`: the group of a transfusion. */
+export function treat(w: World, id: ClinicId, x: number, y: number, stroke = false, donor?: BloodGroup): boolean {
   const b = w.blood;
   if (!b || !Number.isFinite(x) || !Number.isFinite(y) || !w.contains(x, y, 0)) return false;
   bindSimRng(w.rng);
+  // a tear away from the edge leaves the drop as it was, so the sandbox is not opened for it
+  if (id === "wound" && !tear(w, x, y, stroke)) return false;
   const c = (b.clinic ??= newClinic());
-  const done = act(w, b, c, id, x, y, stroke);
+  const done = id === "wound" || act(w, b, c, id, x, y, stroke, donor);
   tally(w, c);
   syncHeld(w);
   w.recount();
   return done;
 }
 
-function act(w: World, b: BloodState, c: Clinic, id: ClinicId, x: number, y: number, stroke: boolean): boolean {
+function act(w: World, b: BloodState, c: Clinic, id: ClinicId, x: number, y: number, stroke: boolean, donor?: BloodGroup): boolean {
   if ((DISEASE_IDS as readonly string[]).includes(id)) return infect(w, b, c, id as DiseaseId, x, y, stroke);
   if ((DRUG_IDS as readonly string[]).includes(id)) {
     if (id === "chemo") b.leukemia.active = true;
@@ -296,8 +301,13 @@ function act(w: World, b: BloodState, c: Clinic, id: ClinicId, x: number, y: num
       for (let i = 0; i < (stroke ? 2 : 9); i++) c.phages.push({ ...around(w, x, y, i, 8), life: 10 });
       if (c.phages.length > MAX_PHAGES) c.phages.splice(0, c.phages.length - MAX_PHAGES);
       return true;
-    case "transfusion":
-      return plant(w, "erythrocyte", x, y, stroke ? 1 : 6, 17).length > 0;
+    case "transfusion": {
+      // the measure of the oxygen reading is taken before the donor cells arrive
+      if (donor) groupsOf(w, b);
+      const given = plant(w, "erythrocyte", x, y, stroke ? 1 : 6, 17);
+      if (donor) receive(w, b, donor, given);
+      return given.length > 0;
+    }
     case "macrophage":
     case "neutrophil":
     case "killer":
@@ -407,13 +417,17 @@ export function inheritResistance(c: Clinic, mother: Organism, child: Organism) 
 /** Cells in a net or on a hypha do not drift: they only tremble. True when the cell is held. */
 export function heldStill(w: World, c: Clinic, o: Organism, dt: number): boolean {
   if (!c.now.tied.has(o.id)) return false;
+  tremble(w, o, dt);
+  return true;
+}
+
+export function tremble(w: World, o: Organism, dt: number) {
   o.vx *= Math.max(0, 1 - dt * 6);
   o.vy *= Math.max(0, 1 - dt * 6);
   o.x += o.vx * dt + simGauss() * 0.35 * Math.sqrt(dt);
   o.y += o.vy * dt + simGauss() * 0.35 * Math.sqrt(dt);
   o.age += dt;
   w.contain(o);
-  return true;
 }
 
 /** Growth of a yeast: it takes food from the plasma and puts out a bud that stays on its hypha. */

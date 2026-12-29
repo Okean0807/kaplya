@@ -3,7 +3,8 @@ import { Bubble } from "@/components/easy/bubble";
 import { Fan } from "@/components/easy/fan";
 import { Icon, type IconId } from "@/components/easy/icons";
 import type { ClinicId } from "@/sim/blood/clinic";
-import { BIOTECH, DISEASES, DRUGS, PROCEDURES } from "@/ui/clinic-tools";
+import { BLOOD_GROUPS, type BloodGroup } from "@/sim/blood/vessel";
+import { BIOTECH, DISEASES, VESSEL, DRUGS, PROCEDURES } from "@/ui/clinic-tools";
 import { FLASKS, RESIDENTS, toolHint, TOYS, type EasyTool, type ElementId, type Weather, threatOf } from "@/ui/easy-tools";
 import { THREAT_TEXT } from "@/ui/blood-threats";
 
@@ -46,7 +47,7 @@ function peekFan({ onNearest, onAtlas, atlasLabel }: Peek, more?: { key: string;
 }
 
 /** What the held tool does. A toy with two sides has a switch here, right under the fan. */
-export function ToolHint({ tool, blood, onSide }: { tool: EasyTool; blood: boolean; onSide: (alt: boolean) => void }) {
+export function ToolHint({ tool, blood, onSide, group, onDonor }: { tool: EasyTool; blood: boolean; onSide: (alt: boolean) => void; /** The group of the drop, when a transfusion is in hand. */ group?: BloodGroup | null; onDonor?: (donor: BloodGroup) => void }) {
   const { name, hint } = toolHint(tool, blood);
   const toy = tool.kind === "toy" ? TOYS.find((t) => t.id === tool.id) : null;
   const threat = threatOf(tool);
@@ -57,6 +58,22 @@ export function ToolHint({ tool, blood, onSide }: { tool: EasyTool; blood: boole
         <span data-threat-text={threat} className="text-xs font-normal leading-snug text-[#cfe9f2]">
           {THREAT_TEXT[threat][0]}
         </span>
+      </span>
+    );
+  if (tool.kind === "clinic" && tool.id === "transfusion")
+    return (
+      <span className="flex min-w-0 flex-col items-center gap-1 py-1">
+        <span data-drop-group={group ?? ""} className="text-xs">
+          <span>Группа крови этой капли</span> <strong className="text-sm">{group ?? "?"}</strong>
+        </span>
+        <span role="group" aria-label="Группа крови донора" className="kaplya-switch flex">
+          {BLOOD_GROUPS.map((g) => (
+            <button key={g} type="button" data-donor={g} aria-pressed={tool.donor === g} onClick={() => onDonor?.(g)} style={{ "--tone": "#c4473c" } as CSSProperties} className="kaplya-switch-item h-10 min-w-12 px-3 text-sm font-semibold">
+              {g}
+            </button>
+          ))}
+        </span>
+        <span className="text-xs font-normal leading-snug text-[#cfe9f2]">{hint}</span>
       </span>
     );
   if (tool.kind !== "toy" || !toy?.sides) return <span className="min-w-0 py-1">{`${name}: ${hint}`}</span>;
@@ -126,7 +143,7 @@ const clinic = (e: { id: ClinicId; name: string; habit: string; icon: IconId; to
 type ShelfId = "diseases" | "drugs" | "biotech" | "procedures";
 const RESIDENT_CARDS: readonly Card[] = RESIDENTS.map((r) => ({ key: r.id, name: r.name, habit: r.habit, icon: r.icon, tone: r.tone, tool: { kind: "resident", id: r.id } }));
 const SHELVES: readonly { id: ShelfId; name: string; icon: IconId; tone: string; cards: readonly Card[] }[] = [
-  { id: "diseases", name: "Угрозы", icon: "virus", tone: "#c4473c", cards: DISEASES.map(clinic) },
+  { id: "diseases", name: "Угрозы", icon: "virus", tone: "#c4473c", cards: [...DISEASES, ...VESSEL].map(clinic) },
   { id: "drugs", name: "Аптечка", icon: "firstAid", tone: "#3f8f5f", cards: DRUGS.map(clinic) },
   { id: "biotech", name: "Биотех", icon: "dna", tone: "#8a5bd0", cards: BIOTECH.map(clinic) },
   { id: "procedures", name: "Процедуры", icon: "stethoscope", tone: "#2b86a8", cards: PROCEDURES.map((e): Card => (e.id === "whirl" || e.id === "laser" ? { ...e, key: e.id, tool: { kind: "toy", id: e.id } } : clinic({ ...e, id: e.id }))) },

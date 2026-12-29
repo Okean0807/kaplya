@@ -1,10 +1,12 @@
 import type { IconId } from "../components/easy/icons.tsx";
 import type { BiotechId, ClinicId, DiseaseId, DrugId, ProcedureId } from "../sim/blood/clinic.ts";
+import type { BloodGroup } from "../sim/blood/vessel.ts";
 import type { Rgb, SplashLook } from "./drop-fx.ts";
 import type { Cue } from "./sound.ts";
 
 /** Shelves of the blood dock in the «Чайник» mode. The model of every tool lives in `sim/blood/clinic.ts`. */
-export type ClinicTool = { kind: "clinic"; id: ClinicId };
+/** `donor`: the group chosen for a transfusion (A069). */
+export type ClinicTool = { kind: "clinic"; id: ClinicId; donor?: BloodGroup };
 /** `habit`: a few words under the name; `hint`: what to do with it, over the dock. */
 type Entry<T extends string> = { id: T; name: string; habit: string; hint: string; icon: IconId; tone: string };
 
@@ -18,6 +20,9 @@ export const DISEASES: readonly Entry<DiseaseId>[] = [
   { id: "clot", name: "Тромб", habit: "Липкая сеть", hint: "поставьте сгусток: он ловит красные клетки", icon: "clot", tone: "#b8404f" },
   { id: "autoimmune", name: "Сбой защиты", habit: "Свои бьют своих", hint: "защитники на время нападут на красные клетки", icon: "angry", tone: "#d1464f" },
 ];
+
+/** Stage B2: on the shelf of the threats, but not one of the illnesses of the duty doctor. */
+export const VESSEL: readonly Entry<"wound">[] = [{ id: "wound", name: "Микро-рана", habit: "Надрыв стенки", hint: "коснитесь самой кромки капли. Тромбоциты стянутся и закроют брешь", icon: "wound", tone: "#d9596b" }];
 
 export const DRUGS: readonly Entry<DrugId>[] = [
   { id: "antibiotic", name: "Антибиотик", habit: "Только от бактерий", hint: "ведите по бактериям. Разом лопнувшая густая куча отравляет кровь", icon: "pill", tone: "#d1566a" },
@@ -35,7 +40,7 @@ export const BIOTECH: readonly Entry<BiotechId>[] = [
   { id: "cart", name: "Спецназ", habit: "Охотится на рак", hint: "высадите бойцов: они сами найдут раковые клетки", icon: "shield", tone: "#2b86a8" },
   { id: "phage", name: "Бактериофаги", habit: "Живые охотники", hint: "выпустите их: они найдут любых бактерий", icon: "phage", tone: "#1f9a8a" },
   { id: "vaccine", name: "Вакцина", habit: "Учит защиту", hint: "нажмите: защитники проснутся и запомнят врага", icon: "vaccine", tone: "#4f9a2f" },
-  { id: "transfusion", name: "Переливание", habit: "Свежие красные клетки", hint: "добавьте красных клеток", icon: "redcell", tone: "#c4473c" },
+  { id: "transfusion", name: "Переливание", habit: "Свежие красные клетки", hint: "выберите группу донора и коснитесь капли. Резус в модели не учитывается", icon: "redcell", tone: "#c4473c" },
   { id: "macrophage", name: "Большой пожиратель", habit: "Глотает чужих", hint: "высадите одного", icon: "macrophage", tone: "#b8743a" },
   { id: "neutrophil", name: "Быстрый пожиратель", habit: "Первым у врага", hint: "высадите одного", icon: "neutrophil", tone: "#3f6fc4" },
   { id: "killer", name: "Защитник-убийца", habit: "Бьёт больные клетки", hint: "высадите одного", icon: "lymph", tone: "#b8404f" },
@@ -52,7 +57,7 @@ export const PROCEDURES: readonly ProcedureEntry[] = [
   { id: "laser", name: "Лазер", habit: "Прижигает точку", hint: "нажмите на клетку, чтобы её прижечь", icon: "laser", tone: "#d9592b" },
 ];
 
-const ALL: readonly Entry<string>[] = [...DISEASES, ...DRUGS, ...BIOTECH, ...PROCEDURES];
+const ALL: readonly Entry<string>[] = [...DISEASES, ...VESSEL, ...DRUGS, ...BIOTECH, ...PROCEDURES];
 export const clinicEntry = (id: ClinicId) => ALL.find((e) => e.id === id)!;
 
 /** Splash under the finger; everything that lasts is drawn from the model by `blood-fx.ts`. */
@@ -65,6 +70,7 @@ export const CLINIC_SPLASH: Record<ClinicId, readonly [SplashLook, Rgb]> = {
   candida: ["seed", [246, 222, 150]],
   clot: ["seed", [255, 150, 160]],
   autoimmune: ["flash", [255, 80, 70]],
+  wound: ["flash", [255, 150, 140]],
   antibiotic: ["cloud", [255, 120, 140]],
   antiviral: ["cloud", [120, 196, 255]],
   antiparasite: ["cloud", [255, 196, 92]],

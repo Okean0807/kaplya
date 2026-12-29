@@ -124,7 +124,8 @@ const defenders = (w: World) => countForm(w, "macrophage") + countForm(w, "helpe
 export type CaseReading = { time: number; red: number; defenders: number; ph: number; left: number };
 export const readCase = (w: World, c: DutyCase): CaseReading => ({
   time: w.time,
-  red: countForm(w, "erythrocyte"),
+  // red cells stuck in a clump of a wrong group carry nothing, so they do not count (A069)
+  red: countForm(w, "erythrocyte") - (w.blood?.groups?.stuck.size ?? 0),
   defenders: defenders(w),
   ph: w.chemicals.pHMean(),
   left: c.threats.reduce((n, id) => n + threatLeft(w, id), 0),

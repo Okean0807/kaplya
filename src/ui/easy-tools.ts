@@ -244,7 +244,7 @@ export function actWithTool(world: World, tool: Exclude<EasyTool, ToyTool>, at: 
     const threat = threatOf(tool);
     // one more portion is refused where the drop can hold no more of it
     if (threat && threatRefusal(world, threat)) return false;
-    return world.treat(tool.id, x, y, stroke);
+    return world.treat(tool.id, x, y, stroke, tool.donor);
   }
   if (world.blood || !world.contains(x, y, 0)) return false;
   if (tool.kind === "feed") {
