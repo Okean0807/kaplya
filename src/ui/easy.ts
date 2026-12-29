@@ -109,6 +109,7 @@ function bloodMood(b: BloodLook): { face: Face; text: string } {
   if (b.raging) return { face: "sick", text: "Сбилась и бьёт своих" };
   if (b.trained) return { face: "happy", text: "Боец: ищет раковые клетки" };
   if (b.form === "platelet") return b.tied ? { face: "calm", text: "Держит липкую сеть" } : { face: "calm", text: "Плывёт и ищет сгусток" };
+  if (b.form === "mast") return b.resting ? { face: "sad", text: "Только что выбросила гистамин" } : { face: "sleepy", text: "Спит, вся в зёрнах" };
   if (b.form === "candida") return { face: "calm", text: "Пускает почки и нити" };
   if (b.tough) return { face: "happy", text: "Не боится антибиотика" };
   if (b.form === "blast") return b.damage > 0.3 ? { face: "sick", text: "Ранена лекарством" } : { face: "calm", text: "Растёт без остановки" };

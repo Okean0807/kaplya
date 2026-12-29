@@ -1073,11 +1073,11 @@ function DropletMain() {
     }
     const threat = threatOf(held);
     if (!actWithTool(world, held, { ...p, zUm: show3dRef.current ? world.geometry.heightUm * 0.8 : undefined }, stroke)) {
-      const why = threat ? threatRefusal(world, threat) : held.kind === "clinic" && held.id === "wound" && !stroke ? woundRefusal(world, p.x, p.y) : null;
+      const why = threat ? threatRefusal(world, threat) : held.kind === "clinic" && held.id === "wound" && !stroke ? woundRefusal(world, p.x, p.y) : held.kind === "clinic" && held.id === "pollen" && !stroke ? "Пыльцы в капле уже достаточно" : null;
       if (why) setNotice({ text: why, at: now });
       return;
     }
-    if (held.kind === "clinic" && !threat && held.id !== "wound") markActed();
+    if (held.kind === "clinic" && !threat && held.id !== "wound" && held.id !== "pollen") markActed();
     splashAt(dropFx, splashOf(held), p.x, p.y, now, !stroke);
     living.cue(cueOf(held));
     sync(!stroke);

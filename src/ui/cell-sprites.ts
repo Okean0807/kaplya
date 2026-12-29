@@ -10,7 +10,7 @@ import { MOVER, paintLive, REST, type LiveKind } from "./live-body.ts";
 
 /** Room of a picture in the radii of the cell: behind it, before it, and to each side. */
 export const ROOM: Record<LiveKind, readonly [number, number, number]> = {
-  amoeba: [1.7, 1.7, 1.6], macrophage: [2.3, 2.3, 2.2], neutrophil: [1.45, 1.45, 1.4], platelet: [2.2, 2.2, 2.1], lymph: [1.3, 1.3, 1.3],
+  amoeba: [1.7, 1.7, 1.6], macrophage: [2.3, 2.3, 2.2], neutrophil: [1.45, 1.45, 1.4], platelet: [2.2, 2.2, 2.1], mast: [1.4, 1.4, 1.35], lymph: [1.3, 1.3, 1.3],
   ciliate: [1.7, 1.7, 1.25], grazer: [1.6, 1.6, 1.2], filterer: [1.6, 1.6, 1.2], whale: [1.85, 1.6, 1.4],
   swimmer: [2.75, 1.35, 1.05], hunter: [3.2, 1.55, 1.1], harpoon: [3.2, 2.6, 1], jelly: [1.95, 1.2, 1.15],
   rod: [2.75, 1.15, 0.85], glider: [2.3, 1.75, 1.8], armadillo: [2.6, 1.5, 1.15], alga: [1.25, 2.2, 1.7], ball: [1.2, 1.2, 1.2], archaeon: [2.3, 1.25, 1.2],
@@ -27,7 +27,7 @@ const MOST_PIXELS = 10e6;
 const NEW_PER_FRAME = 2;
 const FORGET_MS = 1500;
 
-const ROUND = new Set<LiveKind>(["amoeba", "macrophage", "neutrophil", "platelet", "lymph", "ball"]);
+const ROUND = new Set<LiveKind>(["amoeba", "macrophage", "neutrophil", "platelet", "mast", "lymph", "ball"]);
 /** A round body is shown upright: its light always comes from above and there is no head to turn. */
 export const upright = (kind: LiveKind) => ROUND.has(kind);
 /** The others are lit anew for every eighth of a turn; a thin thread has no light side. */

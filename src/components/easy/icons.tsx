@@ -654,6 +654,27 @@ const ART = {
       <circle cx="26" cy="24" r="2.6" fill="#ffb7d5" />
     </>
   ),
+  pollen: (
+    <>
+      <circle cx="16" cy="16" r="7.5" fill="#f2c443" />
+      <path d="M16 3v5M16 24v5M3 16h5M24 16h5M6.8 6.8l3.5 3.5M21.7 21.7l3.5 3.5M25.2 6.8l-3.5 3.5M10.3 21.7l-3.5 3.5" fill="none" stroke="#e08f2a" strokeWidth="2.4" />
+      <circle cx="14" cy="14" r="1.5" fill="#fff4b8" stroke="none" />
+    </>
+  ),
+  antihistamine: (
+    <>
+      <path d="M16 3c5 6 9 10.5 9 15a9 9 0 0 1-18 0c0-4.5 4-9 9-15Z" fill="#9fe3d6" />
+      <path d="M11.5 18.5l3.2 3.2 6-6.5" fill="none" stroke="#12665a" strokeWidth="2.8" />
+    </>
+  ),
+  mast: (
+    <>
+      <circle cx="16" cy="16" r="12.5" fill="#f2a56b" />
+      {[[10, 11], [20, 10], [23, 17], [18, 23], [9, 20], [14, 16]].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2.2" fill="#b0452a" stroke="none" />)}
+      {eye(13.3, 14.5)}
+      {eye(18.7, 14.5)}
+    </>
+  ),
   antibody: (
     <>
       <path d="M16 28V17L7 7M16 17l9-10" fill="none" stroke="#0b2a36" strokeWidth="7" />

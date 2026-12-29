@@ -6,8 +6,8 @@ import { finishGenome, type Genome } from "./shared.ts";
  * Phase 22A: representative cells of the plasma world. These genomes are not in PRESETS: the water drop never meets them.
  * hunt/graze stay 0 on purpose: the generic predation code must not touch blood cells; phagocytosis is the blood module's own step.
  */
-export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell" | "blast" | "candida" | "platelet";
-export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell", "blast", "candida", "platelet"];
+export type BloodForm = "erythrocyte" | "macrophage" | "neutrophil" | "bacterium" | "helper" | "killer" | "bcell" | "blast" | "candida" | "platelet" | "mast";
+export const BLOOD_FORMS: readonly BloodForm[] = ["erythrocyte", "macrophage", "neutrophil", "bacterium", "helper", "killer", "bcell", "blast", "candida", "platelet", "mast"];
 /** Phase 22C: cells of the adaptive answer. */
 export const LYMPH_FORMS = ["helper", "killer", "bcell"] as const;
 export type LymphForm = (typeof LYMPH_FORMS)[number];
@@ -75,6 +75,12 @@ export const BLOOD_SPECIES: Record<BloodForm, { genome: Genome; domain: Domain; 
     genome: finishGenome({ photo: 0, speed: 0.05, sense: 0.1, size: 0.08, armor: 0.05, life: 0.4, mutate: 0, hue: 326 }),
     domain: "eukaryote",
     form: "platelet",
+  },
+  /** Stage B3 (A071): a mast cell, a sentry of the tissue full of granules. It only comes with the pollen of the clinic. */
+  mast: {
+    genome: finishGenome({ photo: 0, speed: 0.03, sense: 0.3, size: 0.68, armor: 0.05, life: 1, mutate: 0, hue: 16 }),
+    domain: "eukaryote",
+    form: "mast",
   },
 };
 
