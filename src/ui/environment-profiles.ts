@@ -286,9 +286,10 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     airflow: 0.15,
     incline: 0.04,
     birthCap: 520,
-    holdVolume: false,
+    // the refill of the sky aims at a much smaller drop: with it 1.2 µL ran off within seconds and the salt stayed
+    holdVolume: true,
     supportsPondSubmode: false,
-    flux: { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 },
+    flux: { gasExchange: true, rainInput: 0, dustInput: 1, nutrientInput: 1, organismInput: 1 },
     populations: [
       { preset: "algae", count: 18 },
       { preset: "spore", count: 6 },
