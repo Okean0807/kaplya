@@ -62,6 +62,15 @@ function glide(p: { x: number; y: number }, now: number): { x: number; y: number
   return g;
 }
 
+/** A number of its own for a swarm, given in the order of first sight and kept by the thing itself. */
+const numbers = new WeakMap<object, number>();
+let numbered = 0;
+function seedOf(thing: object): number {
+  let n = numbers.get(thing);
+  if (n === undefined) numbers.set(thing, (n = ++numbered));
+  return n;
+}
+
 /** Even spread without random numbers. */
 const spread = (i: number, salt: number) => {
   const v = Math.sin(i * 91.7 + salt * 47.3) * 9631.7;
@@ -124,6 +133,7 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
           turn: Math.atan2(q.y - p.y, q.x - p.x),
           rim: null,
           zUm: (a.z + d.z) / 2,
+          seed: t.a * 31 + t.b,
         });
       }
     let tagged = 0;
@@ -171,7 +181,7 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
     const p = glide(f, now);
     for (let i = 0; i < Math.min(4, Math.ceil(f.n)) && young < FX_LIMIT.young; i++, young++) {
       const a = i * 1.7 + time;
-      out.push({ shape: "seedling", x: p.x + Math.cos(a) * 7, y: p.y + Math.sin(a) * 7, size: 10, tone: [206, 140, 255], alpha: 1, turn: a, rim: null, lift: 0.6 });
+      out.push({ shape: "seedling", x: p.x + Math.cos(a) * 7, y: p.y + Math.sin(a) * 7, size: 10, tone: [206, 140, 255], alpha: 1, turn: a, rim: null, lift: 0.6, seed: seedOf(f) * 4 + i });
     }
   }
   escapedSprites(w, out, place, time);

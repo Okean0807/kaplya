@@ -32,6 +32,10 @@ export type Sprite = {
   lift?: number;
   /** Height above the glass when it belongs to a cell, µm. */
   zUm?: number;
+  /** A number that stays with the thing from frame to frame: the flat view takes what differs from one to another from it. */
+  seed?: number;
+  /** A wave of the pulse of the blood: the flat view paints it as the breath of the plasma instead of a ring. */
+  pulse?: true;
   /** A particle of the model: the 3D view puts it where a tap finds it. */
   thing?: true;
 };

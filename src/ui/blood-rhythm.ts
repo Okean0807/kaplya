@@ -27,11 +27,17 @@ export const rhythm = { id: "rest" as RhythmId };
 let phase = 0;
 let seen = -1;
 
+/** What the flat view breathes by: where the round of the rhythm is now, and the colour of the chosen one. */
+export function pulseNow() {
+  const r = RHYTHMS.find((x) => x.id === rhythm.id)!;
+  return { phase, tone: r.tone, strength: r.alpha };
+}
+
 /** `now` stands while the drop stands. `still`: reduced motion, one quiet ring in place of the waves. */
 export function rhythmSprites(w: World, now: number, still: boolean, radius: number, out: Sprite[]) {
   if (!w.blood) return;
   const r = RHYTHMS.find((x) => x.id === rhythm.id)!;
-  const ring = (at: number, alpha: number) => out.push({ shape: "ring", x: CX, y: CY, size: radius * 2.1 * at, tone: r.tone, alpha, turn: 0, rim: null, lift: 0.3 });
+  const ring = (at: number, alpha: number) => out.push({ shape: "ring", x: CX, y: CY, size: radius * 2.1 * at, tone: r.tone, alpha, turn: 0, rim: null, lift: 0.3, pulse: true });
   if (still) {
     ring(0.7, r.alpha * 0.4);
     return;
