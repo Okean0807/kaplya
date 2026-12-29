@@ -2,12 +2,13 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { Bubble } from "@/components/easy/bubble";
 import { Icon } from "@/components/easy/icons";
 import type { World } from "@/sim/world";
-import { badgesOf, type Factor, pulseKey, readFactors } from "@/ui/drop-env";
+import { badgesOf, type Factor, MAX_BADGES, pulseKey, readFactors, waterState } from "@/ui/drop-env";
 import { loadPin, savePin } from "@/ui/pulse-pin";
 
 /** The model is asked this often; React redraws only when the person would see a difference. */
 const EVERY_MS = 400;
 
+const WATER = "#2b7f97";
 const CALM = "#3f9a4a";
 const WARN = "#d58a1f";
 const ALARM = "#cf3f4c";
@@ -55,6 +56,12 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
   }, [open]);
   if (factors.length === 0) return null;
   const badges = badgesOf(factors);
+  // the state of the water is always there and speaks for the salt, so salt has no second badge
+  const water = waterState(factors);
+  const chips = [
+    ...(water ? [{ id: "water", icon: water.icon, text: water.text, tone: water.severity > 0 ? toneOf(water.severity) : WATER }] : []),
+    ...badges.filter((b) => !water || b.id !== "salt").map((b) => ({ id: b.id, icon: b.icon, text: b.badge, tone: toneOf(b.severity) })),
+  ].slice(0, MAX_BADGES);
   const says = badges.length === 0 ? "Среда в норме" : `Среда: ${badges.map((b) => b.badge).join(", ")}`;
   const show = () => {
     onOpen();
@@ -90,10 +97,10 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
         </span>
         {open || pinned ? null : (
           <span className={compact ? "flex max-w-[calc(100vw-1rem)] flex-wrap gap-1 short:contents" : "contents"}>
-            {badges.map((b, i) => (
-              <span key={b.id} data-badge={b.id} className={`kaplya-pop flex h-6 items-center gap-1 rounded-full border border-white/25 pl-0.5 pr-2 text-[0.6875rem] font-semibold text-white ${i > 1 ? "short:hidden" : ""}`} style={{ background: `color-mix(in oklab, ${toneOf(b.severity)} 78%, #03131b)` }}>
+            {chips.map((b, i) => (
+              <span key={b.id} data-badge={b.id} data-water={b.id === "water" ? water!.id : undefined} className={`kaplya-pop flex h-6 items-center gap-1 rounded-full border border-white/25 pl-0.5 pr-2 text-[0.6875rem] font-semibold text-white ${i > 1 ? "short:hidden" : ""}`} style={{ background: `color-mix(in oklab, ${b.tone} 78%, #03131b)` }}>
                 <Icon id={b.icon} className="size-5" />
-                {b.badge}
+                {b.text}
               </span>
             ))}
           </span>

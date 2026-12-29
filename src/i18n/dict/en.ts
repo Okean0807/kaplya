@@ -4206,4 +4206,13 @@ export const EN: Words = {
   "Свернуть карточку": "Fold the card away",
   "Закончить случай": "Finish the case",
   "Потеря метки на поверхности — настоящая часть модели. А пунктир вокруг таких клеток, волны пульса, сети нейтрофилов и гроздья антител — только рисунок: на расчёт они не влияют.": "Losing the surface marker is a real part of the model. The dashed line around such cells, the pulse waves, the neutrophil nets and the antibody clumps are pictures only: they do not change the calculation.",
+  "Погода: мягкая": "Weather: gentle",
+  "Погода: живая": "Weather: lively",
+  "Включить живую погоду": "Switch to lively weather",
+  "Включить мягкую погоду": "Switch to gentle weather",
+  "Без засухи, пыли, мороза и ливней": "No drought, dust, frost or downpours",
+  "Бывают засуха, пыль, мороз и ливни": "Drought, dust, frost and downpours can come",
+  "Вода обычная": "Normal water",
+  "Вода густеет": "Thickening water",
+  "Вода солёная": "Salty water",
 };

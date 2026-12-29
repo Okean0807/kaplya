@@ -2,6 +2,7 @@ import { SIM_QUANTUM } from "../sim/perf/clock.ts";
 import type { PerformanceMode } from "../sim/perf/modes.ts";
 import type { Organism } from "../sim/world.ts";
 import { REAL_PACE } from "../sim/world.ts";
+import { keepSkyGentle, liveSky, type SkyWorld } from "./gentle-sky.ts";
 
 /**
  * Clock of the living drop, one for the flat and the 3D picture. The person asks for a speed; the device gives as much of
@@ -29,7 +30,7 @@ type LiveWorld = {
   beginStep: (dt: number) => void;
   runStep: (more: () => boolean) => boolean;
   finishStep: () => void;
-};
+} & Partial<SkyWorld>;
 
 const POSE = 6;
 
@@ -98,6 +99,7 @@ export class LiveClock {
         const h = Math.min(this.owed, SIM_QUANTUM);
         if (!free || h < (world.performanceMode === "full" ? MIN_STEP : SIM_QUANTUM)) break;
         this.keep(world);
+        if (liveSky.gentle && world.weather !== undefined) keepSkyGentle(world as SkyWorld);
         world.beginStep(h);
         this.owed -= h;
         // time that this device cannot give is dropped here

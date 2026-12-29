@@ -91,7 +91,7 @@ export function ToolHint({ tool, blood, onSide, group, onDonor }: { tool: EasyTo
   );
 }
 
-export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weather, onElement }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; weather: Weather; onElement: (id: ElementId) => void }) {
+export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weather, onElement, gentle, onGentle }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; weather: Weather; onElement: (id: ElementId) => void; /** The sky of this screen: mild, or the one that the model rolls. */ gentle: boolean; onGentle: (on: boolean) => void }) {
   const open = (id: FanId) => () => {
     onClick();
     onFan(fan === id ? null : id);
@@ -109,7 +109,18 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
     { id: "shake", icon: "shake", name: "Встряхнуть", tone: "#6a7f8a" },
   ];
   const fans: Partial<Record<FanId, ReactNode>> = {
-    weather: <Fan key="weather" label="Стихии" items={elements.map((e) => ({ key: e.id, node: <Bubble tone={e.tone} icon={e.icon} label={e.name} caption={e.name} pressed={e.on} onClick={() => onElement(e.id)} /> }))} />,
+    weather: (
+      <Fan
+        key="weather"
+        label="Стихии"
+        most={6}
+        items={[
+          ...elements.map((e) => ({ key: e.id, node: <Bubble tone={e.tone} icon={e.icon} label={e.name} caption={e.name} pressed={e.on} onClick={() => onElement(e.id)} /> })),
+          { key: "sky", node: <Bubble tone={gentle ? "#4f9a2f" : "#8a5bd0"} icon={gentle ? "mildsky" : "weather"} label={gentle ? "Погода: мягкая" : "Погода: живая"} caption={<span className="-mx-2 inline-block whitespace-nowrap">{gentle ? "Погода: мягкая" : "Погода: живая"}</span>} title={gentle ? "Включить живую погоду" : "Включить мягкую погоду"} onClick={() => onGentle(!gentle)} /> },
+        ]}
+        foot={<p data-sky={gentle ? "gentle" : "live"} role="status" className="kaplya-panel m-0 max-w-[calc(100vw-1rem)] px-3 py-1 text-center text-xs font-semibold text-white">{gentle ? "Без засухи, пыли, мороза и ливней" : "Бывают засуха, пыль, мороз и ливни"}</p>}
+      />
+    ),
     flasks: <Fan key="flasks" label="Колбы" items={FLASKS.map((f) => ({ key: f.id, node: <Bubble tone={f.tone} icon={f.icon} label={f.name} caption={f.name} pressed={held({ kind: "flask", id: f.id })} onClick={pick({ kind: "flask", id: f.id })} /> }))} />,
     toys: <Fan key="toys" label="Игрушки" most={6} items={TOYS.map((t) => ({ key: t.id, node: <Bubble tone={t.tone} icon={t.icon} label={t.name} caption={t.name} pressed={held({ kind: "toy", id: t.id })} onClick={pick({ kind: "toy", id: t.id })} /> }))} />,
     residents: <Shelf key="residents" label="Жители" note={null} cards={RESIDENT_CARDS} held={held} onPick={(t) => pick(t)()} />,

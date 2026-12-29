@@ -146,6 +146,17 @@ function bloodFactors(w: World, b: NonNullable<World["blood"]>): Factor[] {
 /** Six scales of the drop, always in the same order. */
 export const readFactors = (w: World): Factor[] => (w.blood ? bloodFactors(w, w.blood) : waterFactors(w));
 
+export type WaterState = { id: "usual" | "thick" | "salty"; text: string; icon: IconId; severity: number };
+/** The water in one word, from the scale of salt; blood has none. «Солёная» begins where the scale turns red. */
+export function waterState(factors: readonly Factor[]): WaterState | null {
+  const salt = factors.find((f) => f.id === "salt");
+  if (!salt) return null;
+  if (salt.side <= 0) return { id: "usual", text: "Вода обычная", icon: "drop", severity: 0 };
+  return salt.severity < 0.6
+    ? { id: "thick", text: "Вода густеет", icon: "salt", severity: salt.severity }
+    : { id: "salty", text: "Вода солёная", icon: "salt", severity: salt.severity };
+}
+
 export const MAX_BADGES = 4;
 /** What hurts faster goes first when two troubles are equally strong. */
 const URGENT: Record<FactorId, number> = { poison: 1, storm: 1, heat: 0.95, oxygen: 0.95, salt: 0.9, redcells: 0.9, ph: 0.85, food: 0.75 };

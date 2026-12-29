@@ -152,6 +152,15 @@ const ART = {
       <path d="m10 25-1 3m6-3-1 3m6-3-1 3" fill="none" stroke="#6fd6f5" strokeWidth="2" />
     </>
   ),
+  mildsky: (
+    <>
+      <circle cx="17" cy="12" r="7" fill="#ffd84a" />
+      <path d="M17 1.8v1.6M26.6 5.4l-1.2 1.1M28.4 13.5h-1.6M7.4 5.4l1.2 1.1" fill="none" stroke="#ffd84a" strokeWidth="2.2" />
+      <path d="M8 27c-5 0-5-7 0-7 1-6 10-6 11 0 7-1 7 7 1 7Z" fill="#eefaff" />
+      <path d="M11 22.6h.1M15.5 22.6h.1" stroke="#0b2a36" strokeWidth="1.9" />
+      <path d="M12 24.4c.8.8 1.8.8 2.6 0" fill="none" stroke="#0b2a36" strokeWidth="1.3" />
+    </>
+  ),
   flasks: (
     <>
       <path d="M12.5 4h7M14 4v8L7 24c-1 2.5 0 4 2.5 4h13c2.5 0 3.5-1.5 2.5-4l-7-12V4" fill="#dff7ff" />

@@ -165,6 +165,7 @@ import { buildCase, type Duty, dutyCase, readCase, startCase } from "@/ui/duty-c
 import { EasyAtlas } from "@/components/easy/easy-atlas";
 import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/easy-dock";
 import { DoingNow, FlowsButton } from "@/components/life-flows";
+import { liveSky, loadGentle, saveGentle } from "@/ui/gentle-sky";
 import { lifeFlows, loadFlows, saveFlows } from "@/ui/life-flows";
 import { EasyCellCard } from "@/components/easy/easy-cell-card";
 import { EasyXrayBar, EasyXrayParts } from "@/components/easy/easy-xray";
@@ -321,6 +322,13 @@ function DropletMain() {
     saveFlows(window.localStorage, mode, lifeFlows.on);
     setFlowsOn(lifeFlows.on);
   };
+  /** «Мягкая погода» of «Чайник»; null until the choice is read, so that a sky chosen to be live is not touched. */
+  const [gentle, setGentle] = useState<boolean | null>(null);
+  useEffect(() => setGentle(loadGentle(window.localStorage)), []);
+  const chooseSky = (on: boolean) => {
+    saveGentle(window.localStorage, on);
+    setGentle(on);
+  };
   const easyToolRef = useRef<EasyTool | null>(null);
   const strokeRef = useRef<Stroke | null>(null);
   const toyHand = useRef(new ToyHand());
@@ -440,6 +448,7 @@ function DropletMain() {
 
   easyRef.current = easy;
   livePace.blood = easy ? EASY_BLOOD_PACE : 1;
+  liveSky.gentle = easy && gentle === true;
   /** «Дежурный врач»: the case on the screen, if any. It runs at the speed of the model, so that there is time to look. */
   const [duty, setDuty] = useState<Duty | null>(null);
   const dutyRef = useRef(duty);
@@ -3078,7 +3087,7 @@ function DropletMain() {
                   noThreats={duty !== null}
                 />
               ) : (
-                <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} />
+                <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} gentle={gentle !== false} onGentle={chooseSky} />
               )
             )
           ) : (
