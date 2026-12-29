@@ -41,6 +41,16 @@ export const SPECK_TEXT: Record<SpeckKind, Pair> = {
   puff: ["Облако, которым клетка защищается или охотится. Со временем оно исчезнет.", "Выпущено клеткой с высоким аллелем яда; распадается со временем."],
 };
 
+/** The short line under the name of a speck: whether it is alive and what it is for. */
+export const SPECK_LIFE: Record<SpeckKind, Pair> = {
+  mineral: ["не живое: соли для зелёных клеток", "неживая неорганическая частица"],
+  plankton: ["еда: растёт на свету", "пищевая частица, растёт на свету"],
+  nectar: ["не живой: сладкая еда", "органика, не клетка"],
+  detritus: ["не живое: кусочек погибшей клетки", "неживая органика"],
+  toxin: ["не живой: яд в воде", "токсин, не организм"],
+  puff: ["не живой: яд, выпущенный клеткой", "выделенный токсин, не организм"],
+};
+
 export function listSpecks(world: World): Speck[] {
   const of = (kind: SpeckKind, items: readonly (Mote | Toxin)[]) => items.map((item): Speck => ({ kind, item }));
   return [...of("mineral", world.motes), ...of("detritus", world.detritus), ...of("plankton", world.plankton), ...of("nectar", world.nectar), ...of("toxin", world.toxins), ...of("puff", world.puffs)];
@@ -78,11 +88,12 @@ export function hitsAt(world: World, x: number, y: number, px: number, place: (o
 }
 
 /** `hue` is the colour of the cell in the drop: relatives share a name, the colour and the energy tell them apart. */
-export type TargetText = { name: string; note: string; warn: boolean; hue?: number };
+/** `life`: a short status for a thing whose note is a whole sentence. */
+export type TargetText = { name: string; note: string; warn: boolean; hue?: number; life?: string };
 
 export function targetText(world: World, t: Target, science: boolean): TargetText {
   const i = science ? 1 : 0;
-  if (t.type === "speck") return { name: SPECK_NAME[t.speck.kind][i], note: SPECK_TEXT[t.speck.kind][i], warn: false };
+  if (t.type === "speck") return { name: SPECK_NAME[t.speck.kind][i], note: SPECK_TEXT[t.speck.kind][i], life: SPECK_LIFE[t.speck.kind][i], warn: false };
   if (t.type === "thing") return { name: THING_NAME[lookOf(t.thing)][i], note: THING_LIFE[lookOf(t.thing)][i], warn: false };
   const d = readCellDetails(world, t.id);
   if (!d) return { name: "Клетка погибла", note: "", warn: true };

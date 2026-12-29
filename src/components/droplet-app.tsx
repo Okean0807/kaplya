@@ -90,6 +90,7 @@ import { XrayThingPanel } from "@/components/hud/xray-thing-panel";
 import { useXrayList } from "@/components/use-xray-list";
 import { useXrayThing } from "@/components/use-xray-thing";
 import { useObjectPick } from "@/components/use-object-pick";
+import { CellArt } from "@/components/hud/inspect-card";
 import { ObjectCard, ObjectPicker } from "@/components/hud/object-picker";
 import { hitsAt, type Hit } from "@/ui/hit-list";
 import { cellOfLines, rankCell, rankThing, stepCell, stepThing, xrayTap, type Thing } from "@/ui/xray-target";
@@ -2955,6 +2956,7 @@ function DropletMain() {
             <div className="flex min-h-0 sm:absolute sm:bottom-24 sm:right-3 sm:w-80">
               <EasyCellCard
                 key={cellDetails.id}
+                art={<CellArt world={worldRef.current} id={cellDetails.id} />}
                 name={kind === "blood" ? (bloodLineageName(worldRef.current, cellDetails.lineageId, false) ?? cellDetails.name) : cellDetails.name}
                 cell={easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id), worldRef.current)}
                 dials={worldRef.current.cellDials(cellDetails.id)}
@@ -2989,6 +2991,7 @@ function DropletMain() {
             <div className={`${xrayOn ? "max-lg:hidden " : ""}pointer-events-auto flex min-h-0 flex-col sm:absolute sm:bottom-[5.5rem] sm:right-3 sm:w-[22rem] ${activeDrawer != null ? "max-lg:hidden" : ""}`}>
               <CellCard
                 key={cellDetails.id}
+                art={worldRef.current ? <CellArt world={worldRef.current} id={cellDetails.id} /> : undefined}
                 details={cellDetails}
                 doing={<DoingNow getWorld={getWorld} id={cellDetails.id} />}
                 microscopeOn={microscopeOn}

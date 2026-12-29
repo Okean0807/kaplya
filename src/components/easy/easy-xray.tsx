@@ -68,7 +68,7 @@ export function EasyXrayParts({
     <section aria-label="Части клетки" className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col gap-2">
       {part && what ? (
         <div className="kaplya-panel kaplya-pop mx-auto w-full max-w-md px-4 py-2.5 text-center">
-          <h3 className="font-display text-lg leading-tight text-white">{cut?.title ?? partName(part, false, form)}</h3>
+          <h3 className="font-sans text-base font-semibold leading-tight text-white">{cut?.title ?? partName(part, false, form)}</h3>
           <p className="mt-0.5 text-sm leading-snug text-mist">{what}</p>
           {more && open ? <p className="mt-1 text-xs leading-snug text-muted">{more}</p> : null}
           <p role="status" className={cut?.note ? `mt-1.5 rounded-xl px-3 py-1.5 text-sm font-semibold leading-snug ${cut.can === "mend" ? "bg-coral/20 text-[#ffd3c9]" : "bg-biolume/15 text-biolume"}` : "sr-only"}>

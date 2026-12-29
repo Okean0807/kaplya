@@ -1,6 +1,7 @@
 import { num } from "@/ui/num";
 import { type ReactNode, useState } from "react";
-import { ChevronDown, ChevronUp, LocateFixed, Utensils, X } from "lucide-react";
+import { ChevronDown, ChevronUp, LocateFixed, Utensils } from "lucide-react";
+import { GLASS, InspectHead } from "@/components/hud/inspect-card";
 import { CellInspector, type CellActions } from "@/components/microscope/cell-inspector";
 import { useScience } from "@/components/science-context";
 import { BLOOD_NAME } from "@/ui/blood-look";
@@ -12,6 +13,7 @@ const STATUS_COLOR: Record<StatusTone, string> = { ok: "text-biolume", warn: "te
 
 /** Two levels: a low plate by default, all data and rare actions behind «Подробнее». Mount it with `key={details.id}`. */
 export function CellCard({
+  art,
   details,
   follow,
   onToggleFollow,
@@ -20,6 +22,8 @@ export function CellCard({
   doing,
   ...actions
 }: {
+  /** The portrait of the cell; without it a dot of its colour stands there. */
+  art?: ReactNode;
   details: CellDetails;
   follow: boolean;
   onToggleFollow: () => void;
@@ -38,30 +42,24 @@ export function CellCard({
     <section
       data-cell-card
       aria-label={`Клетка ${details.name}`}
-      className="flex max-h-full flex-col overflow-hidden rounded-2xl border border-line bg-ink-2/95 text-mist sm:max-h-[calc(100dvh-10.5rem)]"
+      data-inspect="cell"
+      className={`${GLASS} flex max-h-full flex-col overflow-hidden sm:max-h-[calc(100dvh-10.5rem)]`}
     >
-      <div className="flex shrink-0 flex-col gap-1.5 p-2 pl-3">
-        <div className="flex items-center gap-2">
-          <span className="size-3 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: `hsl(${details.hue} 70% 58%)` }} />
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate font-display text-base leading-tight">{details.name}</h2>
-            <p className="text-xs leading-snug text-muted">
-              <span role="status" className={STATUS_COLOR[status.tone]}>
-                {status.text}
-              </span>
-              {" · "}
-              {blood ?? roleName(details.role, science)}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Закрыть карточку клетки"
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl text-muted hover:text-mist"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+      <div className="flex shrink-0 flex-col gap-1.5 p-2.5">
+        <InspectHead
+          art={art ?? <span aria-hidden="true" className="size-3 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: `hsl(${details.hue} 70% 58%)` }} />}
+          title={details.name}
+          closeLabel="Закрыть карточку клетки"
+          onClose={onClose}
+        >
+          <p className="mt-0.5 text-xs leading-snug text-muted">
+            <span role="status" className={STATUS_COLOR[status.tone]}>
+              {status.text}
+            </span>
+            {" · "}
+            {blood ?? roleName(details.role, science)}
+          </p>
+        </InspectHead>
 
         {doing}
         <div className={`grid grid-cols-2 gap-3 pr-1 ${open ? "max-sm:hidden" : ""}`}>
@@ -80,13 +78,13 @@ export function CellCard({
             aria-pressed={follow}
             title="Следить за клеткой (F)"
             onClick={onToggleFollow}
-            className={`flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-xs ${follow ? "bg-biolume font-medium text-biolume-ink" : "bg-line/70"}`}
+            className={`flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 px-2 text-xs ${follow ? "bg-biolume font-medium text-biolume-ink" : "bg-white/10"}`}
           >
             <LocateFixed className="size-4" />
             Следить
           </button>
           {blood ? null : (
-            <button type="button" onClick={onFeed} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-line/70 px-2 text-xs">
+            <button type="button" onClick={onFeed} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 text-xs">
               <Utensils className="size-4" />
               Накормить
             </button>
@@ -95,7 +93,7 @@ export function CellCard({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-line/70 px-2 text-xs"
+            className="flex h-10 flex-1 items-center justify-center gap-1 rounded-full border border-white/15 bg-white/10 px-2 text-xs"
           >
             {open ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
             {open ? "Свернуть" : "Подробнее"}

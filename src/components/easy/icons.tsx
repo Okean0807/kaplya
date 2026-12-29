@@ -725,6 +725,38 @@ const ART = {
       <path d="M12 7h8M12 25h8M13 16h6" stroke="#fff" />
     </>
   ),
+  vesicle: (
+    <>
+      <circle cx="16" cy="16" r="12" fill="#bfefff" />
+      <circle cx="16" cy="16" r="8.5" fill="#6fc7e8" stroke="none" />
+      <circle cx="16.5" cy="17" r="4.6" fill="none" stroke="#0b2a36" strokeWidth="4" />
+      <circle cx="16.5" cy="17" r="4.6" fill="none" stroke="#ff9fcb" strokeWidth="2.2" strokeDasharray="5 1.8" />
+      <ellipse cx="11.5" cy="9.5" rx="2.8" ry="1.5" fill="#fff" stroke="none" />
+    </>
+  ),
+  grain: (
+    <>
+      <path d="m9 13 7-9 6 7-3 9-8 1Z" fill="#dff7ff" />
+      <path d="m18 19 6-4 5 7-5 6-6-2Z" fill="#9fd8ef" />
+      <path d="m5 22 5-3 4 5-4 5-5-2Z" fill="#c3ecfa" />
+    </>
+  ),
+  crumb: (
+    <>
+      <path d="M7 14c-1-5 5-7 8-5s6-2 9 2-1 6 1 9-2 7-7 6-6 2-9-1-1-6-2-11Z" fill="#b99a6b" />
+      <circle cx="13" cy="15" r="2" fill="#7c6242" stroke="none" />
+      <circle cx="19.5" cy="20" r="2.6" fill="#8d714c" stroke="none" />
+      <circle cx="5" cy="27" r="2" fill="#b99a6b" />
+      <circle cx="27" cy="7" r="1.8" fill="#b99a6b" />
+    </>
+  ),
+  nectar: (
+    <>
+      <path d="M16 4c5 7 9 11 9 15.5a9 9 0 0 1-18 0C7 15 11 11 16 4Z" fill="#ffd36b" />
+      <path d="M11.5 20c0-3 1.5-5 3-7" fill="none" stroke="#fff6d5" strokeWidth="2.4" />
+      <circle cx="19" cy="22" r="2" fill="#e59a1f" stroke="none" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconId = keyof typeof ART;
