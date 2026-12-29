@@ -231,7 +231,7 @@ export function forage(w: World, dt: number) {
           o.reducedN += Math.max(0, best.n || 0) * keptFrac;
           o.reducedP += Math.max(0, best.p || 0) * keptFrac;
           w.chemicals.bury(meal.waste, Math.max(0, best.n || 0) * (1 - keptFrac), Math.max(0, best.p || 0) * (1 - keptFrac));
-        }
+        } else w.chemicals.bury(0, best.n || 0, best.p || 0); // a spore may hold nitrogen and phosphorus without any carbon
         best.carbon = 0;
         best.n = 0;
         best.p = 0;

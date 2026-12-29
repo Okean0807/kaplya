@@ -4,6 +4,7 @@ import { surfaceHeightUm } from "../physics/droplet.ts";
 import { UM_PER_WORLD } from "../physics/units.ts";
 import { ASSUMPTIONS } from "../validate/registry.ts";
 import { CX, CY, PRESETS, World } from "../world.ts";
+import { forage } from "../world/interactions.ts";
 import { sporeHeight, SPORE_RADIUS_UM, tickSpores } from "../world/particles.ts";
 import { launchSpore } from "../world/reproduction.ts";
 import { cloneGenome, type Organism } from "../world/shared.ts";
@@ -211,6 +212,22 @@ describe("phase 25: saves and books", () => {
     const mine = [...w.spores];
     run(w, 130);
     assert.ok(mine.some((s) => !w.spores.includes(s)), "some germinated");
+    balanced(w);
+  });
+
+  it("an eaten spore that holds no carbon still gives its nitrogen and phosphorus back", () => {
+    const w = stocked();
+    w.sow(PRESETS.scavenger, CX, CY);
+    run(w, 1);
+    const eater = live(w).find((o) => o.scavenge > 0.35)!;
+    const spore = w.spores[0]!;
+    w.chemicals.bury(spore.carbon, 0, 0);
+    Object.assign(spore, { x: eater.x, y: eater.y, age: 40, banked: false, carbon: 0 });
+    assert.ok(spore.n > 1e-6 && spore.p > 1e-7, `${spore.n} ${spore.p}`);
+    balanced(w);
+    for (const o of w.orgs) o.sated = o === eater ? 0 : 9;
+    forage(w, DT);
+    assert.ok(!w.spores.includes(spore), "eaten");
     balanced(w);
   });
 
