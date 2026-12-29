@@ -175,11 +175,15 @@ export function buildEventFeed(
   }));
 }
 
+/** What genesis() writes about a new pond drop. Plasma is born through the same genesis, so its journal leaves these out. */
+export const POND_BIRTH_LINES: ReadonlySet<string> = new Set(["Капля зародилась. В воде планктон, нектар и споры", "Снаружи: весна, ясно"]);
+
 export function readWorldEventFeed(
-  world: Pick<World, "events" | "journal">,
+  world: Pick<World, "events" | "journal"> & { blood?: World["blood"] },
   opts?: { mode?: EventFeedMode; category?: EventCategory; limit?: number },
 ): EventFeedItem[] {
-  return buildEventFeed(world.events, world.journal, opts);
+  const events = world.blood ? world.events.filter((e) => !POND_BIRTH_LINES.has(e.text)) : world.events;
+  return buildEventFeed(events, world.journal, opts);
 }
 
 export function eventFeedEqual(

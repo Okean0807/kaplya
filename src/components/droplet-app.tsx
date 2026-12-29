@@ -2907,8 +2907,10 @@ function DropletMain() {
                   sync();
                 }}
                 onResetWorld={() => {
+                  // the new drop is a sandbox pond again: a lab run has nothing left to own
+                  leaveLab();
+                  stashRef.current = null;
                   worldRef.current?.reset();
-                  handleStopScenario();
                   setActiveProfileId(null);
                   sync();
                 }}
