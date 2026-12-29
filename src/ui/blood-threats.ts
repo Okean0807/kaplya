@@ -4,6 +4,7 @@
  */
 import { countForm } from "../sim/blood/blood.ts";
 import { DISEASE_IDS, type DiseaseId } from "../sim/blood/clinic.ts";
+import { TEAR } from "../sim/blood/vessel.ts";
 import { countBlasts } from "../sim/blood/leukemia.ts";
 import type { World } from "../sim/world.ts";
 import { CX, CY } from "../sim/world/shared.ts";
@@ -60,6 +61,14 @@ export function threatRefusal(w: World, id: DiseaseId): string | null {
     default:
       return (b.clinic?.rage ?? 0) >= THREAT_LIMIT.rage ? "Сбой защиты уже в самом разгаре" : null;
   }
+}
+
+/** Why a touch made no tear (A068); null when it can be made. */
+export function woundRefusal(w: World, x: number, y: number): string | null {
+  const b = w.blood;
+  if (!b || !w.contains(x, y, 0)) return null;
+  if (Math.hypot(x - CX, y - CY) < w.membraneRadius(Math.atan2(y - CY, x - CX)) * TEAR.from) return "Надрыв ставят у самой кромки капли";
+  return "Здесь надрыв уже есть или их уже слишком много";
 }
 
 /** Sowing from a button of «Наука»: each threat has its own place around the middle of the drop. */

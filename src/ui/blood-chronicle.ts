@@ -5,6 +5,7 @@
 import { antibodyTotal } from "../sim/blood/adaptive.ts";
 import { BLOOD_LIFESPAN, cytokineTotal } from "../sim/blood/blood.ts";
 import { SHOCK } from "../sim/blood/clinic.ts";
+import { openWounds } from "../sim/blood/vessel.ts";
 import { STORM_THRESHOLD } from "../sim/blood/profile.ts";
 import type { World } from "../sim/world.ts";
 
@@ -44,6 +45,10 @@ export type Watch = {
   /** The sugar of a drip is in the blood (A067); `fed` when there are blasts it drives. */
   sugar: boolean;
   fed: boolean;
+  /** Tears of the vessel wall still open (A068). */
+  wounds: number;
+  /** Red cells stuck in clumps after a wrong group (A069). */
+  clumped: number;
 };
 
 export function readWatch(w: World): Watch {
@@ -60,12 +65,14 @@ export function readWatch(w: World): Watch {
     damped: patches.some((p) => p.kind === "steroid"),
     sugar,
     fed: sugar && b.leukemia.blasts.size > 0,
+    wounds: openWounds(b),
+    clumped: b.groups?.stuck.size ?? 0,
   };
 }
 
-export type EventId = "lysis" | "shock" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever" | "damped" | "fed" | "sugar";
+export type EventId = "lysis" | "shock" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever" | "damped" | "fed" | "sugar" | "wound" | "sealed" | "clumps";
 /** The most urgent first. */
-const ORDER: readonly EventId[] = ["lysis", "shock", "storm", "escape", "fed", "acid", "fever", "oxygen", "damped", "sugar", "antibody"];
+const ORDER: readonly EventId[] = ["lysis", "shock", "clumps", "wound", "storm", "escape", "fed", "acid", "fever", "oxygen", "damped", "sugar", "sealed", "antibody"];
 
 /** `open` is said when the diagnosis is known; `hidden` never names an illness or a kind of cell that would give it away. */
 export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
@@ -81,6 +88,9 @@ export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
   // the blind line of the two is the same: it must not tell whether there is anything for the sugar to feed
   fed: { open: "Сахар из капельницы разогнал незрелые клетки", hidden: "В крови прибавилось сахара" },
   sugar: { open: "В крови прибавилось сахара", hidden: "В крови прибавилось сахара" },
+  wound: { open: "Рана в стенке, спешат тромбоциты", hidden: "Стенка сосуда надорвана" },
+  sealed: { open: "Фибрин закрыл брешь", hidden: "Брешь в стенке затянулась" },
+  clumps: { open: "Не та группа, клетки слипаются", hidden: "Красные клетки слипаются в комки" },
 };
 
 /** Lines for the changes between two readings, one at a time. The first reading only sets the start. */
@@ -124,6 +134,9 @@ export class Chronicle {
     if (!was.damped && cur.damped) seen.push("damped");
     if (!was.fed && cur.fed) seen.push("fed");
     else if (!was.sugar && cur.sugar) seen.push("sugar");
+    if (cur.wounds > was.wounds) seen.push("wound");
+    if (was.wounds > 0 && cur.wounds === 0) seen.push("sealed");
+    if (was.clumped === 0 && cur.clumped > 0) seen.push("clumps");
     for (const id of seen) if (!this.waiting.includes(id) && now - (this.said.get(id) ?? Number.NEGATIVE_INFINITY) >= L.again) this.waiting.push(id);
     if (now - this.last < L.gap || this.waiting.length === 0) return null;
     this.waiting.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));

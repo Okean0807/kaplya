@@ -20,7 +20,8 @@ import { HAZE_SIDE } from "@/ui/drop-env";
 import { dropFx, type Ambience, type FxShape, type Rgb } from "@/ui/drop-fx";
 import { lightLevelAt } from "@/sim/world/views";
 import { paintFx } from "@/ui/fx-paint";
-import { addFibre, depthAlpha, depthOf01, FIBRE_TONE, fibresOf, focusOf, hash01, isSoftShape, lookOfRed, breathAlpha, paintCurrent, paintRedCell, paintSoft, redCells, SEEDLING_LOOKS, DISC, type SoftShape } from "@/ui/blood-2d";
+import { addFibre, depthAlpha, depthOf01, FIBRE_TONE, fibresOf, focusOf, hash01, isSoftShape, lookOfRed, breathAlpha, paintClumpCoat, paintClumpShade, paintCurrent, paintRedCell, paintTear, paintSoft, redCells, SEEDLING_LOOKS, DISC, type SoftShape } from "@/ui/blood-2d";
+import { PLUG } from "@/sim/blood/vessel";
 import { pulseNow } from "@/ui/blood-rhythm";
 import { BODY_EXTENT, bodyOf, paintBeing } from "@/ui/bodies";
 import { ACT_MS, cellActs } from "@/ui/cell-acts";
@@ -683,6 +684,7 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
   }
   drawRings(ctx, world);
   drawDroplet(ctx, world, visualLod(cellsInView(ctx, world), world.performanceMode) === "density", amb, now);
+  drawTears(ctx, world);
   if (amb) {
     drawRimMood(ctx, world, amb);
     drawFx(ctx, world, amb, now);
@@ -936,6 +938,11 @@ function drawSoft(ctx: CanvasRenderingContext2D, s: ReturnType<typeof dropFx.spr
   ctx.globalAlpha = s.alpha;
   ctx.drawImage(softStamp(shape, s.tone, young ? seed % SEEDLING_LOOKS : 0), -size / 2, -size / 2, size, size);
   ctx.restore();
+}
+
+/** The tears of the vessel wall (A068). */
+function drawTears(ctx: CanvasRenderingContext2D, world: World) {
+  for (const t of world.blood?.wound?.wounds ?? []) paintTear(ctx, CX, CY, (a) => world.membraneRadius(a), t.a, t.seal, Math.min(1, t.healed / PLUG.fade));
 }
 
 /** Splashes, ripples, crystals and the signs over cells. */
@@ -2036,7 +2043,10 @@ function drawCrowd(ctx: CanvasRenderingContext2D, world: World, t: number, now: 
     ctx.globalAlpha *= world.blood ? depthAlpha(depth) : 1;
     if (o.form === "erythrocyte" && !o.dormant) {
       // lit from above whatever way the cell is turned, so it is not turned at all; it breathes as it did
+      const stuck = world.blood?.groups?.stuck.get(o.id) !== undefined;
+      if (stuck) paintClumpCoat(ctx, o.radius);
       redCells.draw(ctx, lookOfRed(o.id), focusOf(depth), stageOf(world, o), o.radius * (1 + Math.sin(t * 3 + o.id) * 0.02), r);
+      if (stuck) paintClumpShade(ctx, o.radius);
       ctx.restore();
       return;
     }

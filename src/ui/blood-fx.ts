@@ -1,5 +1,6 @@
 import type { Organism, World } from "../sim/world.ts";
 import { DRIP_ACTS, PATCH, STEROID_ACTS, type Patch, type PatchKind } from "../sim/blood/clinic.ts";
+import { CLUMP, TEAR, woundPoint } from "../sim/blood/vessel.ts";
 import { antibodyCover } from "./blood-look.ts";
 import type { FxShape, Rgb, Sprite } from "./drop-fx.ts";
 
@@ -33,7 +34,10 @@ const GOLD: Rgb = [255, 214, 90];
 /** So many of each are drawn at most: the picture stays light on a phone. */
 export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24, escaped: 60, coated: 24, nets: 6 } as const;
 /** The most sprites that blood asks for in one frame. */
-export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40 + 60 * 2 + 24 * 3 + 6;
+export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40 + 60 * 2 + 24 * 3 + 6 + TEAR.max + CLUMP.most;
+
+const PLUG_HAZE: Rgb = [255, 150, 170];
+const CLUMP_HAZE: Rgb = [188, 112, 168];
 
 /** Where antibodies turn away more than this share of the entries, the drop shows them on the enemies. */
 export const COATED = 0.35;
@@ -187,9 +191,36 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
       out.push({ shape: "seedling", x: p.x + Math.cos(a) * 7, y: p.y + Math.sin(a) * 7, size: 10, tone: [206, 140, 255], alpha: 1, turn: a, rim: null, lift: 0.6, seed: seedOf(f) * 4 + i });
     }
   }
+  vesselSprites(w, out, place);
   escapedSprites(w, out, place, time);
   coatSprites(w, out, place);
   netSprites(w, out, place);
+}
+
+/** A soft haze over the plug of a tear and one over each clump, the same in both views (A068, A069). */
+function vesselSprites(w: World, out: Sprite[], place: (o: Organism) => { x: number; y: number }) {
+  const b = w.blood!;
+  for (const t of b.wound?.wounds ?? []) {
+    if (t.seal >= 1) continue;
+    const p = woundPoint(w, t.a);
+    out.push({ shape: "cloud", x: p.x, y: p.y, size: 92, tone: PLUG_HAZE, alpha: 0.22 * (1 - 0.5 * t.seal), turn: 0, rim: null, zUm: w.geometry.heightUm / 2 });
+  }
+  const stuck = b.groups?.stuck;
+  if (!stuck || stuck.size === 0) return;
+  const clumps = new Map<number, { x: number; y: number; z: number; n: number }>();
+  for (const o of w.orgs) {
+    const k = o.dead ? 0 : stuck.get(o.id);
+    if (!k) continue;
+    const at = place(o);
+    const c = clumps.get(k) ?? { x: 0, y: 0, z: 0, n: 0 };
+    c.x += at.x;
+    c.y += at.y;
+    c.z += o.z;
+    c.n++;
+    clumps.set(k, c);
+  }
+  for (const c of clumps.values())
+    if (c.n > 1) out.push({ shape: "cloud", x: c.x / c.n, y: c.y / c.n, size: 34 + 10 * c.n, tone: CLUMP_HAZE, alpha: 0.16, turn: 0, rim: null, zUm: c.z / c.n });
 }
 
 /** A blast without its marker (the number of the model): pale, in a broken outline. The hunters hardly see it. */

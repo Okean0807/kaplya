@@ -647,6 +647,13 @@ const ART = {
       <path d="M25 6v11m-3.5-3.5L25 17l3.5-3.5" fill="none" stroke="#bfe6ff" strokeWidth="2.4" />
     </>
   ),
+  wound: (
+    <>
+      <path d="M5 24C3 12 10 4 19 4c4 0 7 1.5 9 4l-5 3 4 3-5 2 4 4c-2 6-6 9-11 9-5 0-9-2-10-5Z" fill="#f0525f" />
+      <path d="M21 13c3 1 5 2 8 4M20 18c3 0 6 1 9 3" fill="none" stroke="#ffe9c2" strokeWidth="2.2" />
+      <circle cx="26" cy="24" r="2.6" fill="#ffb7d5" />
+    </>
+  ),
   antibody: (
     <>
       <path d="M16 28V17L7 7M16 17l9-10" fill="none" stroke="#0b2a36" strokeWidth="7" />

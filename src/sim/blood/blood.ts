@@ -7,7 +7,8 @@ import { kill } from "../world/reproduction.ts";
 import { adaptiveMatter, coating, VIRUS_SIGNAL, newAdaptive, packAdaptive, phagocyteVigor, silenced, virusInSight, tickAdaptive, unpackAdaptive, type Adaptive, type AdaptivePack } from "./adaptive.ts";
 import { newLeukemia, packLeukemia, supplyBrake, tickLeukemia, unpackLeukemia, type Leukemia, type LeukemiaPack } from "./leukemia.ts";
 import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
-import { appetite, beginClinic, clinicVigor, DART, heldStill, packClinic, stepCandida, tickClinic, unpackClinic, type Clinic, type ClinicPack } from "./clinic.ts";
+import { appetite, beginClinic, clinicVigor, DART, heldStill, packClinic, stepCandida, tickClinic, tremble, unpackClinic, type Clinic, type ClinicPack } from "./clinic.ts";
+import { CLUMP, clumpedCell, isStuck, packGroups, packWound, tickVessel, unpackGroups, unpackWound, type GroupPack, type GroupState, type WoundState } from "./vessel.ts";
 import type { World } from "../world.ts";
 import { PLASMA } from "./profile.ts";
 import { lacks, shareLeft, sufferCuts, unarmed } from "../world/surgery.ts";
@@ -60,6 +61,9 @@ export type BloodState = {
   leukemia: Leukemia;
   /** Only after a touch of a tool of the clinic (A058). */
   clinic?: Clinic;
+  /** Stage B2: tears of the vessel wall (A068) and the groups of a transfusion (A069); only after those tools. */
+  wound?: WoundState;
+  groups?: GroupState;
 };
 
 export type BloodPack = {
@@ -72,6 +76,8 @@ export type BloodPack = {
   adaptive?: AdaptivePack;
   leukemia?: LeukemiaPack;
   clinic?: ClinicPack;
+  wound?: WoundState;
+  groups?: GroupPack;
 };
 
 export function newBlood(): BloodState {
@@ -88,7 +94,7 @@ export function newBlood(): BloodState {
 }
 
 export function packBlood(b: BloodState): BloodPack {
-  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}), ...(b.leukemia.active ? { leukemia: packLeukemia(b.leukemia) } : {}), ...(b.clinic ? { clinic: packClinic(b.clinic) } : {}) };
+  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}), ...(b.leukemia.active ? { leukemia: packLeukemia(b.leukemia) } : {}), ...(b.clinic ? { clinic: packClinic(b.clinic) } : {}), ...(b.wound ? { wound: packWound(b.wound) } : {}), ...(b.groups ? { groups: packGroups(b.groups) } : {}) };
 }
 
 export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
@@ -103,6 +109,8 @@ export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
   if (raw.adaptive) b.adaptive = unpackAdaptive(raw.adaptive);
   if (raw.leukemia) b.leukemia = unpackLeukemia(raw.leukemia);
   if (raw.clinic && typeof raw.clinic === "object") b.clinic = unpackClinic(raw.clinic);
+  if (raw.wound && typeof raw.wound === "object") b.wound = unpackWound(raw.wound);
+  if (raw.groups && typeof raw.groups === "object") b.groups = unpackGroups(raw.groups);
   return b;
 }
 
@@ -216,7 +224,7 @@ function nearestForeign(w: World, o: Organism, sight: number): Organism | null {
   let best: Organism | null = null;
   let bestD = Infinity;
   for (const n of w.near) {
-    if (!isForeign(n)) continue;
+    if (!isForeign(n) && !clumpedCell(w.blood!, n)) continue;
     const d = Math.hypot(n.x - o.x, n.y - o.y);
     if (d < bestD) {
       bestD = d;
@@ -254,6 +262,8 @@ function swim(w: World, o: Organism, dt: number) {
 
 function move(w: World, o: Organism, b: BloodState, dt: number, vigor: number) {
   if (b.clinic && heldStill(w, b.clinic, o, dt)) return;
+  // a cell of a clump does not drift
+  if (b.groups?.stuck.get(o.id)) return tremble(w, o, dt);
   if (o.form === "bacterium") return swim(w, o, dt * (b.clinic?.tags.has(o.id) ? 0.5 : 1));
   const crawls = o.form === "macrophage" || o.form === "neutrophil" || isLymphForm(o.form);
   let vx = 0;
@@ -324,13 +334,16 @@ function glycolysis(w: World, o: Organism, dt: number) {
   o.energy = Math.min(60, o.energy + (fed * 1.3 * upkeep * (o.lost || o.cuts ? shareLeft(o, "power") : 1) - upkeep) * dt * 3);
 }
 
+/** What a sound red cell takes at this level of free oxygen (A039): the measure of the reading of the transfusion. */
+export const oxygenLoad = (w: World, free: number) => (1.5 * cellMass(w) * free) / (free + O2_HALF);
+
 /** Bound oxygen follows the local free oxygen (A039): loaded where it is high, released where it is low. Mass moves between field and cell. */
 function carryOxygen(w: World, o: Organism, b: BloodState, dt: number) {
   const env = w.chemicals;
   const uv = env.coords(o.x, o.y, o.z, CX, CY, w.geometry.footprintRadiusWorld, w.geometry.heightUm);
   const free = env.oxygen.sample(uv.u, uv.v, uv.w);
   const cell = cellMass(w);
-  const whole = o.lost && lacks(o, "carrier") ? 0 : (1.5 * cell * free * oxygenFactor(b, o.id)) / (free + O2_HALF);
+  const whole = (o.lost && lacks(o, "carrier")) || isStuck(b, o.id) ? 0 : (1.5 * cell * free * oxygenFactor(b, o.id)) / (free + O2_HALF);
   const target = o.cuts ? whole * shareLeft(o, "carrier") : whole;
   const cur = b.bound.get(o.id) ?? 0;
   const delta = (target - cur) * Math.min(1, 0.9 * dt);
@@ -391,11 +404,13 @@ function phagocytose(w: World, o: Organism, b: BloodState, dt: number, vigor: nu
   const rate = ENGULF_RATE_UNPRIMED[kind] + (ENGULF_RATE[kind] - ENGULF_RATE_UNPRIMED[kind]) * vigor;
   const coated = coating(w, b, o);
   for (const n of w.near) {
-    if (!isForeign(n)) continue;
-    seen++;
+    const stuck = clumpedCell(b, n);
+    if (!isForeign(n) && !stuck) continue;
+    // a clumped red cell is no antigen to show: the alarm of a wrong group comes from the clump itself (A070)
+    if (!stuck) seen++;
     if (Math.hypot(n.x - o.x, n.y - o.y) > o.radius + n.radius) continue;
     if (o.lost && unarmed(o)) continue;
-    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * (o.cuts ? shareLeft(o, "feeder") * shareLeft(o, "weapon") : 1) * (b.clinic ? appetite(b.clinic, n) : 1) * dt)) continue;
+    if (load >= ENGULF_LOAD || simRandom() > Math.min(1, rate * coated * (o.cuts ? shareLeft(o, "feeder") * shareLeft(o, "weapon") : 1) * (b.clinic ? appetite(b.clinic, n) : 1) * (stuck ? CLUMP.engulf : 1) * dt)) continue;
     const c = Math.max(0, n.structuralC) + Math.max(0, n.reduced);
     const nn = Math.max(0, n.structuralN) + Math.max(0, n.reducedN);
     const p = Math.max(0, n.structuralP) + Math.max(0, n.reducedP);
@@ -526,6 +541,7 @@ export function* bloodParts(w: World, dt: number): Generator<void, void> {
     b.cyto.diffuse(dt, spacing, undefined, Math.max(1, w.geometry.heightUm / GRID_NZ));
   }
   if (b.clinic) tickClinic(w, b, dt);
+  tickVessel(w, b, dt);
   tickAdaptive(w, b, dt, showing);
   tickLeukemia(w, b, dt);
   stepParasites(w, b, dt);

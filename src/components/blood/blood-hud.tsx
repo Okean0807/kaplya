@@ -3,6 +3,7 @@ import { clinicEntry } from "@/ui/clinic-tools";
 import { Chronicle, EVENT_TEXT, readWatch, type EventId, SIGNAL_NAME, SIGNAL_WORD, type Signal, testStrip } from "@/ui/blood-chronicle";
 import { PICTURE_NOTE, RHYTHMS, rhythm, type RhythmId } from "@/ui/blood-rhythm";
 import { CASE_RULES, CONDITION_TEXT, type Duty, judge, LOSS_TEXT, readCase, RULE_TEXT, VERDICT_TEXT } from "@/ui/duty-case";
+import { workingOxygen } from "@/sim/blood/vessel";
 import type { World } from "@/sim/world";
 
 /** The drop is asked this often by the chronicle, the test strip and the case. */
@@ -34,6 +35,8 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
   const [beat, setBeat] = useState<RhythmId>(rhythm.id);
   const [time, setTime] = useState(0);
   const [paused, setPaused] = useState(false);
+  // per cent of the oxygen the red cells held before a transfusion that knew the groups; null until then
+  const [carried, setCarried] = useState<number | null>(null);
   const seen = useRef("");
   const dutyRef = useRef(duty);
   dutyRef.current = duty;
@@ -48,6 +51,8 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
         setSignals(next);
       }
       setPaused(world.paused);
+      const share = workingOxygen(world);
+      setCarried(share === null ? null : Math.round(share * 100));
       const d = dutyRef.current;
       if (!d) return;
       if (world.blood !== d.drop) {
@@ -91,6 +96,11 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun }: B
           </button>
         ) : null}
       </div>
+      {carried !== null ? (
+        <p data-working-oxygen={carried} className="pointer-events-auto rounded-2xl border border-white/25 bg-ink/85 px-3 py-1.5 text-xs font-semibold leading-tight text-white">
+          <span>Кислород в рабочих красных клетках</span> <span className="tabular-nums">{`${carried}%`}</span>
+        </p>
+      ) : null}
       {open ? (
         <section aria-label="Тест-полоска" className="kaplya-panel pointer-events-auto w-72 max-w-full p-3 text-xs text-mist">
           <ul className="grid gap-1.5">
@@ -242,7 +252,8 @@ export function BloodChronicle({ getWorld, blind, notice }: { getWorld: () => Wo
     return () => window.clearInterval(timer);
   }, [getWorld]);
   useEffect(() => {
-    if (notice) setLine({ event: null, text: notice.text, at: performance.now() });
+    // the chronicle comes back after a shelf closes: an old refusal must not be said again
+    if (notice && performance.now() - notice.at < LINE_MS) setLine({ event: null, text: notice.text, at: performance.now() });
   }, [notice]);
   return (
     <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-2 bottom-1.5 z-10 flex justify-center">

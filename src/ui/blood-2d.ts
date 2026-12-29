@@ -353,3 +353,78 @@ export function paintCurrent(g: Ctx, cx: number, cy: number, radius: number, ton
   }
   g.stroke();
 }
+
+// --- the vessel wall and clumps (stage B2) ----------------------------------
+
+/**
+ * A tear of the vessel wall at angle `a` of the edge: a ragged gap with pale lips, strands of fibrin drawn across it as
+ * it closes (`seal` 0..1). `radiusAt` is the edge of the drop, `fade` 0..1 the going away of a closed tear. No outline,
+ * and nothing moves by itself.
+ */
+export function paintTear(g: Ctx, cx: number, cy: number, radiusAt: (angle: number) => number, a: number, seal: number, fade: number) {
+  const wide = 0.17;
+  const half = wide * (1 - 0.6 * seal);
+  const depth = 52 * (1 - 0.7 * seal);
+  const at = (angle: number, off: number) => [cx + Math.cos(angle) * (radiusAt(angle) + off), cy + Math.sin(angle) * (radiusAt(angle) + off)] as const;
+  const n = 12;
+  /** The ragged bottom of the gap, from one lip to the other. */
+  const bottom = Array.from({ length: n + 1 }, (_, i) => at(a - half + (2 * half * i) / n, 2 - depth * Math.sin((Math.PI * i) / n) * (0.75 + 0.5 * hash01(i, 71))));
+  /** A soft line through the bottom, from the last lip back to the first or the other way round. */
+  const along = (points: readonly (readonly [number, number])[]) => {
+    for (let i = 1; i < points.length - 1; i++) g.quadraticCurveTo(points[i]![0], points[i]![1], (points[i]![0] + points[i + 1]![0]) / 2, (points[i]![1] + points[i + 1]![1]) / 2);
+    const end = points[points.length - 1]!;
+    g.lineTo(end[0], end[1]);
+  };
+  g.save();
+  g.globalAlpha *= 1 - fade;
+  g.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const [x, y] = at(a - half + (2 * half * i) / n, 16);
+    if (i === 0) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  const back = [...bottom].reverse();
+  g.lineTo(back[0]![0], back[0]![1]);
+  along(back);
+  g.closePath();
+  g.fillStyle = "rgba(24, 4, 10, 0.94)";
+  g.fill();
+  // the torn flesh of the wall is lighter than the plasma: two soft strokes along the ragged bottom
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const [style, width] of [["rgba(255, 140, 132, 0.35)", 14], ["rgba(255, 190, 178, 0.85)", 4.5]] as const) {
+    g.strokeStyle = style;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(bottom[0]![0], bottom[0]![1]);
+    along(bottom);
+    g.stroke();
+  }
+  for (const side of [-1, 1]) {
+    const [x, y] = at(a + side * half, 0);
+    soft(g, x, y, 22, "rgba(255, 196, 188, 0.85)", "rgba(255, 196, 188, 0)");
+  }
+  // fibrin spans the gap strand after strand
+  g.strokeStyle = "rgba(255, 232, 196, 0.85)";
+  g.lineWidth = 3;
+  for (let i = 0; i < Math.round(seal * 9); i++) {
+    const [x1, y1] = at(a - wide * (0.45 + 0.5 * hash01(i, 72)), -26 * hash01(i, 73));
+    const [x2, y2] = at(a + wide * (0.45 + 0.5 * hash01(i, 74)), -26 * hash01(i, 75));
+    const [qx, qy] = at(a + wide * (hash01(i, 76) - 0.5), -34 * hash01(i, 77));
+    g.beginPath();
+    g.moveTo(x1, y1);
+    g.quadraticCurveTo(qx, qy, x2, y2);
+    g.stroke();
+  }
+  g.restore();
+}
+
+/** The sticky coat of a clumped red cell: neighbours' coats melt into one soft mass. At the origin, `R` the cell. */
+export function paintClumpCoat(g: Ctx, R: number) {
+  soft(g, 0, 0, R * 2.2, "rgba(196, 128, 176, 0.5)", "rgba(196, 128, 176, 0)");
+}
+
+/** Over a clumped red cell: darker and duller, for it carries no oxygen. At the origin, `R` the cell. */
+export function paintClumpShade(g: Ctx, R: number) {
+  soft(g, 0, 0, R * DISC, "rgba(62, 8, 58, 0.62)", "rgba(62, 8, 58, 0.3)");
+}
