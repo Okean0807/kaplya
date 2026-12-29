@@ -4,7 +4,7 @@ import { Fan } from "@/components/easy/fan";
 import { Icon, type IconId } from "@/components/easy/icons";
 import type { ClinicId } from "@/sim/blood/clinic";
 import { BLOOD_GROUPS, type BloodGroup } from "@/sim/blood/vessel";
-import { BIOTECH, DISEASES, VESSEL, DRUGS, PROCEDURES } from "@/ui/clinic-tools";
+import { ALLERGEN, BIOTECH, DISEASES, VESSEL, DRUGS, PROCEDURES } from "@/ui/clinic-tools";
 import { FLASKS, RESIDENTS, toolHint, TOYS, type EasyTool, type ElementId, type Weather, threatOf } from "@/ui/easy-tools";
 import { THREAT_TEXT } from "@/ui/blood-threats";
 
@@ -143,7 +143,7 @@ const clinic = (e: { id: ClinicId; name: string; habit: string; icon: IconId; to
 type ShelfId = "diseases" | "drugs" | "biotech" | "procedures";
 const RESIDENT_CARDS: readonly Card[] = RESIDENTS.map((r) => ({ key: r.id, name: r.name, habit: r.habit, icon: r.icon, tone: r.tone, tool: { kind: "resident", id: r.id } }));
 const SHELVES: readonly { id: ShelfId; name: string; icon: IconId; tone: string; cards: readonly Card[] }[] = [
-  { id: "diseases", name: "Угрозы", icon: "virus", tone: "#c4473c", cards: [...DISEASES, ...VESSEL].map(clinic) },
+  { id: "diseases", name: "Угрозы", icon: "virus", tone: "#c4473c", cards: [...DISEASES, ...VESSEL, ...ALLERGEN].map(clinic) },
   { id: "drugs", name: "Аптечка", icon: "firstAid", tone: "#3f8f5f", cards: DRUGS.map(clinic) },
   { id: "biotech", name: "Биотех", icon: "dna", tone: "#8a5bd0", cards: BIOTECH.map(clinic) },
   { id: "procedures", name: "Процедуры", icon: "stethoscope", tone: "#2b86a8", cards: PROCEDURES.map((e): Card => (e.id === "whirl" || e.id === "laser" ? { ...e, key: e.id, tool: { kind: "toy", id: e.id } } : clinic({ ...e, id: e.id }))) },

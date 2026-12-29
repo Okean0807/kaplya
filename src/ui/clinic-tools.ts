@@ -1,5 +1,5 @@
 import type { IconId } from "../components/easy/icons.tsx";
-import type { BiotechId, ClinicId, DiseaseId, DrugId, ProcedureId } from "../sim/blood/clinic.ts";
+import type { AllergyId, BiotechId, ClinicId, DiseaseId, DrugId, ProcedureId } from "../sim/blood/clinic.ts";
 import type { BloodGroup } from "../sim/blood/vessel.ts";
 import type { Rgb, SplashLook } from "./drop-fx.ts";
 import type { Cue } from "./sound.ts";
@@ -24,6 +24,9 @@ export const DISEASES: readonly Entry<DiseaseId>[] = [
 /** Stage B2: on the shelf of the threats, but not one of the illnesses of the duty doctor. */
 export const VESSEL: readonly Entry<"wound">[] = [{ id: "wound", name: "Микро-рана", habit: "Надрыв стенки", hint: "коснитесь самой кромки капли. Тромбоциты стянутся и закроют брешь", icon: "wound", tone: "#d9596b" }];
 
+/** Stage B3: pollen, on the shelf of the threats too. It is no illness of the duty doctor. */
+export const ALLERGEN: readonly Entry<AllergyId>[] = [{ id: "pollen", name: "Пыльца", habit: "Будит тучные клетки", hint: "Коснитесь капли. Тучные клетки выбросят гистамин, он зовёт защитников и бьёт по красным клеткам", icon: "pollen", tone: "#d9a22b" }];
+
 export const DRUGS: readonly Entry<DrugId>[] = [
   { id: "antibiotic", name: "Антибиотик", habit: "Только от бактерий", hint: "ведите по бактериям. Разом лопнувшая густая куча отравляет кровь", icon: "pill", tone: "#d1566a" },
   { id: "antiviral", name: "От вирусов", habit: "Тормозит вирус", hint: "ведите по вирусам и больным клеткам", icon: "antiviral", tone: "#3f7fd0" },
@@ -33,6 +36,7 @@ export const DRUGS: readonly Entry<DrugId>[] = [
   { id: "lytic", name: "От тромбов", habit: "Растворяет сеть", hint: "ведите по сгустку", icon: "unclot", tone: "#159a92" },
   { id: "steroid", name: "Успокоитель", habit: "Гасит бурю защиты", hint: "нажмите, и буря со сбоем стихнут, а защита на время ослабнет", icon: "soothed", tone: "#5a6bc4" },
   { id: "cooler", name: "От жара", habit: "Жар и кислота вниз", hint: "нажмите, чтобы сбить жар и убрать кислоту", icon: "cooler", tone: "#3d8fd6" },
+  { id: "antihistamine", name: "Антигистаминное", habit: "Гасит гистамин", hint: "Нажмите на каплю. Гистамин связывается, а защита от инфекций остаётся в силе", icon: "antihistamine", tone: "#2f9a8a" },
 ];
 
 export const BIOTECH: readonly Entry<BiotechId>[] = [
@@ -57,7 +61,7 @@ export const PROCEDURES: readonly ProcedureEntry[] = [
   { id: "laser", name: "Лазер", habit: "Прижигает точку", hint: "нажмите на клетку, чтобы её прижечь", icon: "laser", tone: "#d9592b" },
 ];
 
-const ALL: readonly Entry<string>[] = [...DISEASES, ...VESSEL, ...DRUGS, ...BIOTECH, ...PROCEDURES];
+const ALL: readonly Entry<string>[] = [...DISEASES, ...VESSEL, ...ALLERGEN, ...DRUGS, ...BIOTECH, ...PROCEDURES];
 export const clinicEntry = (id: ClinicId) => ALL.find((e) => e.id === id)!;
 
 /** Splash under the finger; everything that lasts is drawn from the model by `blood-fx.ts`. */
@@ -71,6 +75,8 @@ export const CLINIC_SPLASH: Record<ClinicId, readonly [SplashLook, Rgb]> = {
   clot: ["seed", [255, 150, 160]],
   autoimmune: ["flash", [255, 80, 70]],
   wound: ["flash", [255, 150, 140]],
+  pollen: ["seed", [255, 214, 90]],
+  antihistamine: ["mist", [160, 236, 220]],
   antibiotic: ["cloud", [255, 120, 140]],
   antiviral: ["cloud", [120, 196, 255]],
   antiparasite: ["cloud", [255, 196, 92]],

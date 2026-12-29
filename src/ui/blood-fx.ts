@@ -1,6 +1,8 @@
 import type { Organism, World } from "../sim/world.ts";
 import { DRIP_ACTS, PATCH, STEROID_ACTS, type Patch, type PatchKind } from "../sim/blood/clinic.ts";
+import { HIS, histamineTotal } from "../sim/blood/allergy.ts";
 import { CLUMP, TEAR, woundPoint } from "../sim/blood/vessel.ts";
+import { CX, CY } from "../sim/world/shared.ts";
 import { antibodyCover } from "./blood-look.ts";
 import type { FxShape, Rgb, Sprite } from "./drop-fx.ts";
 
@@ -16,6 +18,7 @@ const DRUG_TONE: Record<PatchKind, Rgb> = {
   chemo: [196, 130, 255],
   lytic: [120, 246, 230],
   steroid: [150, 176, 255],
+  antihistamine: [160, 236, 220],
   cooler: [176, 232, 255],
   serum: [255, 236, 150],
   vaccine: [190, 255, 150],
@@ -32,12 +35,14 @@ const RAGE: Rgb = [255, 70, 60];
 const GOLD: Rgb = [255, 214, 90];
 
 /** So many of each are drawn at most: the picture stays light on a phone. */
-export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24, escaped: 60, coated: 24, nets: 6 } as const;
+export const FX_LIMIT = { patches: 14, threads: 100, tagged: 30, viruses: 90, young: 24, escaped: 60, coated: 24, nets: 6, pollen: 60, haze: 14 } as const;
 /** The most sprites that blood asks for in one frame. */
-export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40 + 60 * 2 + 24 * 3 + 6 + TEAR.max + CLUMP.most;
+export const MAX_BLOOD_SPRITES = 14 * 8 + 100 + 30 * 4 + 90 + 24 + 48 + 40 + 60 * 2 + 24 * 3 + 6 + TEAR.max + CLUMP.most + 60 + 14;
 
 const PLUG_HAZE: Rgb = [255, 150, 170];
 const CLUMP_HAZE: Rgb = [188, 112, 168];
+const POLLEN: Rgb = [255, 218, 96];
+const HISTAMINE: Rgb = [255, 176, 84];
 
 /** Where antibodies turn away more than this share of the entries, the drop shows them on the enemies. */
 export const COATED = 0.35;
@@ -192,6 +197,7 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
     }
   }
   vesselSprites(w, out, place);
+  allergySprites(w, now, out);
   escapedSprites(w, out, place, time);
   coatSprites(w, out, place);
   netSprites(w, out, place);
@@ -221,6 +227,29 @@ function vesselSprites(w: World, out: Sprite[], place: (o: Organism) => { x: num
   }
   for (const c of clumps.values())
     if (c.n > 1) out.push({ shape: "cloud", x: c.x / c.n, y: c.y / c.n, size: 34 + 10 * c.n, tone: CLUMP_HAZE, alpha: 0.16, turn: 0, rim: null, zUm: c.z / c.n });
+}
+
+/** Grains of pollen, and a soft haze of histamine over the busiest columns of its field (A071). Reads the model only. */
+function allergySprites(w: World, now: number, out: Sprite[]) {
+  const a = w.blood!.allergy;
+  if (!a) return;
+  for (const g of a.pollen.slice(0, FX_LIMIT.pollen)) {
+    const p = glide(g, now);
+    out.push({ shape: "grain", x: p.x, y: p.y, size: 12, tone: POLLEN, alpha: Math.min(1, g.life / 3), turn: seedOf(g), rim: null, lift: 0.5, thing: true });
+  }
+  if (!a.his || histamineTotal(a) <= 0) return;
+  const { nx, ny } = w.chemicals;
+  const span = w.geometry.footprintRadiusWorld * 2;
+  const nz = a.his.values.length / (nx * ny);
+  const columns: { x: number; y: number; sum: number }[] = [];
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      let sum = 0;
+      for (let k = 0; k < nz; k++) sum += a.his.values[i + nx * (j + ny * k)] ?? 0;
+      if (sum > HIS.ref * 0.4) columns.push({ x: CX + ((i + 0.5) / nx - 0.5) * span, y: CY + ((j + 0.5) / ny - 0.5) * span, sum });
+    }
+  columns.sort((p, q) => q.sum - p.sum);
+  for (const c of columns.slice(0, FX_LIMIT.haze)) out.push({ shape: "cloud", x: c.x, y: c.y, size: span / nx * 3.2, tone: HISTAMINE, alpha: Math.min(0.5, 0.12 + (0.38 * c.sum) / (HIS.ref * 4)), turn: 0, rim: null, zUm: w.geometry.heightUm / 2 });
 }
 
 /** A blast without its marker (the number of the model): pale, in a broken outline. The hunters hardly see it. */

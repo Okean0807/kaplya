@@ -14,6 +14,8 @@ export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & Part
   const v = (key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
   if (d.domain === "archaea") return "archaeon";
   if (d.form === "yeast" || d.form === "candida") return "yeast";
+  // a mast cell has no model of its own: the granular neutrophil stands for it
+  if (d.form === "mast") return "neutrophil";
   if (d.form && isBloodKind(d.form)) return d.form;
   if (d.domain !== "eukaryote") {
     if (d.role === "latch") return "parasite";

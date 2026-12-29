@@ -24,6 +24,7 @@ export const BLOOD_NAME: Record<BloodForm, Pair> = {
   blast: ["Незрелая клетка (бласт)", "Бласт (лейкозная клетка)"],
   candida: ["Грибок крови", "Candida (дрожжи крови)"],
   platelet: ["Клетка-заплатка", "Тромбоцит"],
+  mast: ["Тучная клетка", "Тучная клетка (мастоцит)"],
 };
 
 /** Says openly that the look is conditional. */
@@ -38,6 +39,7 @@ export const BLOOD_NOTE: Record<BloodForm, Pair> = {
   blast: ["Нарисована крупной, с большим ядром. Форма условная", "Образец: бласт с крупным ядром и ядрышком. Форма условная"],
   candida: ["Нарисован крупным шаром с почкой. Форма условная", "Образец: почкующаяся Candida с гифой. Форма условная"],
   platelet: ["Нарисована маленьким осколком с усиками. Форма условная", "Образец: активированный тромбоцит без ядра. Форма условная"],
+  mast: ["Нарисована круглой, с крупными зёрнами. Форма условная", "Образец: тучная клетка с гранулами гистамина. Форма условная"],
 };
 
 export const LYMPH_STATE: Record<LymphState, Pair> = {
@@ -91,6 +93,8 @@ export type BloodLook = {
   tough?: boolean;
   trained?: boolean;
   raging?: boolean;
+  /** Mast cell only (A071): it has just emptied its granules and rests. */
+  resting?: boolean;
 };
 
 const CELLS_OXYGEN = 0.5;
@@ -140,6 +144,7 @@ export function readBloodLook(world: World, id: number): BloodLook | null {
           raging: b.clinic.rage > 0 && (o.form === "macrophage" || o.form === "neutrophil" || o.form === "killer"),
         }
       : {}),
+    ...(o.form === "mast" ? { resting: b.allergy?.rest.has(id) ?? false } : {}),
   };
 }
 
@@ -198,6 +203,7 @@ export function bloodRows(l: BloodLook, science: boolean): BloodRow[] {
     if (l.stage !== null) rows.push({ id: "parasite", label: word(["Паразит внутри", "Стадия паразита"]), value: word(STAGE_NAME[l.stage]!), bad: true });
   }
   if (l.form === "macrophage" || l.form === "neutrophil") rows.push({ id: "load", label: word(["Переваривает чужих", "Загрузка фагоцита"]), value: String(Math.round(l.load)) });
+  if (l.form === "mast") rows.push({ id: "granules", label: word(["Зёрна с гистамином", "Гранулы"]), value: l.resting ? word(["опустели", "дегранулирована"]) : word(["полные", "заполнены"]), bad: !!l.resting });
   if (l.state) rows.push({ id: "state", label: word(["Что делает", "Состояние"]), value: word(LYMPH_STATE[l.state]) });
   if (l.infected) rows.push({ id: "infected", label: word(["Вирус внутри", "Инфекция"]), value: word(["да", "заражена"]), bad: true });
   if (l.form === "blast") {

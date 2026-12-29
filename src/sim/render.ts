@@ -1939,7 +1939,7 @@ const STAMP_LIMIT = 256;
 /** Half width and half height of a body in its radii. A tight picture matters: every empty pixel of it is paid for as well. */
 const EXTENT: Partial<Record<string, readonly [number, number]>> = {
   venom: [1.9, 1.05], filter: [1.36, 0.92], sip: [2, 0.5], hunt: [1.64, 0.6], graze: [1.65, 1.05], scavenge: [1.45, 1.2], latch: [1, 1],
-  erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08], platelet: [1.72, 1.72],
+  erythrocyte: [1.32, 1.32], macrophage: [2.45, 2.45], neutrophil: [1.12, 1.12], blast: [1.52, 1.52], bcell: [1.78, 1.08], platelet: [1.72, 1.72], mast: [1.4, 1.4],
 };
 function extentOf(o: Organism, role: string): readonly [number, number] {
   const body = bodyOf(o);
@@ -2221,6 +2221,27 @@ function drawBloodCell(ctx: CanvasRenderingContext2D, o: Shape, form: Exclude<Bl
     ctx.stroke();
     disc(-r * 0.2, -r * 0.1, r * 0.24, hsl(300, 50, 44, 0.8));
     disc(r * 0.3, r * 0.2, r * 0.18, hsl(300, 50, 44, 0.7));
+    return;
+  }
+
+  if (form === "mast") {
+    // round and crowded with big granules; the skin is a soft line, not a dark outline
+    const body = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 1.25);
+    body.addColorStop(0, hsl(o.hue + 6, 80, 80, 0.97));
+    body.addColorStop(1, hsl(o.hue, 70, 58, 0.97));
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = hsl(o.hue, 80, 86, 0.55);
+    ctx.lineWidth = Math.max(0.6, r * 0.09);
+    ctx.stroke();
+    disc(-r * 0.05, 0.02 * r, r * 0.4, hsl(280, 40, 42, 0.8));
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.399 + o.id;
+      const d = r * (0.3 + 0.62 * ((i * 0.618) % 1));
+      disc(Math.cos(a) * d, Math.sin(a) * d, r * (0.13 + 0.03 * (i % 3)), hsl(o.hue - 10, 62, 38, 0.7));
+    }
     return;
   }
 

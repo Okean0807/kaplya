@@ -47,7 +47,7 @@ describe("the wound tool", () => {
     assert.equal(DISEASES.length, 8);
     assert.deepEqual(VESSEL.map((e) => e.id), ["wound"]);
     assert.equal(threatOf({ kind: "clinic", id: "wound" }), null);
-    assert.match(source("../components/easy/easy-dock.tsx"), /\[\.\.\.DISEASES, \.\.\.VESSEL\]/);
+    assert.match(source("../components/easy/easy-dock.tsx"), /\[\.\.\.DISEASES, \.\.\.VESSEL(, \.\.\.ALLERGEN)?\]/);
     assert.equal(clinicEntry("wound").name, "Микро-рана");
   });
 

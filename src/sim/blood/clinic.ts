@@ -9,6 +9,7 @@ import { addBloodCell, CYTOKINE_N, cytokineTotal, isForeign, releaseAcid, releas
 import { STAGE_SECONDS, splitCell, takeNutrients } from "./disease.ts";
 import { killerPh, SHIELD } from "./leukemia.ts";
 import { STORM_THRESHOLD } from "./profile.ts";
+import { sprinkle, takeHistamine } from "./allergy.ts";
 import { groupsOf, receive, tear, type BloodGroup } from "./vessel.ts";
 
 /**
@@ -19,16 +20,19 @@ import { groupsOf, receive, tear, type BloodGroup } from "./vessel.ts";
  * Matter that comes or goes with a tool is written in the books; drugs carry no C, N or P, like the drug of phase 22D.
  */
 export const DISEASE_IDS = ["sepsis", "malaria", "spyVirus", "stormVirus", "blasts", "candida", "clot", "autoimmune"] as const;
-export const DRUG_IDS = ["antibiotic", "antiviral", "antiparasite", "antifungal", "chemo", "lytic", "steroid", "cooler"] as const;
+export const DRUG_IDS = ["antibiotic", "antiviral", "antiparasite", "antifungal", "chemo", "lytic", "steroid", "cooler", "antihistamine"] as const;
 export const BIOTECH_IDS = ["serum", "cart", "phage", "vaccine", "transfusion", "macrophage", "neutrophil", "killer", "platelet"] as const;
 export const PROCEDURE_IDS = ["filter", "ultrasound", "drip"] as const;
 /** Stage B2 (A068): a tear of the vessel wall. Its own list: the numbers of the duty cases follow `DISEASE_IDS`. */
 export const VESSEL_IDS = ["wound"] as const;
+/** Stage B3 (A071): the pollen that wakes the mast cells. Its own list too: the cases of the duty doctor follow `DISEASE_IDS`. */
+export const ALLERGY_IDS = ["pollen"] as const;
 export type DiseaseId = (typeof DISEASE_IDS)[number];
 export type DrugId = (typeof DRUG_IDS)[number];
 export type BiotechId = (typeof BIOTECH_IDS)[number];
 export type ProcedureId = (typeof PROCEDURE_IDS)[number];
-export type ClinicId = DiseaseId | DrugId | BiotechId | ProcedureId | (typeof VESSEL_IDS)[number];
+export type AllergyId = (typeof ALLERGY_IDS)[number];
+export type ClinicId = DiseaseId | DrugId | BiotechId | ProcedureId | (typeof VESSEL_IDS)[number] | (typeof ALLERGY_IDS)[number];
 
 /** What stands in the plasma around a touched point for a while. `toxin` comes from the bacteria themselves. */
 export type PatchKind = DrugId | "serum" | "vaccine" | "filter" | "drip" | "toxin";
@@ -44,6 +48,8 @@ export const PATCH: Record<PatchKind, { r: number; life: number }> = {
   // calms for STEROID_ACTS, then what is left of the patch only holds the guards down (A065)
   steroid: { r: 100, life: 24 },
   cooler: { r: 100, life: 6 },
+  // binds histamine for its whole life and shuts the cells to it (A072)
+  antihistamine: { r: 100, life: 30 },
   serum: { r: 92, life: 7 },
   vaccine: { r: 110, life: 6 },
   filter: { r: 80, life: 1.2 },
@@ -100,7 +106,7 @@ export type Clinic = {
   fever: number;
   toxinClock: number;
   /** Counted again at the start of every step, so it is not saved. */
-  now: { germs: number; yeasts: number; tied: Map<number, number>; slowed: boolean; damped: boolean; sweet: boolean };
+  now: { germs: number; yeasts: number; tied: Map<number, number>; slowed: boolean; damped: boolean; sweet: boolean; blocked: boolean };
 };
 export type ClinicPack = Pick<Clinic, "patches" | "threads" | "phages" | "rage" | "trained" | "fever" | "toxinClock"> & { sticky: number[]; resistant: number[]; cart: number[]; lysis: [number, number][]; tags: [number, number][] };
 
@@ -124,7 +130,7 @@ const PHAGE_SPEED = 120;
 const KILL_RATE = 34;
 
 export function newClinic(): Clinic {
-  return { patches: [], threads: [], sticky: new Set(), resistant: new Set(), phages: [], lysis: new Map(), tags: new Map(), cart: new Set(), rage: 0, trained: 0, fever: 0, toxinClock: 0, now: { germs: 0, yeasts: 0, tied: new Map(), slowed: false, damped: false, sweet: false } };
+  return { patches: [], threads: [], sticky: new Set(), resistant: new Set(), phages: [], lysis: new Map(), tags: new Map(), cart: new Set(), rage: 0, trained: 0, fever: 0, toxinClock: 0, now: { germs: 0, yeasts: 0, tied: new Map(), slowed: false, damped: false, sweet: false, blocked: false } };
 }
 
 export function packClinic(c: Clinic): ClinicPack {
@@ -272,6 +278,7 @@ export function treat(w: World, id: ClinicId, x: number, y: number, stroke = fal
 }
 
 function act(w: World, b: BloodState, c: Clinic, id: ClinicId, x: number, y: number, stroke: boolean, donor?: BloodGroup): boolean {
+  if (id === "pollen") return sprinkle(w, b, x, y, stroke);
   if ((DISEASE_IDS as readonly string[]).includes(id)) return infect(w, b, c, id as DiseaseId, x, y, stroke);
   if ((DRUG_IDS as readonly string[]).includes(id)) {
     if (id === "chemo") b.leukemia.active = true;
@@ -378,6 +385,8 @@ function tally(w: World, c: Clinic) {
   now.slowed = c.patches.some((p) => p.kind === "antiviral");
   now.damped = c.patches.some((p) => p.kind === "steroid");
   now.sweet = c.patches.some((p) => p.kind === "drip");
+  // the antihistamine shuts the cells to histamine for as long as it stands (A072); a steroid calms them through `damped`
+  now.blocked = c.patches.some((p) => p.kind === "antihistamine");
 }
 
 /** Called once before the cells of a step. */
@@ -608,6 +617,16 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
       touchFields(w, b);
       c.fever = Math.max(0, c.fever - 0.5 * dt);
       return;
+    case "antihistamine": {
+      const al = b.allergy;
+      if (!al?.his) return;
+      columns(w, p.x, p.y, p.r, (i) => takeHistamine(w, al, i, 1 - Math.exp(-2.5 * dt)));
+      for (let i = 0; i < al.his.values.length; i++) takeHistamine(w, al, i, 1 - Math.exp(-0.4 * dt));
+      al.his.touch();
+      w.chemicals.doc.touch();
+      w.chemicals.ammonium.touch();
+      return;
+    }
     case "serum": {
       const a = b.adaptive;
       a.particles = a.particles.filter((v) => !inside(v) || simRandom() > 0.8 * dt);

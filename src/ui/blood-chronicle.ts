@@ -5,6 +5,7 @@
 import { antibodyTotal } from "../sim/blood/adaptive.ts";
 import { BLOOD_LIFESPAN, cytokineTotal } from "../sim/blood/blood.ts";
 import { SHOCK } from "../sim/blood/clinic.ts";
+import { HIS, histamineTotal } from "../sim/blood/allergy.ts";
 import { openWounds } from "../sim/blood/vessel.ts";
 import { STORM_THRESHOLD } from "../sim/blood/profile.ts";
 import type { World } from "../sim/world.ts";
@@ -16,6 +17,8 @@ export const WATCH_LIMIT = {
   oxygen: 0.35,
   oxygenBad: 0.1,
   fever: 0.5,
+  /** So many full doses of histamine in the plasma are a cloud; the reaction is called over when it falls to a fifth of that. */
+  cloud: 2,
   antibodies: 1e-6,
   /** So many red cells lost within this many model seconds are a mass loss. */
   lysis: 4,
@@ -49,6 +52,9 @@ export type Watch = {
   wounds: number;
   /** Red cells stuck in clumps after a wrong group (A069). */
   clumped: number;
+  /** Mast cells that have emptied their granules so far (A071), and the histamine in the plasma in full doses. */
+  bursts: number;
+  histamine: number;
 };
 
 export function readWatch(w: World): Watch {
@@ -67,12 +73,14 @@ export function readWatch(w: World): Watch {
     fed: sugar && b.leukemia.blasts.size > 0,
     wounds: openWounds(b),
     clumped: b.groups?.stuck.size ?? 0,
+    bursts: b.allergy?.books.bursts ?? 0,
+    histamine: histamineTotal(b.allergy) / HIS.ref,
   };
 }
 
-export type EventId = "lysis" | "shock" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever" | "damped" | "fed" | "sugar" | "wound" | "sealed" | "clumps";
+export type EventId = "lysis" | "shock" | "storm" | "antibody" | "escape" | "acid" | "oxygen" | "fever" | "damped" | "fed" | "sugar" | "wound" | "sealed" | "clumps" | "histamine" | "calmed";
 /** The most urgent first. */
-const ORDER: readonly EventId[] = ["lysis", "shock", "clumps", "wound", "storm", "escape", "fed", "acid", "fever", "oxygen", "damped", "sugar", "sealed", "antibody"];
+const ORDER: readonly EventId[] = ["lysis", "shock", "clumps", "wound", "histamine", "storm", "escape", "fed", "acid", "fever", "oxygen", "damped", "sugar", "sealed", "calmed", "antibody"];
 
 /** `open` is said when the diagnosis is known; `hidden` never names an illness or a kind of cell that would give it away. */
 export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
@@ -91,6 +99,8 @@ export const EVENT_TEXT: Record<EventId, { open: string; hidden: string }> = {
   wound: { open: "Рана в стенке, спешат тромбоциты", hidden: "Стенка сосуда надорвана" },
   sealed: { open: "Фибрин закрыл брешь", hidden: "Брешь в стенке затянулась" },
   clumps: { open: "Не та группа, клетки слипаются", hidden: "Красные клетки слипаются в комки" },
+  histamine: { open: "Тучные клетки выбросили гистамин", hidden: "Клетки выбросили свои зёрна" },
+  calmed: { open: "Выброс гистамина стих", hidden: "Выброс стих" },
 };
 
 /** Lines for the changes between two readings, one at a time. The first reading only sets the start. */
@@ -99,6 +109,7 @@ export class Chronicle {
   private lost: { time: number; n: number }[] = [];
   private waiting: EventId[] = [];
   private said = new Map<EventId, number>();
+  private cloudy = false;
   private last = Number.NEGATIVE_INFINITY;
 
   reset() {
@@ -106,6 +117,7 @@ export class Chronicle {
     this.lost = [];
     this.waiting = [];
     this.said.clear();
+    this.cloudy = false;
     this.last = Number.NEGATIVE_INFINITY;
   }
 
@@ -137,6 +149,13 @@ export class Chronicle {
     if (cur.wounds > was.wounds) seen.push("wound");
     if (was.wounds > 0 && cur.wounds === 0) seen.push("sealed");
     if (was.clumped === 0 && cur.clumped > 0) seen.push("clumps");
+    if (cur.bursts > was.bursts) seen.push("histamine");
+    // a cloud is told over only after it was a cloud, and a reading that drops under a fifth of it calls the reaction over
+    if (cur.histamine >= L.cloud) this.cloudy = true;
+    else if (this.cloudy && cur.histamine < L.cloud / 5) {
+      this.cloudy = false;
+      seen.push("calmed");
+    }
     for (const id of seen) if (!this.waiting.includes(id) && now - (this.said.get(id) ?? Number.NEGATIVE_INFINITY) >= L.again) this.waiting.push(id);
     if (now - this.last < L.gap || this.waiting.length === 0) return null;
     this.waiting.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));

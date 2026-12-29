@@ -8,6 +8,7 @@ import { adaptiveMatter, coating, VIRUS_SIGNAL, newAdaptive, packAdaptive, phago
 import { newLeukemia, packLeukemia, supplyBrake, tickLeukemia, unpackLeukemia, type Leukemia, type LeukemiaPack } from "./leukemia.ts";
 import { newDisease, oxygenFactor, packDisease, parasiteMatter, stepBacterium, stepParasites, stormDrain, unpackDisease, type Disease, type DiseasePack } from "./disease.ts";
 import { appetite, beginClinic, clinicVigor, DART, heldStill, packClinic, stepCandida, tickClinic, tremble, unpackClinic, type Clinic, type ClinicPack } from "./clinic.ts";
+import { allergyMatter, packAllergy, tickAllergy, unpackAllergy, type Allergy, type AllergyPack } from "./allergy.ts";
 import { CLUMP, clumpedCell, isStuck, packGroups, packWound, tickVessel, unpackGroups, unpackWound, type GroupPack, type GroupState, type WoundState } from "./vessel.ts";
 import type { World } from "../world.ts";
 import { PLASMA } from "./profile.ts";
@@ -17,12 +18,12 @@ import { lacks, shareLeft, sufferCuts, unarmed } from "../world/surgery.ts";
  * Phase 22A: plasma world. Everything here runs only when `World.blood` exists, so the water drop is untouched.
  * Cells are representative: one model cell stands for `BLOOD_WEIGHT[form]` real ones (A036).
  */
-export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000, helper: 300, killer: 300, bcell: 300, blast: 600, candida: 200, platelet: 5000 };
+export const BLOOD_WEIGHT: Record<BloodForm, number> = { erythrocyte: 20000, macrophage: 200, neutrophil: 500, bacterium: 1000, helper: 300, killer: 300, bcell: 300, blast: 600, candida: 200, platelet: 5000, mast: 100 };
 /** Nitrogen share of the cytokine carbon (protein-like, same ratio as the cell body). */
 export const CYTOKINE_N = 0.16;
 export const CYTOKINE_DECAY = 0.06;
 /** Model seconds of life (A037: time is compressed, each figure is labelled in the mode card). */
-export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900, blast: 1500, candida: 1200, platelet: 600 };
+export const BLOOD_LIFESPAN: Record<BloodForm, number> = { erythrocyte: 900, macrophage: 600, neutrophil: 120, bacterium: 400, helper: 1200, killer: 900, bcell: 900, blast: 1500, candida: 1200, platelet: 600, mast: 1200 };
 /**
  * Phase 22C (A055). T helpers prime the phagocytes. `vigor` 0..1 follows the able helpers (adaptive.ts). At 0 (no helpers: the
  * depleted blood of 22B, or late helperVirus) a phagocyte crawls by the cytokine gradient and meets its prey by chance, exactly as in 22B.
@@ -64,6 +65,8 @@ export type BloodState = {
   /** Stage B2: tears of the vessel wall (A068) and the groups of a transfusion (A069); only after those tools. */
   wound?: WoundState;
   groups?: GroupState;
+  /** Stage B3: pollen, the mast cells that have just burst and the cloud of histamine (A071); only after the pollen of the clinic. */
+  allergy?: Allergy;
 };
 
 export type BloodPack = {
@@ -78,6 +81,7 @@ export type BloodPack = {
   clinic?: ClinicPack;
   wound?: WoundState;
   groups?: GroupPack;
+  allergy?: AllergyPack;
 };
 
 export function newBlood(): BloodState {
@@ -94,7 +98,7 @@ export function newBlood(): BloodState {
 }
 
 export function packBlood(b: BloodState): BloodPack {
-  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}), ...(b.leukemia.active ? { leukemia: packLeukemia(b.leukemia) } : {}), ...(b.clinic ? { clinic: packClinic(b.clinic) } : {}), ...(b.wound ? { wound: packWound(b.wound) } : {}), ...(b.groups ? { groups: packGroups(b.groups) } : {}) };
+  return { cyto: Array.from(b.cyto.values), bound: [...b.bound.entries()], ...(b.load.size > 0 ? { load: [...b.load.entries()] } : {}), supplyClock: b.supplyClock, books: structuredClone(b.books), ...(b.disease.active ? { disease: packDisease(b.disease) } : {}), ...(b.adaptive.active ? { adaptive: packAdaptive(b.adaptive) } : {}), ...(b.leukemia.active ? { leukemia: packLeukemia(b.leukemia) } : {}), ...(b.clinic ? { clinic: packClinic(b.clinic) } : {}), ...(b.wound ? { wound: packWound(b.wound) } : {}), ...(b.groups ? { groups: packGroups(b.groups) } : {}), ...(b.allergy ? { allergy: packAllergy(b.allergy) } : {}) };
 }
 
 export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
@@ -111,6 +115,7 @@ export function unpackBlood(raw: Partial<BloodPack> | undefined): BloodState {
   if (raw.clinic && typeof raw.clinic === "object") b.clinic = unpackClinic(raw.clinic);
   if (raw.wound && typeof raw.wound === "object") b.wound = unpackWound(raw.wound);
   if (raw.groups && typeof raw.groups === "object") b.groups = unpackGroups(raw.groups);
+  if (raw.allergy && typeof raw.allergy === "object") b.allergy = unpackAllergy(raw.allergy);
   return b;
 }
 
@@ -135,8 +140,9 @@ export function syncHeld(w: World) {
   for (const v of b.bound.values()) o += v;
   const par = parasiteMatter(b.disease);
   const ab = adaptiveMatter(b.adaptive);
-  env.heldC = c + par.c + ab.c;
-  env.heldN = c * CYTOKINE_N + par.n + ab.n;
+  const al = allergyMatter(b.allergy);
+  env.heldC = c + par.c + ab.c + al.c;
+  env.heldN = c * CYTOKINE_N + par.n + ab.n + al.n;
   env.heldO = o;
 }
 
@@ -387,7 +393,7 @@ function releaseOxygen(w: World, o: Organism, b: BloodState) {
   env.oxygen.addAt(uv.u, uv.v, uv.w, held / cellMass(w));
 }
 
-const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast", "platelet"]);
+const SELF_FORMS = new Set<string>(["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast", "platelet", "mast"]);
 /** A041: any cell without a blood form is foreign. */
 export function isForeign(o: Organism): boolean {
   return !o.dead && !(o.form && SELF_FORMS.has(o.form));
@@ -542,6 +548,7 @@ export function* bloodParts(w: World, dt: number): Generator<void, void> {
   }
   if (b.clinic) tickClinic(w, b, dt);
   tickVessel(w, b, dt);
+  tickAllergy(w, b, dt);
   tickAdaptive(w, b, dt, showing);
   tickLeukemia(w, b, dt);
   stepParasites(w, b, dt);
