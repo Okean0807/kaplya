@@ -74,7 +74,7 @@ const VERT = /* glsl */ `
 #include <common>
 #include <clipping_planes_pars_vertex>
 uniform float uTime; uniform float uMove; uniform float uSoft; uniform vec3 uLamp;
-attribute vec4 aFx;    // glow, infection, school, direction of the way against the head
+attribute vec4 aFx;    // glow (below zero: a dull, clumped red cell), infection, school, direction of the way against the head
 attribute vec4 aAnim;  // beat, speed 0..1, lunge (below zero: a full belly), waist of a division
 attribute float aSway;
 attribute vec3 aDart;
@@ -230,14 +230,16 @@ void main() {
   vec3 bright = mix(own, vec3(1.0), 0.32);
   float alpha;
   if (red) {
+    // a clumped cell is dull: neither the scarlet ring nor the rim nor the glint
+    float gloss = 1.0 - 0.86 * clamp(-vFx.x, 0.0, 1.0);
     // a full scarlet ring around a darker hollow
     float r = length(vAt.xz);
     float hollow = 1.0 - smoothstep(0.22, 0.72, r);
     // the slope of the hollow lies in the shade on the side of the light and shines on the other
     float side = dot(N.xy, vec2(-0.6, 0.8));
     col *= 1.1 - 0.62 * hollow + 0.75 * side * step(0.12, r);
-    col += vec3(1.0, 0.1, 0.05) * exp(-pow((r - 0.74) / 0.2, 2.0)) * 0.22;
-    col += vec3(1.0, 0.3, 0.2) * rim * 0.6 + vec3(1.0, 0.66, 0.58) * wet * 0.55;
+    col += vec3(1.0, 0.1, 0.05) * exp(-pow((r - 0.74) / 0.2, 2.0)) * 0.22 * gloss;
+    col += (vec3(1.0, 0.3, 0.2) * rim * 0.6 + vec3(1.0, 0.66, 0.58) * wet * 0.55) * gloss;
     alpha = 0.965;
   } else {
     // two walls: a dark seam under the shining rim
@@ -263,7 +265,7 @@ void main() {
     alpha = 0.72 + 0.28 * lit;
   }
 
-  float shine = vFx.x * uGain;
+  float shine = max(vFx.x, 0.0) * uGain;
   col *= 1.0 - 0.52 * uNight;
   col += own * (shine + uNight * 1.15 * (1.0 - uDead)) * (0.22 + 0.7 * rim + 0.6 * heart);
   float flick = 0.55 + 0.45 * sin(uTime * 15.0);

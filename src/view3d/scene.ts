@@ -64,6 +64,7 @@ import { DosePreviewLayer, type DosePreview3D } from "./dose-preview.ts";
 import { dropFx, NO_WEATHER } from "../ui/drop-fx.ts";
 import { showMedium } from "./water.ts";
 import { DropFxLayer } from "./drop-fx-layer.ts";
+import { TearLayer } from "./tear-layer.ts";
 import { UM_PER_WORLD } from "../sim/physics/units.ts";
 import { rayDropHit, SCENE_PER_UM, sceneToWorld, worldToScene } from "./units.ts";
 import { cellHand } from "../ui/cell-hand.ts";
@@ -216,7 +217,8 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
   const tracerState = createTracers();
   const dosePreview = new DosePreviewLayer(droplet);
   const fxLayer = new DropFxLayer();
-  scene.add(droplet.group, organisms.group, glows.mesh, particles.group, slice.mesh, tracerLayer.lines, dosePreview.group, fxLayer.group);
+  const tearLayer = new TearLayer();
+  scene.add(droplet.group, organisms.group, glows.mesh, particles.group, slice.mesh, tracerLayer.lines, dosePreview.group, fxLayer.group, tearLayer.group);
   const settings: Settings = opts.settings ?? loadSettings();
   const persist = opts.persist !== false;
   const remember = () => {
@@ -774,6 +776,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
     glow.visible = bulb.visible = !blood && aside > 0.02;
     fxLayer.group.visible = false;
     if ((amb || world.bubbles || world.blood) && !xrayOn) fxLayer.update(orgFrame, droplet, amb ?? NO_WEATHER, now, rig.camera.position.length() * unitsPerPixelAtOne(), world, amb ? { at: rig.camera.position, unitsAtOne: unitsPerPixelAtOne(), clock: alive * 1000 } : undefined);
+    tearLayer.update(xrayOn ? undefined : world.blood?.wound?.wounds, droplet.cap);
     const wobble = xrayOn ? null : dropFx.wobble(now);
     scene.scale.set(wobble?.sx ?? 1, wobble?.sy ?? 1, wobble?.sx ?? 1);
     const night = Math.round((amb?.night ?? 0) * 6) / 6;
@@ -1092,6 +1095,7 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
       glows.dispose();
       dosePreview.dispose();
       fxLayer.dispose();
+      tearLayer.dispose();
       droplet.dispose();
       slice.dispose();
       tracerLayer.dispose();

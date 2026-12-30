@@ -38,6 +38,8 @@ export type Sprite = {
   pulse?: true;
   /** A particle of the model: the 3D view puts it where a tap finds it. */
   thing?: true;
+  /** Only for the flat view: the 3D view has a body of its own for it. */
+  flat?: true;
 };
 
 export type SplashLook = "cloud" | "fizz" | "flash" | "seed" | "mutate" | "laser" | "burst" | "mist" | "freeze" | "pop" | "sonic";
