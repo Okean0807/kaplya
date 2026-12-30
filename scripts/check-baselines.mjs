@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const EXPECTED = [
-  { file: "src/sim/perf/baselines.ts", name: "SCIENCE_FINGERPRINT", value: "197a2ed2" },
+  { file: "src/sim/perf/baselines.ts", name: "SCIENCE_FINGERPRINT", value: "df69395d" },
   { file: "src/sim/validate/baselines.ts", name: "VERDICT_BASELINE", value: "0694e5b4" },
   { file: "src/sim/blood/baselines.ts", name: "BLOOD_FINGERPRINT", value: "d6520443" },
   { file: "src/sim/blood/baselines.ts", name: "BLOOD_DISEASE_FINGERPRINT", value: "4b40c5f9" },
