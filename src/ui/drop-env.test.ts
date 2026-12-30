@@ -111,7 +111,7 @@ describe("the pulse of the drop", () => {
   });
 
   it("the worst goes first and only four are shown", () => {
-    const f = (id: FactorId, severity: number): Factor => ({ id, name: "", icon: "drop", at: 0, band: [0, 1], side: severity > 0 ? 1 : 0, severity, word: "", badge: id, fix: "" });
+    const f = (id: FactorId, severity: number): Factor => ({ id, name: "", icon: "drop", at: 0, level: 0.5, band: [0, 1], side: severity > 0 ? 1 : 0, severity, word: "", badge: id, fix: "" });
     const list = [f("food", 0.9), f("salt", 0.3), f("ph", 0), f("heat", 0.5), f("poison", 0.9), f("oxygen", 0.4)];
     assert.deepEqual(badgesOf(list).map((b) => b.id), ["poison", "food", "heat", "oxygen"]);
   });

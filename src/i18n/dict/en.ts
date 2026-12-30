@@ -3938,7 +3938,7 @@ export const EN: Words = {
   "Микро-рана": "Micro-wound",
   "Надрыв стенки": "A torn wall",
   "коснитесь самой кромки капли. Тромбоциты стянутся и закроют брешь": "touch the very edge of the drop. Platelets will gather and close the breach",
-  "выберите группу донора и коснитесь капли. Резус в модели не учитывается": "choose the donor group and touch the drop. The Rh factor is not modelled",
+  "Выберите группу донора и коснитесь капли. Резус в модели не учитывается": "Choose the donor group and touch the drop. The Rh factor is not modelled",
   "Надрыв ставят у самой кромки капли": "A tear is made at the very edge of the drop",
   "Здесь надрыв уже есть или их уже слишком много": "There is a tear here already, or there are too many",
   "Группа крови этой капли": "Blood group of this drop",
@@ -4219,4 +4219,9 @@ export const EN: Words = {
   "доля стока = ушедший объём / объём до шага, одна для всех веществ; состав стока равен среднему по капле": "runoff share = volume that left / volume before the step, the same for every substance; the runoff has the mean composition of the drop",
   "Паразит в воде тянет силы хозяина слабее: 0,6 прежнего темпа. Раньше вспышка паразитов могла почти убрать водоросли из капли, и сами паразиты гибли следом. Энергия, углерод, азот и фосфор от хозяина уменьшены вместе, баланс вещества тот же. В крови ничего не меняется. Настоящие паразиты различаются по силе намного больше, здесь она одна.": "A parasite in water draws the strength of its host more slowly: 0.6 of the former rate. Before, an outbreak of parasites could clear almost all algae from the drop, and the parasites then died out too. The energy, carbon, nitrogen and phosphorus taken from the host shrink together, the balance of matter is the same. In blood nothing changes. Real parasites differ in strength far more; here there is one value.",
   "отбор = 0,6 · latch · (0,62 + 0,95 · (1 − броня хозяина)) в секунду, в крови множитель 1; число подобрано по 24 каплям, а не измерено": "draw = 0.6 · latch · (0.62 + 0.95 · (1 − armour of the host)) per second, in blood the factor is 1; the number was tuned on 24 drops, not measured",
+  "без перемен": "no change",
+  "медленно растёт": "rising slowly",
+  "быстро растёт": "rising fast",
+  "медленно падает": "falling slowly",
+  "быстро падает": "falling fast",
 };

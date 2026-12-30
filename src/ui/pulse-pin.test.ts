@@ -87,7 +87,7 @@ describe("the pinned scales", () => {
       assert.equal(html.match(/data-mini=/g)?.length, 6);
       assert.equal(html.match(/<svg/g)?.length, 6);
       assert.equal(html.match(/role="img"/g)?.length, 6);
-      assert.equal(words(html), "");
+      assert.equal(words(html), "·".repeat(6), "only the marks of the arrows");
       assert.ok(!html.includes("backdrop"));
     });
 
@@ -115,7 +115,7 @@ describe("the pinned scales", () => {
     const app = readFileSync(new URL("../components/droplet-app.tsx", import.meta.url), "utf8");
     assert.match(app, /\{easy && !xrayOn && !microscopeOn && hudMenu === null \? \(?\s*<DropPulse/);
     const pulse = readFileSync(new URL("../components/easy/drop-pulse.tsx", import.meta.url), "utf8");
-    assert.ok(pulse.includes("{pinned && !open ? <PulseMini"));
+    assert.ok(pulse.includes("{pinned && !open && !compact ? <PulseMini") && pulse.includes("{pinned && !open && compact ? <PulseMini"));
 
     // the lowest phone, 375 x 667: the header takes 107 px, the strip ends 198 px lower, the dock is 78 px high
     const [STRIP_END, DOCK_TOP] = [107 + 198, 667 - 78];

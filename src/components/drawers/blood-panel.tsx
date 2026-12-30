@@ -1,5 +1,8 @@
 import { X } from "lucide-react";
 import { useState } from "react";
+import { TrendArrow } from "@/components/easy/trend-arrow";
+import type { FactorId } from "@/ui/drop-env";
+import type { Trends } from "@/ui/drop-trend";
 import { useScience } from "@/components/science-context";
 import { DISEASE_IDS } from "@/sim/blood/clinic";
 import type { World } from "@/sim/world";
@@ -19,10 +22,12 @@ import {
 } from "@/ui/blood";
 
 const BUTTON = "min-h-10 rounded-full px-3 text-xs";
+/** Readings that are also scales of «Чайник» and carry the same arrow. */
+const SCALE_OF: Partial<Record<string, FactorId>> = { erythrocyte: "redcells", fever: "heat", alarm: "storm" };
 const LEVELS: readonly Strength[] = [1, 2, 3];
 
 /** The controls of the «Капля крови» mode: what the drop is, what lives in it, how to start it and how to treat it. */
-export function BloodPanel({ world, onScenario, onChanged, blind = false }: { world: World; onScenario: (id: BloodScenarioId) => void; onChanged: () => void; /** A case of the duty doctor keeps its diagnosis: the readings would give it away. */ blind?: boolean }) {
+export function BloodPanel({ world, trends = {}, onScenario, onChanged, blind = false }: { world: World; trends?: Trends; onScenario: (id: BloodScenarioId) => void; onChanged: () => void; /** A case of the duty doctor keeps its diagnosis: the readings would give it away. */ blind?: boolean }) {
   const science = useScience();
   const i = science ? 1 : 0;
   return (
@@ -38,12 +43,19 @@ export function BloodPanel({ world, onScenario, onChanged, blind = false }: { wo
         <p className="text-xs text-muted">Диагноз скрыт: показания откроются после раскрытия.</p>
       ) : (
         <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs tabular-nums sm:grid-cols-3" aria-label="Что сейчас в капле крови">
-          {bloodReadings(world).map((r) => (
-            <div key={r.id} className="flex justify-between gap-2">
-              <dt className="text-muted">{r.label[i]}</dt>
-              <dd className={r.warn ? "text-coral" : "text-mist"}>{r.value}</dd>
-            </div>
-          ))}
+          {bloodReadings(world).map((r) => {
+            const scale = SCALE_OF[r.id];
+            const trend = scale && trends[scale];
+            return (
+              <div key={r.id} className="flex justify-between gap-2">
+                <dt className="text-muted">{r.label[i]}</dt>
+                <dd className={`flex items-center gap-1 ${r.warn ? "text-coral" : "text-mist"}`}>
+                  {trend ? <TrendArrow trend={trend} spoken /> : null}
+                  <span>{r.value}</span>
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       )}
 

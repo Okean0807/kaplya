@@ -3,7 +3,8 @@
 
 @theme {
   --font-sans: "Outfit", system-ui, sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
+  /* headings: the same face, only heavier; one without serifs for all three languages */
+  --font-display: "Outfit", system-ui, sans-serif;
   --color-ink: #07141c;
   --color-ink-2: #102833;
   --color-mist: #d7f4ff;
@@ -363,7 +364,8 @@
   }
   .kaplya-shelf .kaplya-resident {
     min-width: 0;
-    padding-right: 8px;
+    gap: 6px;
+    padding-right: 12px;
     white-space: normal;
   }
   .kaplya-shelf-turn {
@@ -495,5 +497,12 @@ html[data-lang-wait] body {
   }
   .kaplya-parts::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* headings; a weight set beside it wins */
+@layer base {
+  .font-display {
+    font-weight: 600;
   }
 }

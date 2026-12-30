@@ -1,12 +1,12 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import { Icon } from "@/components/easy/icons";
+import { TrendArrow } from "@/components/easy/trend-arrow";
+import { usePulse } from "@/components/easy/use-trends";
 import type { World } from "@/sim/world";
-import { badgesOf, type Factor, MAX_BADGES, pulseKey, readFactors, waterState } from "@/ui/drop-env";
+import { badgesOf, type Factor, MAX_BADGES, waterState } from "@/ui/drop-env";
+import { STILL, type Trend, type Trends, trendWord } from "@/ui/drop-trend";
 import { loadPin, savePin } from "@/ui/pulse-pin";
-
-/** The model is asked this often; React redraws only when the person would see a difference. */
-const EVERY_MS = 400;
 
 const WATER = "#2b7f97";
 const CALM = "#3f9a4a";
@@ -14,32 +14,12 @@ const WARN = "#d58a1f";
 const ALARM = "#cf3f4c";
 const toneOf = (severity: number) => (severity >= 0.6 ? ALARM : severity > 0 ? WARN : CALM);
 
-function usePulse(getWorld: () => World | null): readonly Factor[] {
-  const [factors, setFactors] = useState<readonly Factor[]>([]);
-  const last = useRef("");
-  useEffect(() => {
-    const look = () => {
-      const world = getWorld();
-      if (!world || document.hidden) return;
-      const next = readFactors(world);
-      const key = pulseKey(next);
-      if (key === last.current) return;
-      last.current = key;
-      setFactors(next);
-    };
-    look();
-    const timer = window.setInterval(look, EVERY_MS);
-    return () => window.clearInterval(timer);
-  }, [getWorld]);
-  return factors;
-}
-
 /**
  * The «pulse» of the drop in the «Чайник» mode: a calm green pill while all is well, a badge for each trouble, and
  * a small card with six scales, which can be pinned as a strip of pictures and scales. It hangs at the left edge under the header, away from the counter and the feedback.
  */
 export function DropPulse({ getWorld, busy, onOpen, children, below, compact = false }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode; /** The same place, but it lives on, out of sight, while the card of the pulse is open. */ below?: ReactNode; /** A drop of blood has its own row under the pulse: the badges stand side by side and leave the drop free. */ compact?: boolean }) {
-  const factors = usePulse(getWorld);
+  const { factors, trends } = usePulse(getWorld);
   const [open, setOpen] = useState(false);
   // nothing is drawn before the first look at the drop, so the server and the browser agree
   const [pinned, setPinned] = useState(() => typeof window !== "undefined" && loadPin(window.localStorage));
@@ -74,7 +54,7 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
   };
   return (
     <>
-    {pinned && !open ? <PulseMini factors={factors} onOpen={show} low={compact} /> : null}
+    {pinned && !open && !compact ? <PulseMini factors={factors} trends={trends} onOpen={show} /> : null}
     {/* after the strip, so that the card of the flows opens over it; with the strip below, the two buttons stand side by side */}
     <div className={`pointer-events-none absolute left-2 top-1.5 z-10 flex items-start gap-1.5 short:flex-row sm:left-3 ${pinned && !open && !compact ? "flex-row" : "flex-col"}`}>
       <button
@@ -93,23 +73,26 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
           <span className="kaplya-bubble size-10" style={{ "--tone": toneOf(badges[0]?.severity ?? 0) } as CSSProperties}>
             <DropMark ok={badges.length === 0} />
           </span>
-          {badges.length === 0 && !pinned ? <span className="kaplya-caption max-w-none max-sm:hidden">Среда в норме</span> : null}
+          {badges.length === 0 && !pinned ? <span className={`kaplya-caption max-w-none max-sm:hidden ${compact ? "short:hidden" : ""}`}>Среда в норме</span> : null}
         </span>
         {open || pinned ? null : (
           <span className={compact ? "flex max-w-[calc(100vw-1rem)] flex-wrap gap-1 short:contents" : "contents"}>
             {chips.map((b, i) => (
               <span key={b.id} data-badge={b.id} data-water={b.id === "water" ? water!.id : undefined} className={`kaplya-pop flex h-6 items-center gap-1 rounded-full border border-white/25 pl-0.5 pr-2 text-[0.6875rem] font-semibold text-white ${i > 1 ? "short:hidden" : ""}`} style={{ background: `color-mix(in oklab, ${b.tone} 78%, #03131b)` }}>
                 <Icon id={b.icon} className="size-5" />
-                {b.text}
+                <span className={compact ? "short:hidden" : ""}>{b.text}</span>
               </span>
             ))}
           </span>
         )}
       </button>
       {open ? null : children}
-      {below ? <div className={open ? "hidden" : "contents"}>{below}</div> : null}
+      {/* on a low screen the pinned strip hangs under the pulse, so the row of the blood stands to the right of both */}
+      {below ? <div className={open ? "hidden" : pinned && compact ? "short:pl-9 short:**:data-narrow:max-w-44 short:**:data-rhythm-name:hidden" : "contents"}>{below}</div> : null}
+      {/* a drop of blood: under its row, however many lines that has */}
+      {pinned && !open && compact ? <PulseMini factors={factors} trends={trends} onOpen={show} low /> : null}
     </div>
-    {open ? <PulseCard factors={factors} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} /> : null}
+    {open ? <PulseCard factors={factors} trends={trends} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
@@ -131,7 +114,7 @@ function DropMark({ ok }: { ok: boolean }) {
  * The pinned strip: pictures and scales only. A tap opens the whole card, where it can be unpinned. It stays while a fan or a
  * shelf of the dock is open: to see what the tools do is what it is for. On a low screen it is a narrow column left of them.
  */
-export function PulseMini({ factors, onOpen, low = false }: { factors: readonly Factor[]; onOpen: () => void; /** Under one more row than usual. */ low?: boolean }) {
+export function PulseMini({ factors, trends = {}, onOpen, low = false }: { factors: readonly Factor[]; trends?: Trends; onOpen: () => void; /** In the column of the blood, under its row. */ low?: boolean }) {
   return (
     <button
       type="button"
@@ -139,21 +122,22 @@ export function PulseMini({ factors, onOpen, low = false }: { factors: readonly 
       aria-label="Открыть шкалы среды"
       title="Открыть шкалы среды"
       onClick={onOpen}
-      className={`kaplya-panel pointer-events-auto absolute left-2 ${low ? "top-25" : "top-13"} z-10 grid w-24 gap-y-1 px-2 py-2 sm:left-3 short:left-1 short:top-12 short:w-18 short:gap-y-0.5 short:px-1.5 short:py-1.5`}
+      className={`kaplya-panel pointer-events-auto grid ${low ? "short:absolute short:-left-1 short:top-10.5" : "absolute left-2 top-13 z-10 sm:left-3 short:left-1 short:top-12"} w-27 gap-y-1 px-2 py-2 short:w-20 short:gap-y-0.5 short:px-1.5 short:py-1.5`}
     >
       {factors.map((f) => (
         <span key={f.id} data-mini={f.id} className="flex h-4.5 min-w-0 items-center gap-1.5 short:h-4">
           <span className="flex size-4.5 shrink-0 short:size-4 items-center justify-center rounded-full" style={f.side === 0 ? undefined : { background: toneOf(f.severity) }}>
             <Icon id={f.icon} className="size-4" />
           </span>
-          <Gauge factor={f} small />
+          <Gauge factor={f} trend={trends[f.id]} small />
+          <TrendArrow trend={trends[f.id] ?? STILL} />
         </span>
       ))}
     </button>
   );
 }
 
-export function PulseCard({ factors, pinned, onPin, onClose }: { factors: readonly Factor[]; pinned: boolean; onPin: () => void; onClose: () => void }) {
+export function PulseCard({ factors, trends = {}, pinned, onPin, onClose }: { factors: readonly Factor[]; trends?: Trends; pinned: boolean; onPin: () => void; onClose: () => void }) {
   return (
     <section aria-label="Что сейчас в капле" className="kaplya-panel pointer-events-auto absolute left-2 top-12 z-20 flex max-h-[calc(100%-3rem)] min-h-28 w-[min(20rem,calc(100vw-1rem))] flex-col p-2.5 sm:left-3">
       <div className="flex shrink-0 items-center gap-2 pl-1">
@@ -167,7 +151,8 @@ export function PulseCard({ factors, pinned, onPin, onClose }: { factors: readon
             <div className="flex h-6 items-center gap-1.5">
               <Icon id={f.icon} className="size-5 shrink-0" />
               <span className="w-20 shrink-0 text-xs font-semibold text-white">{f.name}</span>
-              <Gauge factor={f} />
+              <Gauge factor={f} trend={trends[f.id]} />
+              <TrendArrow trend={trends[f.id] ?? STILL} />
               <span className="w-13 shrink-0 text-right text-xs text-mist">{f.word}</span>
             </div>
             {f.fix ? <p className="pl-6.5 text-xs font-medium leading-snug text-[#ffd98a]">{f.fix}</p> : null}
@@ -179,10 +164,10 @@ export function PulseCard({ factors, pinned, onPin, onClose }: { factors: readon
 }
 
 /** A thermometer lying on its side: the green part is fine, the marker is the drop. */
-function Gauge({ factor: f, small = false }: { factor: Factor; small?: boolean }) {
+function Gauge({ factor: f, trend = STILL, small = false }: { factor: Factor; trend?: Trend; small?: boolean }) {
   const [low, high] = f.band.map((v) => `${Math.round(v * 100)}%`);
   return (
-    <span role="img" aria-label={`${f.name}: ${f.word}`} className={`relative min-w-0 flex-1 rounded-full ${small ? "h-1.5" : "h-2.5"}`} style={{ background: `linear-gradient(90deg, #d9573f, #d9a13f ${low}, #57b04a ${low}, #57b04a ${high}, #d9a13f ${high}, #d9573f)` }}>
+    <span role="img" aria-label={`${f.name}: ${f.word}, ${trendWord(trend)}`} className={`relative min-w-0 flex-1 rounded-full ${small ? "h-1.5" : "h-2.5"}`} style={{ background: `linear-gradient(90deg, #d9573f, #d9a13f ${low}, #57b04a ${low}, #57b04a ${high}, #d9a13f ${high}, #d9573f)` }}>
       <span className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[#10323e] bg-white transition-[left] duration-300 ${small ? "h-3.5 w-1.5 border" : "h-4.5 w-2 border-2"}`} style={{ left: `${3 + f.at * 94}%` }} />
     </span>
   );

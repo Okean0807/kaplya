@@ -1,5 +1,5 @@
 import { num } from "@/ui/num";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ChevronDown, Orbit, RotateCcw, Wind, X } from "lucide-react";
 import type { FieldView, SimMode, Snapshot } from "@/sim/world";
 import type { DropletGeometry } from "@/sim/physics/droplet";
@@ -9,6 +9,9 @@ import { LabPanel, type AuditCard } from "@/components/lab-panel";
 import { BloodPanel } from "@/components/drawers/blood-panel";
 import type { World } from "@/sim/world";
 import type { BloodScenarioId } from "@/ui/blood";
+import { TrendArrow } from "@/components/easy/trend-arrow";
+import { usePulse } from "@/components/easy/use-trends";
+import type { Trend } from "@/ui/drop-trend";
 import { DropSummary } from "@/components/drawers/drop-summary";
 import { usePlainText, useScience } from "@/components/science-context";
 import { PLAIN_FIELD } from "@/ui/plain-language";
@@ -132,6 +135,7 @@ export function EnvironmentDrawer({
   const [pendingProfileId, setPendingProfileId] = useState<EnvironmentProfileId | null>(null);
   const pendingProfile = pendingProfileId ? environmentProfileOf(pendingProfileId) : null;
   const blood = world?.blood != null;
+  const { trends } = usePulse(useCallback(() => world, [world]));
 
   return (
     <div className="rounded-2xl border border-line bg-ink-2/95 p-3">
@@ -162,7 +166,7 @@ export function EnvironmentDrawer({
 
       {activeTab === "medium" ? (
         <div className="mt-2 sm:mt-3">
-          {blood && world ? <BloodPanel world={world} onScenario={onBloodScenario} onChanged={onBloodChanged} blind={bloodBlind} /> : (
+          {blood && world ? <BloodPanel world={world} trends={trends} onScenario={onBloodScenario} onChanged={onBloodChanged} blind={bloodBlind} /> : (
           <>
           <div className="flex flex-wrap gap-2">
             <button
@@ -221,7 +225,7 @@ export function EnvironmentDrawer({
           <div className="mt-1 grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-4">
             <Meter label="Минералы" value={snap.mineralRich} tone="#f0d78a" />
             <Meter label="Органика" value={snap.organic} tone="#7dce6a" />
-            <Meter label="Соль" value={snap.salt} tone="#d7f4ff" />
+            <Meter label="Соль" value={snap.salt} tone="#d7f4ff" trend={trends.salt} />
             <Meter label="Муть" value={snap.silt} tone="#c4a46a" />
             <Meter label="Осадок" value={snap.sediment} tone="#a67c52" />
             <Meter label="Занос" value={snap.influx} tone="#7ec8ff" />
@@ -574,13 +578,16 @@ export function EnvironmentDrawer({
   );
 }
 
-function Meter({ label, value, tone }: { label: string; value: number; tone: string }) {
+function Meter({ label, value, tone, trend }: { label: string; value: number; tone: string; /** The arrow, for a scale that «Чайник» has too. */ trend?: Trend }) {
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
   return (
     <div className="min-w-0">
       <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
         <span className="truncate">{label}</span>
-        <span className="tabular-nums">{pct}</span>
+        <span className="flex items-center gap-1 tabular-nums">
+          {trend ? <TrendArrow trend={trend} spoken /> : null}
+          {pct}
+        </span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line">
         <div className="h-full rounded-full" style={{ width: `${pct}%`, background: tone }} />

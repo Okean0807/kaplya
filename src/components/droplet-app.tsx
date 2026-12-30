@@ -159,6 +159,7 @@ import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { Bubble } from "@/components/easy/bubble";
 import { DropPulse } from "@/components/easy/drop-pulse";
+import { bloodRow } from "@/ui/blood-row";
 import { BloodChronicle, BloodHud } from "@/components/blood/blood-hud";
 import { threatRefusal, woundRefusal } from "@/ui/blood-threats";
 import { buildCase, type Duty, dutyCase, readCase, startCase } from "@/ui/duty-case";
@@ -207,9 +208,6 @@ const SAVE_MS = 10_000;
 /** Polls between two drawings of the page while nothing on it changes. */
 const CALM_POLLS = 5;
 
-/** Height under the header that the pulse, its badges and the row of the blood take up on a phone. */
-const BLOOD_ROW = { easy: 122, science: 84 };
-
 export function DropletApp() {
   usePageLang();
   const [bench] = useState(
@@ -250,9 +248,9 @@ function DropletMain() {
       : (microscopeRef.current ? (lensBarRef.current?.offsetHeight ?? 0) : 0) + (easyRef.current ? 0 : (pillRef.current?.offsetHeight ?? 0));
     const blood = worldRef.current?.blood != null;
     let top = insetsRef.current.top + over;
-    // a narrow upright screen: the drop starts under the row of the blood (with one row of badges), not under it
+    // a narrow upright screen: the drop starts under the row of the blood (with one row of badges) and its plate of oxygen, see blood-row.ts
     if (blood && !xrayRef.current && !microscopeRef.current && window.innerHeight > window.innerWidth && window.innerWidth < 900) {
-      top = Math.max(top, insetsRef.current.top + (easyRef.current ? BLOOD_ROW.easy : BLOOD_ROW.science));
+      top = Math.max(top, insetsRef.current.top + bloodRow({ easy: easyRef.current, oxygen: (worldRef.current?.blood?.groups?.before ?? 0) > 0, aside: easyToolRef.current !== null && !dutyRef.current, height: window.innerHeight }));
     }
     return { ...insetsRef.current, top, tight: easyRef.current || blood };
   };
@@ -2053,6 +2051,7 @@ function DropletMain() {
     <BloodHud
       getWorld={getWorld}
       duty={duty}
+      aside={easyTool !== null}
       onDuty={changeDuty}
       onBody={handleNewBody}
       onCase={easy ? startDutyCase : null}
@@ -2260,7 +2259,7 @@ function DropletMain() {
           {!xrayOn && hudMenu === null ? (
             <div
               ref={pillRef}
-              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : "absolute inset-x-0 top-1.5"} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
+              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : `absolute inset-x-0 top-1.5 ${easy ? "short:items-end short:px-3" : ""}`} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
             >
               {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} shelf={fan !== null} /> : null}
               {fan !== null && wholeButton ? <div className="mr-1 self-end sm:absolute sm:right-3 sm:top-0.5 sm:mr-0">{wholeButton}</div> : null}
