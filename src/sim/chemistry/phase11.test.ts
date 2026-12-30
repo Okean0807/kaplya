@@ -109,7 +109,7 @@ describe("worlds without the new substances are bit-identical", () => {
   it("scientific fingerprint is the pinned literal", () => {
     // Phase 15: intentional scientific shift from 7dd09c49 to 91cf7c6d (A020 parasite/sip C/N/P transfer, isolate order, World.sow bindSimRng, DROP_RADIUS_MAX = sqrt(20)).
     // Phase 25: from 9766cee7 (A063: no force of a cell's own up or down the screen).
-    assert.equal(SCIENCE_FINGERPRINT, "197a2ed2");
+    assert.equal(SCIENCE_FINGERPRINT, "df69395d");
     assert.equal(fingerprint(), SCIENCE_FINGERPRINT);
   });
 

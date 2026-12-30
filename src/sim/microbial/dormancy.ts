@@ -16,7 +16,7 @@ export type RestBody = {
   phHurt: number;
   ros?: number;
   phys?: { ros?: number };
-  /** Phase 11: a drug is acting on the cell; it does not wake up. Absent = no drug. */
+  /** Phase 11: a drug is acting on the cell; it does not wake up. A083: also a grazer that waits for food. Absent = neither. */
   drugHold?: boolean;
 };
 

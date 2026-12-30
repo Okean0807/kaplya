@@ -134,6 +134,18 @@ describe("why a cell sleeps", () => {
   const asleep = { ...base, physio: "dormant" as const, energy: 60, infection: null, stresses: calm, physiology: { ...base.physiology, drugHold: false } };
   const sky = { weather: "clear", salt: 0.18 };
 
+  it("a grazer in a hungry cyst (A083) says that food is short, and names no drug", () => {
+    const w = new World(7);
+    const o = w.orgs.find((x) => x.graze > 0.45 && x.photo < 0.45)!;
+    for (const x of w.orgs) if (x.photo >= 0.45) x.dead = true;
+    o.energy = 10;
+    for (let i = 0; i < 4; i++) w.step(0.05);
+    const d = readCellDetails(w, o.id)!;
+    assert.ok(d.dormant && d.physiology.hungrySleep && !d.physiology.drugHold);
+    assert.equal(d.physioLabel, "Циста (покой)");
+    assert.deepEqual(easyCell(d, null, { weather: "clear", salt: 0.18 }).mood, { face: "sleepy", text: "Спит: мало еды — покорми каплю" });
+  });
+
   it("names what is wrong around the cell", () => {
     const m = asleep.medium;
     const cases = [
@@ -147,6 +159,8 @@ describe("why a cell sleeps", () => {
       [{ ...asleep, medium: { ...m, antibiotic: 0.2 } }, sky, "Спит: в воде яд или лекарство"],
       [{ ...asleep, stresses: { ...calm, toxin: 0.8 } }, sky, "Спит: в воде яд или лекарство"],
       [{ ...asleep, physiology: { ...asleep.physiology, drugHold: true } }, sky, "Спит: в воде яд или лекарство"],
+      [{ ...asleep, physiology: { ...asleep.physiology, hungrySleep: true } }, sky, "Спит: мало еды — покорми каплю"],
+      [{ ...asleep, medium: { ...m, antibiotic: 0.2 }, physiology: { ...asleep.physiology, hungrySleep: true } }, sky, "Спит: в воде яд или лекарство"],
       [{ ...asleep, stresses: { ...calm, hypoxia: 0.9 } }, sky, "Спит: не хватает кислорода"],
       [{ ...asleep, stresses: { ...calm, nutrient: 0.9 } }, sky, "Спит: мало еды — покорми каплю"],
       [{ ...asleep, energy: 2 }, sky, "Спит: мало еды — покорми каплю"],

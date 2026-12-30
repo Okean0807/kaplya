@@ -1,3 +1,4 @@
+import { poolCarbon } from "../chemistry/environment.ts";
 import { simRandom } from "../physics/rng.ts";
 import {
   captureProbability,
@@ -13,6 +14,36 @@ import { lacks, shareLeft, unarmed } from "./surgery.ts";
 
 /** Working memory of one call of `resolvePairs`; empty between steps, so nothing of it belongs in a save. */
 const soft = new SoftContact();
+
+/** A082: the share of a bite in water that the eater keeps; the rest goes back to the water. Blood keeps 0.42. */
+export const MEAL_KEPT = 0.6;
+/** A082: how long an eater in water digests before the next bite, s. Blood keeps 0.5. */
+export const MEAL_PAUSE = 0.8;
+/** A082: a prey with less than this share of its grown body is dead. */
+export const BODY_LIMIT = 0.12;
+/** A083: below this many algae each one is harder to find. */
+export const REFUGE_BELOW = 24;
+/** A084: how strong a stinging cloud is in water. At 1 the clouds killed half of the first algae within half a minute. */
+export const PUFF_POWER = 0.1;
+
+/** A083: how much of its appetite an eater can still satisfy when algae are few. */
+export const refuge = (algae: number) => Math.min(1, (algae / REFUGE_BELOW) ** 2);
+
+/** A082: a bite that the reserve cannot fill takes the rest from the body. Matter only moves from the body to the reserve. */
+export function openBody(prey: Organism, want: number) {
+  if (prey.reduced >= want || prey.structuralC <= 0) return;
+  const need = Math.min(prey.structuralC, want - Math.max(0, prey.reduced));
+  const share = need / prey.structuralC;
+  const n = prey.structuralN * share;
+  const p = prey.structuralP * share;
+  prey.structuralC -= need;
+  prey.structuralN -= n;
+  prey.structuralP -= p;
+  prey.reduced += need;
+  prey.reducedN += n;
+  prey.reducedP += p;
+  if (prey.structuralC < poolCarbon(prey.biomass) * BODY_LIMIT) prey.energy = Math.min(prey.energy, 0.01);
+}
 
 export function resolvePairs(w: World, dt: number) {
   soft.begin();
@@ -45,7 +76,7 @@ export function resolvePairs(w: World, dt: number) {
         const prey = aAtt ? b : a;
         const e = aAtt ? eAB : eBA;
         let dps = e * (6.4 + attacker.radius * 0.35);
-        if (prey.photo >= 0.45 && w.producers < 40) dps *= 0.35 + w.producers / 70;
+        if (prey.photo >= 0.45 && w.producers < 40) dps *= w.blood ? 0.35 + w.producers / 70 : refuge(w.producers);
         if (attacker.cuts) dps *= shareLeft(attacker, "feeder") * shareLeft(attacker, "weapon");
         const flow = w.flowAt(attacker.x, attacker.y);
         const enc = encounterWeight(
@@ -55,8 +86,9 @@ export function resolvePairs(w: World, dt: number) {
         );
         const cap = captureProbability(asEco(attacker), asEco(prey));
         const scale = (0.55 + 0.45 * cap) * (0.65 + 0.35 * enc);
-        const avail = Math.max(0, prey.reduced);
         const want = dps * 0.5 * 0.000045 * scale;
+        if (!w.blood) openBody(prey, want);
+        const avail = Math.max(0, prey.reduced);
         const takeC = Math.min(avail, want);
         if (takeC > 1e-12 && avail > 0) {
           const share = takeC / avail;
@@ -65,7 +97,7 @@ export function resolvePairs(w: World, dt: number) {
           prey.reduced -= takeC;
           prey.reducedN -= takeN;
           prey.reducedP -= takeP;
-          const meal = partitionMeal(takeC, 0.42 + attacker.hunt * 0.15);
+          const meal = partitionMeal(takeC, (w.blood ? 0.42 : MEAL_KEPT) + attacker.hunt * 0.15);
           const keptFrac = meal.kept / takeC;
           attacker.reduced += meal.kept;
           attacker.reducedN += takeN * keptFrac;
@@ -74,16 +106,18 @@ export function resolvePairs(w: World, dt: number) {
           const energy = takeC / 0.000045;
           prey.energy -= energy;
           attacker.energy = Math.min(90, attacker.energy + energy * 0.9);
-          attacker.sated = 0.5;
+          attacker.sated = w.blood ? 0.5 : MEAL_PAUSE;
           w.predationSum += takeC;
           w.activity?.ate(attacker, prey.id, w.time);
         }
-        prey.wound = 2.2;
+        // A082: an empty bite leaves no wound and no sparks
+        const bitten = takeC > 1e-12 || Boolean(w.blood);
+        if (bitten) prey.wound = 2.2;
         if (prey.venom > 0.35 && !(prey.lost && lacks(prey, "weapon"))) {
           attacker.energy -= prey.venom * (4.2 + prey.radius * 0.15) * dt * (prey.cuts ? shareLeft(prey, "weapon") : 1);
           puff(w, prey.x, prey.y, prey.venom);
         }
-        if (simRandom() < dt * 2.2) w.burst(prey.x, prey.y, prey.hue);
+        if (simRandom() < dt * 2.2 && bitten) w.burst(prey.x, prey.y, prey.hue);
       } else if (dist < contact) {
         if (a.venom > 0.6 && a.venom > b.venom + 0.15 && !(a.lost && lacks(a, "weapon"))) {
           const sting = a.venom * 1.45 * dt * (1 - b.armor * 0.45) * (a.cuts ? shareLeft(a, "weapon") : 1);
@@ -147,7 +181,7 @@ export function puff(w: World, x: number, y: number, venom: number) {
   if (venom < PUFF_VENOM || w.puffs.length >= MAX_PUFFS) return;
   if (simRandom() > 0.35) return;
   const life = 1.15;
-  w.puffs.push({ x, y, r: 20 + venom * 16, power: 5 + venom * 7, life, max: life });
+  w.puffs.push({ x, y, r: 20 + venom * 16, power: (5 + venom * 7) * (w.blood ? 1 : PUFF_POWER), life, max: life });
 }
 
 export function forage(w: World, dt: number) {

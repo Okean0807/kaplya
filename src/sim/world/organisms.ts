@@ -46,6 +46,17 @@ import type { GeneParcel, Mote, Organism, Spore, Toxin } from "./shared.ts";
 /** A078: how hard a parasite pulls on its host in water. At 1 an outbreak left almost no algae. In blood nothing changes. */
 export const PARASITE_DRAIN = 0.6;
 
+/** A083: a hungry grazer in water lies down as a cyst when fewer algae than this are left, and wakes when there are `CYST_WAKE`. */
+export const CYST_SLEEP = 20;
+export const CYST_WAKE = 26;
+/** A083: the energy between which a grazer can still make a cyst: hungry, but not at its end. */
+const CYST_ENERGY = [4, 14] as const;
+/** A083: a grazer that leaves its cyst has built itself anew and is this old at most, s. */
+const CYST_AGE = 6;
+const isGrazer = (w: World, o: Organism) => !w.blood && o.graze > 0.45 && o.photo < 0.45;
+/** A083: this grazer sleeps because there is too little to eat, and stays asleep until algae come back. */
+export const sleepsHungry = (w: World, o: Organism) => isGrazer(w, o) && o.dormant && o.physio !== "reviving" && w.producers < CYST_WAKE;
+
 export function think(w: World, o: Organism, dt: number) {
   if (o.host >= 0) {
     const h = w.find(o.host);
@@ -448,6 +459,11 @@ export function metabolize(w: World, o: Organism, dt: number) {
     localSalt > 0.72;
   const canRest = o.spore > 0.38 || (o.photo > 0.55 && o.life > 0.55);
   if (!o.dormant && canRest && harsh && o.host < 0 && !o.favored) o.dormant = true;
+  const grazer = isGrazer(w, o);
+  if (grazer && o.host < 0 && !o.dormant && w.producers < CYST_SLEEP && o.energy < CYST_ENERGY[1] && o.energy > CYST_ENERGY[0] && o.physio !== "persister") {
+    o.dormant = true;
+    o.physio = "dormant";
+  }
   if (!wasDormant && o.dormant) w.note("dormancy", "клетка залегла");
   o.biomass = biomassPg(o.radius);
   o.density = densityOf(o.photo, o.spore);
@@ -615,6 +631,9 @@ export function metabolize(w: World, o: Organism, dt: number) {
     delete o.growthMult;
     delete o.drugHold;
   }
+  // A083: the hold that a drug has on a resting cell also keeps a hungry cyst closed until there is food again
+  if (grazer && o.dormant && w.producers < CYST_WAKE) o.drugHold = true;
+  if (grazer && o.physio === "reviving") o.age = Math.min(o.age, CYST_AGE);
   let copperTaken = 0;
   if (copperHere > 0) {
     const taken = w.chemicals.uptakeCopper(uv.u, uv.v, uv.w, CU_CELL_UPTAKE * dt * (0.5 + o.size) * site, w.geometry.volumeUl);

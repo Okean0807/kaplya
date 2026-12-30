@@ -676,6 +676,7 @@ export function applyEnvironmentProfile(
   world.weather = profile.weather;
 
   world.applyLabControls(buildProfileLabControls(profile, resetCommunity));
+  if (resetCommunity && !profile.blood) world.mixAges();
 
   world.exposure =
     profile.supportsPondSubmode && pondSubmode === "closed" ? 0.08 : profile.exposure;

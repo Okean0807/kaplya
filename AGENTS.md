@@ -10,7 +10,7 @@ Tasks are of two kinds. A **scientific task** is a new model phase that the task
 Everything else (infrastructure, refactoring, performance, UI, documentation) is a **non-scientific task**.
 
 1. **Non-scientific tasks.** Non-test code in `src/sim/` must not change in meaning: no changes to formulas,
-   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"197a2ed2"`,
+   constants, expected values, tolerances or step order. `SCIENCE_FINGERPRINT` (`"df69395d"`,
    `src/sim/perf/baselines.ts`) and `VERDICT_BASELINE` (`"0694e5b4"`, `src/sim/validate/baselines.ts`) must not move.
    Do not edit those two files. `npm run check:baselines` enforces the literals.
 2. **Scientific tasks.** The model changes only within the named phase. A shift of the fingerprint or the verdict
@@ -31,10 +31,10 @@ Everything else (infrastructure, refactoring, performance, UI, documentation) is
 npm ci
 npm run typecheck
 npm run lint
-npm run test:sim          # scientific tests, 592 pass expected (362 после Phase 20 + 12 в phase25.test.ts + 14 в phase21a.test.ts + 16 в phase21b.test.ts + 14 в phase22a.test.ts + 17 в phase22b.test.ts + 15 в phase22c.test.ts + 15 в phase22d.test.ts + 8 в blood-golden.test.ts + 10 в phase23.test.ts + 17 в phase24.test.ts + 15 в phaseB1.test.ts + 18 в phaseB2.test.ts + 16 в phaseB3.test.ts + 22 в phaseB4.test.ts + 9 в runoff.test.ts + 5 в parasite.test.ts + 7 в jelly-heat.test.ts)
+npm run test:sim          # scientific tests, 606 pass expected (362 после Phase 20 + 12 в phase25.test.ts + 14 в phase21a.test.ts + 16 в phase21b.test.ts + 14 в phase22a.test.ts + 17 в phase22b.test.ts + 15 в phase22c.test.ts + 15 в phase22d.test.ts + 8 в blood-golden.test.ts + 10 в phase23.test.ts + 17 в phase24.test.ts + 15 в phaseB1.test.ts + 18 в phaseB2.test.ts + 16 в phaseB3.test.ts + 22 в phaseB4.test.ts + 9 в runoff.test.ts + 5 в parasite.test.ts + 8 в jelly-heat.test.ts + 13 в food-chain.test.ts)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
-npm run test:platform     # platform/shell tests (1043 pass expected, incl. the dictionaries RU/EN/DE, phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab, atlas, smoothness, «live blood drop», inspection-card, fresh-drop, vessel-tool, allergy-tool, organism-trait, gentle-sky, scale-arrow, itch.io-build, evaporation and 3D-tear tests)
+npm run test:platform     # platform/shell tests (1044 pass expected, incl. the dictionaries RU/EN/DE, phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab, atlas, smoothness, «live blood drop», inspection-card, fresh-drop, vessel-tool, allergy-tool, organism-trait, gentle-sky, scale-arrow, itch.io-build, evaporation and 3D-tear tests)
 ```
 
 ## Execution loop
