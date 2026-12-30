@@ -98,6 +98,22 @@ describe("a browser that refuses the storage", () => {
   });
 });
 
+it("the Datenschutz names itch.io as a host of its own, in the language of the screen", async () => {
+  const { LegalText } = await import("../components/about/legal-text.tsx");
+  const { showLang } = await import("../i18n/lang.ts");
+  const german = "Bereitstellung über itch.io: Sofern Sie diese Anwendung über die Plattform itch.io (Itch Corp.) aufrufen";
+  for (const [lang, own] of [["de", null], ["ru", "Размещение на itch.io: Если вы открываете"], ["en", "Distribution via itch.io: If you access"]] as const) {
+    await showLang(lang);
+    const html = renderToStaticMarkup(createElement(LegalText, { id: "datenschutz" }));
+    assert.ok(html.includes(german) && html.includes("Vercel Inc."), lang);
+    if (own) assert.ok(html.includes(own), lang);
+    const links = html.match(/<a [^>]*itch\.io[^>]*>/g)!;
+    assert.equal(links.length, own ? 2 : 1);
+    for (const a of links) assert.ok(a.includes('href="https://itch.io/docs/legal/privacy-policy"') && a.includes('target="_blank"') && a.includes('rel="noopener noreferrer"'), a);
+  }
+  await showLang("ru");
+});
+
 it("every way out of the feedback opens a tab of its own", async () => {
   const { FeedbackSheet } = await import("../components/about/feedback-sheet.tsx");
   const html = renderToStaticMarkup(createElement(FeedbackSheet, { readTech: () => ({}) as never, onClose: () => {} }));
