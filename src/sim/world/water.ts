@@ -21,7 +21,11 @@ export function integrateWater(w: World, dt: number) {
 export function integrateWaterSlice(w: World, dt: number) {
   const refill = w.exchange === "open" && w.flux.rainInput > 0 && !w.dryLock;
   const canEvap = refill || w.dryLock || w.labEvaporate;
-  if (!refill && !canEvap) return;
+  if (!refill && !canEvap) {
+    // no water comes or goes, but the drop still gives its heat to the air and takes it back
+    settleHeat(w, dt);
+    return;
+  }
   const bounds = volumeUlBounds(VOL_MIN, DROP_RADIUS_MAX);
   const before = w.geometry.volumeUl;
   let ul = before;

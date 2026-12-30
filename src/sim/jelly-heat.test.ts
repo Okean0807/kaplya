@@ -10,6 +10,7 @@ import type { Organism } from "./world/shared.ts";
 /**
  * A079: a jelly does not die of the stinging clouds that its own kind makes.
  * A080: the air over an open drop follows the temperature that a hand holds.
+ * A closed drop, where no water comes or goes, gives its heat back too.
  */
 const DT = 0.05;
 const jellies = (w: World) => w.orgs.filter((o) => !o.dead && o.venom > 0.62);
@@ -94,6 +95,31 @@ describe("A080: the air follows the hand", () => {
     for (const w of [a, b]) run(w, 10);
     assert.equal(JSON.stringify(capture(b)), JSON.stringify(capture(a)));
     for (const key of ["carbon", "nitrogen", "phosphorus", "oxygen"] as const) assert.ok(Math.abs(conservation(a)[key].residual) < 1e-9, key);
+  });
+
+  it("a closed drop that was heated cools down to the air, and keeps its water", () => {
+    for (const close of [
+      (w: World) => w.setMode("laboratory"),
+      (w: World) => {
+        w.exchange = "closed";
+        w.flux = { gasExchange: false, rainInput: 0, dustInput: 0, nutrientInput: 0, organismInput: 0 };
+      },
+    ]) {
+      const w = new World(7);
+      close(w);
+      run(w, 2);
+      const size = w.geometry.volumeUl;
+      w.temp = 1.45;
+      w.holdSky("temp");
+      run(w, 1);
+      assert.ok(w.temperature.surfaceC > 28, `not heated: ${w.temperature.surfaceC}`);
+      run(w, 30);
+      // before the fix the surface stayed at 32.3 °C for good
+      assert.ok(Math.abs(w.temperature.surfaceC - w.temperature.airC) < 1, `${w.temperature.surfaceC} over air of ${w.temperature.airC}`);
+      assert.ok(w.temperature.surfaceC < 24, `${w.temperature.surfaceC}`);
+      assert.equal(w.geometry.volumeUl, size);
+      for (const key of ["carbon", "nitrogen", "phosphorus", "oxygen"] as const) assert.ok(Math.abs(conservation(w)[key].residual) < 1e-9, key);
+    }
   });
 
   it("A079, A080 and A081 are written down", () => {
