@@ -1759,7 +1759,7 @@ export class World {
       c += (1 - d / tox.r) * (tox.power / 16);
     };
     for (const tox of this.toxins) hit(tox);
-    for (const tox of this.puffs) hit(tox);
+    if (!organisms.makesVenom(o)) for (const tox of this.puffs) hit(tox);
     return c;
   }
 

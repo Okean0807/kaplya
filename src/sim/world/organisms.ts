@@ -764,10 +764,15 @@ export function metabolize(w: World, o: Organism, dt: number) {
   }
 }
 
+/** Venom from which a cell leaves a stinging cloud where it stings or is bitten. */
+export const PUFF_VENOM = 0.45;
+/** A079: a cell that makes such clouds does not suffer from them. Poison from outside still hurts it. */
+export const makesVenom = (o: Organism) => o.venom >= PUFF_VENOM;
+
 export function toxinLoad(w: World, o: Organism) {
   let cost = 0;
   for (const tox of w.toxins) cost += cloudCost(w, o, tox);
-  for (const tox of w.puffs) cost += cloudCost(w, o, tox);
+  if (!makesVenom(o)) for (const tox of w.puffs) cost += cloudCost(w, o, tox);
   return cost;
 }
 
