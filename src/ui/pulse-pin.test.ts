@@ -121,7 +121,7 @@ describe("the pinned scales", () => {
     const [STRIP_END, DOCK_TOP] = [107 + 198, 667 - 78];
     const peek = { onNearest: no, onAtlas: no, atlasLabel: "Атлас" };
     const shared = { hint: null, peek, onClick: no, onFan: no, tool: null, onTool: no };
-    const water2 = (fan: "toys" | "weather" | "flasks" | "residents" | "peek") => createElement(WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no, gentle: true, onGentle: no });
+    const water2 = (fan: "toys" | "weather" | "flasks" | "residents" | "peek") => createElement(WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no, gentle: true, onGentle: no, evaporation: { mode: "slow", now: "slow", onMode: no } });
     const blood2 = (fan: "diseases" | "drugs" | "biotech" | "procedures" | "peek") => createElement(BloodDock, { ...shared, fan, onFresh: no });
     const open = (el: Parameters<typeof renderToStaticMarkup>[0], label: string) => {
       const dock = renderToStaticMarkup(el);

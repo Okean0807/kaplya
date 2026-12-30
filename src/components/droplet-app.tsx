@@ -166,6 +166,7 @@ import { buildCase, type Duty, dutyCase, readCase, startCase } from "@/ui/duty-c
 import { EasyAtlas } from "@/components/easy/easy-atlas";
 import { BloodDock, ToolHint, WaterDock, type FanId } from "@/components/easy/easy-dock";
 import { DoingNow, FlowsButton } from "@/components/life-flows";
+import { evaporationNow, type EvapMode, liveEvaporation, loadEvaporation, saveEvaporation } from "@/ui/evaporation";
 import { liveSky, loadGentle, saveGentle } from "@/ui/gentle-sky";
 import { lifeFlows, loadFlows, saveFlows } from "@/ui/life-flows";
 import { EasyCellCard } from "@/components/easy/easy-cell-card";
@@ -328,6 +329,13 @@ function DropletMain() {
     saveGentle(safeStorage, on);
     setGentle(on);
   };
+  /** The speed of drying, in both screens; null until the choice is read. */
+  const [evap, setEvap] = useState<EvapMode | null>(null);
+  useEffect(() => setEvap(loadEvaporation(safeStorage)), []);
+  const chooseEvap = (mode: EvapMode) => {
+    saveEvaporation(safeStorage, mode);
+    setEvap(mode);
+  };
   const easyToolRef = useRef<EasyTool | null>(null);
   const strokeRef = useRef<Stroke | null>(null);
   const toyHand = useRef(new ToyHand());
@@ -448,6 +456,10 @@ function DropletMain() {
   easyRef.current = easy;
   livePace.blood = easy ? EASY_BLOOD_PACE : 1;
   liveSky.gentle = easy && gentle === true;
+  // a scenario is told for the water of the model
+  const told = scenarioRun !== null && !scenarioRun.settled;
+  liveEvaporation.mode = evap && (told ? "normal" : evap);
+  const evaporation = { mode: evap ?? "slow", now: evaporationNow(worldRef.current, evap ?? "slow", told), onMode: chooseEvap };
   /** «Дежурный врач»: the case on the screen, if any. It runs at the speed of the model, so that there is time to look. */
   const [duty, setDuty] = useState<Duty | null>(null);
   const dutyRef = useRef(duty);
@@ -2716,6 +2728,7 @@ function DropletMain() {
                 activeProfileId={activeProfileId}
                 pondSubmode={pondSubmode}
                 volumeHeld={volumeHeld}
+                evaporation={evaporation}
                 world={worldRef.current}
                 onBloodScenario={handleBloodScenario}
                 bloodBlind={duty !== null && !duty.revealed}
@@ -3087,7 +3100,7 @@ function DropletMain() {
                   noThreats={duty !== null}
                 />
               ) : (
-                <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} gentle={gentle !== false} onGentle={chooseSky} />
+                <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} gentle={gentle !== false} onGentle={chooseSky} evaporation={evaporation} />
               )
             )
           ) : (

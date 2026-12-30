@@ -1,3 +1,4 @@
+import { type EvaporationControl, EvaporationSwitch } from "@/components/evaporation-switch";
 import { num } from "@/ui/num";
 import { useCallback, useState } from "react";
 import { ChevronDown, Orbit, RotateCcw, Wind, X } from "lucide-react";
@@ -48,6 +49,7 @@ export function EnvironmentDrawer({
   activeProfileId,
   pondSubmode,
   volumeHeld,
+  evaporation,
   world,
   onBloodScenario,
   bloodBlind = false,
@@ -91,6 +93,7 @@ export function EnvironmentDrawer({
   activeProfileId: EnvironmentProfileId | null;
   pondSubmode: PondSubmode;
   volumeHeld: boolean;
+  evaporation: EvaporationControl;
   /** The drop itself: the blood panel reads it and gives treatments through the public functions of the model. */
   world: World | null;
   onBloodScenario: (id: BloodScenarioId) => void;
@@ -211,6 +214,10 @@ export function EnvironmentDrawer({
             </button>
           </div>
 
+          <div className="mt-2 rounded-xl bg-black/25 px-2 py-2 text-mist">
+            <EvaporationSwitch {...evaporation} factors />
+          </div>
+
           <details className="group text-xs text-muted">
             <summary className="flex h-10 w-fit cursor-pointer list-none items-center gap-1 text-biolume sm:h-8 [&::-webkit-details-marker]:hidden">
               Что делает погода
@@ -219,6 +226,10 @@ export function EnvironmentDrawer({
             <p className="leading-relaxed">
               Если капля открыта, дождь разливает её почти в десять раз: вода пресная, жизнь редеет, потом капля снова
               сжимается и соли густеют. В снег и мороз клетки засыпают; пыль мутит воду и приносит чужих.
+            </p>
+            <p className="mt-1 leading-relaxed">
+              Открытую каплю погода ещё и доливает, поэтому скорость испарения меняет её размер мало. Стекло держит размер
+              и не пускает дождь, но засуха и пыль солят воду и под ним.
             </p>
           </details>
 

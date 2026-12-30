@@ -2,6 +2,7 @@ import { SIM_QUANTUM } from "../sim/perf/clock.ts";
 import type { PerformanceMode } from "../sim/perf/modes.ts";
 import type { Organism } from "../sim/world.ts";
 import { REAL_PACE } from "../sim/world.ts";
+import { type EvapWorld, keepEvaporation, liveEvaporation } from "./evaporation.ts";
 import { keepSkyGentle, liveSky, type SkyWorld } from "./gentle-sky.ts";
 
 /**
@@ -100,6 +101,7 @@ export class LiveClock {
         if (!free || h < (world.performanceMode === "full" ? MIN_STEP : SIM_QUANTUM)) break;
         this.keep(world);
         if (liveSky.gentle && world.weather !== undefined) keepSkyGentle(world as SkyWorld);
+        if (liveEvaporation.mode && world.weather !== undefined) keepEvaporation(world as unknown as EvapWorld, liveEvaporation.mode);
         world.beginStep(h);
         this.owed -= h;
         // time that this device cannot give is dropped here
