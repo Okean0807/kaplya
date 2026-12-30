@@ -573,6 +573,7 @@ export class World {
     this.sowLine(PRESETS.jelly, 3, 0.05);
     this.sowLine(PRESETS.parasite, 2, 0.04);
 
+    this.mixAges();
     for (let i = 0; i < 78; i++) {
       const p = this.randomPoint(18);
       this.motes.push({ x: p.x, y: p.y, vx: 0, vy: 0, e: 8, life: 999 });
@@ -1805,6 +1806,14 @@ export class World {
     return persistence.revive(this, raw);
   }
 
+  /** A083: the first algae of a drop are of all ages up to 0.8 of a life, so they do not grow old and die together. */
+  mixAges() {
+    const algae = this.orgs.filter((o) => !o.dead && o.photo >= 0.45);
+    algae.forEach((o, k) => {
+      o.age = ((k + 0.5) / algae.length) * (20 + o.life * 64) * 0.8;
+    });
+  }
+
   private sowLine(preset: Genome, n: number, amp: number) {
     const id = this.foundLineage(preset, 1, false, null);
     for (let i = 0; i < n; i++) this.seed(preset, id, 1, amp);
@@ -2514,7 +2523,7 @@ export class World {
  */
 export const WHOLE_STEP = [
   "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture", "chill",
-  "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mutateNear", "mutateSelected",
+  "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mixAges", "mutateNear", "mutateSelected",
   "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removePart", "removePiece", "restorePiece", "removeSelected", "reseed", "reset", "restore", "restorePart",
   "setCellDial", "setMode", "shedSelected", "soothe", "sow", "splitSelected", "stir", "toggleBubble", "togglePause", "treat", "typeDrop", "uvPulse", "zap",
 ] as const satisfies readonly (keyof World)[];

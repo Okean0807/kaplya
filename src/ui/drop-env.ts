@@ -187,6 +187,7 @@ export function sleepReason(d: Pick<CellDetails, "physio" | "energy" | "physiolo
   if (d.physio === "reviving") return settled;
   const poison = POISONS.reduce((sum, id) => sum + (m[id] ?? 0) / POISON_REF[id], 0);
   if (d.physiology.drugHold || s.toxin > 0.55 || poison > 0.5) return "Спит: в воде яд или лекарство";
+  if (d.physiology.hungrySleep) return "Спит: мало еды — покорми каплю";
   const worst = Math.max(s.hypoxia, s.osmotic, s.heat, s.ph, s.nutrient);
   if (worst > 0.5) {
     if (worst === s.osmotic) return "Спит: слишком солёно — разбавь дождём";

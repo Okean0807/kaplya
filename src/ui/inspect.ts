@@ -22,6 +22,7 @@ import {
   type StrategyId,
 } from "../sim/physiology/model.ts";
 import { MATURE_FRACTION } from "../sim/world/reproduction.ts";
+import { sleepsHungry } from "../sim/world/organisms.ts";
 import {
   behaviorsOf,
   CX,
@@ -236,6 +237,8 @@ export type CellDetails = {
     copperHeld: number;
     growthMult: number;
     drugHold: boolean;
+    /** The grazer sleeps because there are too few algae (A083). */
+    hungrySleep?: boolean;
   };
 
   stresses: {
@@ -438,6 +441,7 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
   }
 
   const activeLociCount = loci.filter((item) => item.present).length;
+  const hungrySleep = sleepsHungry(world, o);
   const expectedLifespanS =
     o.dormant || physio === "persister" ? 48 + o.life * 300 : 20 + o.life * 64;
 
@@ -528,7 +532,9 @@ export function readCellDetails(world: World, cellId: number | null): CellDetail
       memoryStress: phys.memoryStress,
       copperHeld: o.cu ?? 0,
       growthMult: o.growthMult ?? 1,
-      drugHold: Boolean(o.drugHold),
+      // the same mark holds a hungry cyst closed; without a drug that slows the cell it is no drug
+      drugHold: Boolean(o.drugHold) && !(hungrySleep && (o.growthMult ?? 1) > 0.99),
+      ...(hungrySleep ? { hungrySleep } : {}),
     },
 
     stresses: {

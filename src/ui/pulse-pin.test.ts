@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { World } from "../sim/world.ts";
+import { sleepsHungry } from "../sim/world/organisms.ts";
 import { startBlood } from "./blood.ts";
 import { readFactors } from "./drop-env.ts";
 import { applyElement, WARM, weatherOf } from "./easy-tools.ts";
@@ -27,7 +28,8 @@ describe("heat and frost end each other's weather", () => {
       w.weather = weather;
       w.weatherLeft = 200;
       run(w, 20);
-      const asleep = () => w.orgs.filter((o) => !o.dead && o.dormant).length;
+      // a grazer that waits for food (A083) does not sleep because of the cold, and warmth does not wake it
+      const asleep = () => w.orgs.filter((o) => !o.dead && o.dormant && !sleepsHungry(w, o)).length;
       const [slept, cold] = [asleep(), w.temperature.celsius];
       assert.ok(slept > 10, `${slept}`);
       applyElement(w, "heat");
