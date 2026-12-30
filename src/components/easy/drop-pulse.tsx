@@ -7,6 +7,7 @@ import type { World } from "@/sim/world";
 import { badgesOf, type Factor, MAX_BADGES, waterState } from "@/ui/drop-env";
 import { STILL, type Trend, type Trends, trendWord } from "@/ui/drop-trend";
 import { loadPin, savePin } from "@/ui/pulse-pin";
+import { safeStorage } from "@/ui/safe-storage";
 
 const WATER = "#2b7f97";
 const CALM = "#3f9a4a";
@@ -22,7 +23,7 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
   const { factors, trends } = usePulse(getWorld);
   const [open, setOpen] = useState(false);
   // nothing is drawn before the first look at the drop, so the server and the browser agree
-  const [pinned, setPinned] = useState(() => typeof window !== "undefined" && loadPin(window.localStorage));
+  const [pinned, setPinned] = useState(() => typeof window !== "undefined" && loadPin(safeStorage));
   useEffect(() => {
     if (busy) setOpen(false);
   }, [busy]);
@@ -48,7 +49,7 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
     setOpen(true);
   };
   const togglePin = () => {
-    savePin(window.localStorage, !pinned);
+    savePin(safeStorage, !pinned);
     setPinned(!pinned);
     if (!pinned) setOpen(false);
   };

@@ -89,7 +89,7 @@ export default function Bench3D() {
           <button type="button" disabled={phase === "run"} onClick={() => void start()} className="h-11 rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink disabled:opacity-50">
             {phase === "run" ? "Идёт тест…" : phase === "done" ? "Повторить" : "Запустить"}
           </button>
-          <a href="/" className="flex h-11 items-center rounded-full bg-ink-2 px-4 text-sm text-mist">
+          <a href="?" className="flex h-11 items-center rounded-full bg-ink-2 px-4 text-sm text-mist">
             Назад
           </a>
         </div>

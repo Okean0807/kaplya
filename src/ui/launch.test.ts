@@ -59,7 +59,7 @@ describe("legal pages", () => {
     for (const other of [{ button: 1 }, { metaKey: true }, { ctrlKey: true }, { shiftKey: true }]) assert.ok(!opensHere({ ...click, ...other }));
     const links = read("src/components/about/about-links.tsx");
     assert.match(links, /e\.preventDefault\(\);\s+onOpen\(id\)/);
-    assert.ok(leaves(LEGAL.telegramUrl) && !leaves(`mailto:${LEGAL.email}`) && !leaves("/impressum"));
+    assert.ok(leaves(LEGAL.telegramUrl) && leaves(`mailto:${LEGAL.email}`) && !leaves("/impressum"));
   });
 
   it("the links stand on the start screen and in the help of both modes", () => {

@@ -1,0 +1,7 @@
+@import "../src/styles.css";
+/* the root of this build is this folder: Tailwind is told where the classes are */
+@source "../src";
+
+#root {
+  height: 100%;
+}

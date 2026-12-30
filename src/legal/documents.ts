@@ -111,8 +111,8 @@ export const LEGAL_NAME: Record<Lang, Record<LegalId, string>> = {
   de: { impressum: "Impressum", datenschutz: "Datenschutzerklärung" },
 };
 
-/** A link of these pages that leaves the site opens a tab of its own, so the drop goes on living. */
-export const leaves = (href: string): boolean => /^https?:/.test(href);
+/** A link of these pages that leaves the site, a letter too, opens a tab of its own: the drop goes on living, also inside the frame of another site. */
+export const leaves = (href: string): boolean => /^(https?|mailto):/.test(href);
 
 /** All words of a document, for the tests and for a search. */
 export const textOf = (d: LegalDocument): string => {

@@ -11,6 +11,7 @@ import {
 import { MOMENT_LABEL, detectMoments, type MomentState } from "@/ui/moments";
 import { ExposureLog, readRecords, type RecordRow } from "@/ui/records";
 import { DropSound, loadSoundOn, saveSoundOn, type Cue } from "@/ui/sound";
+import { safeStorage } from "@/ui/safe-storage";
 
 /**
  * Observers of the drop: time bookmarks, records and sound. They read the world; only `restore` changes it,
@@ -96,9 +97,9 @@ export function useLivingDrop(opts: {
     const sound = (soundRef.current = new DropSound());
     // the choice is remembered, but a browser lets sound start only after a gesture
     const wake = () => {
-      if (loadSoundOn(window.localStorage)) sound.setOn(true);
+      if (loadSoundOn(safeStorage)) sound.setOn(true);
     };
-    if (loadSoundOn(window.localStorage)) {
+    if (loadSoundOn(safeStorage)) {
       setSoundOn(true);
       window.addEventListener("pointerdown", wake, { once: true });
     }
@@ -156,7 +157,7 @@ export function useLivingDrop(opts: {
     toggleSound() {
       const next = !soundOn;
       setSoundOn(next);
-      saveSoundOn(window.localStorage, next);
+      saveSoundOn(safeStorage, next);
       soundRef.current?.setOn(next);
       if (next) window.setTimeout(() => soundRef.current?.cue("pop"), 180);
     },

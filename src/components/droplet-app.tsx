@@ -184,6 +184,7 @@ import { actWithTool, threatOf, applyElement, cueOf, splashAt, splashOf, strokeD
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
 import { cloneBar, cutDeath, cutState, litPiece, operate, operatePiece, piecesOf, withLost, type Act, type Cut } from "@/ui/surgery";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
+import { safeStorage } from "@/ui/safe-storage";
 import { CellCard } from "@/components/microscope/cell-card";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
 import { PRESET_LIST, TOOLS, type DrawerId, type EnvTab, type Tool } from "@/components/hud/types";
@@ -310,21 +311,21 @@ function DropletMain() {
   const [flowsOn, setFlowsOn] = useState(true);
   const [flowsOpen, setFlowsOpen] = useState(false);
   useEffect(() => {
-    lifeFlows.on = loadFlows(window.localStorage, mode);
+    lifeFlows.on = loadFlows(safeStorage, mode);
     lifeFlows.formulas = mode === "science";
     setFlowsOn(lifeFlows.on);
     setFlowsOpen(false);
   }, [mode]);
   const toggleFlows = () => {
     lifeFlows.on = !lifeFlows.on;
-    saveFlows(window.localStorage, mode, lifeFlows.on);
+    saveFlows(safeStorage, mode, lifeFlows.on);
     setFlowsOn(lifeFlows.on);
   };
   /** «Мягкая погода» of «Чайник»; null until the choice is read, so that a sky chosen to be live is not touched. */
   const [gentle, setGentle] = useState<boolean | null>(null);
-  useEffect(() => setGentle(loadGentle(window.localStorage)), []);
+  useEffect(() => setGentle(loadGentle(safeStorage)), []);
   const chooseSky = (on: boolean) => {
-    saveGentle(window.localStorage, on);
+    saveGentle(safeStorage, on);
     setGentle(on);
   };
   const easyToolRef = useRef<EasyTool | null>(null);
@@ -517,7 +518,7 @@ function DropletMain() {
   // 30-second tour: once per TOUR_VERSION, only after first-run hint, news and import dialog are closed.
   useEffect(() => {
     if (easy || worldsOpen || intro || pendingImport != null) return;
-    if (shouldAutoStartTour(window.localStorage, true)) setTourOpen(true);
+    if (shouldAutoStartTour(safeStorage, true)) setTourOpen(true);
   }, [easy, worldsOpen, intro, pendingImport]);
 
   useEffect(() => {
@@ -543,8 +544,8 @@ function DropletMain() {
     const gl = webgl2Available();
     setGlOk(gl);
     setQualityChoice(loadQualityChoice());
-    setTerms(loadScience(window.localStorage));
-    const startMode = loadMode(window.localStorage);
+    setTerms(loadScience(safeStorage));
+    const startMode = loadMode(safeStorage);
     setMode(startMode);
     if (startMode === "easy") settleForEasy(world);
     for (const kind of ["water", "blood"] as const) {
@@ -553,15 +554,15 @@ function DropletMain() {
       });
     }
     if (gl && loadViewMode() === "3d") setView("3d");
-    if (localStorage.getItem("kaplya-hint") === "1") setHint(false);
+    if (safeStorage.getItem("kaplya-hint") === "1") setHint(false);
     if (
-      localStorage.getItem("kaplya-hint") === "1" &&
-      localStorage.getItem("kaplya-news") !== "1"
+      safeStorage.getItem("kaplya-hint") === "1" &&
+      safeStorage.getItem("kaplya-news") !== "1"
     ) {
       setNews(true);
     }
     const expCode = extractShareCodeFromSearch(window.location.search);
-    if (!expCode && !worldChosen(window.localStorage)) setWorldsOpen(true);
+    if (!expCode && !worldChosen(safeStorage)) setWorldsOpen(true);
     if (expCode) {
       const res = parseShareCode(expCode);
       if (res.ok) {
@@ -1408,7 +1409,7 @@ function DropletMain() {
 
   escapeRef.current = () => {
     if (worldsOpen) {
-      if (worldChosen(window.localStorage)) setWorldsOpen(false);
+      if (worldChosen(safeStorage)) setWorldsOpen(false);
       return;
     }
     if (easy && fan && toolRef.current === "watch") {
@@ -1421,7 +1422,7 @@ function DropletMain() {
       return;
     }
     if (tourOpenRef.current) {
-      saveTourRecord(window.localStorage, "skipped");
+      saveTourRecord(safeStorage, "skipped");
       setTourOpen(false);
       return;
     }
@@ -1534,7 +1535,7 @@ function DropletMain() {
   function letGo() {
     const world = worldRef.current;
     if (!world || cellHand.drop(world) === null) return;
-    carryHintDone(window.localStorage);
+    carryHintDone(safeStorage);
     living.cue("drip");
     sync();
   }
@@ -1790,7 +1791,7 @@ function DropletMain() {
   /** One tap between the two worlds: the other drop comes back exactly as it was left. */
   function chooseWorld(kind: WorldKind) {
     const world = worldRef.current;
-    saveWorld(window.localStorage, kind);
+    saveWorld(safeStorage, kind);
     setWorldsOpen(false);
     if (!world || (world.blood ? "blood" : "water") === kind) return;
     closeXray();
@@ -1830,7 +1831,7 @@ function DropletMain() {
   }
 
   function changeMode(next: UiMode) {
-    saveMode(window.localStorage, next);
+    saveMode(safeStorage, next);
     setMode(next);
     setHudMenu(null);
     setFan(null);
@@ -2433,7 +2434,7 @@ function DropletMain() {
                   type="button"
                   className="mt-3 h-10 shrink-0 self-start rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink"
                   onClick={() => {
-                    localStorage.setItem("kaplya-hint", "1");
+                    safeStorage.setItem("kaplya-hint", "1");
                     setHint(false);
                   }}
                 >
@@ -2454,7 +2455,7 @@ function DropletMain() {
                   type="button"
                   className="mt-3 h-10 shrink-0 self-start rounded-full bg-biolume px-4 text-sm font-medium text-biolume-ink"
                   onClick={() => {
-                    localStorage.setItem("kaplya-news", "1");
+                    safeStorage.setItem("kaplya-news", "1");
                     setNews(false);
                   }}
                 >
@@ -2992,7 +2993,7 @@ function DropletMain() {
                 dials={worldRef.current.cellDials(cellDetails.id)}
                 follow={follow}
                 noClone={cloneBar(cellDetails.lost, worldRef.current.living() >= worldRef.current.birthCap)}
-                tip={mayGrab() && carryHintDue(window.localStorage) ? "Потяни клетку, чтобы перенести" : null}
+                tip={mayGrab() && carryHintDue(safeStorage) ? "Потяни клетку, чтобы перенести" : null}
                 doing={<DoingNow getWorld={getWorld} id={cellDetails.id} />}
                 onDial={(dial, share) => {
                   worldRef.current?.setCellDial(cellDetails.id, dial, share);
@@ -3141,7 +3142,7 @@ function DropletMain() {
             science={terms}
             onScience={(on) => {
               setTerms(on);
-              saveScience(window.localStorage, on);
+              saveScience(safeStorage, on);
             }}
             soundOn={living.soundOn}
             onToggleSound={living.toggleSound}
@@ -3180,15 +3181,15 @@ function DropletMain() {
         open={tourOpen}
         blood={kind === "blood"}
         onFinish={() => {
-          saveTourRecord(window.localStorage, "done");
+          saveTourRecord(safeStorage, "done");
           setTourOpen(false);
         }}
         onSkip={() => {
-          saveTourRecord(window.localStorage, "skipped");
+          saveTourRecord(safeStorage, "skipped");
           setTourOpen(false);
         }}
       />
-      {worldsOpen ? <WorldChoice current={worldChosen(window.localStorage) ? kind : null} onChoose={chooseWorld} onClose={worldChosen(window.localStorage) ? () => setWorldsOpen(false) : undefined} onAbout={setAbout} /> : null}
+      {worldsOpen ? <WorldChoice current={worldChosen(safeStorage) ? kind : null} onChoose={chooseWorld} onClose={worldChosen(safeStorage) ? () => setWorldsOpen(false) : undefined} onAbout={setAbout} /> : null}
       {about ? (
         <AboutWindow
           id={about}
