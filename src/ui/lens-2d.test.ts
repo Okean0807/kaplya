@@ -79,15 +79,14 @@ describe("the way back to the whole drop", () => {
     assert.match(read("../components/easy/bubble.tsx"), /className="kaplya-bubble-button pointer-events-auto /);
   });
 
-  it("the button is there with an open fan and a held tool, away from the corner that the fan covers", () => {
+  it("the button is there with a held tool, waits out an open fan and has one place, so it never jumps", () => {
     const app = read("../components/droplet-app.tsx");
     const button = app.slice(app.indexOf("const wholeButton ="), app.indexOf("const wholeButton =") + 600);
     assert.match(button, /easy && !xrayOn && isAway\(\{ follow, zoom: zoomValue \}\)/);
     assert.doesNotMatch(button, /easyTool|selected|\bfan\b/, "neither a tool nor a chosen cell hides it");
     assert.match(button, /toyHand\.current\.release\(\);\s+applyFollow\(false\);\s+resetZoom\(\);/);
     assert.match(app, /fan === null \? wholeButton : null/);
-    // one column with the counter, the button under it: however long the counter is, they cannot overlap on a phone
-    assert.match(app, /flex flex-col items-center[^>]*>\s*\{meterOn \? <LifePill [^\n]*\n\s*\{fan !== null && wholeButton \? <div className="mr-1 self-end sm:absolute/);
+    assert.equal(app.match(/\bwholeButton\b/g)!.length, 2, "it is made once and stands once");
     assert.match(read("../sim/render.ts"), /export function resetCamera\(\) \{\s+wholeDrop\(lens, reduceMotion\);/);
   });
 });

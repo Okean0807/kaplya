@@ -108,6 +108,7 @@ function bloodMood(b: BloodLook): { face: Face; text: string } {
   if (b.tied && b.form === "erythrocyte") return { face: "sad", text: "Застряла в сгустке" };
   if (b.raging) return { face: "sick", text: "Сбилась и бьёт своих" };
   if (b.trained) return { face: "happy", text: "Боец: ищет раковые клетки" };
+  if (b.stuck) return { face: "sad", text: "Слиплась в комок, кислород не разносит" };
   if (b.caught) return { face: "sad", text: "Застряла в комке серпов" };
   if (b.sickle) return { face: "sad", text: "Изогнулась серпом" };
   if (b.form === "plasmocyte") return { face: "sick", text: "Гонит лишний белок" };
@@ -128,15 +129,21 @@ function bloodMood(b: BloodLook): { face: Face; text: string } {
   return { face: "calm", text: "Сторожит каплю" };
 }
 
-/** Three bubbles instead of a table: health, strength and mood of one cell. `sky`: weather and salt of the whole drop. */
-export function easyCell(d: CellDetails, blood: BloodLook | null, sky?: Sky): EasyCell {
-  let health = 1 - d.physiology.damage / OXIDATIVE_LETHAL_DAMAGE;
-  if (d.infection && !d.infection.lysogenic) health = Math.min(health, 0.45);
+/** Health, 0..1: the damage of the model, held down by a virus, by swelling and by what grows inside. */
+export function healthOf(damage: number, ill: boolean, blood: BloodLook | null): number {
+  let health = 1 - damage / OXIDATIVE_LETHAL_DAMAGE;
+  if (ill) health = Math.min(health, 0.45);
   if (blood) {
     health = Math.min(health, 1 - blood.damage, 1 - Math.max(0, blood.swelling) * 0.9);
     if (blood.stage !== null) health = Math.min(health, 0.6 - blood.stage * 0.2);
     if (blood.infected) health = Math.min(health, 0.45);
   }
+  return Math.min(1, Math.max(0, health));
+}
+
+/** Three bubbles instead of a table: health, strength and mood of one cell. `sky`: weather and salt of the whole drop. */
+export function easyCell(d: CellDetails, blood: BloodLook | null, sky?: Sky): EasyCell {
+  const health = healthOf(d.physiology.damage, d.infection !== null && !d.infection.lysogenic, blood);
   return {
     health: level(health, ["Плохое", "Так себе", "Крепкое"], 0.4),
     power: level(energyShare(d.energy), ["Мало", "Хватает", "Много"], blood ? 0.28 : STARVING),

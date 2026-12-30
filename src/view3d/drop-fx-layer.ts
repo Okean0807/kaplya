@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { UM_PER_WORLD } from "../sim/physics/units.ts";
 import type { World } from "../sim/world.ts";
 import { MAX_BUBBLES } from "../sim/world/toys.ts";
-import { dropFx, MAX_EMOTES, MAX_SPRITES, type Ambience, type FxShape, type Rgb } from "../ui/drop-fx.ts";
+import { dropFx, MARK_SPRITES, MARK_TONE, MAX_EMOTES, MAX_MARKS, MAX_SPRITES, type Ambience, type FxShape, type Rgb } from "../ui/drop-fx.ts";
 import { FX_SHAPES, paintFx } from "../ui/fx-paint.ts";
 import { lifeFlows, MAX_FLOW_SPRITES, type PutFlow } from "../ui/life-flows.ts";
 import { placeParticle, type OrgFrame } from "./data.ts";
@@ -15,7 +15,7 @@ const COLS = 4;
 const ROWS = Math.ceil(FX_SHAPES.length / COLS);
 /** Soft discs that stand one over another as a shaft of light. */
 const SHAFT = 12;
-const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + SHAFT + MAX_FLOW_SPRITES;
+const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + SHAFT + MAX_FLOW_SPRITES + MAX_MARKS * MARK_SPRITES;
 const WORLD_TO_SCENE = UM_PER_WORLD * SCENE_PER_UM;
 /** Lie on the water; the others turn to the camera. */
 const FLAT: ReadonlySet<FxShape> = new Set(["ring", "swirl", "crystal", "bolt", "fibrin", "hypha"]);
@@ -193,6 +193,22 @@ export class DropFxLayer {
       for (let i = 0; i < SHAFT; i++) {
         const u = i / (SHAFT - 1);
         this.put("cloud", p.x, top * 2.1 * u, p.z, shaft.wide * WORLD_TO_SCENE * (1.5 - 0.5 * u), shaft.tone, shaft.alpha * 0.6 * (1 - 0.8 * u), 0);
+      }
+    }
+    // the favourites are three more sprites of the same mesh, so they add no draw call of their own
+    if (dropFx.marks.size > 0) {
+      const breath = dropFx.reduced ? 0 : Math.sin((eye?.clock ?? 0) * 0.0025);
+      for (let i = 0; i < orgs.count; i++) {
+        if (!dropFx.marks.has(orgs.id[i]!)) continue;
+        const [x, y, z, r] = [orgs.x[i]!, orgs.y[i]!, orgs.z[i]!, orgs.radius[i]!];
+        const ring = Math.max(22 * unitsPerPixel, r * (3.1 + 0.1 * breath));
+        const star = Math.min(26 * unitsPerPixel, Math.max(15 * unitsPerPixel, r * 0.9));
+        // close up the body itself is what one looks at, so the glow steps back
+        const near = Math.min(1, (70 * unitsPerPixel) / ring);
+        this.put("cloud", x, y, z, Math.max(30 * unitsPerPixel, r * (4.4 + 0.15 * breath)), MARK_TONE, 0.4 * near, 0);
+        this.put("ring", x, y, z, ring, MARK_TONE, 0.55 + 0.4 * near, 0);
+        // on the ring, on its far side: from above that is the top of the screen, and from the side it stands over the body
+        this.put("star", x, y + r * 0.6, z - ring * 0.5, star, MARK_TONE, 1, 0);
       }
     }
     const emotes = dropFx.shownEmotes(now);

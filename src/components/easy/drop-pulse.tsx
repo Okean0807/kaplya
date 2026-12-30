@@ -13,13 +13,15 @@ const WATER = "#2b7f97";
 const CALM = "#3f9a4a";
 const WARN = "#d58a1f";
 const ALARM = "#cf3f4c";
+const CHIP = "kaplya-pop flex h-6 items-center gap-1 rounded-full border border-white/25 pl-0.5 pr-2 text-[0.6875rem] font-semibold text-white";
+const chipTone = (tone: string): CSSProperties => ({ background: `color-mix(in oklab, ${tone} 78%, #03131b)` });
 const toneOf = (severity: number) => (severity >= 0.6 ? ALARM : severity > 0 ? WARN : CALM);
 
 /**
  * The «pulse» of the drop in the «Чайник» mode: a calm green pill while all is well, a badge for each trouble, and
  * a small card with six scales, which can be pinned as a strip of pictures and scales. It hangs at the left edge under the header, away from the counter and the feedback.
  */
-export function DropPulse({ getWorld, busy, onOpen, children, below, compact = false }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode; /** The same place, but it lives on, out of sight, while the card of the pulse is open. */ below?: ReactNode; /** A drop of blood has its own row under the pulse: the badges stand side by side and leave the drop free. */ compact?: boolean }) {
+export function DropPulse({ getWorld, busy, onOpen, onWater, children, below, compact = false }: { getWorld: () => World | null; /** A fan of tools is open and needs the room. */ busy: boolean; onOpen: () => void; /** «Цвет воды». */ onWater: () => void; /** Stands under the pulse and its badges. */ children?: ReactNode; /** The same place, but it lives on, out of sight, while the card of the pulse is open. */ below?: ReactNode; /** A drop of blood has its own row under the pulse: the badges stand side by side and leave the drop free. */ compact?: boolean }) {
   const { factors, trends } = usePulse(getWorld);
   const [open, setOpen] = useState(false);
   // nothing is drawn before the first look at the drop, so the server and the browser agree
@@ -39,10 +41,7 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
   const badges = badgesOf(factors);
   // the state of the water is always there and speaks for the salt, so salt has no second badge
   const water = waterState(factors);
-  const chips = [
-    ...(water ? [{ id: "water", icon: water.icon, text: water.text, tone: water.severity > 0 ? toneOf(water.severity) : WATER }] : []),
-    ...badges.filter((b) => !water || b.id !== "salt").map((b) => ({ id: b.id, icon: b.icon, text: b.badge, tone: toneOf(b.severity) })),
-  ].slice(0, MAX_BADGES);
+  const chips = badges.filter((b) => !water || b.id !== "salt").slice(0, MAX_BADGES - (water ? 1 : 0));
   const says = badges.length === 0 ? "Среда в норме" : `Среда: ${badges.map((b) => b.badge).join(", ")}`;
   const show = () => {
     onOpen();
@@ -56,8 +55,8 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
   return (
     <>
     {pinned && !open && !compact ? <PulseMini factors={factors} trends={trends} onOpen={show} /> : null}
-    {/* after the strip, so that the card of the flows opens over it; with the strip below, the two buttons stand side by side */}
-    <div className={`pointer-events-none absolute left-2 top-1.5 z-10 flex items-start gap-1.5 short:flex-row sm:left-3 ${pinned && !open && !compact ? "flex-row" : "flex-col"}`}>
+    {/* after the strip, so that the card of the flows opens over it. The counter over the drop may take the whole row beside the pulse, so on a tall screen nothing else stands there */}
+    <div className="pointer-events-none absolute left-2 top-1.5 z-10 flex flex-col items-start gap-1.5 short:flex-row sm:left-3">
       <button
         type="button"
         data-pulse=""
@@ -79,21 +78,39 @@ export function DropPulse({ getWorld, busy, onOpen, children, below, compact = f
         {open || pinned ? null : (
           <span className={compact ? "flex max-w-[calc(100vw-1rem)] flex-wrap gap-1 short:contents" : "contents"}>
             {chips.map((b, i) => (
-              <span key={b.id} data-badge={b.id} data-water={b.id === "water" ? water!.id : undefined} className={`kaplya-pop flex h-6 items-center gap-1 rounded-full border border-white/25 pl-0.5 pr-2 text-[0.6875rem] font-semibold text-white ${i > 1 ? "short:hidden" : ""}`} style={{ background: `color-mix(in oklab, ${b.tone} 78%, #03131b)` }}>
+              <span key={b.id} data-badge={b.id} className={`${CHIP} ${i > (water ? 0 : 1) ? "short:hidden" : ""}`} style={chipTone(toneOf(b.severity))}>
                 <Icon id={b.icon} className="size-5" />
-                <span className={compact ? "short:hidden" : ""}>{b.text}</span>
+                <span className={compact ? "short:hidden" : ""}>{b.badge}</span>
               </span>
             ))}
           </span>
         )}
       </button>
-      {open ? null : children}
+      {water && !open && !pinned ? (
+        <button
+          type="button"
+          data-badge="water"
+          data-water={water.id}
+          title="Почему вода такого цвета"
+          onClick={() => {
+            onOpen();
+            onWater();
+          }}
+          className={`${CHIP} pointer-events-auto ${busy ? "short:hidden" : ""}`}
+          style={chipTone(water.severity > 0 ? toneOf(water.severity) : WATER)}
+        >
+          <Icon id={water.icon} className="size-5" />
+          {water.text}
+          <span aria-hidden="true" className="-mr-0.5 text-sm leading-none">›</span>
+        </button>
+      ) : null}
+      {open || !children ? null : pinned && !compact ? <div className={`mt-38 short:mt-0 ${busy ? "max-sm:hidden" : ""}`}>{children}</div> : children}
       {/* on a low screen the pinned strip hangs under the pulse, so the row of the blood stands to the right of both */}
       {below ? <div className={open ? "hidden" : pinned && compact ? "short:pl-9 short:**:data-narrow:max-w-44 short:**:data-rhythm-name:hidden" : "contents"}>{below}</div> : null}
       {/* a drop of blood: under its row, however many lines that has */}
       {pinned && !open && compact ? <PulseMini factors={factors} trends={trends} onOpen={show} low /> : null}
     </div>
-    {open ? <PulseCard factors={factors} trends={trends} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} /> : null}
+    {open ? <PulseCard factors={factors} trends={trends} pinned={pinned} onPin={togglePin} onClose={() => setOpen(false)} onWater={water ? () => { setOpen(false); onWater(); } : undefined} /> : null}
     </>
   );
 }
@@ -138,7 +155,7 @@ export function PulseMini({ factors, trends = {}, onOpen, low = false }: { facto
   );
 }
 
-export function PulseCard({ factors, trends = {}, pinned, onPin, onClose }: { factors: readonly Factor[]; trends?: Trends; pinned: boolean; onPin: () => void; onClose: () => void }) {
+export function PulseCard({ factors, trends = {}, pinned, onPin, onClose, onWater }: { factors: readonly Factor[]; trends?: Trends; pinned: boolean; onPin: () => void; onClose: () => void; /** «Цвет воды»; nothing in blood. */ onWater?: () => void }) {
   return (
     <section aria-label="Что сейчас в капле" className="kaplya-panel pointer-events-auto absolute left-2 top-12 z-20 flex max-h-[calc(100%-3rem)] min-h-28 w-[min(20rem,calc(100vw-1rem))] flex-col p-2.5 sm:left-3">
       <div className="flex shrink-0 items-center gap-2 pl-1">
@@ -160,6 +177,12 @@ export function PulseCard({ factors, trends = {}, pinned, onPin, onClose }: { fa
           </li>
         ))}
       </ul>
+      {onWater ? (
+        <button type="button" onClick={onWater} className="mt-1.5 flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/10 text-xs font-semibold text-white">
+          <Icon id="drop" className="size-5" />
+          Цвет воды и почему он такой
+        </button>
+      ) : null}
     </section>
   );
 }

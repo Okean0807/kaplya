@@ -25,7 +25,8 @@ export function EasyCellCard({
   follow,
   noClone,
   tip,
-  doing,
+  star,
+  story,
   onDial,
   onClone,
   onRemove,
@@ -43,8 +44,10 @@ export function EasyCellCard({
   noClone: string | null;
   /** Said until the person has carried a cell once. */
   tip: string | null;
-  /** Line «Делает прямо сейчас». */
-  doing: ReactNode;
+  /** «Избранное». */
+  star?: ReactNode;
+  /** The tabs about the cell; the card hands them its dials. */
+  story?: (dials: ReactNode) => ReactNode;
   onDial: (dial: CellDial, share: number) => void;
   onClone: () => void;
   onRemove: () => void;
@@ -52,8 +55,13 @@ export function EasyCellCard({
   onInside: () => void;
   onClose: () => void;
 }) {
+  const workshop = dials ? (
+    <div role="group" aria-label="Изменить клетку" className="mt-1">
+      {DIALS.map((d) => (dials[d.id] === null ? null : <Dial key={d.id} {...d} share={dials[d.id]!} onChange={(v) => onDial(d.id, v)} />))}
+    </div>
+  ) : null;
   return (
-    <section aria-label={name} data-inspect="cell" className={`${GLASS} mx-auto max-h-full w-full max-w-sm overflow-y-auto overscroll-contain p-2.5`}>
+    <section aria-label={name} data-inspect="cell" className={`${GLASS} mx-auto flex max-h-full w-full max-w-sm flex-col overflow-hidden p-2.5`}>
       <InspectHead
         art={
           art ? (
@@ -71,28 +79,25 @@ export function EasyCellCard({
         }
         title={name}
         closeLabel="Закрыть карточку"
+        star={star}
         onClose={onClose}
       >
         <p role="status" className="mt-0.5 text-xs font-medium leading-snug text-mist">
           {cell.mood.text}
         </p>
       </InspectHead>
-      {doing}
       {tip ? (
-        <p className="mt-1.5 flex items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 py-1.5 text-center text-xs font-medium text-white">
+        <p className="mt-1.5 flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 py-1.5 text-center text-xs font-medium text-white">
           <Hand className="size-4 shrink-0" aria-hidden="true" />
           {tip}
         </p>
       ) : null}
-      {dials ? (
-        <div role="group" aria-label="Изменить клетку" className="mt-1">
-          {DIALS.map((d) => (dials[d.id] === null ? null : <Dial key={d.id} {...d} share={dials[d.id]!} onChange={(v) => onDial(d.id, v)} />))}
-        </div>
-      ) : null}
-      <div className="mt-1.5 flex justify-around gap-1">
+      {/* only this part slides on a low screen: the name and the buttons stay in sight */}
+      <div className="min-h-16 overflow-y-auto overscroll-contain">{story ? story(workshop) : workshop}</div>
+      <div className="mt-1.5 flex shrink-0 justify-around gap-1">
         <Bubble size="sm" tone="#4f9a2f" icon="split" label={noClone ? `Поделить: ${noClone}` : "Поделить"} caption="Поделить" disabled={noClone !== null} onClick={onClone} />
         <Bubble size="sm" tone="#b8404f" icon="trash" label="Убрать" caption="Убрать" onClick={onRemove} />
-        <Bubble size="sm" tone={follow ? "#7fae1f" : "#2b7f97"} icon="whole" label="Следить" caption="Следить" pressed={follow} onClick={onFollow} />
+        <Bubble size="sm" tone={follow ? "#7fae1f" : "#2b7f97"} icon="whole" label="Следить камерой" caption="Следить камерой" pressed={follow} onClick={onFollow} />
         <Bubble size="sm" tone="#8a5bd0" icon="peek" label="Внутрь (3D)" caption="Внутрь (3D)" onClick={onInside} />
       </div>
     </section>

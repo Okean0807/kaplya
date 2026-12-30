@@ -49,7 +49,7 @@ export function CellArt({ world, id, small }: { world: World; id: number; small?
 }
 
 /** Picture, name, one short line about it, and the way out. */
-export function InspectHead({ art, title, children, closeLabel = "Закрыть", onClose }: { art?: ReactNode; title: string; /** The line under the name. */ children?: ReactNode; closeLabel?: string; onClose: () => void }) {
+export function InspectHead({ art, title, children, closeLabel = "Закрыть", star, onClose }: { art?: ReactNode; title: string; /** The line under the name. */ children?: ReactNode; closeLabel?: string; /** «Избранное», for a cell. */ star?: ReactNode; onClose: () => void }) {
   return (
     <div className="flex shrink-0 items-center gap-2.5">
       {art}
@@ -57,6 +57,7 @@ export function InspectHead({ art, title, children, closeLabel = "Закрыть
         <h2 className="break-words font-sans text-base font-semibold leading-tight text-white">{title}</h2>
         {children}
       </div>
+      {star}
       <Bubble size="sm" tone="#24515f" icon="close" label={closeLabel} onClick={onClose} />
     </div>
   );

@@ -250,7 +250,7 @@ describe("a step in pieces", () => {
   });
 
   it("knows every method by which the page touches the drop", () => {
-    const reads = ["ancestryOf", "carryingCapacity", "cellDials", "contains", "extinctionCause", "find", "living", "membraneRadius", "noteFrame", "sampleFlow", "snapshot"];
+    const reads = ["ancestryOf", "carryingCapacity", "cellDials", "contains", "deathLine", "extinctionCause", "find", "living", "membraneRadius", "noteFrame", "sampleFlow", "snapshot"];
     // follow a finger or set one switch; see WHOLE_STEP
     const light = ["beginStep", "churn", "finishStep", "moveLight", "placeCell", "runStep", "setFieldView", "setPerformanceMode", "setSpeed", "step"];
     const known = new Set<string>([...reads, ...light, ...WHOLE_STEP]);

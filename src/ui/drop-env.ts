@@ -200,7 +200,7 @@ export function sleepReason(d: Pick<CellDetails, "physio" | "energy" | "physiolo
 }
 
 type Tone = readonly [number, number, number];
-const HAZE_TONE: Record<Poison | "storm" | "chemo", Tone> = {
+export const HAZE_TONE: Record<Poison | "storm" | "chemo", Tone> = {
   antibiotic: [255, 120, 140],
   copper: [52, 224, 206],
   peroxide: [232, 246, 255],
@@ -209,15 +209,33 @@ const HAZE_TONE: Record<Poison | "storm" | "chemo", Tone> = {
 };
 export const HAZE_SIDE = 16;
 const HAZE_MOST = 0.5;
+/** Share of a felt dose from which a poison is seen. */
+const HAZE_FROM = 0.4;
 
 type Look = { acid: number; base: number; dim: number; air: number };
 const PLAIN: Look = { acid: 0, base: 0, dim: 0, air: 0 };
 
-function lookOf(w: World): Look {
+/** Acid, base, lack and wealth of oxygen of the drop, 0..1 each. */
+export function lookOf(w: World): Look {
   const pH = w.chemicals.pHMean();
   const o2 = w.chemicals.oxygen.mean();
   if (w.blood) return { acid: share(-pH, -7.36, -7.12), base: 0, dim: share(-o2, -0.4, -0.1), air: share(o2, 0.45, 1.2) };
   return { acid: share(-pH, -6.5, -5), base: share(pH, 8.4, 9.8), dim: share(-o2, -0.18, -0.05), air: share(o2, 0.3, 1.3) };
+}
+
+/** The thickest place of one haze, 0..0.5, by the rule of `sampleHaze`; 0 while the drop has never met the substance. */
+export function hazePeak(w: World, id: Poison): number {
+  const env = w.chemicals;
+  const f = env.anyField(id);
+  if (!f) return 0;
+  const plane = env.nx * env.ny;
+  let most = 0;
+  for (let i = 0; i < plane; i++) {
+    let load = 0;
+    for (let k = i; k < f.values.length; k += plane) load += f.values[k] ?? 0;
+    most = Math.max(most, load);
+  }
+  return HAZE_MOST * (1 - Math.exp(-Math.max(0, most / (env.nz * POISON_REF[id]) - HAZE_FROM) / 6));
 }
 
 /** The grid is coarse: neighbours are mixed, so that the haze has no corners. */
@@ -280,7 +298,7 @@ export class EnvLook implements Look {
     const layers: { values: ArrayLike<number>; per: number; from: number; tone: Tone }[] = [];
     for (const id of POISONS) {
       const f = env.anyField(id);
-      if (f) layers.push({ values: f.values, per: 1 / (env.nz * POISON_REF[id]), from: 0.4, tone: HAZE_TONE[id] });
+      if (f) layers.push({ values: f.values, per: 1 / (env.nz * POISON_REF[id]), from: HAZE_FROM, tone: HAZE_TONE[id] });
     }
     if (w.blood) {
       const columns = HAZE_SIDE * HAZE_SIDE;
