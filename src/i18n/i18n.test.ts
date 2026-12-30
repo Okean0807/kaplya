@@ -260,7 +260,7 @@ describe("screens in English and German", async () => {
     ["pulse pinned", pulse.PulseMini, { factors: worstFactors(water), onOpen: no }],
     ["pulse blood", pulse.PulseCard, { factors: worstFactors(plasma), pinned: true, onPin: no, onClose: no }],
     ["settings", settings.SettingsPanel, { easy: false, science: true, onScience: no, soundOn: true, onToggleSound: no, meterOn: true, onToggleMeter: no, detailOn: true, onToggleDetail: no, snap: water.snapshot(), onSetPerfMode: no }],
-    ...["weather", "flasks", "toys", "residents", "peek"].map((fan): [string, ComponentType<never>, object] => [`dock ${fan}`, dock.WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no }]),
+    ...["weather", "flasks", "toys", "residents", "peek"].map((fan): [string, ComponentType<never>, object] => [`dock ${fan}`, dock.WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no, evaporation: { mode: "slow", now: "slow", onMode: no } }]),
     ...["diseases", "drugs", "biotech", "procedures", "peek"].map((fan): [string, ComponentType<never>, object] => [`dock blood ${fan}`, dock.BloodDock, { ...shared, fan, onFresh: no }]),
     // every part of the cross-section: what it is, what it does now, taken out whole and in pieces, put back
     ...[...cells, ...bloodCells].flatMap((details) =>

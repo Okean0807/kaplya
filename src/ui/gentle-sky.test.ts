@@ -149,12 +149,12 @@ describe("the gentle sky", () => {
 describe("the interface of the water", () => {
   const no = () => undefined;
   const dock = (gentle: boolean) =>
-    renderToStaticMarkup(createElement(WaterDock, { fan: "weather", hint: null, peek: { onNearest: no, onAtlas: no, atlasLabel: "Атлас" }, onClick: no, onFan: no, tool: null, onTool: no, weather: { night: false, hot: false, cold: false }, onElement: no, gentle, onGentle: no })).split("<nav")[0]!;
+    renderToStaticMarkup(createElement(WaterDock, { fan: "weather", hint: null, peek: { onNearest: no, onAtlas: no, atlasLabel: "Атлас" }, onClick: no, onFan: no, tool: null, onTool: no, weather: { night: false, hot: false, cold: false }, onElement: no, gentle, onGentle: no, evaporation: { mode: "slow", now: "slow", onMode: no } })).split("<nav")[0]!;
 
-  it("the fan of the elements has six buttons in two rows of a phone, and says what the sky does", () => {
+  it("the fan of the elements has six buttons in two rows of a phone, three speeds of drying, and says what the sky does", () => {
     for (const [gentle, name, text] of [[true, "Погода: мягкая", "Без засухи, пыли, мороза и ливней"], [false, "Погода: живая", "Бывают засуха, пыль, мороз и ливни"]] as const) {
       const html = dock(gentle);
-      assert.equal(html.match(/<button/g)!.length, 6);
+      assert.deepEqual([html.match(/<button/g)!.length, html.match(/data-evap="/g)!.length], [9, 3]);
       assert.ok(html.includes(`aria-label="${name}"`) && html.includes(text), name);
     }
     assert.equal(fanLayout(6, 375, 6).height, fanLayout(5, 375).height, "no more room than the five took");

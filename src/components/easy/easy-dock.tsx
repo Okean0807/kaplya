@@ -1,3 +1,4 @@
+import { type EvaporationControl, EvaporationSwitch } from "../evaporation-switch.tsx";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Bubble } from "@/components/easy/bubble";
 import { Fan } from "@/components/easy/fan";
@@ -91,7 +92,7 @@ export function ToolHint({ tool, blood, onSide, group, onDonor }: { tool: EasyTo
   );
 }
 
-export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weather, onElement, gentle, onGentle }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; weather: Weather; onElement: (id: ElementId) => void; /** The sky of this screen: mild, or the one that the model rolls. */ gentle: boolean; onGentle: (on: boolean) => void }) {
+export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weather, onElement, gentle, onGentle, evaporation }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; weather: Weather; onElement: (id: ElementId) => void; /** The sky of this screen: mild, or the one that the model rolls. */ gentle: boolean; onGentle: (on: boolean) => void; evaporation: EvaporationControl }) {
   const open = (id: FanId) => () => {
     onClick();
     onFan(fan === id ? null : id);
@@ -118,7 +119,7 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
           ...elements.map((e) => ({ key: e.id, node: <Bubble tone={e.tone} icon={e.icon} label={e.name} caption={e.name} pressed={e.on} onClick={() => onElement(e.id)} /> })),
           { key: "sky", node: <Bubble tone={gentle ? "#4f9a2f" : "#8a5bd0"} icon={gentle ? "mildsky" : "weather"} label={gentle ? "Погода: мягкая" : "Погода: живая"} caption={<span className="-mx-2 inline-block whitespace-nowrap">{gentle ? "Погода: мягкая" : "Погода: живая"}</span>} title={gentle ? "Включить живую погоду" : "Включить мягкую погоду"} onClick={() => onGentle(!gentle)} /> },
         ]}
-        foot={<p data-sky={gentle ? "gentle" : "live"} role="status" className="kaplya-panel m-0 max-w-[calc(100vw-1rem)] px-3 py-1 text-center text-xs font-semibold text-white">{gentle ? "Без засухи, пыли, мороза и ливней" : "Бывают засуха, пыль, мороз и ливни"}</p>}
+        foot={<div className="kaplya-panel pointer-events-auto flex max-w-[calc(100vw-1rem)] flex-col items-center gap-1 px-3 py-1.5 text-center text-xs text-white"><p data-sky={gentle ? "gentle" : "live"} role="status" className="m-0 font-semibold [@media(max-height:430px)]:sr-only">{gentle ? "Без засухи, пыли, мороза и ливней" : "Бывают засуха, пыль, мороз и ливни"}</p><EvaporationSwitch {...evaporation} /></div>}
       />
     ),
     flasks: <Fan key="flasks" label="Колбы" items={FLASKS.map((f) => ({ key: f.id, node: <Bubble tone={f.tone} icon={f.icon} label={f.name} caption={f.name} pressed={held({ kind: "flask", id: f.id })} onClick={pick({ kind: "flask", id: f.id })} /> }))} />,
