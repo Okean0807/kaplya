@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Eye, Maximize } from "lucide-react";
+import { Eye, Maximize, Palette } from "lucide-react";
 import { FlowsLegend } from "@/components/life-flows";
 import { useScience } from "@/components/science-context";
 import { LENSES, lensIsOn, nextLensView, type Lens, type LensView } from "@/ui/lenses";
@@ -24,6 +24,7 @@ export function LayersPanel({
   glOk,
   view3dSlot,
   flows,
+  onWaterColors,
 }: {
   view: string | null;
   onView: (view: LensView | null) => void;
@@ -34,6 +35,8 @@ export function LayersPanel({
   view3dSlot: ReactNode;
   /** «Потоки жизни»; null in blood, where the model does not write them down. */
   flows: { on: boolean; toggle: () => void } | null;
+  /** «Цвет воды»; null in blood. */
+  onWaterColors: (() => void) | null;
 }) {
   const science = useScience();
   return (
@@ -56,6 +59,12 @@ export function LayersPanel({
           </button>
           {flows.on ? <FlowsLegend /> : null}
         </>
+      ) : null}
+      {onWaterColors ? (
+        <button type="button" onClick={onWaterColors} className={`${chip(false)} self-start`}>
+          <Palette className="size-4" />
+          Цвет воды
+        </button>
       ) : null}
       <p className="mt-1 text-xs text-muted">Вид</p>
       <div className="flex flex-wrap gap-1.5">

@@ -41,6 +41,10 @@ export class CameraRig {
   private anim: { target: THREE.Vector3; pos: THREE.Vector3 } | null = null;
   private watchMode = true;
   private spacePan = false;
+  /** Seconds in which a finger still moves the look, its inertia included; where the last frame left the look, and how far it was pulled off since. */
+  private held = 0;
+  private pulled = 0;
+  private readonly lookedAt = new THREE.Vector3();
   private shiftPan = false;
   private readonly reducedMotion =
     typeof window !== "undefined" &&
@@ -51,7 +55,21 @@ export class CameraRig {
     this.followDistance = null;
     this.followTilt = null;
     this.framed = false;
+    this.held = Number.POSITIVE_INFINITY;
+    this.pulled = 0;
   };
+  private readonly onControlEnd = () => {
+    this.held = 0.6;
+  };
+
+  /** A person who pulls the look aside lets the followed cell go; a turn, the wheel and a pinch keep it. */
+  private letGoIfPulled(dt: number) {
+    if (this.held <= 0) return;
+    this.held -= dt;
+    if (!this.follow || this.anim || !this.wantedKey?.startsWith("c")) return;
+    this.pulled += this.controls.target.distanceTo(this.lookedAt);
+    if (this.pulled > 0.05 * this.camera.position.distanceTo(this.controls.target)) this.follow = false;
+  }
 
   constructor(dom: HTMLElement) {
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.02, 400);
@@ -68,6 +86,7 @@ export class CameraRig {
     c.rotateSpeed = 0.8;
     c.target.set(0, 0.5, 0);
     c.addEventListener("start", this.onControlStart);
+    c.addEventListener("end", this.onControlEnd);
     this.setPreset("top", 14, true);
     this.setToolMode(true);
   }
@@ -322,10 +341,12 @@ export class CameraRig {
       }
     }
     this.controls.update();
+    this.letGoIfPulled(stepDt);
     // after the controls, so that nothing of their inertia is left between the target and the middle of the screen
-    if (following) this.holdTarget(stepDt);
+    if (following && this.follow) this.holdTarget(stepDt);
     else this.leadKey = null;
     this.lastDistance = p.distanceTo(t);
+    this.lookedAt.copy(t);
   }
 
   /** The camera is fixed to the shown place of its target; only the way to a new target takes time. */
@@ -348,6 +369,7 @@ export class CameraRig {
 
   dispose() {
     this.controls.removeEventListener("start", this.onControlStart);
+    this.controls.removeEventListener("end", this.onControlEnd);
     this.controls.dispose();
   }
 }

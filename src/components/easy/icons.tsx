@@ -794,6 +794,8 @@ const ART = {
       <path d="m5 22 5-3 4 5-4 5-5-2Z" fill="#c3ecfa" />
     </>
   ),
+  star: <path d="m16 3.5 3.9 8 8.8 1.2-6.4 6.1 1.6 8.7-7.9-4.2-7.9 4.2 1.6-8.7-6.4-6.1 8.8-1.2Z" fill="#ffe27a" />,
+  starOff: <path d="m16 3.5 3.9 8 8.8 1.2-6.4 6.1 1.6 8.7-7.9-4.2-7.9 4.2 1.6-8.7-6.4-6.1 8.8-1.2Z" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinejoin="round" />,
   crumb: (
     <>
       <path d="M7 14c-1-5 5-7 8-5s6-2 9 2-1 6 1 9-2 7-7 6-6 2-9-1-1-6-2-11Z" fill="#b99a6b" />

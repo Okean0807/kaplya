@@ -29,9 +29,9 @@ export function LifePill({ getWorld, detail, shelf = false }: { getWorld: () => 
   }, [getWorld, detail]);
   return (
     <div role="img" aria-label="Число живых клеток и кадров в секунду" className={`pointer-events-none kaplya-layer flex min-h-7 max-w-full flex-wrap items-center justify-center gap-x-1.5 rounded-2xl border border-white/20 bg-ink/80 pl-1.5 pr-3 ${shelf ? "short:hidden" : ""}`}>
-      <Icon id="petri" className="size-5" />
+      <Icon id="petri" className="size-5 max-sm:size-4" />
       <span ref={text} className="whitespace-nowrap text-xs font-semibold tabular-nums text-white" />
-      {detail ? <span ref={more} className="min-w-0 text-center text-xs tabular-nums text-mist" /> : null}
+      {detail ? <span ref={more} className="min-w-0 text-center text-xs tabular-nums text-mist max-sm:text-[0.6875rem] max-sm:leading-[0.8125rem]" /> : null}
     </div>
   );
 }

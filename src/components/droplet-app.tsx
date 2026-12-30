@@ -179,6 +179,10 @@ import { TopArc } from "@/components/easy/top-arc";
 import { WorldChoice } from "@/components/easy/world-choice";
 import { easyCell, introOf, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
 import { EmoteDirector } from "@/ui/cell-emotes";
+import { diary } from "@/ui/cell-diary";
+import { CellStory } from "@/components/hud/cell-story";
+import { FavoritesDock, StarButton } from "@/components/hud/favorites";
+import { WaterColors } from "@/components/water-colors";
 import { dropFx } from "@/ui/drop-fx";
 import { isAway } from "@/ui/lens-2d";
 import { actWithTool, threatOf, applyElement, cueOf, splashAt, splashOf, strokeDue, ToyHand, touchWithToy, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
@@ -311,6 +315,9 @@ function DropletMain() {
   /** «Потоки жизни»: each mode keeps its own choice. */
   const [flowsOn, setFlowsOn] = useState(true);
   const [flowsOpen, setFlowsOpen] = useState(false);
+  /** The table «Цвет воды». */
+  const [waterOpen, setWaterOpen] = useState(false);
+  const closeWaterColors = useCallback(() => setWaterOpen(false), []);
   useEffect(() => {
     lifeFlows.on = loadFlows(safeStorage, mode);
     lifeFlows.formulas = mode === "science";
@@ -464,6 +471,8 @@ function DropletMain() {
   const [duty, setDuty] = useState<Duty | null>(null);
   const dutyRef = useRef(duty);
   dutyRef.current = duty;
+  // the flat view draws the bodies of a tight drop larger than life (`bodyScale` in render.ts); the marks go with them
+  dropFx.bodyScale = () => (easyRef.current || worldRef.current?.blood ? 1 + 0.75 * Math.min(1, Math.max(0, (3 - getCamera().zoom) / 2)) : 1);
   if (duty) livePace.blood = 1;
   /** A word for the chronicle line, such as why one more portion was refused. */
   const [notice, setNotice] = useState<{ text: string; at: number } | null>(null);
@@ -630,6 +639,9 @@ function DropletMain() {
         syncWorldLocal(true);
       }
       livingTick.current();
+      if (diary.busy) lifeFlows.watch(world);
+      diary.look(world);
+      dropFx.mark(diary.marked(), performance.now());
       if (easyRef.current && !xrayRef.current && !world.paused) for (const e of emotesRef.current.look(world, performance.now())) dropFx.emote(e.cell, e.kind, performance.now());
       xrayTickRef.current();
       readCam(true);
@@ -1014,6 +1026,16 @@ function DropletMain() {
     world.selectedId = cellId;
     setActiveDrawer(null);
     setMicroscopeActive(true);
+    sync();
+  }
+
+  function openWaterColors() {
+    setFan(null);
+    setFlowsOpen(false);
+    setActiveDrawer(null);
+    // on a phone the card of a cell takes the room of the table
+    if (worldRef.current && window.innerWidth < 640) worldRef.current.selectedId = null;
+    setWaterOpen(true);
     sync();
   }
 
@@ -2103,6 +2125,7 @@ function DropletMain() {
     },
     onClick: () => living.cue("click"),
   };
+  const cellTitle = cellDetails ? ((kind === "blood" && worldRef.current ? bloodLineageName(worldRef.current, cellDetails.lineageId, !easy) : null) ?? cellDetails.name) : "";
   const objectsOpen = objects.busy && !cellDetails && tool === "watch" && !xrayOn && activeDrawer == null;
   const wholeButton =
     easy && !xrayOn && isAway({ follow, zoom: zoomValue }) ? (
@@ -2166,7 +2189,7 @@ function DropletMain() {
             onWorlds={() => setWorldsOpen(true)}
             onHelp={() => setShortcutsOpen(true)}
             onFeedback={() => setAbout("feedback")}
-            crowded={xrayOn || (fan !== null && wholeButton !== null)}
+            crowded={xrayOn}
           />
         ) : (
         <TopHud
@@ -2209,6 +2232,14 @@ function DropletMain() {
             <LayersPanel
               view={snap?.fieldView ?? null}
               flows={kind === "water" ? { on: flowsOn, toggle: toggleFlows } : null}
+              onWaterColors={
+                kind === "water"
+                  ? () => {
+                      setHudMenu(null);
+                      openWaterColors();
+                    }
+                  : null
+              }
               onView={(next) => {
                 worldRef.current?.setFieldView(next);
                 sync();
@@ -2268,21 +2299,23 @@ function DropletMain() {
         )}
 
         <div className={`relative flex-1 ${microscopeOn ? "min-h-fit" : "min-h-12"} ${activeDrawer != null ? "short:hidden" : ""}`}>
-          {/* an open fan covers the corner over the dock, so the way back waits at the top: on a phone under the counter, however long that is */}
           {!xrayOn && hudMenu === null ? (
             <div
               ref={pillRef}
-              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : `absolute inset-x-0 top-1.5 ${easy ? "short:items-end short:px-3" : ""}`} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
+              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : `absolute inset-x-0 top-1.5 ${easy ? "short:items-end short:px-3" : "short:items-start"}`} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
             >
               {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} shelf={fan !== null} /> : null}
-              {fan !== null && wholeButton ? <div className="mr-1 self-end sm:absolute sm:right-3 sm:top-0.5 sm:mr-0">{wholeButton}</div> : null}
             </div>
           ) : null}
           {easy && !xrayOn && !microscopeOn && hudMenu === null ? (
             <DropPulse
               getWorld={getWorld}
               busy={fan !== null}
-              onOpen={() => setFan(null)}
+              onOpen={() => {
+                setFan(null);
+                setWaterOpen(false);
+              }}
+              onWater={openWaterColors}
               below={kind === "blood" && fan === null ? bloodHud : null}
               compact={kind === "blood"}
             >
@@ -2300,6 +2333,23 @@ function DropletMain() {
               ) : null}
             </DropPulse>
           ) : null}
+          {!xrayOn && !microscopeOn && hudMenu === null ? (
+            <FavoritesDock
+              getWorld={getWorld}
+              selected={cellDetails?.id ?? null}
+              busy={fan !== null}
+              low={kind === "blood"}
+              aside={cellDetails ? (easy ? "bottom" : "top") : undefined}
+              onPick={(id) => {
+                const world = worldRef.current;
+                if (!world) return;
+                world.selectedId = id;
+                sync();
+                applyFollow(true);
+              }}
+            />
+          ) : null}
+          {waterOpen && kind === "water" && !xrayOn && !microscopeOn && hudMenu === null && fan === null ? <WaterColors getWorld={getWorld} flat={!show3d} science={!easy} onClose={closeWaterColors} /> : null}
           {!easy && kind === "blood" && !xrayOn && !microscopeOn && hudMenu === null && activeDrawer == null ? <div className="pointer-events-none absolute left-2 top-10 z-10">{bloodHud}</div> : null}
           {kind === "blood" && !xrayOn && !microscopeOn && hudMenu === null && fan === null ? <BloodChronicle getWorld={getWorld} blind={duty !== null && !duty.revealed} notice={notice} /> : null}
           {xrayOn && xrayTitle ? (
@@ -2359,6 +2409,7 @@ function DropletMain() {
 
         <div className={`pointer-events-none flex shrink-0 justify-end px-3 pb-1 ${activeDrawer != null || microscopeOn ? "short:hidden" : ""} ${cellDetails || xrayThing.open || objectsOpen ? "sm:pr-[24rem]" : ""}`}>
           {easy ? (
+            // an open fan covers this corner: the button waits for its end and comes back to the same place
             fan === null ? wholeButton : null
           ) : (
           <CameraHud
@@ -2997,17 +3048,18 @@ function DropletMain() {
             </div>
           ) : null}
           {easy && cellDetails && !xrayOn && worldRef.current ? (
-            <div className="flex min-h-0 sm:absolute sm:bottom-24 sm:right-3 sm:w-80">
+            <div className="flex min-h-0 sm:absolute sm:bottom-24 sm:right-3 sm:w-80 short:bottom-2">
               <EasyCellCard
                 key={cellDetails.id}
                 art={<CellArt world={worldRef.current} id={cellDetails.id} />}
-                name={kind === "blood" ? (bloodLineageName(worldRef.current, cellDetails.lineageId, false) ?? cellDetails.name) : cellDetails.name}
+                name={cellTitle}
                 cell={easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id), worldRef.current)}
                 dials={worldRef.current.cellDials(cellDetails.id)}
                 follow={follow}
                 noClone={cloneBar(cellDetails.lost, worldRef.current.living() >= worldRef.current.birthCap)}
                 tip={mayGrab() && carryHintDue(safeStorage) ? "Потяни клетку, чтобы перенести" : null}
-                doing={<DoingNow getWorld={getWorld} id={cellDetails.id} />}
+                star={<StarButton world={worldRef.current} favorite={{ id: cellDetails.id, name: cellTitle, hue: cellDetails.hue }} />}
+                story={(dials) => <CellStory world={worldRef.current!} details={cellDetails} science={false} doing={<DoingNow getWorld={getWorld} id={cellDetails.id} />} edit={dials} />}
                 onDial={(dial, share) => {
                   worldRef.current?.setCellDial(cellDetails.id, dial, share);
                   sync();
@@ -3019,6 +3071,7 @@ function DropletMain() {
                 }}
                 onRemove={() => {
                   worldRef.current?.removeCell(cellDetails.id);
+                  diary.taken(cellDetails.id);
                   living.cue("drip");
                   sync();
                 }}
@@ -3037,7 +3090,17 @@ function DropletMain() {
                 key={cellDetails.id}
                 art={worldRef.current ? <CellArt world={worldRef.current} id={cellDetails.id} /> : undefined}
                 details={cellDetails}
-                doing={<DoingNow getWorld={getWorld} id={cellDetails.id} />}
+                star={worldRef.current ? <StarButton world={worldRef.current} favorite={{ id: cellDetails.id, name: cellTitle, hue: cellDetails.hue }} /> : undefined}
+                story={
+                  worldRef.current && !xrayOn ? (
+                    <CellStory
+                      world={worldRef.current}
+                      details={cellDetails}
+                      science
+                      doing={kind === "blood" ? <p className="rounded-lg bg-white/10 px-2 py-1 text-xs font-medium text-white">{easyCell(cellDetails, readBloodLook(worldRef.current, cellDetails.id), worldRef.current).mood.text}</p> : <DoingNow getWorld={getWorld} id={cellDetails.id} />}
+                    />
+                  ) : undefined
+                }
                 microscopeOn={microscopeOn}
                 follow={follow}
                 matePending={snap?.mateId === cellDetails.id}
@@ -3071,6 +3134,7 @@ function DropletMain() {
                 }}
                 onRemove={() => {
                   worldRef.current?.removeSelected();
+                  diary.taken(cellDetails.id);
                   sync();
                 }}
                 onClose={() => {

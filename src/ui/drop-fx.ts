@@ -95,6 +95,11 @@ export function ambienceOf(w: Pick<World, "temp" | "lightPower" | "salt" | "weat
   };
 }
 
+export const MARK_TONE: Rgb = [255, 214, 92];
+/** Sprites of one mark, and the most marks at once; the 3D layer keeps room for them. */
+export const MARK_SPRITES = 3;
+export const MAX_MARKS = 8;
+
 export class DropFx {
   /** Signs over cells are only for the playful screen. */
   emotes: Emote[] = [];
@@ -103,6 +108,11 @@ export class DropFx {
   still = false;
   /** Acid, poison and oxygen of the drop, see `drop-env.ts`. */
   readonly env = new EnvLook();
+  /** Favourites of the person: a soft gold ring and a star. Set by the app, never by the drop. */
+  marks: ReadonlySet<number> = new Set();
+  /** How much larger than life the flat view draws the bodies now. */
+  bodyScale: () => number = () => 1;
+  private markedAt = Number.NEGATIVE_INFINITY;
   private stoodAt = 0;
   private splashes: Splash[] = [];
   private stream: Stream | null = null;
@@ -140,6 +150,28 @@ export class DropFx {
     this.emotes.push({ cell, kind, at: now });
   }
 
+  /** A new set of favourites; a drop that stands is painted once more for it. */
+  mark(ids: ReadonlySet<number>, now: number) {
+    if (ids.size === this.marks.size && [...ids].every((id) => this.marks.has(id))) return;
+    this.marks = ids;
+    this.markedAt = now;
+  }
+
+  /** Gold around the favourites for the flat view; the 3D view has its own places of the cells, see `drop-fx-layer.ts`. */
+  private markSprites(world: World, place: (o: Organism) => { x: number; y: number }, now: number, out: Sprite[]) {
+    const breath = this.reduced ? 0 : Math.sin(now * 0.0025);
+    for (const id of this.marks) {
+      const o = world.find(id);
+      if (!o || o.dead) continue;
+      const { x, y } = place(o);
+      const r = o.radius * this.bodyScale();
+      const flat = { x, y, tone: MARK_TONE, turn: 0, rim: null, flat: true as const };
+      out.push({ ...flat, shape: "cloud", size: r * (4.4 + 0.15 * breath), alpha: 0.42 });
+      out.push({ ...flat, shape: "ring", size: r * (3.3 + 0.1 * breath), alpha: 0.95 });
+      out.push({ ...flat, shape: "star", y: y - r * 1.5, size: Math.max(r * 0.9, 9), alpha: 1 });
+    }
+  }
+
   clear() {
     this.splashes = [];
     this.stream = null;
@@ -150,7 +182,7 @@ export class DropFx {
 
   /** True while something that a person or the drop has just started is moving on the screen. */
   busy(now: number): boolean {
-    return (this.stream !== null && now - this.stream.seen < STREAM_FADE_MS) || this.splashes.some((s) => now - s.at < SPLASH_MS[s.look]) || this.emotes.some((e) => now - e.at < EMOTE_MS) || now - this.shakeAt < SHAKE_MS * 1.6 || now - this.rainAt < RAIN_MS;
+    return (this.stream !== null && now - this.stream.seen < STREAM_FADE_MS) || this.splashes.some((s) => now - s.at < SPLASH_MS[s.look]) || this.emotes.some((e) => now - e.at < EMOTE_MS) || now - this.shakeAt < SHAKE_MS * 1.6 || now - this.rainAt < RAIN_MS || now - this.markedAt < 300;
   }
 
   /** Follows the model softly, so that a switch does not blink. */
@@ -231,6 +263,7 @@ export class DropFx {
         });
       }
     }
+    if (world && place && this.marks.size > 0) this.markSprites(world, place, calm, out);
     const play = out.length > MAX_PLAY ? out.slice(out.length - MAX_PLAY) : out;
     if (!world?.blood) return play;
     // the clinic lies under the splashes of the finger
