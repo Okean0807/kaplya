@@ -24,7 +24,7 @@ export function CellStory({ world, details, science, doing, edit }: { world: Wor
   const page = diary.read(details.id);
   const tabs = TABS.filter((t) => t.id !== "edit" || edit);
   return (
-    <div className="mt-1.5" data-story={tab}>
+    <div className={edit ? "mt-1.5" : ""} data-story={tab}>
       <div role="tablist" aria-label="Подноготная" className="flex gap-1 rounded-2xl bg-ink/50 p-1">
         {tabs.map((t) => (
           <button

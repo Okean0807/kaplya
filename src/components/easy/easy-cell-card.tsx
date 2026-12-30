@@ -61,7 +61,7 @@ export function EasyCellCard({
     </div>
   ) : null;
   return (
-    <section aria-label={name} data-inspect="cell" className={`${GLASS} mx-auto flex max-h-full w-full max-w-sm flex-col overflow-hidden p-2.5`}>
+    <section aria-label={name} data-inspect="cell" className={`${GLASS} mx-auto flex max-h-full w-full max-w-sm flex-col overflow-hidden p-2.5 sm:max-h-[calc(100dvh-14.5rem)] short:max-h-[calc(100dvh-9.75rem)]`}>
       <InspectHead
         art={
           art ? (
@@ -87,7 +87,7 @@ export function EasyCellCard({
         </p>
       </InspectHead>
       {tip ? (
-        <p className="mt-1.5 flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 py-1.5 text-center text-xs font-medium text-white">
+        <p className="mt-1.5 flex shrink-0 items-center justify-center gap-1.5 rounded-xl short:hidden bg-white/10 px-2 py-1.5 text-center text-xs font-medium text-white">
           <Hand className="size-4 shrink-0" aria-hidden="true" />
           {tip}
         </p>

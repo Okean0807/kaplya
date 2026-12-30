@@ -2302,7 +2302,7 @@ function DropletMain() {
           {!xrayOn && hudMenu === null ? (
             <div
               ref={pillRef}
-              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : `absolute inset-x-0 top-1.5 ${easy ? "short:items-end short:px-3" : ""}`} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
+              className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : `absolute inset-x-0 top-1.5 ${easy ? "short:items-end short:px-3" : "short:items-start"}`} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
             >
               {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} shelf={fan !== null} /> : null}
             </div>
@@ -2339,6 +2339,7 @@ function DropletMain() {
               selected={cellDetails?.id ?? null}
               busy={fan !== null}
               low={kind === "blood"}
+              aside={cellDetails ? (easy ? "bottom" : "top") : undefined}
               onPick={(id) => {
                 const world = worldRef.current;
                 if (!world) return;
@@ -3047,7 +3048,7 @@ function DropletMain() {
             </div>
           ) : null}
           {easy && cellDetails && !xrayOn && worldRef.current ? (
-            <div className="flex min-h-0 sm:absolute sm:bottom-24 sm:right-3 sm:w-80">
+            <div className="flex min-h-0 sm:absolute sm:bottom-24 sm:right-3 sm:w-80 short:bottom-2">
               <EasyCellCard
                 key={cellDetails.id}
                 art={<CellArt world={worldRef.current} id={cellDetails.id} />}

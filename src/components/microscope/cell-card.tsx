@@ -44,9 +44,9 @@ export function CellCard({
       data-cell-card
       aria-label={`Клетка ${details.name}`}
       data-inspect="cell"
-      className={`${GLASS} flex max-h-full flex-col overflow-hidden sm:max-h-[calc(100dvh-10.5rem)]`}
+      className={`${GLASS} flex max-h-full flex-col overflow-hidden sm:max-h-[calc(100dvh-10.5rem)] short:max-h-[calc(100dvh-13.25rem)]`}
     >
-      <div className={`flex flex-col gap-1.5 p-2.5 ${open ? "shrink-0" : "min-h-0 overflow-y-auto overscroll-contain"}`}>
+      <div className="flex shrink-0 flex-col gap-1.5 p-2.5">
         <InspectHead
           art={art ?? <span aria-hidden="true" className="size-3 shrink-0 rounded-full ring-1 ring-white/20" style={{ background: `hsl(${details.hue} 70% 58%)` }} />}
           title={details.name}
@@ -62,8 +62,6 @@ export function CellCard({
             {blood ?? roleName(details.role, science)}
           </p>
         </InspectHead>
-
-        {open ? null : story}
 
         <div className="flex gap-1.5">
           <button
@@ -94,7 +92,13 @@ export function CellCard({
           </button>
         </div>
       </div>
-      {open ? null : <p className="px-3 pb-2 text-[11px] leading-snug text-muted">Перенести или изменить клетку можно в режиме «Чайник».</p>}
+      {/* the name and the buttons stay in sight, only the tabs slide on a low screen */}
+      {open ? null : (
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-2.5 pb-2">
+          {story}
+          <p className="mt-1 px-0.5 text-[11px] leading-snug text-muted">Перенести или изменить клетку можно в режиме «Чайник».</p>
+        </div>
+      )}
       {open ? <CellInspector details={details} {...actions} /> : null}
     </section>
   );

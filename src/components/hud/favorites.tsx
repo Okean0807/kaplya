@@ -29,7 +29,7 @@ export function StarButton({ world, favorite }: { world: World; favorite: Favori
 }
 
 /** A small button with the number of favourites, there only while there are any, and their list. */
-export function FavoritesDock({ getWorld, selected, busy, low = false, onPick }: { getWorld: () => World | null; selected: number | null; /** A shelf of tools is open and needs the room. */ busy: boolean; /** The row of the blood goes to the right edge there: the button stands under it. */ low?: boolean; /** The cell is chosen and the camera goes with it. */ onPick: (id: number) => void }) {
+export function FavoritesDock({ getWorld, selected, busy, low = false, aside, onPick }: { getWorld: () => World | null; selected: number | null; /** A shelf of tools is open and needs the room. */ busy: boolean; /** The row of the blood goes to the right edge there: the button stands under it. */ low?: boolean; /** A card stands at the right edge of a low screen: the button goes left, up or down there. */ aside?: "top" | "bottom"; /** The cell is chosen and the camera goes with it. */ onPick: (id: number) => void }) {
   useDiary();
   const [open, setOpen] = useState(false);
   const count = diary.favorites.length;
@@ -48,7 +48,7 @@ export function FavoritesDock({ getWorld, selected, busy, low = false, onPick }:
   if (!world || count === 0) return null;
   if (!open)
     return (
-      <div className={`absolute right-2 z-10 sm:right-3 ${low ? "top-26 sm:top-13" : "top-13"} ${busy ? "short:hidden" : ""}`} data-favorites="closed">
+      <div className={`absolute right-2 z-10 sm:right-3 ${low ? "top-26 sm:top-13" : "top-13"} ${aside ? "short:left-2 short:right-auto" : ""} ${aside === "bottom" ? "short:bottom-2 short:top-auto" : ""} ${busy ? "short:hidden" : ""}`} data-favorites="closed">
         <Bubble size="sm" tone={GOLD} icon="star" label={`Избранное: ${count}`} expanded={false} onClick={() => setOpen(true)} />
         <span aria-hidden="true" className="absolute -bottom-1 -right-1 flex size-4.5 items-center justify-center rounded-full bg-ink text-[0.6875rem] font-bold text-white">{String(count)}</span>
       </div>
