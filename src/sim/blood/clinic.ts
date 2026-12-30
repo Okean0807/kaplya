@@ -53,7 +53,8 @@ export const PATCH: Record<PatchKind, { r: number; life: number }> = {
   antihistamine: { r: 100, life: 30 },
   serum: { r: 92, life: 7 },
   vaccine: { r: 110, life: 6 },
-  filter: { r: 80, life: 1.2 },
+  // washes for FILTER_WASHES, binds poison for its whole life (A081)
+  filter: { r: 80, life: 6 },
   // feeds the weak cells for DRIP_ACTS; its sugar stays in the blood for the rest (A067)
   drip: { r: 76, life: 16 },
   toxin: { r: 34, life: 4 },
@@ -73,6 +74,14 @@ export const DAMPED = { virus: 2, yeast: 2, killer: 0.25, clear: 0.2, reach: 60,
  * cloud of poison. Below that the germs die one by one and the plasma copes.
  */
 export const SHOCK = { germs: 24, r: 70, life: 6, clouds: 24, drain: 10, acid: 0.08, fever: 0.03 } as const;
+/** Model seconds a touch of the filter washes signal, acid and protein out. */
+export const FILTER_WASHES = 1.2;
+/**
+ * A081: the whole blood runs through the filter, and its sorbent goes on binding poison as long as an antibiotic acts: every
+ * cloud in the drop loses so many seconds of its life per second. The clouds stand over each other and kill within two
+ * seconds, so a filter that comes after them is late.
+ */
+export const FILTER_BINDS = 20;
 /** A067: sugar of the drip makes the blasts run this many times faster, their ferment and its acid with them. */
 export const SWEET = 1.35;
 /** A067: at this mean pH of the sandbox plasma the blasts stop souring it, with the drip or without it. */
@@ -654,7 +663,8 @@ function soak(w: World, b: BloodState, c: Clinic, p: Patch, cells: readonly Orga
       if (c.rage > 0) c.rage = Math.min(40, c.rage + 0.8 * dt);
       return;
     case "filter":
-      for (const t of c.patches) if (t.kind === "toxin" && inside(t, t.r)) t.life -= 8 * dt;
+      for (const t of c.patches) if (t.kind === "toxin") t.life -= FILTER_BINDS * dt;
+      if (p.life <= PATCH.filter.life - FILTER_WASHES) return;
       columns(w, p.x, p.y, p.r, (i) => {
         takeCytokine(w, b, i, 1 - Math.exp(-3 * dt), true);
         takeAcid(w, i, 1 - Math.exp(-3 * dt));

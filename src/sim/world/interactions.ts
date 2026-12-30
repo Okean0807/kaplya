@@ -7,6 +7,7 @@ import {
 import type { World } from "../world.ts";
 import { SoftContact } from "./contact.ts";
 import { MAX_PUFFS, asEco, edibility } from "./shared.ts";
+import { PUFF_VENOM } from "./organisms.ts";
 import type { Organism, Spore } from "./shared.ts";
 import { lacks, shareLeft, unarmed } from "./surgery.ts";
 
@@ -143,7 +144,7 @@ export function trade(w: World, a: Organism, b: Organism, dist: number, contact:
 }
 
 export function puff(w: World, x: number, y: number, venom: number) {
-  if (venom < 0.45 || w.puffs.length >= MAX_PUFFS) return;
+  if (venom < PUFF_VENOM || w.puffs.length >= MAX_PUFFS) return;
   if (simRandom() > 0.35) return;
   const life = 1.15;
   w.puffs.push({ x, y, r: 20 + venom * 16, power: 5 + venom * 7, life, max: life });

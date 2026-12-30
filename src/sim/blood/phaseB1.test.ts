@@ -11,7 +11,7 @@ import { falseClaim, ASSUMPTIONS } from "../validate/registry.ts";
 import { World } from "../world.ts";
 import { addLymph } from "./adaptive.ts";
 import { addBloodCell, countForm, cytokineTotal, enableBlood } from "./blood.ts";
-import { PATCH, SHOCK, SOUREST, STEROID_ACTS, stormOf, type ClinicId } from "./clinic.ts";
+import { FILTER_WASHES, PATCH, SHOCK, SOUREST, STEROID_ACTS, stormOf, type ClinicId } from "./clinic.ts";
 import { countBlasts } from "./leukemia.ts";
 
 const DT = 0.1;
@@ -40,11 +40,12 @@ const virus = (w: World) => w.blood!.adaptive.particles.length + w.blood!.adapti
 const red = (w: World) => countForm(w, "erythrocyte");
 
 /** Every book of the drop: matter, the signal, and the acid the germs and the blasts give. */
-function balanced(w: World, note: string) {
+function balanced(w: World, note: string, washed = false) {
   const c = conservation(w);
   for (const key of ["carbon", "nitrogen", "phosphorus", "oxygen"] as const) assert.ok(Math.abs(c[key].residual) < 1e-9, `${note} ${key} ${c[key].residual}`);
   const b = w.blood!;
-  assert.ok(Math.abs(b.books.cytokineMadeC - b.books.cytokineDecayedC - cytokineTotal(b)) < 1e-12, `${note} signal`);
+  // the signal that a filter takes out of the drop stands in `carbonOut`, not in the book of its decay
+  if (!washed) assert.ok(Math.abs(b.books.cytokineMadeC - b.books.cytokineDecayedC - cytokineTotal(b)) < 1e-12, `${note} signal`);
   for (const [id, r] of Object.entries(w.chemicals.lazy!.reagentResiduals(w.geometry.volumeUl))) assert.ok(Math.abs(r) < 1e-12, `${note} ${id} ${r}`);
 }
 
@@ -159,6 +160,46 @@ describe("A066: a heap torn open poisons the plasma", () => {
       dosed += red(b);
     }
     assert.ok(spared >= dosed + 6, `${spared} vs ${dosed}`);
+  });
+
+  it("A081: a filter given with the antibiotic saves the red cells, one that comes late does not", () => {
+    const seeds = [3, 7, 11, 19];
+    /** Red cells left after 8 s; `filter` is the second of the touch, at the rim of the drop's middle. */
+    const left = (treated: boolean, filter: number | null) => {
+      let n = 0;
+      for (const seed of seeds) {
+        const w = dense(seed);
+        if (treated) dose(w);
+        for (let i = 0; i < 80; i++) {
+          if (filter !== null && i === Math.round(filter / DT)) at(w, "filter", 150);
+          w.step(DT);
+          if (treated && i === 30) balanced(w, `filter ${filter}`, filter !== null);
+        }
+        n += red(w);
+      }
+      return n;
+    };
+    const untouched = left(false, null);
+    const alone = left(true, null);
+    const saved = left(true, 0.5);
+    const late = left(true, 6);
+    assert.ok(alone <= untouched - 8, `the price stays: ${alone} vs ${untouched}`);
+    assert.ok(saved >= alone + 6 && saved >= untouched - 6, `${saved} with the filter, ${alone} without, ${untouched} untouched`);
+    assert.ok(late <= alone + 2, `late ${late} vs ${alone}`);
+  });
+
+  it("A081: a touch of the filter washes for a moment and binds poison longer", () => {
+    const w = healthy();
+    at(w, "filter");
+    const shot = () => clinic(w).patches.push({ kind: "toxin", x: CX + 300, y: CY, r: SHOCK.r, life: SHOCK.life });
+    run(w, FILTER_WASHES + 1);
+    shot();
+    run(w, 0.5);
+    assert.equal(clouds(w), 0);
+    run(w, PATCH.filter.life);
+    shot();
+    run(w, 0.5);
+    assert.equal(clouds(w), 1);
   });
 
   it("a few germs die without a shock", () => {

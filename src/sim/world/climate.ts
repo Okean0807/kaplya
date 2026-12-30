@@ -2,6 +2,7 @@ import * as particles from "./particles.ts";
 import { simRandom } from "../physics/rng.ts";
 import { temperatureCFromLegacy } from "../physics/units.ts";
 import type { World } from "../world.ts";
+import { settleHeat } from "./water.ts";
 import { BASE_R, CELL, CX, CY, DROP_RADIUS_MAX, FLOOD_RADIUS_MAX, SEASON_LABEL, VOL_MIN, WEATHER_LABEL, clamp, seasonOf } from "./shared.ts";
 import type { SeasonId, WeatherId } from "./shared.ts";
 
@@ -112,7 +113,8 @@ export function tickClimate(w: World, dt: number) {
   w.skyHold.vol -= dt;
   if (w.skyHold.light <= 0) w.lightPower = clamp(w.lightPower + (goal.light - w.lightPower) * k, 0.2, 1.35);
   if (w.skyHold.temp <= 0) w.temp = clamp(w.temp + (goal.temp - w.temp) * k, 0.5, 1.55);
-  w.temperature.airC = temperatureCFromLegacy(goal.temp);
+  // A080: while the hand holds the temperature, the air over the drop has it too, or the surface would cool within a second
+  w.temperature.airC = w.skyHold.temp > 0 ? w.temperature.celsius : temperatureCFromLegacy(goal.temp);
   if (w.airflowLeft > 0) {
     w.airflowLeft -= dt;
     if (w.airflowLeft <= 0 && !w.dryLock) {
@@ -123,6 +125,8 @@ export function tickClimate(w: World, dt: number) {
   }
   if (w.skyHold.chem <= 0) w.chemistry = clamp(w.chemistry + (goal.chem - w.chemistry) * k, -1, 1);
   if (w.skyHold.vol <= 0) w.integrateWater(dt);
+  // a held size keeps the water, not the heat
+  else settleHeat(w, dt);
   w.lastVolume = w.volume;
   w.mixMedium(dt);
   if (w.weather === "snow") w.snowBank = Math.min(48, w.snowBank + dt * (0.4 + w.exposure));

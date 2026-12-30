@@ -9,6 +9,7 @@ import { DE } from "../i18n/dict/de.ts";
 import { EN } from "../i18n/dict/en.ts";
 import { World } from "../sim/world.ts";
 import { startBlood } from "./blood.ts";
+import { applyElement } from "./easy-tools.ts";
 import { applyEnvironmentProfile } from "./environment-profiles.ts";
 import { EVAP_FACTOR, EVAP_NAME, EVAP_NOTE, evaporationNow, type EvapMode, keepEvaporation, liveEvaporation, loadEvaporation, saveEvaporation } from "./evaporation.ts";
 import { LiveClock } from "./live-clock.ts";
@@ -62,6 +63,30 @@ describe("the speeds of drying", () => {
     const size = open.droplet.volumeUl;
     run(open, "slow", 15);
     assert.ok(open.droplet.volumeUl < size * 0.95);
+  });
+
+  it("«Жара» makes the water leave faster at either speed and warms the drop under glass without a change of size (A080)", () => {
+    const play = (mode: EvapMode, hot: boolean) => {
+      const w = run(water(), mode, 2);
+      const was = { gone: w.water.evaporated, size: w.droplet.volumeUl };
+      if (hot) applyElement(w, "heat");
+      run(w, mode, 9);
+      return { gone: w.water.evaporated - was.gone, size: w.droplet.volumeUl / was.size, warm: w.temperature.celsius, w };
+    };
+    const extra = (["slow", "normal"] as const).map((mode) => {
+      const cool = play(mode, false);
+      const hot = play(mode, true);
+      assert.ok(hot.gone > cool.gone * 1.7, `${mode} ${hot.gone} ${cool.gone}`);
+      return hot.gone - cool.gone;
+    });
+    const ratio = extra[1]! / extra[0]!;
+    assert.ok(ratio > 3 && ratio < 5, `the heat follows the speed: ${ratio}`);
+    const glass = play("glass", true);
+    assert.equal(glass.gone, 0);
+    assert.ok(Math.abs(glass.size - 1) < 1e-9);
+    assert.ok(glass.warm > 28 && glass.warm > play("glass", false).warm + 8);
+    run(glass.w, "glass", 20);
+    assert.ok(glass.w.temperature.celsius < 22, "it cools again under the glass");
   });
 
   it("the glass can be taken off: the weather moves the size again within two seconds", () => {

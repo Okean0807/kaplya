@@ -63,16 +63,21 @@ export function integrateWaterSlice(w: World, dt: number) {
   const shaped = geometryFromVolumeUl(stored, theta);
   w.commitGeometry(shaped, true, evaporated, overflow, runoff, quiet);
   const drop = Math.min(0.35, evaporativeCooling(evaporated, Math.max(1e-6, before)));
-  w.temperature.surfaceC = relaxTemperature(w.temperature.surfaceC - drop * 1.7, w.temperature.airC, 1.3, dt);
+  settleHeat(w, dt, drop);
+  w.lastLossRate = before > 1e-8 ? evaporated / dt / before : 0;
+  w.netWaterRate = before > 1e-8 ? (w.geometry.volumeUl - before) / dt / before : 0;
+}
+
+/** @internal world module: the drop and the air share their heat; `chill` is what the evaporated water took. */
+export function settleHeat(w: World, dt: number, chill = 0) {
+  w.temperature.surfaceC = relaxTemperature(w.temperature.surfaceC - chill * 1.7, w.temperature.airC, 1.3, dt);
   w.temperature.celsius = relaxTemperature(
-    w.temperature.celsius - drop * 0.4,
+    w.temperature.celsius - chill * 0.4,
     (w.temperature.surfaceC + w.temperature.substrateC) / 2,
     0.7,
     dt,
   );
   w.temperature.substrateC = relaxTemperature(w.temperature.substrateC, w.temperature.airC, 0.2, dt);
-  w.lastLossRate = before > 1e-8 ? evaporated / dt / before : 0;
-  w.netWaterRate = before > 1e-8 ? (w.geometry.volumeUl - before) / dt / before : 0;
 }
 
 /** @internal world module */
