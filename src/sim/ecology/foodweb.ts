@@ -74,7 +74,13 @@ export function toxinHarm(concentration: number, tolerance: number): number {
 
 export type WebKind = "predation" | "parasitism" | "competition" | "cross-feeding" | "inhibition";
 
-export type WebNode = { id: number; photo: number; hunt: number; graze: number; scavenge: number; venom: number; latch: number };
+export type WebNode = { id: number; photo: number; hunt: number; graze: number; scavenge: number; venom: number; latch: number; /** Absent: the size is not judged. */ radius?: number };
+
+/** The hunting mouth of `biteScore`: only animal cells, and only those that fit. */
+function hunts(a: WebNode, b: WebNode): boolean {
+  if (a.hunt <= 0.35 || b.photo >= 0.45) return false;
+  return a.radius === undefined || b.radius === undefined || b.radius < a.radius * Math.min(1.08, 0.7 + a.hunt * 0.45);
+}
 
 export function webEdges(nodes: WebNode[]): { from: number; to: number; kind: WebKind }[] {
   const edges: { from: number; to: number; kind: WebKind }[] = [];
@@ -83,7 +89,7 @@ export function webEdges(nodes: WebNode[]): { from: number; to: number; kind: We
       if (i === j) continue;
       const a = nodes[i]!;
       const b = nodes[j]!;
-      if (a.hunt > 0.35 && b.photo > 0.35) edges.push({ from: a.id, to: b.id, kind: "predation" });
+      if (hunts(a, b)) edges.push({ from: a.id, to: b.id, kind: "predation" });
       else if (a.graze > 0.4 && b.photo > 0.4) edges.push({ from: a.id, to: b.id, kind: "predation" });
       if (a.latch > 0.5 && b.photo + b.hunt > 0.4) edges.push({ from: a.id, to: b.id, kind: "parasitism" });
       if (a.venom > 0.6 && b.hunt > 0.3) edges.push({ from: a.id, to: b.id, kind: "inhibition" });

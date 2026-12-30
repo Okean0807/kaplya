@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { availableParallelism } from "node:os";
 import { describe, it } from "node:test";
+import { Worker } from "node:worker_threads";
 import { surfaceHeightUm } from "../physics/droplet.ts";
 import { UM_PER_WORLD } from "../physics/units.ts";
 import { ASSUMPTIONS } from "../validate/registry.ts";
@@ -8,6 +10,7 @@ import { forage } from "../world/interactions.ts";
 import { sporeHeight, SPORE_RADIUS_UM, tickSpores } from "../world/particles.ts";
 import { launchSpore } from "../world/reproduction.ts";
 import { cloneGenome, type Organism } from "../world/shared.ts";
+import type { EdgeCount } from "./phase25.worker.ts";
 
 /**
  * Phase 25: the drop is seen from above, so gravity acts along `z` only. Spores sink to the glass instead of sliding
@@ -110,39 +113,35 @@ describe("phase 25: spores sink to the glass", () => {
     assert.ok(born.z >= SPORE_RADIUS_UM && born.z < w.geometry.heightUm * 0.2, `${born.z}`);
   });
 
-  it("over many drops neither spores nor cells at the edge gather in the lower quarter", () => {
-    let spores = 0;
-    let low = 0;
-    let edge = 0;
-    let edgeLow = 0;
-    const way: number[] = [];
-    const lower = (x: number, y: number) => {
-      const a = Math.atan2(y - CY, x - CX);
-      return a > Math.PI / 4 && a <= (3 * Math.PI) / 4;
-    };
-    for (let seed = 1; seed <= 8; seed++) {
-      const w = new World(seed);
-      centreLamp(w);
-      for (let i = 1; i <= 90 / DT; i++) {
-        w.step(DT);
-        if (i % 30 || i < 30 / DT) continue;
-        for (const s of w.spores) {
-          spores++;
-          if (lower(s.x, s.y)) low++;
-          way.push((s.y - CY) / w.membraneRadius(Math.PI / 2));
-        }
-        for (const o of live(w)) {
-          if (Math.hypot(o.x - CX, o.y - CY) < w.membraneRadius(Math.atan2(o.y - CY, o.x - CX)) * 0.8) continue;
-          edge++;
-          if (lower(o.x, o.y)) edgeLow++;
-        }
-      }
-    }
+  // A few cells that stay at the edge make most of the count, so a small sample is noise: with 8 drops the share of edge cells
+  // broke the limit by chance even in the model before A078 (0.36 for seeds 17-24, against 0.25 over 80 drops).
+  const DROPS = 80;
+  it("over many drops neither spores nor cells at the edge gather in the lower quarter", async () => {
+    const hands = Math.min(4, availableParallelism());
+    const parts = await Promise.all(
+      Array.from(
+        { length: hands },
+        (_, k) =>
+          new Promise<EdgeCount>((done, fail) => {
+            const seeds = Array.from({ length: DROPS }, (_s, i) => i + 1).filter((s) => s % hands === k);
+            const worker = new Worker(new URL("./phase25.worker.ts", import.meta.url), { workerData: seeds });
+            worker.once("message", done);
+            worker.once("error", fail);
+          }),
+      ),
+    );
+    const sum = (key: keyof EdgeCount) => parts.reduce((a, p) => a + p[key], 0);
+    const spores = sum("spores");
+    const edge = sum("edge");
+    const low = sum("low");
+    const edgeLow = sum("edgeLow");
+    const way = sum("way") / spores;
+    assert.equal(sum("drops"), DROPS);
     assert.ok(spores > 500 && edge > 200, `${spores} ${edge}`);
     // a quarter is the fair share; before Phase 25: spores above 0.95, edge cells above 0.4
     assert.ok(low / spores > 0.15 && low / spores < 0.35, `spores below ${(low / spores).toFixed(2)}`);
     assert.ok(edgeLow / edge < 0.35, `edge cells below ${(edgeLow / edge).toFixed(2)}`);
-    assert.ok(Math.abs(mean(way)) < 0.2, `mean way down ${mean(way).toFixed(2)}`);
+    assert.ok(Math.abs(way) < 0.2, `mean way down ${way.toFixed(2)}`);
   });
 });
 

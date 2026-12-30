@@ -43,6 +43,9 @@ import { STALLED_SYNTHESIS, dull, shareLeft } from "./surgery.ts";
 import { CX, CY, GENE_KEYS, MAX_NECTAR, MAX_PARCELS, clamp, edibility, radiusOf, traitLabel } from "./shared.ts";
 import type { GeneParcel, Mote, Organism, Spore, Toxin } from "./shared.ts";
 
+/** A078: how hard a parasite pulls on its host in water. At 1 an outbreak left almost no algae. In blood nothing changes. */
+export const PARASITE_DRAIN = 0.6;
+
 export function think(w: World, o: Organism, dt: number) {
   if (o.host >= 0) {
     const h = w.find(o.host);
@@ -76,7 +79,7 @@ export function think(w: World, o: Organism, dt: number) {
       o.hostX = h.x;
       o.hostY = h.y;
       o.angle = ang;
-      const drain = o.latch * (0.62 + (1 - h.armor) * 0.95) * dt * (h.favored ? 0.72 : 1);
+      const drain = (w.blood ? 1 : PARASITE_DRAIN) * o.latch * (0.62 + (1 - h.armor) * 0.95) * dt * (h.favored ? 0.72 : 1);
       h.energy -= drain;
       o.energy = Math.min(90, o.energy + drain * 1.05);
       w.activity?.sipped(o, h.id, w.time);
