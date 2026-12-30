@@ -1,5 +1,7 @@
 import { MessageSquareText } from "lucide-react";
+import { LEGAL } from "@/legal/config";
 import { LEGAL_DOCUMENTS, type LegalId } from "@/legal/documents";
+import { ITCH } from "@/ui/build-target";
 import { opensHere } from "@/ui/feedback";
 
 export type AboutId = LegalId | "feedback";
@@ -16,7 +18,9 @@ export function AboutLinks({ onOpen }: { onOpen: (id: AboutId) => void }) {
         <a
           key={id}
           lang="de"
-          href={LEGAL_DOCUMENTS[id].path}
+          // the build for itch.io has no such page: a new tab gets the one of the site
+          href={(ITCH ? LEGAL.projectUrl : "") + LEGAL_DOCUMENTS[id].path}
+          {...(ITCH ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           onClick={(e) => {
             if (!opensHere(e)) return;
             e.preventDefault();

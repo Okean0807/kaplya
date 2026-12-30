@@ -8,11 +8,12 @@ export type Line = readonly (string | Link)[];
 export type Block = { p: Line } | { lines: readonly Line[] } | { list: readonly Line[] };
 /** `ru`, `en`: what the German title says, for a reader of another language. */
 export type Section = { title: string; ru: string; en: string; blocks: readonly Block[] };
-export type LegalDocument = { id: LegalId; path: `/${LegalId}`; title: string; subtitle: string; /** The page in short for readers of another language; the German text is the binding one. */ russian: string; english: string; sections: readonly Section[]; updated: string };
+export type LegalDocument = { id: LegalId; path: `/${LegalId}`; title: string; subtitle: string; /** The page in short for readers of another language; the German text is the binding one. */ russian: string; english: string; /** One more paragraph under the short text. */ more?: { ru: Line; en: Line }; sections: readonly Section[]; updated: string };
 
 const mail: Link = { text: LEGAL.email, href: `mailto:${LEGAL.email}` };
 const telegram: Link = { text: LEGAL.telegramHandle, href: LEGAL.telegramUrl };
 const github: Link = { text: "GitHub", href: LEGAL.githubRepoUrl };
+const itch: Link = { text: "https://itch.io/docs/legal/privacy-policy", href: "https://itch.io/docs/legal/privacy-policy" };
 const p = (...line: Line): Block => ({ p: line });
 
 const address: readonly Line[] = [[LEGAL.operatorName], [LEGAL.streetAddress], [LEGAL.postalCity]];
@@ -54,6 +55,10 @@ const datenschutz: LegalDocument = {
   subtitle: "Informationen nach Art. 13 DSGVO",
   russian: "Капля хранится только в твоём браузере. Трекеров, рекламы и cookies нет. Хостинг Vercel ведёт обычный технический журнал запросов. Отзыв уходит, только если ты сам его отправишь. Юридическую силу имеет немецкий текст ниже.",
   english: "The drop is stored only in your browser. There are no trackers, ads or cookies. The host, Vercel, keeps an ordinary technical log of requests. Feedback leaves only if you send it yourself. The German text below is the legally binding one.",
+  more: {
+    ru: ["Размещение на itch.io: Если вы открываете приложение на платформе itch.io (Itch Corp.), отдачу статических файлов и обработку технических данных доступа (например, журналов сервера) выполняет itch.io как самостоятельный оператор платформы. Действует политика конфиденциальности itch.io: ", itch, "."],
+    en: ["Distribution via itch.io: If you access this application via itch.io (Itch Corp.), static file delivery and technical access data processing (such as server log files) are handled by itch.io as an independent platform operator. Please refer to the itch.io Privacy Policy: ", itch, "."],
+  },
   sections: [
     { title: "1. Verantwortlicher", ru: "1. Кто отвечает за данные", en: "1. Controller", blocks: [{ lines: [...address, ["E-Mail: ", mail]] }] },
     {
@@ -63,6 +68,7 @@ const datenschutz: LegalDocument = {
         { list: [["IP-Adresse"], ["Datum und Uhrzeit der Anfrage"], ["aufgerufene Adresse und Statuscode"], ["Browser und Betriebssystem (User-Agent)"]] },
         p("Zweck ist die Auslieferung, Stabilität und Sicherheit der Website. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse liegt im sicheren und fehlerfreien Betrieb. Die Daten werden nicht mit anderen Daten zusammengeführt und nur so lange gespeichert, wie es für diese Zwecke erforderlich ist."),
         p("Dabei können Daten in die USA übermittelt werden. Grundlage sind das EU-US Data Privacy Framework (Art. 45 DSGVO) und ergänzend die Standardvertragsklauseln (SCC, Art. 46 DSGVO). Mehr dazu: ", { text: "Datenschutzhinweise von Vercel", href: "https://vercel.com/legal/privacy-notice" }, "."),
+        p("Bereitstellung über itch.io: Sofern Sie diese Anwendung über die Plattform itch.io (Itch Corp.) aufrufen, erfolgt die Auslieferung der statischen Dateien und die Verarbeitung technischer Zugriffsdaten (z. B. Server-Logfiles) durch itch.io als eigenständigen Plattformbetreiber. Es gelten die Datenschutzbestimmungen von itch.io: ", itch, "."),
       ],
     },
     {
@@ -111,12 +117,12 @@ export const LEGAL_NAME: Record<Lang, Record<LegalId, string>> = {
   de: { impressum: "Impressum", datenschutz: "Datenschutzerklärung" },
 };
 
-/** A link of these pages that leaves the site opens a tab of its own, so the drop goes on living. */
-export const leaves = (href: string): boolean => /^https?:/.test(href);
+/** A link of these pages that leaves the site, a letter too, opens a tab of its own: the drop goes on living, also inside the frame of another site. */
+export const leaves = (href: string): boolean => /^(https?|mailto):/.test(href);
 
 /** All words of a document, for the tests and for a search. */
 export const textOf = (d: LegalDocument): string => {
   const line = (l: Line) => l.map((x) => (typeof x === "string" ? x : x.text)).join("");
   const block = (b: Block) => ("p" in b ? line(b.p) : ("lines" in b ? b.lines : b.list).map(line).join("\n"));
-  return [d.title, d.subtitle, d.russian, d.english, ...d.sections.flatMap((s) => [s.title, ...s.blocks.map(block)]), d.updated].join("\n");
+  return [d.title, d.subtitle, d.russian, d.english, ...(d.more ? [line(d.more.ru), line(d.more.en)] : []), ...d.sections.flatMap((s) => [s.title, ...s.blocks.map(block)]), d.updated].join("\n");
 };

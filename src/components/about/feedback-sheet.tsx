@@ -86,7 +86,7 @@ export function FeedbackSheet({ readTech, onClose }: { readTech: () => Tech; onC
       {tech ? <p className="mb-1 ml-8 text-xs leading-relaxed text-muted">{techLines(tech).join(" · ")}</p> : null}
 
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <Way icon={<Mail className="size-5" />} name="Отправить на E-Mail" href={mailUrl(now)} onClick={(e) => void ready(e)} main />
+        <Way icon={<Mail className="size-5" />} name="Отправить на E-Mail" href={mailUrl(now)} {...away} onClick={(e) => void ready(e)} main />
         <Way
           icon={<Send className="size-5" />}
           name={`Написать в Telegram (${LEGAL.telegramHandle})`}

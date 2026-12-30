@@ -50,9 +50,14 @@ export function LegalText({ id }: { id: LegalId }) {
     <div lang="de" className="text-[15px] leading-relaxed">
       <p className="text-sm text-muted">{doc.subtitle}</p>
       {lang === "de" ? null : (
-        <p lang={lang} className="mt-3 rounded-xl bg-black/25 px-3 py-2.5 text-sm">
-          {lang === "ru" ? doc.russian : doc.english}
-        </p>
+        <div lang={lang} className="mt-3 flex flex-col gap-2 rounded-xl bg-black/25 px-3 py-2.5 text-sm">
+          <p>{lang === "ru" ? doc.russian : doc.english}</p>
+          {doc.more ? (
+            <p>
+              <Words line={doc.more[lang]} />
+            </p>
+          ) : null}
+        </div>
       )}
       {doc.sections.map((s) => (
         <section key={s.title} className="mt-5 flex flex-col gap-2">

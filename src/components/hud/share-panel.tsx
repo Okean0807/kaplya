@@ -19,6 +19,7 @@ import {
   parseShareCode,
   type SharePayload,
 } from "@/ui/share-config";
+import { ITCH } from "@/ui/build-target";
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -68,8 +69,9 @@ export function SharePanel({
   };
 
   const handleCopyLink = () => {
+    // the address inside the frame of itch.io opens nothing for another person
     const base =
-      typeof window !== "undefined" ? window.location.href : "https://kaplya.vercel.app/";
+      typeof window !== "undefined" && !ITCH ? window.location.href : "https://kaplya.vercel.app/";
     void copyText(buildShareUrl(base, payload), "Ссылка ?exp= скопирована.");
   };
 

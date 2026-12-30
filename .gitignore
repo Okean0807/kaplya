@@ -3,6 +3,8 @@ node_modules/
 
 # Build / framework output
 dist/
+dist-itch/
+*.zip
 .output/
 .vercel/
 .nitro/
