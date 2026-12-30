@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bloodScenario } from "./blood/scenario.ts";
+import { webEdges, type WebNode } from "./ecology/foodweb.ts";
 import { ASSUMPTIONS } from "./validate/registry.ts";
 import { PRESETS, World } from "./world.ts";
 import { PARASITE_DRAIN, think } from "./world/organisms.ts";
-import { presetDomain, type Genome, type Organism } from "./world/shared.ts";
+import { presetDomain, radiusOf, type Genome, type Organism } from "./world/shared.ts";
 
 /**
  * A078: a parasite in water pulls on its host at 0.6 of the old rate, so an outbreak presses the algae but does not clear
@@ -86,5 +87,17 @@ describe("A078: an outbreak", () => {
     assert.ok(Math.min(...lowest) >= 6, `algae left: ${lowest.join(" ")}`);
     assert.ok(mean(lowest) > 11, `algae left on average: ${mean(lowest).toFixed(1)}`);
     assert.ok(left.filter((n) => n > 0).length >= 11, `parasites left: ${left.join(" ")}`);
+  });
+});
+
+describe("links of the food web", () => {
+  const node = (id: number, name: string): WebNode => ({ ...PRESETS[name]!, id, radius: radiusOf(PRESETS[name]!.size) });
+  it("show nobody hunting what the model does not let it eat", () => {
+    const eats = (a: string, b: string) => webEdges([node(1, a), node(2, b)]).some((e) => e.kind === "predation" && e.from === 1);
+    assert.equal(eats("hunter", "algae"), false);
+    assert.equal(eats("ambush", "spore"), false);
+    assert.equal(eats("hunter", "grazer"), true);
+    assert.equal(eats("jelly", "hunter"), false, "too large for this mouth");
+    assert.equal(eats("grazer", "algae"), true);
   });
 });

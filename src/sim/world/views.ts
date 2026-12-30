@@ -7,7 +7,7 @@ import { webEdges, type WebNode } from "../ecology/foodweb.ts";
 import { evenness, growthRate, shannon, simpson, type Population } from "../ecology/metrics.ts";
 import { defaultPhys, describePhysiology, distribution, type PhysiologyCard } from "../physiology/model.ts";
 import type { World } from "../world.ts";
-import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, roleOf } from "./shared.ts";
+import { CX, CY, TRAITS, behaviorsOf, columnMeanOf, emptyHist, radiusOf, roleOf } from "./shared.ts";
 import type { EcologyView, FieldView, GeneticsView, HgtView, Lineage, MediumView, PedigreeNode, PhysicsView, Snapshot } from "./shared.ts";
 import * as climate from "./climate.ts";
 import { substanceByView } from "../chemistry/substances.ts";
@@ -342,6 +342,7 @@ export function ecologyView(w: World): EcologyView  {
         scavenge: line.proto.scavenge,
         venom: line.proto.venom,
         latch: line.proto.latch,
+        radius: radiusOf(line.proto.size),
       });
     }
   }
