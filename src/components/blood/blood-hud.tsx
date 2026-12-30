@@ -9,6 +9,7 @@ import { PICTURE_NOTE, RHYTHMS, rhythm, type RhythmId } from "@/ui/blood-rhythm"
 import { CASE_RULES, CONDITION_TEXT, type Duty, judge, LOSS_TEXT, readCase, RULE_TEXT, VERDICT_TEXT } from "@/ui/duty-case";
 import { workingOxygen } from "@/sim/blood/vessel";
 import type { World } from "@/sim/world";
+import { num } from "@/ui/num";
 
 /** The drop is asked this often by the chronicle, the test strip and the case. */
 const EVERY_MS = 1000;
@@ -30,12 +31,14 @@ export type BloodHudProps = {
   onCase: (() => void) | null;
   onEndCase: () => void;
   onRun: () => void;
+  /** A tool is in the hand: on a low screen the chips give their place to the drop. */
+  aside?: boolean;
   /** A new smear of a body with these traits, with the threats of a preset on it. */
   onBody: (traits: TraitChoice, threats?: readonly DiseaseId[]) => void;
 };
 
 /** The test strip and the rhythm of the plasma, and the card of the duty doctor. */
-export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onBody }: BloodHudProps) {
+export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onBody, aside = false }: BloodHudProps) {
   const [signals, setSignals] = useState<Signal[]>([]);
   const [open, setOpen] = useState(false);
   const [beat, setBeat] = useState<RhythmId>(rhythm.id);
@@ -70,7 +73,7 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onB
         onDuty(null);
         return;
       }
-      setTime(Math.floor(world.time));
+      setTime(Math.floor(world.time * 10) / 10);
       const reading = readCase(world, d.c);
       // judged on the case as it is now: a remedy used a moment ago is not forgotten
       onDuty((now) => {
@@ -102,7 +105,8 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onB
   };
   return (
     <div data-blood-hud="" className="pointer-events-none flex max-w-[calc(100vw-1rem)] flex-col items-start gap-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* a low screen: short rows beside the drop; the heights are in blood-row.ts */}
+      <div data-blood-chips="" data-narrow="" className={`flex flex-wrap items-center gap-1.5 short:max-w-54 short:gap-1 ${aside && !duty ? "[@media(max-height:700px)]:hidden" : ""}`}>
         <button
           type="button"
           data-test-strip=""
@@ -120,7 +124,7 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onB
         </button>
         <button type="button" data-rhythm={beat} aria-label="Ритм пульса" onClick={nextBeat} className={CHIP}>
           <span aria-hidden="true">♥</span>
-          <span>{RHYTHMS.find((r) => r.id === beat)!.name}</span>
+          <span data-rhythm-name="">{RHYTHMS.find((r) => r.id === beat)!.name}</span>
         </button>
         {duty ? null : (
           <button type="button" data-body="" aria-label="Особенности организма" aria-expanded={body !== null} onClick={toggleBody} className={`${CHIP} relative`}>
@@ -136,7 +140,7 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onB
         ) : null}
       </div>
       {!duty && !body && inborn.length ? (
-        <p data-traits={active} className="pointer-events-auto flex max-w-full flex-wrap gap-1">
+        <p data-traits={active} data-narrow="" className="pointer-events-auto flex max-w-full flex-wrap gap-1 short:max-w-54">
           {inborn.map((t) => (
             <span key={t.id} className="rounded-full border border-[#ffd98a]/60 bg-ink/85 px-2.5 py-1 text-[11px] font-semibold text-[#ffd98a]">
               {t.name}
@@ -175,7 +179,7 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onB
         </section>
       ) : null}
       {carried !== null ? (
-        <p data-working-oxygen={carried} className="pointer-events-auto rounded-2xl border border-white/25 bg-ink/85 px-3 py-1.5 text-xs font-semibold leading-tight text-white">
+        <p data-working-oxygen={carried} data-narrow="" className="pointer-events-auto rounded-2xl border border-white/25 bg-ink/85 px-3 py-1.5 text-xs font-semibold leading-tight text-white short:max-w-52">
           <span>Кислород в рабочих красных клетках</span> <span className="tabular-nums">{`${carried}%`}</span>
         </p>
       ) : null}
@@ -222,7 +226,8 @@ function CaseCard({ duty, time, paused, onDuty, onCase, onEnd, onRun }: { duty: 
     setFolded(false);
   }, [s.verdict, c.seed]);
   const number = `№${c.seed % 10000}`;
-  const clock = `${Math.min(time, CASE_RULES.deadline)} / ${CASE_RULES.deadline}`;
+  // tenths: at ×1 a second of the model takes ten of the person, and a whole number looked stuck
+  const clock = `${num(Math.min(time, CASE_RULES.deadline), 1)} / ${CASE_RULES.deadline}`;
   if (folded)
     return (
       <button type="button" data-duty="folded" aria-label="Открыть карточку случая" onClick={() => setFolded(false)} className={`${CHIP} tabular-nums`}>
@@ -234,8 +239,7 @@ function CaseCard({ duty, time, paused, onDuty, onCase, onEnd, onRun }: { duty: 
   return (
     <section data-duty="" aria-label="Дежурный врач" className="kaplya-panel pointer-events-auto max-h-[38vh] w-72 max-w-full overflow-y-auto p-2.5 text-xs text-mist">
       <div className="flex items-center gap-1.5">
-        {/* one face for the words and the number: the display font has no Cyrillic and only heavy digits */}
-        <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 pl-1 font-[ui-serif,'Times_New_Roman',serif] text-sm text-white">
+        <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 pl-1 text-sm font-semibold text-white">
           <span>Неизвестный мазок</span>
           <span>{number}</span>
         </p>

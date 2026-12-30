@@ -160,6 +160,9 @@ const SHELVES: readonly { id: ShelfId; name: string; icon: IconId; tone: string;
   { id: "procedures", name: "Процедуры", icon: "stethoscope", tone: "#2b86a8", cards: PROCEDURES.map((e): Card => (e.id === "whirl" || e.id === "laser" ? { ...e, key: e.id, tool: { kind: "toy", id: e.id } } : clinic({ ...e, id: e.id }))) },
 ];
 
+/** A single word that fills half of a phone in 13 px («Антигистаминное»). */
+const isLong = (name: string) => name.split(" ").some((w) => w.length >= 14);
+
 /** Whole cards only: on a phone a page holds two columns and the shelf turns page by page. */
 function Shelf({ label, note, cards, held, onPick }: { label: string; note: string | null; cards: readonly Card[]; held: (t: EasyTool) => boolean; onPick: (t: EasyTool) => void }) {
   const [page, setPage] = useState(0);
@@ -184,7 +187,7 @@ function Shelf({ label, note, cards, held, onPick }: { label: string; note: stri
                   <Icon id={c.icon} className="size-8" />
                 </span>
                 <span className="min-w-0 text-left">
-                  <span className="block text-[13px] font-semibold leading-tight text-white">{c.name}</span>
+                  <span className={`block font-semibold leading-tight text-white ${isLong(c.name) ? "text-[12px]" : "text-[13px]"}`}>{c.name}</span>
                   <span className="block text-[11px] leading-tight text-[#cfe9f2]">{c.habit}</span>
                 </span>
               </button>

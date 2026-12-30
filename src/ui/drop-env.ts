@@ -34,6 +34,8 @@ export type Factor = {
   /** Place of the marker and the green zone on the scale, 0..1. */
   at: number;
   band: readonly [number, number];
+  /** The same place, not cut off at the ends of the scale: the arrow of the scale is taken from it. */
+  level: number;
   /** Too little, fine, too much. */
   side: -1 | 0 | 1;
   /** 0 in the green zone, up to 1. */
@@ -77,6 +79,7 @@ function factor(s: Scale): Factor {
     icon: trouble?.icon ?? s.icon,
     at: place(s.value),
     band: [place(low), place(high)],
+    level: (s.value - s.from) / (s.to - s.from),
     side,
     severity: trouble ? 0.2 + 0.8 * far : 0,
     word: trouble?.word ?? "норма",

@@ -44,7 +44,7 @@ export const BIOTECH: readonly Entry<BiotechId>[] = [
   { id: "cart", name: "Спецназ", habit: "Охотится на рак", hint: "высадите бойцов: они сами найдут раковые клетки", icon: "shield", tone: "#2b86a8" },
   { id: "phage", name: "Бактериофаги", habit: "Живые охотники", hint: "выпустите их: они найдут любых бактерий", icon: "phage", tone: "#1f9a8a" },
   { id: "vaccine", name: "Вакцина", habit: "Учит защиту", hint: "нажмите: защитники проснутся и запомнят врага", icon: "vaccine", tone: "#4f9a2f" },
-  { id: "transfusion", name: "Переливание", habit: "Свежие красные клетки", hint: "выберите группу донора и коснитесь капли. Резус в модели не учитывается", icon: "redcell", tone: "#c4473c" },
+  { id: "transfusion", name: "Переливание", habit: "Свежие красные клетки", hint: "Выберите группу донора и коснитесь капли. Резус в модели не учитывается", icon: "redcell", tone: "#c4473c" },
   { id: "macrophage", name: "Большой пожиратель", habit: "Глотает чужих", hint: "высадите одного", icon: "macrophage", tone: "#b8743a" },
   { id: "neutrophil", name: "Быстрый пожиратель", habit: "Первым у врага", hint: "высадите одного", icon: "neutrophil", tone: "#3f6fc4" },
   { id: "killer", name: "Защитник-убийца", habit: "Бьёт больные клетки", hint: "высадите одного", icon: "lymph", tone: "#b8404f" },

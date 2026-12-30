@@ -132,6 +132,14 @@ export function makeTranslator(dict: Dictionary, to: Target, onMiss?: (text: str
       }
     }
     if (out === undefined && deep < MOST_DEEP) {
+      // «name: text» first: the text may have a colon of its own and is known as a whole
+      const colon = s.indexOf(": ");
+      if (colon > 0) {
+        const said = `${go(s.slice(0, colon), deep + 1)}: ${go(s.slice(colon + 2), deep + 1)}`;
+        if (!CYR.test(said)) out = said;
+      }
+    }
+    if (out === undefined && deep < MOST_DEEP) {
       for (const [cut, quoted] of CUTS) {
         const parts = s.split(cut);
         if (parts.length < 2) continue;

@@ -146,6 +146,26 @@ function authPopupPlugin(): Plugin {
   };
 }
 
+/**
+ * The React plugin asks the dev server to bundle the JSX runtime of the app into its cache. That is a second copy of
+ * src/i18n/lang.ts, which never hears that another language was chosen, so the page stayed Russian in `vite dev`.
+ */
+function oneLanguagePlugin(): Plugin {
+  const own = /^@\/i18n\/jsx/;
+  return {
+    name: "kaplya:one-language",
+    apply: "serve",
+    enforce: "post",
+    configResolved(config) {
+      for (const { optimizeDeps } of [config, ...Object.values(config.environments)]) {
+        if (!optimizeDeps.include?.some((id) => own.test(id))) continue;
+        optimizeDeps.include = [...optimizeDeps.include.filter((id) => !own.test(id)), "react/jsx-runtime", "react/jsx-dev-runtime"];
+        optimizeDeps.exclude = [...(optimizeDeps.exclude ?? []), "@/i18n/jsx-runtime", "@/i18n/jsx-dev-runtime"];
+      }
+    },
+  };
+}
+
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
@@ -189,5 +209,6 @@ export default defineConfig(({ command, isPreview }) => ({
       : []),
     // the runtime translates the words of host elements: src/i18n/jsx-runtime.ts
     viteReact({ jsxImportSource: "@/i18n" }),
+    oneLanguagePlugin(),
   ],
 }));
