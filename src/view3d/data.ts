@@ -38,6 +38,8 @@ export const FLAG_MATE = 16;
 export const FLAG_LINEAGE = 32;
 /** A dead plasma cell keeps its own body and turns grey (no extra draw call for the dead bucket). */
 export const FLAG_DEAD = 64;
+/** A red cell that sticks to a clump after a wrong transfusion (A069): it carries no oxygen and is drawn dark and dull. */
+export const FLAG_STUCK = 128;
 
 export const ORG_CAPACITY = 1024;
 
@@ -72,6 +74,8 @@ export type OrgFrame = {
   way: Float32Array;
   /** 1 for a cell that sleeps or is dead: nothing on it moves. */
   rest: Uint8Array;
+  /** Cells that were seen in a clump: the model forgets one at the bite, but it is still shown on its way into the mouth. */
+  clumped: Set<number>;
 };
 
 export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
@@ -95,6 +99,7 @@ export function createOrgFrame(capacity = ORG_CAPACITY): OrgFrame {
     swim: new Float32Array(capacity),
     way: new Float32Array(capacity),
     rest: new Uint8Array(capacity),
+    clumped: new Set(),
   };
 }
 
@@ -126,6 +131,8 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
   const selected = world.selectedId;
   const mate = world.mateId;
   const lineage = world.highlightLineage;
+  const stuck = world.blood?.groups?.stuck;
+  if (!stuck) frame.clumped.clear();
   let n = 0;
   const limit = frame.id.length;
   for (const o of world.orgs) {
@@ -137,6 +144,8 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
     const top = Math.max(rUm, capHeightAt(cap, Math.min(radial, cap.a)) - rUm);
     const zUm = Math.min(top, Math.max(rUm, poseScratch.z));
     worldToScene(poseScratch.x, poseScratch.y, zUm, sceneScratch);
+    const clumped = stuck !== undefined && o.form === "erythrocyte" && !o.dead && stuck.has(o.id);
+    if (clumped) frame.clumped.add(o.id);
     frame.id[n] = o.id;
     frame.bucket[n] = bucketOf(o);
     frame.x[n] = sceneScratch.x;
@@ -152,7 +161,8 @@ export function collectOrganisms(world: World, poses: PoseBuffer, wallSeconds: n
       (o.id === selected ? FLAG_SELECTED : 0) |
       (o.id === mate ? FLAG_MATE : 0) |
       (lineage != null && o.lineage === lineage ? FLAG_LINEAGE : 0) |
-      (o.dead ? FLAG_DEAD : 0);
+      (o.dead ? FLAG_DEAD : 0) |
+      (clumped ? FLAG_STUCK : 0);
     frame.school[n] = o.school > 0.55 ? 1 : 0;
     frame.vigor[n] = Math.min(1, Math.max(0, o.energy / 60));
     const alive = !o.dead && !o.dormant;
@@ -182,7 +192,7 @@ export function addGhost(frame: OrgFrame, who: Organism, at: Vec3, radius: numbe
   frame.yaw[n] = turn - who.angle;
   frame.radius[n] = radius;
   frame.hue[n] = who.hue;
-  frame.flags[n] = 0;
+  frame.flags[n] = frame.clumped.has(who.id) ? FLAG_STUCK : 0;
   frame.school[n] = who.school > 0.55 ? 1 : 0;
   frame.vigor[n] = 0.5;
   frame.glow[n] = frame.motile[n] = frame.born[n] = frame.infect[n] = frame.way[n] = 0;

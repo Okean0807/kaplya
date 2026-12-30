@@ -10,6 +10,7 @@ import {
   FLAG_LINEAGE,
   FLAG_MATE,
   FLAG_SELECTED,
+  FLAG_STUCK,
   isBloodBucket,
   ORG_CAPACITY,
   ORG_BUCKETS,
@@ -30,6 +31,9 @@ const NEAR_MAX_SOLID = 6;
 const RED_CELL = ORG_BUCKETS.indexOf("erythrocyte");
 const GRAZER = ORG_BUCKETS.indexOf("graze");
 const ALGA = ORG_BUCKETS.indexOf("photo");
+
+/** A clumped red cell; the shader takes away the scarlet ring and the wet shine as well, on every level of quality. */
+export const CLUMP_TONE = { h: 0.965, s: 0.7, l: 0.125 } as const;
 
 const FLAG_SEGMENTS = 14;
 
@@ -319,9 +323,12 @@ export class OrganismLayer {
         m[k + 15] = 1;
       }
       const vigor = frame.vigor[i]!;
+      const clumped = b === RED_CELL && !dead && !dormant && (f & FLAG_STUCK) !== 0;
       const hue = frame.hue[i]! / 360;
       if (dead) this.color.setHSL(0, 0, 0.36);
       else if (dormant) this.color.setHSL(hue, 0.28, 0.36);
+      // a clump is dark plum against the scarlet of the working cells
+      else if (clumped) this.color.setHSL(CLUMP_TONE.h, CLUMP_TONE.s, CLUMP_TONE.l);
       // red cells stand against ruby water, so their red is pure
       else if (b === RED_CELL) this.color.setHSL(0.99, 0.97, 0.44 + vigor * 0.1);
       // algae lean to emerald; every other colour is the one of the flat view
@@ -329,7 +336,8 @@ export class OrganismLayer {
       g.mesh.setColorAt(slot, this.color);
       const a = i * 4;
       const { anim } = motion;
-      g.fx.setXYZW(slot, frame.glow[i]!, frame.infect[i]!, b === GRAZER ? frame.school[i]! : 0, motion.way[i]!);
+      // plasma cells give no light of their own, so a glow below zero is free to tell the shader of a dull cell
+      g.fx.setXYZW(slot, clumped ? -1 : frame.glow[i]!, frame.infect[i]!, b === GRAZER ? frame.school[i]! : 0, motion.way[i]!);
       g.anim.setXYZW(slot, anim[a]!, anim[a + 1]!, anim[a + 2]!, anim[a + 3]!);
 
       if (this.flagellaOn && isNear && flags < FLAGELLA_MAX && LASHED[b] && frame.motile[i]! > 0.05 && !dead) {

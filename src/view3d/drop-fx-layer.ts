@@ -175,6 +175,7 @@ export class DropFxLayer {
     }
     const radius = (droplet.cap.a * SCENE_PER_UM) / WORLD_TO_SCENE;
     for (const s of dropFx.sprites(amb, now, radius, world)) {
+      if (s.flat) continue;
       if (s.thing) {
         const p = placeParticle(droplet.cap, "phage", s.x, s.y, this.p);
         this.put(s.shape, p.x, p.y, p.z, s.size * WORLD_TO_SCENE, s.tone, s.alpha, s.turn);

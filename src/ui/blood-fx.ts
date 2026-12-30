@@ -207,13 +207,13 @@ export function bloodSprites(w: World, now: number, out: Sprite[], place: (o: Or
   netSprites(w, out, place);
 }
 
-/** A soft haze over the plug of a tear and one over each clump, the same in both views (A068, A069). */
+/** A soft haze over the plug of a tear (the 3D view has a tear of its own, `tear-layer.ts`) and one over each clump (A068, A069). */
 function vesselSprites(w: World, out: Sprite[], place: (o: Organism) => { x: number; y: number }) {
   const b = w.blood!;
   for (const t of b.wound?.wounds ?? []) {
     if (t.seal >= 1) continue;
     const p = woundPoint(w, t.a);
-    out.push({ shape: "cloud", x: p.x, y: p.y, size: 92, tone: PLUG_HAZE, alpha: 0.22 * (1 - 0.5 * t.seal), turn: 0, rim: null, zUm: w.geometry.heightUm / 2 });
+    out.push({ shape: "cloud", x: p.x, y: p.y, size: 92, tone: PLUG_HAZE, alpha: 0.22 * (1 - 0.5 * t.seal), turn: 0, rim: null, zUm: w.geometry.heightUm / 2, flat: true });
   }
   const stuck = b.groups?.stuck;
   if (!stuck || stuck.size === 0) return;
