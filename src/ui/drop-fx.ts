@@ -10,7 +10,7 @@ import { EnvLook } from "./drop-env.ts";
  * time is the clock of the page. The flat and the 3D view draw the same list of sprites.
  */
 export type EmoteKind = "divide" | "infected" | "sick" | "sleep" | "hungry";
-export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt" | BloodShape | FlowShape;
+export type FxShape = "cloud" | "ring" | "hoop" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt" | BloodShape | FlowShape;
 /** Dots and equations of «Потоки жизни», see `life-flows.ts`. */
 export type FlowShape = "mote" | "tablet" | "shard" | "f-photo" | "f-clean" | "f-recycle" | "f-copper" | "f-slime" | "f-feed";
 /** Things of the clinic in the blood, see `blood-fx.ts`. */
@@ -100,7 +100,7 @@ export const MARK_TONE: Rgb = [255, 214, 92];
 export const MARK_SPRITES = 3;
 export const MAX_MARKS = 8;
 /** Descendants of the favourites: one thin ring each. */
-export const KIN_TONE: Rgb = [150, 240, 214];
+export const KIN_TONE: Rgb = [255, 238, 176];
 export const MAX_KIN = 24;
 
 export class DropFx {
@@ -168,7 +168,7 @@ export class DropFx {
     const breath = this.reduced ? 0 : Math.sin(now * 0.0025);
     for (const id of this.kin) {
       const o = world.find(id);
-      if (o && !o.dead) out.push({ ...place(o), shape: "ring", size: Math.max(o.radius * this.bodyScale() * 2.7, 20), tone: KIN_TONE, alpha: 0.75, turn: 0, rim: null, flat: true });
+      if (o && !o.dead) out.push({ ...place(o), shape: "hoop", size: Math.max(o.radius * this.bodyScale() * 2.9, 24), tone: KIN_TONE, alpha: 0.95, turn: 0, rim: null, flat: true });
     }
     for (const id of this.marks) {
       const o = world.find(id);

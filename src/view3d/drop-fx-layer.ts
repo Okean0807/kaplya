@@ -203,7 +203,7 @@ export class DropFxLayer {
         if (!mark && !dropFx.kin.has(orgs.id[i]!)) continue;
         const [x, y, z, r] = [orgs.x[i]!, orgs.y[i]!, orgs.z[i]!, orgs.radius[i]!];
         if (!mark) {
-          this.put("ring", x, y, z, Math.max(17 * unitsPerPixel, r * 2.6), KIN_TONE, 0.75, 0);
+          this.put("hoop", x, y, z, Math.max(21 * unitsPerPixel, r * 2.9), KIN_TONE, 0.95, 0);
           continue;
         }
         const ring = Math.max(22 * unitsPerPixel, r * (3.1 + 0.1 * breath));

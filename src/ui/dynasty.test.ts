@@ -273,7 +273,7 @@ describe("the dynasty of a favourite", () => {
     fx.mark(new Set(), 0, new Set([...kin].slice(0, 5)));
     const rings = drawn().filter((s) => s.tone === KIN_TONE);
     assert.equal(drawn().length, plain + 5);
-    assert.ok(rings.length === 5 && rings.every((s) => s.shape === "ring" && s.flat));
+    assert.ok(rings.length === 5 && rings.every((s) => s.shape === "hoop" && s.flat));
     const layer = read("../view3d/drop-fx-layer.ts");
     assert.match(layer, /MAX_MARKS \* MARK_SPRITES \+ MAX_KIN/, "the one mesh has room for them, so there is no new draw call");
   });
