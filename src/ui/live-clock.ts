@@ -1,7 +1,8 @@
 import { SIM_QUANTUM } from "../sim/perf/clock.ts";
 import type { PerformanceMode } from "../sim/perf/modes.ts";
-import type { Organism } from "../sim/world.ts";
+import type { Organism, SimSpeed, World } from "../sim/world.ts";
 import { REAL_PACE } from "../sim/world.ts";
+import { type AgelessWorld, holdAge, liveAgeless } from "./ageless.ts";
 import { type EvapWorld, keepEvaporation, liveEvaporation } from "./evaporation.ts";
 import { keepSkyGentle, liveSky, type SkyWorld } from "./gentle-sky.ts";
 
@@ -16,8 +17,23 @@ export const STEP_BUDGET_MS = 8;
 const MIN_STEP = 0.0008;
 
 /** Wall-clock scale of the plasma against the water. «Чайник» sets it to `EASY_BLOOD_PACE`: there an illness has to be seen. */
-export const livePace = { blood: 1 };
+export const livePace = { blood: 1, /** «×½», asked for by a second tap on ×1; the other speeds do not know it. */ half: false };
+export const HALF = 0.5;
+/** The speed that the person sees: the model has no speed under ×1, so a slower one lives in this clock. */
+export const paceOf = (speed: number): number => (speed === 1 && livePace.half ? HALF : speed);
+export const paceText = (pace: number): string => (pace === HALF ? "½" : String(pace));
 export const EASY_BLOOD_PACE = 4;
+
+type Paced = Pick<World, "speed" | "paused" | "setSpeed">;
+export function setPace(world: Paced, speed: SimSpeed, half = false): void {
+  livePace.half = half && speed === 1;
+  world.setSpeed(speed);
+}
+/** A press of a speed button: ×1 pressed once more while the drop runs at it gives ×½, and the next press gives ×1 back. */
+export function tapPace(world: Paced, speed: SimSpeed): void {
+  const same = speed === 1 && world.speed === 1;
+  setPace(world, speed, same && livePace.half === world.paused);
+}
 
 type LiveWorld = {
   blood?: unknown;
@@ -83,7 +99,7 @@ export class LiveClock {
       this.given = 1;
       return;
     }
-    const asked = dt * world.speed * REAL_PACE * (world.blood ? livePace.blood : 1);
+    const asked = dt * paceOf(world.speed) * REAL_PACE * (world.blood ? livePace.blood : 1);
     this.owed += asked;
     this.waited++;
     this.begun++;
@@ -102,6 +118,7 @@ export class LiveClock {
         this.keep(world);
         if (liveSky.gentle && world.weather !== undefined) keepSkyGentle(world as SkyWorld);
         if (liveEvaporation.mode && world.weather !== undefined) keepEvaporation(world as unknown as EvapWorld, liveEvaporation.mode);
+        if (liveAgeless.on && world.blood !== undefined) holdAge(world as unknown as AgelessWorld, liveAgeless.held(world as unknown as AgelessWorld));
         world.beginStep(h);
         this.owed -= h;
         // time that this device cannot give is dropped here

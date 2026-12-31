@@ -15,6 +15,7 @@ import { energyShare } from "./cell-condition.ts";
 import { type CellDetails, readCellDetails } from "./inspect.ts";
 import { sleepReason } from "./drop-env.ts";
 import { healthOf } from "./easy.ts";
+import { type Dynasty, DynastyBook } from "./dynasty.ts";
 
 /** Seconds of watching that a curve covers, and the least of them between two points. The drop itself lives ten times slower than the clock on the wall, so its own seconds would tell a person little here. */
 export const CURVE_S = 30;
@@ -159,6 +160,7 @@ export class DiaryBook {
   private watched = 0;
   private lookedAt = Number.NEGATIVE_INFINITY;
   private version = 0;
+  private readonly lines = new DynastyBook();
   private readonly heard = new Set<() => void>();
 
   /** For `useSyncExternalStore`. */
@@ -177,6 +179,7 @@ export class DiaryBook {
     if (this.pages.size === 0 && this.favorites.length === 0) return;
     this.pages.clear();
     this.favorites.length = 0;
+    this.lines.clear();
     this.changed();
   }
 
@@ -203,6 +206,31 @@ export class DiaryBook {
     return new Set(this.favorites.filter((f) => !this.pages.get(f.id)?.end).map((f) => f.id));
   }
 
+  /** Living descendants and spores of a favourite. */
+  dynasty(id: number): Dynasty {
+    return this.lines.read(id);
+  }
+
+  /** The nearest descendants of all favourites, without the favourites themselves: the ones with a thin ring. */
+  descendants(most: number): Set<number> {
+    const ids = new Set(this.favorites.flatMap((f) => this.lines.read(f.id).living.map((o) => o.id)).filter((id) => !this.isFavorite(id)));
+    return ids.size <= most ? ids : new Set([...ids].sort((a, b) => a - b).slice(0, most));
+  }
+
+  /** Bodies of the living favourites, if this is still the drop that they were chosen in. */
+  bodies(w: Pick<World, "chemicals" | "blood">): Organism[] {
+    if (this.drop !== w.chemicals || this.plasma !== w.blood) return [];
+    return this.favorites.flatMap((f) => {
+      const d = this.pages.get(f.id);
+      return d && !d.end ? [d.who] : [];
+    });
+  }
+
+  private kin(w: World) {
+    // the blood names no mothers
+    this.lines.look(w, w.blood ? [] : this.favorites.map((f) => f.id));
+  }
+
   /** False when the list is full. */
   add(w: World, f: Favorite): boolean {
     this.sameDrop(w);
@@ -211,6 +239,7 @@ export class DiaryBook {
     if (this.favorites.length >= MAX_FAVORITES || !o || o.dead) return false;
     this.favorites.push({ ...f });
     this.page(w, o);
+    this.kin(w);
     this.changed();
     return true;
   }
@@ -219,6 +248,7 @@ export class DiaryBook {
     const at = this.favorites.findIndex((f) => f.id === id);
     if (at < 0) return;
     this.favorites.splice(at, 1);
+    this.lines.forget(id);
     this.changed();
   }
 
@@ -273,6 +303,7 @@ export class DiaryBook {
         if (f.ateAt > before && this.pages.has(f.prey)) bites.set(f.prey, "bitten");
       }
     for (const d of this.pages.values()) if (!d.end) this.turn(w, d, bites.get(d.id), before);
+    this.kin(w);
     this.changed();
   }
 

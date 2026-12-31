@@ -5,6 +5,8 @@ import type { World } from "@/sim/world";
 import { roleOf } from "@/sim/world/shared";
 import { BLOOD_NAME, readBloodLook } from "@/ui/blood-look";
 import { ageText, agoText, CURVE_S, curvePath, diary, LIFE, lifespanOf, type Point, readKin, stateChips, type VitalId, vitalsOf } from "@/ui/cell-diary";
+import { AGELESS_CARD, agelessNow } from "@/ui/ageless";
+import { DYNASTY_NOTE, dynastyText } from "@/ui/dynasty";
 import type { CellDetails } from "@/ui/inspect";
 import { num } from "@/ui/num";
 import { domainName, locusName, roleName } from "@/ui/plain-language";
@@ -61,12 +63,21 @@ function Now({ world, details, science, doing, points }: { world: World; details
   if (!cell) return null;
   const look = readBloodLook(world, details.id);
   const vitals = vitalsOf(cell, look);
+  const star = diary.isFavorite(details.id);
   const chips = stateChips(world, cell, look);
   const exact: Record<VitalId, string> = { energy: num(details.energy, 1), store: `×${num(details.reserveRatio, 2)}`, health: `повр. ${num(details.physiology.damage, 2)}` };
   const red = look?.form === "erythrocyte";
   return (
     <div>
       {doing}
+      {star && !world.blood ? (
+        <dl data-dynasty="" className="mt-1 rounded-lg bg-white/10 px-2 py-1 text-xs leading-snug">
+          {agelessNow(world) ? <dd data-ageless="" className="mb-0.5 font-semibold text-[#ffd98a]">{AGELESS_CARD}</dd> : null}
+          <dt className="mr-1.5 inline text-mist">Род</dt>
+          <dd className="inline font-semibold text-white">{dynastyText(diary.dynasty(details.id))}</dd>
+          <dd className="text-[0.6875rem] text-mist">{DYNASTY_NOTE}</dd>
+        </dl>
+      ) : null}
       {chips.length > 0 ? (
         <ul aria-label="Состояние" className="mt-1 flex flex-wrap gap-1">
           {chips.map((c) => (
