@@ -1,7 +1,7 @@
 import type { FxShape, Rgb } from "./drop-fx.ts";
 
 type Ctx = CanvasRenderingContext2D;
-export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain", "mote", "tablet", "shard", "f-photo", "f-clean", "f-recycle", "f-copper", "f-slime", "f-feed", "escape", "web"];
+export const FX_SHAPES: readonly FxShape[] = ["cloud", "ring", "bubble", "crystal", "swirl", "ray", "divide", "infected", "sick", "sleep", "hungry", "air", "plus", "bolt", "antibody", "fibrin", "hypha", "phage", "spiky", "worm", "seedling", "star", "grain", "mote", "tablet", "shard", "f-photo", "f-clean", "f-recycle", "f-copper", "f-slime", "f-feed", "escape", "web", "hoop"];
 
 /** Signs over cells keep their own colours; everything else takes the colour of the sprite. */
 export const isEmote = (s: FxShape) => FX_SHAPES.indexOf(s) >= 6 && FX_SHAPES.indexOf(s) <= 10;
@@ -84,6 +84,17 @@ export function paintFx(g: Ctx, shape: FxShape, tone: Rgb) {
       g.strokeStyle = c(0.35);
       g.stroke();
       g.lineWidth = 0.018;
+      g.strokeStyle = c(1);
+      g.stroke();
+      return;
+    case "hoop":
+      // seen around a small cell of any colour: a dark edge under a line that is thicker than the one of a ring
+      g.beginPath();
+      g.arc(0, 0, 0.45, 0, Math.PI * 2);
+      g.lineWidth = 0.09;
+      g.strokeStyle = "rgba(4, 22, 30, 0.6)";
+      g.stroke();
+      g.lineWidth = 0.05;
       g.strokeStyle = c(1);
       g.stroke();
       return;

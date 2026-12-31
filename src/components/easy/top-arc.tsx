@@ -3,6 +3,7 @@ import { Bubble } from "@/components/easy/bubble";
 import { ModeSwitch, WorldSwitch } from "@/components/easy/switches";
 import { LangSwitch } from "@/components/lang-switch";
 import type { SimSpeed, Snapshot } from "@/sim/world";
+import { paceOf, paceText } from "@/ui/live-clock";
 import { EASY_SPEEDS, type UiMode, type WorldKind } from "@/ui/easy";
 
 /** Everything that the «Чайник» mode keeps over the drop: one arc, two rows on a phone. */
@@ -44,6 +45,7 @@ export function TopArc({
   crowded: boolean;
 }) {
   const paused = snap?.paused ?? false;
+  const slow = paceOf(1) !== 1;
   return (
     <header ref={containerRef} className="relative z-30 flex justify-center px-1 sm:px-3">
       <div className="kaplya-arc pointer-events-auto flex flex-wrap items-center justify-center gap-x-1 gap-y-1.5 px-1.5 pb-2 pt-1.5 sm:px-5 lg:gap-x-4">
@@ -53,8 +55,8 @@ export function TopArc({
           <Bubble size="sm" tone={paused ? "#e8743b" : "#2b7f97"} icon={paused ? "play" : "pause"} label={paused ? "Пуск" : "Пауза"} pressed={paused} onClick={onTogglePause} />
           <div role="group" aria-label="Скорость времени" className="flex gap-1">
             {EASY_SPEEDS.map((s) => (
-              <Bubble key={s} size="sm" tone={snap?.speed === s && !paused ? "#7fae1f" : "#24515f"} label={s === 1 ? "Обычная скорость" : `Ускорить в ${s} раз`} pressed={snap?.speed === s && !paused} onClick={() => onSetSpeed(s)}>
-                <span className="text-xs font-bold">×{s}</span>
+              <Bubble key={s} size="sm" tone={snap?.speed === s && !paused ? "#7fae1f" : "#24515f"} label={s === 1 ? (snap?.speed !== 1 || paused ? "Обычная скорость" : slow ? "Вдвое медленнее, ещё касание вернёт обычную скорость" : "Обычная скорость, ещё касание замедлит вдвое") : `Ускорить в ${s} раз`} pressed={snap?.speed === s && !paused} onClick={() => onSetSpeed(s)}>
+                <span className="text-xs font-bold">×{paceText(paceOf(s))}</span>
               </Bubble>
             ))}
           </div>

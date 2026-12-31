@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Icon } from "@/components/easy/icons";
 import { tr } from "@/i18n/lang";
 import type { World } from "@/sim/world";
+import { paceOf } from "@/ui/live-clock";
 import { codeIsSlow, fpsMeter, meterText, workText } from "@/ui/fps-meter";
 
 const EVERY_MS = 400;
@@ -20,7 +21,7 @@ export function LifePill({ getWorld, detail, shelf = false }: { getWorld: () => 
       const line = more.current;
       if (!line) return;
       const still = world.paused || world.experimentHold;
-      const work = still ? "" : tr(workText(fpsMeter.readWork(), world.speed) + (codeIsSlow() ? " · JS без ускорения" : ""));
+      const work = still ? "" : tr(workText(fpsMeter.readWork(), paceOf(world.speed)) + (codeIsSlow() ? " · JS без ускорения" : ""));
       if (line.textContent !== work) line.textContent = work;
     };
     show();

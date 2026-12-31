@@ -278,7 +278,7 @@ describe("the card and the list", () => {
 
   it("the app feeds the diary, marks the living, follows a tapped favourite and shows the table in water only", () => {
     const app = read("../components/droplet-app.tsx");
-    assert.match(app, /diary\.look\(world\);\s+dropFx\.mark\(diary\.marked\(\), performance\.now\(\)\);/);
+    assert.match(app, /diary\.look\(world\);\s+dropFx\.mark\(diary\.marked\(\), performance\.now\(\), diary\.descendants\(MAX_KIN\)\);/);
     assert.match(app, /world\.selectedId = id;\s+sync\(\);\s+applyFollow\(true\);/);
     assert.match(app, /waterOpen && kind === "water"/);
     for (const kind of Object.keys(LIFE) as (keyof typeof LIFE)[]) assert.ok(LIFE[kind].text);

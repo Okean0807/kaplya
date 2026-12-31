@@ -1,3 +1,4 @@
+import { HALF, paceOf, paceText } from "@/ui/live-clock";
 import { useLang } from "@/i18n/use-lang";
 import type { ReactNode, RefObject } from "react";
 import { ChevronDown, HelpCircle, Layers, MessageSquareText, Pause, Play, ScanEye } from "lucide-react";
@@ -32,7 +33,7 @@ export function TopHud({
   menu: HudMenu;
   onMenu: (menu: HudMenu) => void;
   onTogglePause: () => void;
-  onSetSpeed: (speed: SimSpeed) => void;
+  onSetSpeed: (speed: SimSpeed, half?: boolean) => void;
   view: "2d" | "3d";
   glOk: boolean;
   onChooseView: (next: "2d" | "3d") => void;
@@ -69,7 +70,7 @@ export function TopHud({
               День {snap.day} · {total} <span className="max-[400px]:hidden">{ru(total, "клетка", "клетки", "клеток")}</span>
               {/* there is no usual short form of «Zellen», and the line under this one counts them too */}
               {lang === "ru" ? <span className="min-[401px]:hidden">кл.</span> : null}
-              {snap.speed !== 1 ? <span className="text-biolume max-sm:hidden"> · ×{snap.speed}</span> : null}
+              {paceOf(snap.speed) !== 1 ? <span className="text-biolume max-sm:hidden"> · ×{paceText(paceOf(snap.speed))}</span> : null}
             </span>
           ) : (
             <span className="truncate">Капля собирается</span>
@@ -125,21 +126,21 @@ export function TopHud({
       {menu === "time" ? (
         <div role="group" aria-label="Скорость времени" className="pointer-events-auto absolute left-1.5 top-full flex max-w-[calc(100%-0.75rem)] flex-wrap items-center gap-1 rounded-2xl border border-line bg-ink-2/95 p-2 sm:left-3">
           <span className="w-full px-1 text-xs text-muted">Скорость времени</span>
-          {SPEEDS.map((speed) => {
-            const on = snap?.speed === speed && !snap.paused;
+          {([HALF, ...SPEEDS] as const).map((speed) => {
+            const on = snap !== null && paceOf(snap.speed) === speed && !snap.paused;
             return (
               <button
                 key={speed}
                 type="button"
                 aria-pressed={on}
-                aria-label={speed === 1 ? "Настоящее время" : `Ускорить время в ${speed} раз`}
+                aria-label={speed === HALF ? "Замедлить время вдвое" : speed === 1 ? "Настоящее время" : `Ускорить время в ${speed} раз`}
                 onClick={() => {
-                  onSetSpeed(speed);
+                  onSetSpeed(speed === HALF ? 1 : speed, speed === HALF);
                   onMenu(null);
                 }}
                 className={`h-10 min-w-11 rounded-xl px-2 text-xs font-medium tabular-nums ${on ? "bg-biolume text-biolume-ink" : "bg-line/70 text-mist"}`}
               >
-                ×{speed}
+                ×{paceText(speed)}
               </button>
             );
           })}

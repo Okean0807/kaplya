@@ -10,7 +10,7 @@ import { EnvLook } from "./drop-env.ts";
  * time is the clock of the page. The flat and the 3D view draw the same list of sprites.
  */
 export type EmoteKind = "divide" | "infected" | "sick" | "sleep" | "hungry";
-export type FxShape = "cloud" | "ring" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt" | BloodShape | FlowShape;
+export type FxShape = "cloud" | "ring" | "hoop" | "bubble" | "crystal" | "swirl" | "ray" | EmoteKind | "air" | "plus" | "bolt" | BloodShape | FlowShape;
 /** Dots and equations of «Потоки жизни», see `life-flows.ts`. */
 export type FlowShape = "mote" | "tablet" | "shard" | "f-photo" | "f-clean" | "f-recycle" | "f-copper" | "f-slime" | "f-feed";
 /** Things of the clinic in the blood, see `blood-fx.ts`. */
@@ -99,6 +99,9 @@ export const MARK_TONE: Rgb = [255, 214, 92];
 /** Sprites of one mark, and the most marks at once; the 3D layer keeps room for them. */
 export const MARK_SPRITES = 3;
 export const MAX_MARKS = 8;
+/** Descendants of the favourites: one thin ring each. */
+export const KIN_TONE: Rgb = [255, 238, 176];
+export const MAX_KIN = 24;
 
 export class DropFx {
   /** Signs over cells are only for the playful screen. */
@@ -110,6 +113,7 @@ export class DropFx {
   readonly env = new EnvLook();
   /** Favourites of the person: a soft gold ring and a star. Set by the app, never by the drop. */
   marks: ReadonlySet<number> = new Set();
+  kin: ReadonlySet<number> = new Set();
   /** How much larger than life the flat view draws the bodies now. */
   bodyScale: () => number = () => 1;
   private markedAt = Number.NEGATIVE_INFINITY;
@@ -151,15 +155,21 @@ export class DropFx {
   }
 
   /** A new set of favourites; a drop that stands is painted once more for it. */
-  mark(ids: ReadonlySet<number>, now: number) {
-    if (ids.size === this.marks.size && [...ids].every((id) => this.marks.has(id))) return;
+  mark(ids: ReadonlySet<number>, now: number, kin: ReadonlySet<number> = new Set()) {
+    const same = (a: ReadonlySet<number>, b: ReadonlySet<number>) => a.size === b.size && [...a].every((id) => b.has(id));
+    if (same(ids, this.marks) && same(kin, this.kin)) return;
     this.marks = ids;
+    this.kin = kin;
     this.markedAt = now;
   }
 
   /** Gold around the favourites for the flat view; the 3D view has its own places of the cells, see `drop-fx-layer.ts`. */
   private markSprites(world: World, place: (o: Organism) => { x: number; y: number }, now: number, out: Sprite[]) {
     const breath = this.reduced ? 0 : Math.sin(now * 0.0025);
+    for (const id of this.kin) {
+      const o = world.find(id);
+      if (o && !o.dead) out.push({ ...place(o), shape: "hoop", size: Math.max(o.radius * this.bodyScale() * 2.9, 24), tone: KIN_TONE, alpha: 0.95, turn: 0, rim: null, flat: true });
+    }
     for (const id of this.marks) {
       const o = world.find(id);
       if (!o || o.dead) continue;
@@ -263,7 +273,7 @@ export class DropFx {
         });
       }
     }
-    if (world && place && this.marks.size > 0) this.markSprites(world, place, calm, out);
+    if (world && place && this.marks.size + this.kin.size > 0) this.markSprites(world, place, calm, out);
     const play = out.length > MAX_PLAY ? out.slice(out.length - MAX_PLAY) : out;
     if (!world?.blood) return play;
     // the clinic lies under the splashes of the finger

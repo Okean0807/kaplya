@@ -107,7 +107,7 @@ import { startBlood, type BloodScenarioId } from "@/ui/blood";
 import type { TraitChoice } from "@/sim/blood/traits";
 import type { DiseaseId } from "@/sim/blood/clinic";
 import { keepingPace, togglePauseWhole } from "@/ui/world-switch";
-import { EASY_BLOOD_PACE, livePace } from "@/ui/live-clock";
+import { EASY_BLOOD_PACE, livePace, paceOf, setPace, tapPace } from "@/ui/live-clock";
 import { bloodFamilies, bloodLineageName, readBloodLook } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
 import { CameraHud } from "@/components/hud/camera-hud";
@@ -179,11 +179,12 @@ import { TopArc } from "@/components/easy/top-arc";
 import { WorldChoice } from "@/components/easy/world-choice";
 import { easyCell, introOf, loadMode, saveMode, saveWorld, worldChosen, type UiMode, type WorldKind } from "@/ui/easy";
 import { EmoteDirector } from "@/ui/cell-emotes";
+import { liveAgeless, loadAgeless, saveAgeless } from "@/ui/ageless";
 import { diary } from "@/ui/cell-diary";
 import { CellStory } from "@/components/hud/cell-story";
 import { FavoritesDock, StarButton } from "@/components/hud/favorites";
 import { WaterColors } from "@/components/water-colors";
-import { dropFx } from "@/ui/drop-fx";
+import { dropFx, MAX_KIN } from "@/ui/drop-fx";
 import { isAway } from "@/ui/lens-2d";
 import { actWithTool, threatOf, applyElement, cueOf, splashAt, splashOf, strokeDue, ToyHand, touchWithToy, weatherOf, type EasyTool, type ElementId, type Stroke } from "@/ui/easy-tools";
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
@@ -339,6 +340,16 @@ function DropletMain() {
   /** The speed of drying, in both screens; null until the choice is read. */
   const [evap, setEvap] = useState<EvapMode | null>(null);
   useEffect(() => setEvap(loadEvaporation(safeStorage)), []);
+  /** «★ не стареет», on until the person turns it off. */
+  const [ageless, setAgeless] = useState(true);
+  useEffect(() => {
+    setAgeless(loadAgeless(safeStorage));
+    liveAgeless.held = (w) => diary.bodies(w);
+  }, []);
+  const chooseAgeless = (on: boolean) => {
+    saveAgeless(safeStorage, on);
+    setAgeless(on);
+  };
   const chooseEvap = (mode: EvapMode) => {
     saveEvaporation(safeStorage, mode);
     setEvap(mode);
@@ -466,6 +477,7 @@ function DropletMain() {
   // a scenario is told for the water of the model
   const told = scenarioRun !== null && !scenarioRun.settled;
   liveEvaporation.mode = evap && (told ? "normal" : evap);
+  liveAgeless.on = ageless && !told;
   const evaporation = { mode: evap ?? "slow", now: evaporationNow(worldRef.current, evap ?? "slow", told), onMode: chooseEvap };
   /** «Дежурный врач»: the case on the screen, if any. It runs at the speed of the model, so that there is time to look. */
   const [duty, setDuty] = useState<Duty | null>(null);
@@ -632,7 +644,7 @@ function DropletMain() {
       // «Чайник» without an open cell shows nothing of the drop but the buttons, and each of those asks for its own
       // `sync`: the whole page is drawn anew about once a second, and at once when one of these changes
       const quiet = easyRef.current && world.selectedId === null && !xrayRef.current && !scenarioRunRef.current && runner.status !== "running";
-      const seen = `${world.paused}|${world.speed}|${world.mateId}|${world.highlightLineage}|${world.weather}|${world.blood !== null}|${world.living() >= world.birthCap}`;
+      const seen = `${world.paused}|${paceOf(world.speed)}|${world.mateId}|${world.highlightLineage}|${world.weather}|${world.blood !== null}|${world.living() >= world.birthCap}`;
       if (!quiet || seen !== shownKey || ++calmPolls >= CALM_POLLS) {
         shownKey = seen;
         calmPolls = 0;
@@ -641,7 +653,7 @@ function DropletMain() {
       livingTick.current();
       if (diary.busy) lifeFlows.watch(world);
       diary.look(world);
-      dropFx.mark(diary.marked(), performance.now());
+      dropFx.mark(diary.marked(), performance.now(), diary.descendants(MAX_KIN));
       if (easyRef.current && !xrayRef.current && !world.paused) for (const e of emotesRef.current.look(world, performance.now())) dropFx.emote(e.cell, e.kind, performance.now());
       xrayTickRef.current();
       readCam(true);
@@ -778,7 +790,7 @@ function DropletMain() {
       let handled = true;
       if (e.key >= "1" && e.key <= "6") {
         const speed = SPEEDS[Number(e.key) - 1];
-        if (speed) world.setSpeed(speed);
+        if (speed) tapPace(world, speed);
       } else if ((e.key === "+" || e.key === "=") && canvas) {
         e.preventDefault();
         if (view3dRef.current) {
@@ -2178,7 +2190,7 @@ function DropletMain() {
               sync();
             }}
             onSetSpeed={(speed) => {
-              worldRef.current?.setSpeed(speed);
+              if (worldRef.current) tapPace(worldRef.current, speed);
               sync();
             }}
             view={view}
@@ -2211,8 +2223,8 @@ function DropletMain() {
             if (worldRef.current) togglePauseWhole(worldRef.current);
             sync();
           }}
-          onSetSpeed={(speed) => {
-            worldRef.current?.setSpeed(speed);
+          onSetSpeed={(speed, half) => {
+            if (worldRef.current) setPace(worldRef.current, speed, half);
             sync();
           }}
           view={view}
@@ -2340,6 +2352,8 @@ function DropletMain() {
               busy={fan !== null}
               low={kind === "blood"}
               aside={cellDetails ? (easy ? "bottom" : "top") : undefined}
+              ageless={ageless}
+              onAgeless={chooseAgeless}
               onPick={(id) => {
                 const world = worldRef.current;
                 if (!world) return;
