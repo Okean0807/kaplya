@@ -1,3 +1,4 @@
+import { oilMask } from "./lake.ts";
 import { PLASMA } from "../blood/profile.ts";
 import { matrixResistance } from "../microbial/biofilm.ts";
 import { decompMultiplier } from "../ecology/disturbance.ts";
@@ -46,7 +47,7 @@ export function tickChemistry(w: World, dt: number) {
     surfaceAreaUm2: w.geometry.surfaceAreaUm2,
     volumeUl: vol,
     open,
-  });
+  }, w.oil ? oilMask(w) : undefined);
   if (w.exchange === "open" && w.flux.nutrientInput > 0) {
     const recipe = w.mediumRecipe();
     w.chemicals.externalNutrients(

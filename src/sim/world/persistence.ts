@@ -1,5 +1,6 @@
 import { packBlood, syncHeld, unpackBlood, type BloodPack } from "../blood/blood.ts";
 import * as particles from "./particles.ts";
+import { normalizeBrine, normalizeCrystals, normalizeOil } from "./lake.ts";
 import { biomassPg } from "../physics/biomass.ts";
 import { densityOf } from "../physics/sediment.ts";
 import type { Domain } from "../chemistry/phase12.ts";
@@ -95,6 +96,10 @@ export function capture(w: World) {
       ...(w.blood ? { blood: packBlood(w.blood) } : {}),
       // air bubbles of the person («Чайник»): present only while there are some
       ...(w.bubbles ? { bubbles: w.bubbles.map((b) => ({ ...b })) } : {}),
+      // the salt lake (A086–A088): likewise present only while there is something of it
+      ...(w.crystals ? { crystals: w.crystals.map((k) => ({ ...k })) } : {}),
+      ...(w.oil ? { oil: w.oil.map((s) => ({ ...s })) } : {}),
+      ...(w.brine !== null ? { brine: w.brine } : {}),
     };
 }
 
@@ -222,6 +227,9 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
       v?: number;
       blood?: Partial<BloodPack>;
       bubbles?: unknown;
+      crystals?: unknown;
+      oil?: unknown;
+      brine?: unknown;
       orgs?: Organism[];
       motes?: Mote[];
       detritus?: Mote[];
@@ -410,6 +418,9 @@ export function applyCapture(w: World, raw: string, fromOld = false) {
     w.deathSum = typeof data.deathSum === "number" ? data.deathSum : 0;
     w.blood = data.blood ? unpackBlood(data.blood) : null;
     w.bubbles = normalizeBubbles(data.bubbles);
+    w.crystals = normalizeCrystals(data.crystals);
+    w.oil = normalizeOil(data.oil);
+    w.brine = normalizeBrine(data.brine);
     syncHeld(w);
     w.resetWaterBook();
     if (fromOld) particles.seedPlankton(w, 22);
@@ -511,7 +522,7 @@ export function revive(w: World, raw: Partial<Organism>): Organism  {
     phys: normalizePhys(raw.phys),
     // Phase 12 (A017): an old save has no domain; it is derived once from the founder's traits of the lineage
     domain: isDomain(raw.domain) ? raw.domain : inferDomain(w.lineages.get(raw.lineage ?? 1)?.proto ?? g),
-    ...(raw.form === "yeast" || raw.form === "cleaner" || raw.form === "erythrocyte" || raw.form === "macrophage" || raw.form === "neutrophil" || raw.form === "bacterium" || raw.form === "helper" || raw.form === "killer" || raw.form === "bcell" || raw.form === "blast" || raw.form === "candida" || raw.form === "platelet" || raw.form === "mast" || raw.form === "plasmocyte" ? { form: raw.form } : {}),
+    ...(raw.form === "halo" || raw.form === "yeast" || raw.form === "cleaner" || raw.form === "erythrocyte" || raw.form === "macrophage" || raw.form === "neutrophil" || raw.form === "bacterium" || raw.form === "helper" || raw.form === "killer" || raw.form === "bcell" || raw.form === "blast" || raw.form === "candida" || raw.form === "platelet" || raw.form === "mast" || raw.form === "plasmocyte" ? { form: raw.form } : {}),
     // Phase 11: only present in worlds that had copper / a drug
     ...(typeof raw.cu === "number" ? { cu: raw.cu } : {}),
     ...(typeof raw.growthMult === "number" ? { growthMult: raw.growthMult } : {}),

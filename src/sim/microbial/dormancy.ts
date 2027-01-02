@@ -4,6 +4,7 @@ export type RestBody = {
   spore: number;
   life: number;
   photo: number;
+  form?: string;
   energy: number;
   dormant: boolean;
   physio: PhysioState;
@@ -25,6 +26,8 @@ export function stressLevel(o: RestBody): number {
 }
 
 export function canRest(o: RestBody): boolean {
+  // A085: in fresh water the salt lover cannot fall asleep
+  if (o.form === "halo") return false;
   return o.spore > 0.32 || o.life > 0.52 || (o.photo > 0.5 && o.life > 0.4);
 }
 

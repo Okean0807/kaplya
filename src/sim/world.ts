@@ -1,3 +1,4 @@
+import * as lake from "./world/lake.ts";
 import * as chemistryStep from "./world/chemistry-step.ts";
 import * as microbes from "./world/microbes.ts";
 import * as water from "./world/water.ts";
@@ -166,6 +167,12 @@ export class World {
   blood: BloodState | null = null;
   /** Air bubbles that the person has put into the drop («Чайник»); null while there are none. */
   bubbles: toys.ToyBubble[] | null = null;
+  /** Salt crystals on the floor (A086); null while there are none. */
+  crystals: lake.Crystal[] | null = null;
+  /** Spots of oil film on the surface (A087); null while there are none. */
+  oil: lake.OilSpot[] | null = null;
+  /** Salt that the water of a lake keeps coming back to (A088); null for an ordinary drop. */
+  brine: number | null = null;
   /** Read-only record of what the cells do, for the views (Phase 24). Never in a save, never read by the model. */
   activity: ActivityBook | null = null;
   flux = { gasExchange: true, rainInput: 1, dustInput: 1, nutrientInput: 1, organismInput: 1 };
@@ -473,6 +480,9 @@ export class World {
     this.used = true;
     this.blood = null;
     this.bubbles = null;
+    this.crystals = null;
+    this.oil = null;
+    this.brine = null;
     this.chemicals.heldC = 0;
     this.chemicals.heldN = 0;
     this.chemicals.heldO = 0;
@@ -963,6 +973,16 @@ export class World {
   /** Air bubble that the cells go around; a second press on it pops it. */
   toggleBubble(x: number, y: number): "placed" | "popped" | null {
     return toys.toggleBubble(this, x, y);
+  }
+
+  /** A crystal of salt on the floor of the drop (A086). */
+  putCrystal(x: number, y: number): "placed" | null {
+    return lake.putCrystal(this, x, y);
+  }
+
+  /** A spot of oil film (A087); a second press on it takes it away. */
+  toggleOil(x: number, y: number): "placed" | "removed" | null {
+    return lake.toggleOil(this, x, y);
   }
 
   soothe(x: number, y: number): number {
@@ -1477,6 +1497,7 @@ export class World {
     this.resolvePairs(dt);
     for (const o of this.orgs) if (!o.dead) this.contain(o);
     if (this.bubbles) toys.holdBubbles(this);
+    if (this.crystals) lake.tickCrystals(this, dt);
     yield;
     this.forage(dt);
     this.reap();
@@ -2524,8 +2545,8 @@ export class World {
 export const WHOLE_STEP = [
   "addSubstance", "addSubstanceSurface", "addSubstanceUniform", "adoptVolume", "applyCapture", "applyLabControls", "beginDrying", "capture", "chill",
   "cloneCell", "crossAt", "disturb", "dropNutrients", "dropToxin", "favorAt", "feedSelected", "genesis", "holdSky", "markBooks", "mixAges", "mutateNear", "mutateSelected",
-  "nudge", "persist", "pourFresh", "releasePhages", "releaseViruses", "removeCell", "removePart", "removePiece", "restorePiece", "removeSelected", "reseed", "reset", "restore", "restorePart",
-  "setCellDial", "setMode", "shedSelected", "soothe", "sow", "splitSelected", "stir", "toggleBubble", "togglePause", "treat", "typeDrop", "uvPulse", "zap",
+  "nudge", "persist", "pourFresh", "putCrystal", "releasePhages", "releaseViruses", "removeCell", "removePart", "removePiece", "restorePiece", "removeSelected", "reseed", "reset", "restore", "restorePart",
+  "setCellDial", "setMode", "shedSelected", "soothe", "sow", "splitSelected", "stir", "toggleBubble", "toggleOil", "togglePause", "treat", "typeDrop", "uvPulse", "zap",
 ] as const satisfies readonly (keyof World)[];
 
 for (const name of WHOLE_STEP) {
