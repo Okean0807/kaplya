@@ -384,6 +384,30 @@ const ART = {
       <circle cx="21" cy="21" r="1.8" fill="#fff" stroke="none" />
     </>
   ),
+  halo: (
+    <>
+      <rect x="5" y="5" width="22" height="22" rx="3" fill="#ff9dbb" />
+      <path d="M9 9h5" fill="none" stroke="#fff" strokeWidth="2.4" />
+      {eye(12.5, 17)}
+      {eye(19.5, 17)}
+      <path d="M13 22c2 1.5 4 1.5 6 0" fill="none" />
+    </>
+  ),
+  crystal: (
+    <>
+      <path d="M16 3 27 11v12l-11 6-11-6V11Z" fill="#eaf8ff" />
+      <path d="M5 11l11 6 11-6M16 17v12" fill="none" />
+      <path d="M9 10.5 15 7" fill="none" stroke="#9fd6f2" strokeWidth="2.4" />
+    </>
+  ),
+  oilfilm: (
+    <>
+      <ellipse cx="16" cy="19" rx="13" ry="8" fill="#e2b13c" />
+      <ellipse cx="12" cy="17" rx="4" ry="2" fill="#fff3b0" stroke="none" />
+      <path d="M19 22c3 0 5-1 6-3" fill="none" stroke="#b56ad0" strokeWidth="2.2" />
+      <path d="M16 3c2 3 3.5 4.5 3.5 6.5a3.5 3.5 0 0 1-7 0C12.500 7.500 14 6 16 3Z" fill="#e2b13c" />
+    </>
+  ),
   mist: (
     <>
       <path d="M10 5h5v5h5v5h-5v5h-5v-5H5v-5h5Z" fill="#8ff0a4" />

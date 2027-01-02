@@ -12,7 +12,7 @@ type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
 /** «Чайник» shows the drop and big bubbles; «Наука» shows every panel. */
 export type UiMode = "easy" | "science";
-export type WorldKind = "water" | "blood";
+export type WorldKind = "water" | "blood" | "lake";
 
 export const MODE_KEY = "kaplya-mode";
 export const WORLD_KEY = "kaplya-world";
@@ -39,7 +39,7 @@ export const saveMode = (storage: Pick<StorageLike, "setItem"> | null, mode: UiM
 /** The start screen is shown until a world was chosen once. */
 export function worldChosen(storage: Pick<StorageLike, "getItem"> | null): boolean {
   const kind = read(storage, WORLD_KEY);
-  return kind === "water" || kind === "blood";
+  return kind === "water" || kind === "blood" || kind === "lake";
 }
 export const saveWorld = (storage: Pick<StorageLike, "setItem"> | null, kind: WorldKind) => write(storage, WORLD_KEY, kind);
 
@@ -64,6 +64,9 @@ const level = (share: number, words: readonly [string, string, string], low: num
   return { share: s, word: s < low ? words[0] : s < 0.6 ? words[1] : words[2], low: s < low };
 };
 
+/** A salt lover is hurt by the lack of salt, every other cell by too much of it. */
+const saltText = (d: CellDetails) => (d.form === "halo" ? "Ей пресно, нужна соль" : "Щиплет от соли");
+
 function waterMood(d: CellDetails, sky?: Sky): { face: Face; text: string } {
   switch (conditionOf(d)) {
     case "infected":
@@ -77,7 +80,7 @@ function waterMood(d: CellDetails, sky?: Sky): { face: Face; text: string } {
     case "hypoxic":
       return { face: "sad", text: "Тяжело дышать" };
     case "salted":
-      return { face: "sad", text: "Щиплет от соли" };
+      return { face: "sad", text: saltText(d) };
     case "exhausted":
       return { face: "sad", text: "Сил совсем нет" };
     case "starving":
@@ -89,7 +92,7 @@ function waterMood(d: CellDetails, sky?: Sky): { face: Face; text: string } {
       if (worst > 0 && worst === s.heat) return { face: "sad", text: d.medium.temperatureC < 20 ? "Мёрзнет" : "Ей жарко" };
       if (worst > 0 && worst === s.nutrient) return { face: "sad", text: "Не хватает еды" };
       if (worst > 0 && worst === s.hypoxia) return { face: "sad", text: "Тяжело дышать" };
-      if (worst > 0 && worst === s.osmotic) return { face: "sad", text: "Щиплет от соли" };
+      if (worst > 0 && worst === s.osmotic) return { face: "sad", text: saltText(d) };
       if (worst > 0 && worst === s.toxin) return { face: "sad", text: "Подташнивает от яда" };
       return { face: "sad", text: "Беспокоится" };
     }

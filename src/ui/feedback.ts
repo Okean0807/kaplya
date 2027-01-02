@@ -11,7 +11,7 @@ export const FEEDBACK_KINDS: readonly { id: FeedbackKind; icon: string; name: st
 export const MAX_TEXT = 2000;
 
 /** Only what the checkbox names; nothing here tells who the person is. */
-export type Tech = { version: string; world: "water" | "blood"; mode: "easy" | "science"; view: "2d" | "3d"; width: number; height: number; dpr: number; fps: number | null };
+export type Tech = { version: string; world: "water" | "blood" | "lake"; mode: "easy" | "science"; view: "2d" | "3d"; width: number; height: number; dpr: number; fps: number | null };
 
 export const techLines = (t: Tech): string[] => [
   `Версия: ${t.version || "неизвестна"}`,

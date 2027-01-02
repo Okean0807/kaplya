@@ -3,6 +3,7 @@
  * of the water that both views share. Reads the world only: no field is made (`anyField`, never `ensureLazy`), no random
  * number is drawn, nothing is written to it.
  */
+import { LAKE_FLOOR } from "./lake.ts";
 import type { IconId } from "../components/easy/icons.tsx";
 import { countForm, cytokineTotal } from "../sim/blood/blood.ts";
 import { chemoTotal } from "../sim/blood/leukemia.ts";
@@ -45,6 +46,8 @@ export type Factor = {
   /** Short name of the trouble and the way out of it; null while all is well. */
   badge: string | null;
   fix: string | null;
+  /** The salt of the salt lake, where a brine is the usual water. */
+  lake?: boolean;
 };
 
 type Trouble = { badge: string; word: string; icon: IconId; fix: string };
@@ -113,7 +116,9 @@ function waterFactors(w: World): Factor[] {
   const sugar = (env.doc.mean() + (env.anyField("glucose")?.mean() ?? 0)) / 0.24;
   const drug = poison.main === "antibiotic";
   return [
-    factor({ id: "salt", name: "Соль", icon: "salt", value: w.salt, from: 0, to: 0.9, high: 0.4, worstHigh: 0.7, tooHigh: { badge: "Соль", word: "много", icon: "salt", fix: "Слишком солёно: добавь Дождь в Погоде" } }),
+    w.brine !== null
+      ? { ...factor({ id: "salt", name: "Соль", icon: "salt", value: w.salt, from: 0, to: 1, low: LAKE_FLOOR, worstLow: 0.25, tooLow: { badge: "Пресно", word: "мало", icon: "salt", fix: "Пресновато: брось Кристалл соли из Игрушек" } }), lake: true }
+      : factor({ id: "salt", name: "Соль", icon: "salt", value: w.salt, from: 0, to: 0.9, high: 0.4, worstHigh: 0.7, tooHigh: { badge: "Соль", word: "много", icon: "salt", fix: "Слишком солёно: добавь Дождь в Погоде" } }),
     factor({
       id: "heat", name: "Температура", icon: "sun", value: warmth, from: 0, to: 40, low: COLD_C, high: HOT_C, worstLow: 4, worstHigh: 36,
       tooLow: { badge: "Мороз", word: "мороз", icon: "frost", fix: frosty ? "На улице мороз: нажми Жару в Погоде или подожди, пока он пройдёт" : "Слишком холодно: выключи Мороз в Погоде" },
@@ -154,6 +159,7 @@ export type WaterState = { id: "usual" | "thick" | "salty"; text: string; icon: 
 export function waterState(factors: readonly Factor[]): WaterState | null {
   const salt = factors.find((f) => f.id === "salt");
   if (!salt) return null;
+  if (salt.lake) return salt.side < 0 ? { id: "usual", text: "Вода пресная", icon: "drop", severity: salt.severity } : { id: "salty", text: "Крепкий рассол", icon: "salt", severity: 0 };
   if (salt.side <= 0) return { id: "usual", text: "Вода обычная", icon: "drop", severity: 0 };
   return salt.severity < 0.6
     ? { id: "thick", text: "Вода густеет", icon: "salt", severity: salt.severity }
@@ -176,12 +182,13 @@ export const pulseKey = (factors: readonly Factor[]): string => factors.map((f) 
 export type Sky = { weather: string; salt: number };
 
 /** Why this cell of the water sleeps, from the water right around it. The order follows `restPressure` of the model. */
-export function sleepReason(d: Pick<CellDetails, "physio" | "energy" | "physiology" | "stresses" | "medium">, sky: Sky = { weather: "clear", salt: d.medium.solids }): string {
+export function sleepReason(d: Pick<CellDetails, "physio" | "energy" | "physiology" | "stresses" | "medium"> & Partial<Pick<CellDetails, "form">>, sky: Sky = { weather: "clear", salt: d.medium.solids }): string {
   const m = d.medium;
   const s = d.stresses;
   const salt = Math.max(m.solids, sky.salt);
   if (isFrosty(sky.weather) || m.temperatureC < COLD_C) return "Спит: слишком холодно";
-  if (salt > 0.62 || (sky.weather === "drought" && salt > 0.4)) return "Спит: слишком солёно — разбавь дождём";
+  const halo = d.form === "halo";
+  if (!halo && (salt > 0.62 || (sky.weather === "drought" && salt > 0.4))) return "Спит: слишком солёно — разбавь дождём";
   const settled = "Спит: среда наладилась, скоро проснётся";
   // a waking cell does not look at the water any more
   if (d.physio === "reviving") return settled;
@@ -190,7 +197,7 @@ export function sleepReason(d: Pick<CellDetails, "physio" | "energy" | "physiolo
   if (d.physiology.hungrySleep) return "Спит: мало еды — покорми каплю";
   const worst = Math.max(s.hypoxia, s.osmotic, s.heat, s.ph, s.nutrient);
   if (worst > 0.5) {
-    if (worst === s.osmotic) return "Спит: слишком солёно — разбавь дождём";
+    if (worst === s.osmotic) return halo ? "Спит: ей пресно, нужна соль" : "Спит: слишком солёно — разбавь дождём";
     if (worst === s.hypoxia) return "Спит: не хватает кислорода";
     if (worst === s.nutrient) return "Спит: мало еды — покорми каплю";
     if (worst === s.heat) return m.temperatureC < 20 ? "Спит: слишком холодно" : "Спит: слишком жарко";

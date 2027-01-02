@@ -8,15 +8,17 @@ import { WEATHER_LABEL } from "../sim/world/shared.ts";
 import { substrateVisualOf } from "../view3d/substrate-visuals.ts";
 import { HAZE_TONE, hazePeak, lookOf } from "./drop-env.ts";
 import { ambienceOf } from "./drop-fx.ts";
+import { PINK, pinkOf } from "./lake.ts";
 import { num } from "./num.ts";
 
 type Rgb = readonly [number, number, number];
+export const OIL_TONE = [226, 177, 60] as const;
 type Wash = { rgb: Rgb; /** Opacity at full strength. */ most: number };
 /** Middle to edge of the drop. */
 export type Body = readonly [string, string, string];
 type Pair = readonly [plain: string, science: string];
 
-export type WaterTintId = "clear" | "rain" | "cold" | "warm" | "haze" | "dust" | "silt" | "green" | "sediment" | "night" | "salt" | "acid" | "base" | "airless" | "antibiotic" | "copper" | "peroxide" | "ground";
+export type WaterTintId = "clear" | "rain" | "cold" | "warm" | "haze" | "dust" | "silt" | "green" | "sediment" | "night" | "salt" | "acid" | "base" | "airless" | "antibiotic" | "copper" | "peroxide" | "ground" | "pink" | "oil";
 export type WaterTint = {
   id: WaterTintId;
   name: string;
@@ -25,6 +27,8 @@ export type WaterTint = {
   wash?: Wash;
   why: Pair;
   back: Pair;
+  /** The way back in the salt lake, where the usual advice would harm. */
+  lakeBack?: Pair;
   /** Only the flat view has it. */
   flat?: true;
   /** Opacity now, 0 when it is not there; a body counts as 1. */
@@ -124,6 +128,7 @@ const TINTS: readonly WaterTint[] = [
     id: "salt", name: "Белёсая от соли", wash: { rgb: [220, 236, 244], most: 0.084 },
     why: ["Слишком много соли, у края растут кристаллы", "Кристаллы у края при соли от 0,30, белёсый тон в 2D от 0,45"],
     back: ["Добавь Дождь в Погоде", "Разбавление"],
+    lakeBack: ["Так и должно быть: это крепкий рассол", "Рассол озера держит соль"],
     at: (w) => Math.max(ambienceOf(w).salt * 0.06, on(w.salt > 0.45, (w.salt - 0.4) * 0.14)),
     now: (w) => `соль ${share(w.salt)}`,
   },
@@ -168,6 +173,20 @@ const TINTS: readonly WaterTint[] = [
     back: ["Распадётся сама, Дождь ускорит", "Каталаза, самораспад, разбавление"],
     at: (w) => hazePeak(w, "peroxide"),
     now: (w) => `H₂O₂ ${num(w.chemicals.anyField("peroxide")?.mean() ?? 0, 3)}`,
+  },
+  {
+    id: "pink", name: "Розовая солёная вода", wash: { rgb: PINK, most: 0.34 },
+    why: ["Крепкий рассол озера, где живут розовые солелюбы", "Соль озера выше 0,25; полный цвет при 0,75"],
+    back: ["Так и должно быть", "Рассол озера держит соль"],
+    at: (w) => pinkOf(w),
+    now: (w) => `соль ${share(w.salt)}`,
+  },
+  {
+    id: "oil", name: "Плёнка масла", wash: { rgb: OIL_TONE, most: 0.3 },
+    why: ["На поверхности пятна масла, они не пускают воздух", "Плёнка пропускает 15 % газообмена и задерживает испарение"],
+    back: ["Нажми на пятно игрушкой «Плёнка масла»", "Повторное касание убирает пятно"],
+    at: (w) => on(w.oil !== null, 0.3),
+    now: (w) => `пятен ${w.oil?.length ?? 0}`,
   },
   {
     id: "ground", name: "Тон подложки", wash: { rgb: [74, 88, 38], most: 0.16 }, flat: true,

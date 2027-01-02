@@ -5,6 +5,7 @@ import { REAL_PACE } from "../sim/world.ts";
 import { type AgelessWorld, holdAge, liveAgeless } from "./ageless.ts";
 import { type EvapWorld, keepEvaporation, liveEvaporation } from "./evaporation.ts";
 import { keepSkyGentle, liveSky, type SkyWorld } from "./gentle-sky.ts";
+import { keepLakeCalm, type LakeSky } from "./lake.ts";
 
 /**
  * Clock of the living drop, one for the flat and the 3D picture. The person asks for a speed; the device gives as much of
@@ -116,7 +117,9 @@ export class LiveClock {
         const h = Math.min(this.owed, SIM_QUANTUM);
         if (!free || h < (world.performanceMode === "full" ? MIN_STEP : SIM_QUANTUM)) break;
         this.keep(world);
-        if (liveSky.gentle && world.weather !== undefined) keepSkyGentle(world as SkyWorld);
+        const lake = (world as unknown as Partial<LakeSky>).brine != null;
+        if (lake) keepLakeCalm(world as unknown as LakeSky);
+        else if (liveSky.gentle && world.weather !== undefined) keepSkyGentle(world as SkyWorld);
         if (liveEvaporation.mode && world.weather !== undefined) keepEvaporation(world as unknown as EvapWorld, liveEvaporation.mode);
         if (liveAgeless.on && world.blood !== undefined) holdAge(world as unknown as AgelessWorld, liveAgeless.held(world as unknown as AgelessWorld));
         world.beginStep(h);

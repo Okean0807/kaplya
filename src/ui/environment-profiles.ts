@@ -1,3 +1,4 @@
+import { fillLake, LAKE_BRINE } from "./lake.ts";
 import { geometryFromRadiusScale } from "../sim/physics/droplet.ts";
 import {
   SUBSTRATES,
@@ -13,7 +14,7 @@ import { startBlood } from "./blood.ts";
 export type PondSubmode = "open" | "closed";
 
 export type EnvironmentProfileId =
-  "glass-slide" | "leaf-dew" | "stone-puddle" | "plastic-bead" | "brackish-biofilm" | "pond" | "plasma";
+  "glass-slide" | "leaf-dew" | "stone-puddle" | "plastic-bead" | "brackish-biofilm" | "salt-lake" | "pond" | "plasma";
 
 export type FluxConfig = {
   gasExchange: boolean;
@@ -46,6 +47,8 @@ export type SubstrateProfile = {
 
 export type EnvironmentProfile = {
   id: EnvironmentProfileId;
+  /** The salt lake: its own brine, calm sky and crystals. */
+  lake?: boolean;
   label: string;
   shortLabel: string;
   tagline: string;
@@ -428,6 +431,42 @@ export const ENVIRONMENT_PROFILES: readonly EnvironmentProfile[] = [
     recommendedCamera3D: "iso",
   },
   {
+    id: "salt-lake",
+    lake: true,
+    label: "Солёное озеро",
+    shortLabel: "Озеро",
+    tagline: "Крепкий рассол и розовые квадратики",
+    description:
+      "Рассол, который не выдерживает почти никто: квадратные солелюбы, немного водорослей и кристаллы соли. Погода спокойная, дождь разбавляет по кнопке.",
+    substrate: "biofilm",
+    volumeUl: 2.5,
+    temperatureC: 23,
+    light: 0.85,
+    orbit: true,
+    exposure: 0.5,
+    season: "summer",
+    weather: "clear",
+    salt: LAKE_BRINE,
+    organic: 0.52,
+    mineral: 0.58,
+    nitrogen: 0.52,
+    phosphorus: 0.48,
+    eps: 0.14,
+    oxygen: 0.58,
+    co2: 0.44,
+    airflow: 0,
+    incline: 0,
+    birthCap: 520,
+    holdVolume: true,
+    supportsPondSubmode: false,
+    flux: { gasExchange: true, rainInput: 0, dustInput: 0, nutrientInput: 1, organismInput: 0 },
+    populations: [
+      { preset: "halo", count: 24 },
+      { preset: "algae", count: 6 },
+    ],
+    recommendedCamera3D: "iso",
+  },
+  {
     id: "pond",
     label: "Микроаквариум / Пруд",
     shortLabel: "Пруд",
@@ -652,10 +691,10 @@ export function applyEnvironmentProfile(
       volumeHeld: isVolumeHeld(world),
     };
   }
-  if (leavingBlood) {
-    world.genesis();
-  }
-  const resetCommunity = leavingBlood || (options.resetCommunity ?? true);
+  // a lake and a pond do not share their water either, nor the crystals and the oil
+  const newWater = leavingBlood || (profile.lake === true) !== (world.brine !== null);
+  if (newWater) world.genesis();
+  const resetCommunity = newWater || (options.resetCommunity ?? true);
   const pondSubmode = profile.supportsPondSubmode
     ? (options.pondSubmode ?? profile.defaultPondSubmode ?? "open")
     : undefined;
@@ -682,6 +721,7 @@ export function applyEnvironmentProfile(
     profile.supportsPondSubmode && pondSubmode === "closed" ? 0.08 : profile.exposure;
   world.flux = { ...flux };
   world.skyHold = { light: 0, temp: 0, chem: 0, vol: 0 };
+  if (profile.lake && resetCommunity) fillLake(world);
 
   return {
     profileId: profile.id,

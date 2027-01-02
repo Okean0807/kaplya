@@ -1,5 +1,5 @@
 import type { World } from "../sim/world.ts";
-import { conditionOf, SYMPTOM_TEXT } from "./cell-condition.ts";
+import { conditionOf, FRESH_FOR_HALO, SYMPTOM_TEXT } from "./cell-condition.ts";
 import type { CellDetails } from "./inspect.ts";
 import { domainName } from "./plain-language.ts";
 import { cellCard, readCellFacts } from "./xray-cards.ts";
@@ -19,8 +19,8 @@ export function easyXrayTitle(cell: CellDetails | null, thing: OpenThing | null,
   if (!cell) return { title: "Живых клеток нет", note: "Посейте кого-нибудь", gone: false, nextLabel: "Дальше" };
   const what = domainName(cell.domain, false, cell.form);
   // a plasma cell is known by its kind: the model gives every arrival a lineage of its own
-  if (cell.form && cell.form !== "yeast" && cell.form !== "cleaner") return { title: what, note: "Нажмите на часть клетки", gone: false, nextLabel: "Дальше" };
-  return { title: cell.name, note: SYMPTOM_TEXT[conditionOf(cell)]?.[0] ?? (what === cell.name ? "Нажмите на часть клетки" : what), gone: false, nextLabel: "Дальше" };
+  if (cell.form && cell.form !== "yeast" && cell.form !== "cleaner" && cell.form !== "halo") return { title: what, note: "Нажмите на часть клетки", gone: false, nextLabel: "Дальше" };
+  return { title: cell.name, note: (cell.form === "halo" && conditionOf(cell) === "salted" ? FRESH_FOR_HALO[0] : SYMPTOM_TEXT[conditionOf(cell)]?.[0]) ?? (what === cell.name ? "Нажмите на часть клетки" : what), gone: false, nextLabel: "Дальше" };
 }
 
 /** One sentence about a part, and one about its state right now. */

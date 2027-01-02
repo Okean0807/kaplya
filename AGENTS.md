@@ -34,7 +34,7 @@ npm run lint
 npm run test:sim          # scientific tests, 627 pass expected (362 после Phase 20 + 12 в phase25.test.ts + 14 в phase21a.test.ts + 16 в phase21b.test.ts + 14 в phase22a.test.ts + 17 в phase22b.test.ts + 15 в phase22c.test.ts + 15 в phase22d.test.ts + 8 в blood-golden.test.ts + 10 в phase23.test.ts + 17 в phase24.test.ts + 15 в phaseB1.test.ts + 18 в phaseB2.test.ts + 16 в phaseB3.test.ts + 22 в phaseB4.test.ts + 9 в runoff.test.ts + 5 в parasite.test.ts + 8 в jelly-heat.test.ts + 13 в food-chain.test.ts + 21 в phaseC1.test.ts)
 npm run scientific-audit  # exit 0, no baseline drift
 npm run check:baselines   # baseline literals unchanged
-npm run test:platform     # platform/shell tests (1097 pass expected, incl. the dictionaries RU/EN/DE, phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab, atlas, smoothness, «live blood drop», inspection-card, fresh-drop, vessel-tool, allergy-tool, organism-trait, gentle-sky, scale-arrow, itch.io-build, evaporation, 3D-tear, water-colour, cell-diary, dynasty and first-minute tests)
+npm run test:platform     # platform/shell tests (1112 pass expected, incl. the dictionaries RU/EN/DE, phase14, v1.1, v1.2, v2.0 UI, plain-language, Cell Lab, atlas, smoothness, «live blood drop», inspection-card, fresh-drop, vessel-tool, allergy-tool, organism-trait, gentle-sky, scale-arrow, itch.io-build, evaporation, 3D-tear, water-colour, cell-diary, dynasty, first-minute and salt-lake tests)
 ```
 
 ## Execution loop

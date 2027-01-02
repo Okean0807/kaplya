@@ -1,3 +1,4 @@
+import { speciesByName } from "../sim/world/species21.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -81,13 +82,14 @@ describe("v1.1 substrate and environment registries", () => {
   // PR 22E added a seventh profile, «Плазма крови»: a closed drop of the blood mode. It has no water community
   // (its cells come from `ui/blood.ts`), so only the "has pond species" checks below skip it; the six water
   // profiles are checked exactly as before, and the plasma profile has its own test.
-  it("defines the 6 water profiles and the plasma profile within physical substrate volume bounds", () => {
+  it("defines the 7 water profiles and the plasma profile within physical substrate volume bounds", () => {
     const expectedIds: EnvironmentProfileId[] = [
       "glass-slide",
       "leaf-dew",
       "stone-puddle",
       "plastic-bead",
       "brackish-biofilm",
+      "salt-lake",
       "pond",
       "plasma",
     ];
@@ -107,7 +109,8 @@ describe("v1.1 substrate and environment registries", () => {
       if (profile.blood) assert.equal(profile.populations.length, 0);
       else assert.ok(profile.populations.length > 0);
       for (const pop of profile.populations) {
-        assert.ok(presetNames.has(pop.preset), `unknown preset ${pop.preset}`);
+        // a species of the later catalogue (the salt lover) is found by the same look-up that sows it
+        assert.ok(presetNames.has(pop.preset) || speciesByName(pop.preset), `unknown preset ${pop.preset}`);
         assert.ok(pop.count > 0);
       }
       const text = `${profile.label} ${profile.shortLabel} ${profile.tagline} ${profile.description}`;

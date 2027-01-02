@@ -1,3 +1,4 @@
+import { PINK, pinkOf } from "./lake.ts";
 import { CX, CY } from "../sim/world/shared.ts";
 import type { Organism, World } from "../sim/world.ts";
 import { bloodSprites, MAX_BLOOD_SPRITES } from "./blood-fx.ts";
@@ -245,6 +246,8 @@ export class DropFx {
     if (!this.still) this.stoodAt = now;
     const calm = this.stoodAt;
     this.splashes = this.splashes.filter((s) => now - s.at < SPLASH_MS[s.look]);
+    const pink = world ? pinkOf(world) : 0;
+    if (pink > 0.01) out.push({ shape: "cloud", x: CX, y: CY, size: radius * 2.4, tone: PINK, alpha: pink, turn: 0, rim: null });
     for (const s of this.splashes) this.splashSprites(s, now, out);
     if (this.stream) this.streamSprites(this.stream, now, out);
     if (!this.reduced && (amb.rain || now - this.rainAt < RAIN_MS)) this.ripples(now - this.rainAt < RAIN_MS ? now : calm, radius, out);

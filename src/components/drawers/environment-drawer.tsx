@@ -1,3 +1,4 @@
+import type { LakeThing } from "@/ui/lake";
 import { type EvaporationControl, EvaporationSwitch } from "@/components/evaporation-switch";
 import { num } from "@/ui/num";
 import { useCallback, useState } from "react";
@@ -82,6 +83,7 @@ export function EnvironmentDrawer({
   onToggleOrbit,
   onStir,
   onResetWorld,
+  onLake,
 }: {
   snap: Snapshot;
   droplet: DropletGeometry;
@@ -131,6 +133,8 @@ export function EnvironmentDrawer({
   onToggleOrbit: () => void;
   onStir: () => void;
   onResetWorld: () => void;
+  /** A salt crystal or a film of oil, as the toys of «Чайник» give them. */
+  onLake: (what: LakeThing) => void;
 }) {
   const science = useScience();
   const plain = usePlainText();
@@ -311,6 +315,17 @@ export function EnvironmentDrawer({
               <Wind className="size-4" />
               Встряхнуть
             </button>
+            <button type="button" onClick={() => onLake("crystal")} className="inline-flex h-10 items-center gap-2 rounded-full bg-line px-3 text-xs text-mist">
+              Кристалл соли
+            </button>
+            <button type="button" onClick={() => onLake("oil")} className="inline-flex h-10 items-center gap-2 rounded-full bg-line px-3 text-xs text-mist">
+              Плёнка масла
+            </button>
+            {world?.oil ? (
+              <button type="button" onClick={() => onLake("no-oil")} className="inline-flex h-10 items-center gap-2 rounded-full bg-line px-3 text-xs text-mist">
+                Убрать масло
+              </button>
+            ) : null}
             {confirmReset ? (
               <>
                 <button

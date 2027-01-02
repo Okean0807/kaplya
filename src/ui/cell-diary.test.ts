@@ -280,7 +280,7 @@ describe("the card and the list", () => {
     const app = read("../components/droplet-app.tsx");
     assert.match(app, /diary\.look\(world\);\s+dropFx\.mark\(diary\.marked\(\), performance\.now\(\), diary\.descendants\(MAX_KIN\)\);/);
     assert.match(app, /world\.selectedId = id;\s+sync\(\);\s+applyFollow\(true\);/);
-    assert.match(app, /waterOpen && kind === "water"/);
+    assert.match(app, /waterOpen && kind !== "blood"/);
     for (const kind of Object.keys(LIFE) as (keyof typeof LIFE)[]) assert.ok(LIFE[kind].text);
     const layout = read("../components/easy/drop-pulse.tsx");
     assert.match(layout, /flex flex-col items-start gap-1\.5 short:flex-row/, "nothing stands beside the pulse under the counter");

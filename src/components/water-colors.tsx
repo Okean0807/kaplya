@@ -38,7 +38,7 @@ export function WaterColors({ getWorld, flat, science, onClose }: { getWorld: ()
         <p className="text-mist">{t.why[n]}</p>
         <p className="font-medium text-[#ffd98a]">
           <span aria-hidden="true">→ </span>
-          {t.back[n]}
+          {((getWorld()?.brine ?? null) !== null ? t.lakeBack ?? t.back : t.back)[n]}
         </p>
         {t.flat && !live ? <p className="text-[0.6875rem] text-muted">Видно только в 2D</p> : null}
       </div>
