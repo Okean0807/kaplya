@@ -113,11 +113,11 @@ function waterFactors(w: World): Factor[] {
   const sugar = (env.doc.mean() + (env.anyField("glucose")?.mean() ?? 0)) / 0.24;
   const drug = poison.main === "antibiotic";
   return [
-    factor({ id: "salt", name: "Соль", icon: "salt", value: w.salt, from: 0, to: 0.9, high: 0.4, worstHigh: 0.7, tooHigh: { badge: "Соль", word: "много", icon: "salt", fix: "Слишком солёно: добавь Дождь в Стихиях" } }),
+    factor({ id: "salt", name: "Соль", icon: "salt", value: w.salt, from: 0, to: 0.9, high: 0.4, worstHigh: 0.7, tooHigh: { badge: "Соль", word: "много", icon: "salt", fix: "Слишком солёно: добавь Дождь в Погоде" } }),
     factor({
       id: "heat", name: "Температура", icon: "sun", value: warmth, from: 0, to: 40, low: COLD_C, high: HOT_C, worstLow: 4, worstHigh: 36,
-      tooLow: { badge: "Мороз", word: "мороз", icon: "frost", fix: frosty ? "На улице мороз: нажми Жару в Стихиях или подожди, пока он пройдёт" : "Слишком холодно: выключи Мороз в Стихиях" },
-      tooHigh: { badge: "Жара", word: "жара", icon: "fire", fix: "Слишком жарко: выключи Жару в Стихиях" },
+      tooLow: { badge: "Мороз", word: "мороз", icon: "frost", fix: frosty ? "На улице мороз: нажми Жару в Погоде или подожди, пока он пройдёт" : "Слишком холодно: выключи Мороз в Погоде" },
+      tooHigh: { badge: "Жара", word: "жара", icon: "fire", fix: "Слишком жарко: выключи Жару в Погоде" },
     }),
     factor({
       id: "ph", name: "Кислотность", icon: "lemon", value: env.pHMean(), from: 4.4, to: 10.4, low: 6.2, high: 8.6, worstLow: 4.8, worstHigh: 10,
@@ -127,7 +127,7 @@ function waterFactors(w: World): Factor[] {
     factor({ id: "oxygen", name: "Кислород", icon: "bubbles", value: env.oxygen.mean(), from: 0, to: 1, low: 0.16, worstLow: 0.04, tooLow: { badge: "Мало O₂", word: "мало", icon: "bubbles", fix: "Добавь Водоросли и включи Свет (или встряхни каплю)" } }),
     factor({
       id: "poison", name: "Яд", icon: "skull", value: poison.load, from: 0, to: 3, high: 0.4, worstHigh: 2.4,
-      tooHigh: { badge: drug ? "Антибиотик" : "Яд", word: "много", icon: drug ? "pill" : "skull", fix: drug ? "Подсели Санитаров, включи Свет/УФ или разбавь Дождём" : "В воде яд: разбавь Дождём в Стихиях" },
+      tooHigh: { badge: drug ? "Антибиотик" : "Яд", word: "много", icon: drug ? "pill" : "skull", fix: drug ? "Подсели Санитаров, включи Свет/УФ или разбавь Дождём" : "В воде яд: разбавь Дождём в Погоде" },
     }),
     factor({ id: "food", name: "Еда", icon: "feed", value: (minerals + sugar) / 2, from: 0, to: 1.3, low: 0.28, worstLow: 0.05, tooLow: { badge: "Мало еды", word: "мало", icon: "feed", fix: "Мало еды: нажми Покормить и веди по капле" } }),
   ];

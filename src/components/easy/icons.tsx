@@ -758,6 +758,17 @@ const ART = {
       <path d="M16 12v11M10.5 17.5h11" stroke="#e0394a" strokeWidth="4.2" />
     </>
   ),
+  doctor: (
+    <>
+      <path d="M5 29c0-6 5-8 11-8s11 2 11 8Z" fill="#fff" />
+      <path d="m12.5 21.5 3.5 4 3.5-4" fill="#9fe7ff" />
+      <circle cx="16" cy="14.5" r="7.5" fill="#ffd9b0" />
+      <path d="M8 11.5C8 5 11 3 16 3s8 2 8 8.5c-4-1.8-12-1.8-16 0Z" fill="#fff" />
+      <path d="M16 4.8v4.4M13.8 7h4.4" stroke="#e0394a" strokeWidth="2.2" />
+      {eye(13, 15)}
+      {eye(19, 15)}
+    </>
+  ),
   stethoscope: (
     <>
       <path d="M8 4c-3 8 1 13 5 13s8-5 5-13M13 17v4c0 8 11 8 11 0v-3" fill="none" stroke="#dff7ff" strokeWidth="2.8" />

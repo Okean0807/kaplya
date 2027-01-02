@@ -4,6 +4,7 @@ import { SHORTCUT_GROUPS } from "@/ui/tool-preview";
 import { LangSwitch } from "@/components/lang-switch";
 import { AboutLinks, type AboutId } from "@/components/about/about-links";
 import { VERSION } from "@/ui/version";
+import { HELP_KEYS, HELP_LANGS } from "@/ui/help-text";
 
 /** The speed test is a page of its own: it neither reads nor writes the drop of the person. */
 const BENCH_LINKS = [
@@ -18,12 +19,15 @@ export function ShortcutsModal({
   open,
   onClose,
   onStartTour,
+  onWorlds,
   settings,
   onAbout,
 }: {
   open: boolean;
   onClose: () => void;
   onStartTour?: () => void;
+  /** Opens the start screen: on a phone the header has no button for it. */
+  onWorlds?: () => void;
   settings: ReactNode;
   onAbout: (id: AboutId) => void;
 }) {
@@ -49,10 +53,10 @@ export function ShortcutsModal({
               id="kaplya-shortcuts-title"
               className="font-display text-xl leading-tight sm:text-2xl"
             >
-              Справка и настройки
+              Помощь и настройки
             </h2>
             <p className="mt-1 text-xs text-muted">
-              Клавиши работают в 2D и в 3D, в русской и английской раскладке.
+              {HELP_KEYS}
             </p>
           </div>
           <button
@@ -68,6 +72,9 @@ export function ShortcutsModal({
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-y border-line/70 py-1.5">
           <LangSwitch />
           <AboutLinks onOpen={onAbout} />
+          <p data-help-langs="" className="w-full text-xs text-muted">
+            {HELP_LANGS}
+          </p>
         </div>
 
         {settings}
@@ -111,6 +118,11 @@ export function ShortcutsModal({
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs text-muted">
           <span>{`Капля ${VERSION}`}. Esc или касание вне окна закроет справку.</span>
+          {onWorlds ? (
+            <button type="button" onClick={onWorlds} className="h-9 rounded-full border border-line px-4 text-xs font-medium text-mist hover:bg-line/70">
+              Сменить мир
+            </button>
+          ) : null}
           {onStartTour ? (
             <button
               type="button"
