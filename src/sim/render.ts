@@ -690,11 +690,15 @@ function paint(canvas: HTMLCanvasElement, world: World, insets: Insets, dt: numb
     drawFx(ctx, world, amb, now);
   }
   if (world.bubbles) drawBubbles(ctx, world.bubbles, now);
+  if ((world.crystals || world.oil) && lakeLayer.paint) lakeLayer.paint(ctx, world, now);
   drawCursorPreview(ctx, world);
   drawOutside(ctx, world);
   drawReticle(ctx, bw, bh);
   drawCursorLabel(ctx, bw, bh);
 }
+
+/** The picture of the crystals and of the oil film is drawn by the screen layer, which puts its painter here. */
+export const lakeLayer: { paint: ((ctx: CanvasRenderingContext2D, world: World, now: number) => void) | null } = { paint: null };
 
 function drawField(ctx: CanvasRenderingContext2D, world: World) {
   if (world.fieldView === "flow") {

@@ -1,3 +1,4 @@
+import { OIL_PASSES, oilCover } from "./lake.ts";
 import { geometryFromRadiusScale, geometryFromVolumeUl, volumeUlBounds } from "../physics/droplet.ts";
 import { humidityOf } from "../physics/evaporation.ts";
 import { simRandom } from "../physics/rng.ts";
@@ -33,7 +34,8 @@ export function integrateWaterSlice(w: World, dt: number) {
   let quiet = 0;
   if (refill) {
     const goalUl = geometryFromRadiusScale(w.volumeGoal(), w.contactAngle).volumeUl;
-    const relax = 1 - Math.exp(-dt * 0.28);
+    // A087: a film also slows the shrinking towards the size that the sky asks for; rain goes through it
+    const relax = (1 - Math.exp(-dt * 0.28)) * (w.oil && goalUl < ul ? 1 - (1 - OIL_PASSES) * oilCover(w) : 1);
     runoff = Math.max(0, (ul - goalUl) * relax);
     // Phase 24 (A059): rain and snow bring the gases of the air; the slow refill of a calm sky is left to the exchange through the surface
     if (w.weather !== "rain" && w.weather !== "snow") quiet = Math.max(0, (goalUl - ul) * relax);
@@ -54,7 +56,7 @@ export function integrateWaterSlice(w: World, dt: number) {
         airflow: w.airflow,
         solute: w.salt,
         pressureKPa: 101.3,
-      }) * (w.dryLock || w.labEvaporate ? w.evapBoost : 1)
+      }) * (w.dryLock || w.labEvaporate ? w.evapBoost : 1) * (w.oil ? 1 - (1 - OIL_PASSES) * oilCover(w) : 1)
     : 0;
   const lostWanted = Math.min(ul * 0.2, Math.max(0, lossPerSec) * dt);
   const afterIn = ul;
@@ -91,7 +93,9 @@ export function mixMedium(w: World, dt: number) {
   const k = 1 - Math.exp(-dt * 0.014 * (0.35 + w.exposure));
   const pull = (cur: number, goal: number) => clamp(cur + (goal - cur) * k, 0, 1);
   w.mineralRich = pull(w.mineralRich, recipe.mineral);
-  w.salt = pull(w.salt, recipe.salt);
+  // A088: a lake keeps its brine; rain and snow thin it while they last
+  const falling = w.weather === "rain" || w.weather === "snow";
+  w.salt = pull(w.salt, w.brine !== null && !falling ? w.brine : recipe.salt);
   w.silt = pull(w.silt, recipe.silt);
   w.influx = pull(w.influx, recipe.influx);
   w.chemicals.syncSolids(w.salt);

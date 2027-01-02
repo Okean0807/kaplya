@@ -69,6 +69,8 @@ export type CommitRequest = {
   heteroGlucose?: number;
   /** Phase 12 (A012): bacteriostatic multiplier on biomass synthesis (reduced C/N/P). Absent or >= 1 = unchanged. */
   synthesisScale?: number;
+  /** A085: share of the eaten organic carbon that becomes body; the salt lover in the light keeps more. Absent = 0.42. */
+  keep?: number;
 };
 
 export type CommitResult = {
@@ -450,23 +452,26 @@ export class ChemicalEnvironment {
       const base = heteroAerobic * MASS_PER_ENERGY_HETERO * dt * rest;
       const cell = cellOf(synth < 1 ? base * synth : base);
       const doc = this.takeCell(this.doc, idx, cell);
-      const o2Need = doc * 0.9;
+      const keep = req.keep ?? 0.42;
+      // what is not kept is burned, and the oxygen goes with what is burned
+      const o2Share = req.keep === undefined ? 0.9 : (0.9 * (1 - keep)) / 0.58;
+      const o2Need = doc * o2Share;
       const o2 = this.takeCell(this.oxygen, idx, o2Need);
       const frac = doc > 1e-12 ? Math.min(1, o2 / Math.max(1e-12, o2Need)) : 0;
       const oxygenPaid = frac;
       const oxygenUsed = doc * oxygenPaid;
-      const nutrientFactor = this.takeInorganicNutrients(idx, oxygenUsed * 0.42);
+      const nutrientFactor = this.takeInorganicNutrients(idx, oxygenUsed * keep);
       const used = oxygenUsed * nutrientFactor;
       if (used < doc) this.giveCell(this.doc, idx, doc - used);
-      if (oxygenUsed > used) this.giveCell(this.oxygen, idx, (oxygenUsed - used) * 0.9);
+      if (oxygenUsed > used) this.giveCell(this.oxygen, idx, (oxygenUsed - used) * o2Share);
       const mass = massOf(used);
-      const kept = mass * 0.42;
+      const kept = mass * keep;
       const burned = mass - kept;
       reduced += kept;
       reducedN += kept * 0.16;
       reducedP += kept * 0.03;
       this.giveCell(this.carbonDioxide, idx, cellOf(burned));
-      this.waterOxygen += massOf(used * 0.9);
+      this.waterOxygen += massOf(used * o2Share);
       heteroOut += heteroAerobic * (cell > 0 ? used / cell : 0);
     }
     if (heteroFerm > 0) {
@@ -649,7 +654,7 @@ export class ChemicalEnvironment {
     this.waterOxygen += -o2Taken * Math.max(1e-6, volumeUl);
   }
 
-  exchangeGases(dt: number, state: GasState) {
+  exchangeGases(dt: number, state: GasState, film?: Float64Array) {
     if (!state.open || dt <= 0) return;
     const k = this.gas.piston(state);
     if (k <= 0) return;
@@ -657,8 +662,8 @@ export class ChemicalEnvironment {
     const relax = 1 - Math.exp(-kLayer * dt);
     const o2Before = this.oxygen.mean();
     const co2Before = this.carbonDioxide.mean();
-    this.relaxSurface(this.oxygen, this.gas.oxygenTarget(state), relax);
-    this.relaxSurface(this.carbonDioxide, this.gas.carbonDioxideTarget(state), relax);
+    this.relaxSurface(this.oxygen, this.gas.oxygenTarget(state), relax, film);
+    this.relaxSurface(this.carbonDioxide, this.gas.carbonDioxideTarget(state), relax, film);
     const vol = Math.max(1e-6, state.volumeUl);
     const dO = (this.oxygen.mean() - o2Before) * vol;
     const dC = (this.carbonDioxide.mean() - co2Before) * vol;
@@ -668,13 +673,13 @@ export class ChemicalEnvironment {
     else this.books.carbonOut -= dC;
   }
 
-  private relaxSurface(field: ScalarField, target: number, relax: number) {
+  private relaxSurface(field: ScalarField, target: number, relax: number, film?: Float64Array) {
     const top = this.nz - 1;
     for (let j = 0; j < this.ny; j++) {
       for (let i = 0; i < this.nx; i++) {
         const idx = i + this.nx * (j + this.ny * top);
         const cur = field.values[idx] ?? 0;
-        field.values[idx] = Math.max(0, cur + (target - cur) * relax);
+        field.values[idx] = Math.max(0, cur + (target - cur) * (film ? relax * film[i + this.nx * j]! : relax));
       }
     }
     field.touch();

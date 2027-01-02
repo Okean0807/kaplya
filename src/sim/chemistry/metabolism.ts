@@ -1,3 +1,4 @@
+import { smoothstep } from "./rates.ts";
 import type { Tolerance } from "./phase21.ts";
 import {
   combineLimits,
@@ -143,7 +144,8 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
   const nutrients = combineLimits([nL, pL], input.limitation);
   const tol = input.tolerance;
   const phF = tol ? phFactor(m.pH, tol.pHLow, tol.pHHigh) : phFactor(m.pH);
-  const osmo = tol ? osmoticStress(m.solids, input.armor) * (1 - tol.salt) : osmoticStress(m.solids, input.armor);
+  // A085: a salt lover is hurt by fresh water, not by salt
+  const osmo = tol?.brine ? 1 - smoothstep(tol.brine[0], tol.brine[1], m.solids) : tol ? osmoticStress(m.solids, input.armor) * (1 - tol.salt) : osmoticStress(m.solids, input.armor);
   const tStress = temperatureStress(input.temperatureC, tol?.hotC);
   const osmoGain = 1 - osmo * 0.55;
   const nutrientStress = Math.min(1, Math.max(0, 1 - Math.min(nL, pL)));
@@ -213,6 +215,7 @@ export function assimilate(input: AssimilationInput, biomass: number, energy: nu
   if (input.latch > 0.55 && input.latchers > 16) maintenance *= 1 + (input.latchers - 16) * 0.055;
   if (input.venom > 0.62 && input.venom > input.filter && input.venoms > 24) maintenance *= 1 + (input.venoms - 24) * 0.03;
   if (input.headcount > 300) maintenance *= 1 + (input.headcount - 300) / 900;
+  if (tol?.pump) maintenance *= 1 - tol.pump * Math.min(1, Math.max(0, i));
   maintenance += Math.max(0, input.toxinCost);
 
   const aerobic = Math.min(1.4, o2L);

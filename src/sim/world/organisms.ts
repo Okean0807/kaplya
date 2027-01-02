@@ -683,6 +683,8 @@ export function metabolize(w: World, o: Organism, dt: number) {
     reducedP: o.reducedP,
     dormant: false,
     ferment: plan.ferment,
+    // A085: light lets the salt lover build more body out of the same food, from 42 % to 80 %
+    ...(o.form === "halo" ? { keep: 0.42 + 0.38 * Math.min(1, Math.max(0, light)) } : {}),
     ...(glucose > 0 ? { heteroGlucose: glucose } : {}),
     ...(o.growthMult !== undefined && o.growthMult < 1 ? { synthesisScale: o.growthMult } : {}),
     ...(builders < 1 ? { synthesisScale: stalled ? STALLED_SYNTHESIS : Math.min(1, o.growthMult ?? 1) * builders } : {}),
