@@ -101,9 +101,9 @@ describe("the pinned scales", () => {
     const row = html.match(/data-mini="[^"]*" class="([^"]*)"/)![1]!.split(" ");
     const [left, top] = [px("left"), px("top")];
     const bottom = top + 2 * px("py") + 6 * px("h", row) + 5 * px("gap-y") + 2;
-    // the pulse and the counter: 6 px from the top, 40 px high; the drop begins 107 px down, and a card takes up to 322 px of 667
+    // the pulse and the counter: 6 px from the top, 40 px high; the drop begins 117 px down, and a card takes up to 322 px of 667
     assert.ok(top >= 46);
-    assert.ok(107 + bottom < 667 - 322 - 6, `${bottom}`);
+    assert.ok(117 + bottom < 667 - 322 - 6, `${bottom}`);
     // the buttons on the right begin past the middle
     assert.ok(left + px("w") < 375 / 2);
   });
@@ -119,8 +119,8 @@ describe("the pinned scales", () => {
     const pulse = readFileSync(new URL("../components/easy/drop-pulse.tsx", import.meta.url), "utf8");
     assert.ok(pulse.includes("{pinned && !open && !compact ? <PulseMini") && pulse.includes("{pinned && !open && compact ? <PulseMini"));
 
-    // the lowest phone, 375 x 667: the header takes 107 px, the strip ends 198 px lower, the dock is 78 px high
-    const [STRIP_END, DOCK_TOP] = [107 + 198, 667 - 78];
+    // the lowest phone, 375 x 667: the header takes 117 px, the strip ends 198 px lower, the dock is 78 px high
+    const [STRIP_END, DOCK_TOP] = [117 + 198, 667 - 78];
     const peek = { onNearest: no, onAtlas: no, atlasLabel: "Атлас" };
     const shared = { hint: null, peek, onClick: no, onFan: no, tool: null, onTool: no };
     const water2 = (fan: "toys" | "weather" | "flasks" | "residents" | "peek") => createElement(WaterDock, { ...shared, fan, weather: { night: false, hot: false, cold: false }, onElement: no, gentle: true, onGentle: no, evaporation: { mode: "slow", now: "slow", onMode: no } });
@@ -130,7 +130,7 @@ describe("the pinned scales", () => {
       assert.ok(dock.includes(`aria-label="${label}"`), label);
       return dock.split("<nav")[0]!;
     };
-    for (const [fan, label] of [["toys", "Игрушки"], ["weather", "Стихии"], ["flasks", "Колбы"]] as const) {
+    for (const [fan, label] of [["toys", "Игрушки"], ["weather", "Погода"], ["flasks", "Колбы"]] as const) {
       const tools = open(water2(fan), label).match(/<button/g)!.length;
       assert.ok(tools >= 5);
       assert.ok(DOCK_TOP - fanLayout(tools, 375).height > STRIP_END, label);
@@ -161,7 +161,7 @@ describe("the pinned scales", () => {
     const card = (pinned: boolean) => renderToStaticMarkup(createElement(PulseCard, { factors, pinned, onPin: no, onClose: no }));
     assert.match(card(false), /aria-label="Закрепить шкалы" aria-pressed="false"/);
     assert.match(card(true), /aria-label="Открепить шкалы" aria-pressed="true"/);
-    assert.match(words(card(true)), /нажми Жару в Стихиях или подожди/);
+    assert.match(words(card(true)), /нажми Жару в Погоде или подожди/);
   });
 
   it("the choice is kept apart from the save of the drop", () => {

@@ -27,7 +27,7 @@ export type BloodHudProps = {
   duty: Duty | null;
   /** A new reading of the case, or null when the drop of the case is gone. */
   onDuty: (next: DutyChange) => void;
-  /** Starts an unknown smear; only «Чайник» has the tools to treat it. */
+  /** The next unknown smear, for the card of a case; the first one starts from «Врач» in the dock. Only «Чайник» has the tools to treat it. */
   onCase: (() => void) | null;
   onEndCase: () => void;
   onRun: () => void;
@@ -133,11 +133,6 @@ export function BloodHud({ getWorld, duty, onDuty, onCase, onEndCase, onRun, onB
             {inborn.length ? <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-[#ffd98a] text-[10px] font-bold tabular-nums text-ink">{inborn.length}</span> : null}
           </button>
         )}
-        {onCase && !duty ? (
-          <button type="button" data-case-start="" onClick={onCase} className={CHIP}>
-            Случайная капля
-          </button>
-        ) : null}
       </div>
       {!duty && !body && inborn.length ? (
         <p data-traits={active} data-narrow="" className="pointer-events-auto flex max-w-full flex-wrap gap-1 short:max-w-54">

@@ -9,7 +9,7 @@ import { ALLERGEN, BIOTECH, DISEASES, VESSEL, DRUGS, PROCEDURES } from "@/ui/cli
 import { FLASKS, RESIDENTS, toolHint, TOYS, type EasyTool, type ElementId, type Weather, threatOf } from "@/ui/easy-tools";
 import { THREAT_TEXT } from "@/ui/blood-threats";
 
-export type FanId = "toys" | "weather" | "flasks" | "residents" | "peek" | "diseases" | "drugs" | "biotech" | "procedures";
+export type FanId = "toys" | "weather" | "flasks" | "residents" | "peek" | "diseases" | "drugs" | "biotech" | "procedures" | "doctor";
 
 type Peek = { onNearest: () => void; onAtlas: () => void; atlasLabel: string };
 type Shared = {
@@ -113,7 +113,7 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
     weather: (
       <Fan
         key="weather"
-        label="Стихии"
+        label="Погода"
         most={6}
         items={[
           ...elements.map((e) => ({ key: e.id, node: <Bubble tone={e.tone} icon={e.icon} label={e.name} caption={e.name} pressed={e.on} onClick={() => onElement(e.id)} /> })),
@@ -142,7 +142,7 @@ export function WaterDock({ fan, onFan, hint, peek, onClick, tool, onTool, weath
         }}
       />
       <Bubble size="lg" tone="#d1464f" icon="toys" label="Игрушки" caption="Игрушки" expanded={fan === "toys"} onClick={open("toys")} />
-      <Bubble size="lg" tone="#2b86a8" icon="weather" label="Стихии" caption="Стихии" expanded={fan === "weather"} onClick={open("weather")} />
+      <Bubble size="lg" tone="#2b86a8" icon="weather" label="Погода" caption="Погода" expanded={fan === "weather"} onClick={open("weather")} />
       <Bubble size="lg" tone="#8a5bd0" icon="flasks" label="Колбы" caption="Колбы" expanded={fan === "flasks"} onClick={open("flasks")} />
       <Bubble size="lg" tone="#4f9a2f" icon="petri" label="Жители" caption="Жители" expanded={fan === "residents"} onClick={open("residents")} />
       <Bubble size="lg" tone="#c4447f" icon="peek" label="Заглянуть" caption="Заглянуть" expanded={fan === "peek"} onClick={open("peek")} />
@@ -157,8 +157,8 @@ const RESIDENT_CARDS: readonly Card[] = RESIDENTS.map((r) => ({ key: r.id, name:
 const SHELVES: readonly { id: ShelfId; name: string; icon: IconId; tone: string; cards: readonly Card[] }[] = [
   { id: "diseases", name: "Угрозы", icon: "virus", tone: "#c4473c", cards: [...DISEASES, ...VESSEL, ...ALLERGEN].map(clinic) },
   { id: "drugs", name: "Аптечка", icon: "firstAid", tone: "#3f8f5f", cards: DRUGS.map(clinic) },
-  { id: "biotech", name: "Биотех", icon: "dna", tone: "#8a5bd0", cards: BIOTECH.map(clinic) },
   { id: "procedures", name: "Процедуры", icon: "stethoscope", tone: "#2b86a8", cards: PROCEDURES.map((e): Card => (e.id === "whirl" || e.id === "laser" ? { ...e, key: e.id, tool: { kind: "toy", id: e.id } } : clinic({ ...e, id: e.id }))) },
+  { id: "biotech", name: "Биотех", icon: "dna", tone: "#8a5bd0", cards: BIOTECH.map(clinic) },
 ];
 
 /** A single word that fills half of a phone in 13 px («Антигистаминное»). */
@@ -213,7 +213,29 @@ function Shelf({ label, note, cards, held, onPick }: { label: string; note: stri
 }
 const SHELF_PAGE = 6;
 
-export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFresh, noThreats = false }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; /** A new healthy drop. */ onFresh: () => void; /** A case of the duty doctor is on: nothing more is sown into it. */ noThreats?: boolean }) {
+/** «Дежурный врач»: says what will happen before the drop on the screen gives its place to an unknown smear. */
+function DoctorPanel({ inCase, onCase, onClose }: { inCase: boolean; onCase: () => void; onClose: () => void }) {
+  const button = "min-h-10 rounded-full px-4 text-sm font-semibold";
+  return (
+    <section data-doctor="" aria-label="Дежурный врач" className="kaplya-panel pointer-events-auto absolute bottom-full mb-2 w-80 max-w-[calc(100vw-1rem)] p-3 text-sm leading-snug text-mist short:w-120 short:py-2 short:text-xs">
+      <h2 className="font-display text-base leading-tight text-white">Диагностика: дежурный врач</h2>
+      <p className="mt-1">{inCase ? "Случай уже идёт. Его карточка стоит слева вверху." : "Вам дают неизвестный мазок крови. Осмотрите клетки, найдите причину и вылечите каплю."}</p>
+      <p className="mt-1 text-xs">Новый случай заменит каплю на экране.</p>
+      <div className="mt-2.5 flex flex-wrap gap-2 short:mt-1.5">
+        {inCase ? (
+          <button type="button" onClick={onClose} className={`${button} bg-biolume text-biolume-ink`}>
+            К карточке случая
+          </button>
+        ) : null}
+        <button type="button" data-case-start="" onClick={onCase} className={`${button} ${inCase ? "bg-line text-mist" : "bg-biolume text-biolume-ink"}`}>
+          {inCase ? "Следующий случай" : "Начать диагностику"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFresh, noThreats = false, onCase }: Shared & { tool: EasyTool | null; onTool: (t: EasyTool | null) => void; /** A new healthy drop. */ onFresh: () => void; /** A case of the duty doctor is on: nothing more is sown into it. */ noThreats?: boolean; /** Starts an unknown smear of the duty doctor. */ onCase?: () => void }) {
   const held = (t: EasyTool) => tool !== null && tool.kind === t.kind && "id" in tool && "id" in t && tool.id === t.id;
   const toggle = (id: FanId) => () => {
     onClick();
@@ -234,6 +256,8 @@ export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFre
         onTool(held(t) ? null : t);
       }}
     />
+  ) : fan === "doctor" && onCase ? (
+    <DoctorPanel inCase={noThreats} onCase={onCase} onClose={() => onFan(null)} />
   ) : fan === "peek" ? (
     peekFan(peek, {
       key: "fresh",
@@ -253,6 +277,7 @@ export function BloodDock({ fan, onFan, hint, peek, onClick, tool, onTool, onFre
   ) : null;
   return (
     <DockShell label="Инструменты для крови" hint={hint} fan={open}>
+      {onCase ? <Bubble size="lg" tone="#1f8f95" icon="doctor" label="Врач: диагностика" caption="Врач" expanded={fan === "doctor"} pressed={noThreats && fan === null} onClick={toggle("doctor")} /> : null}
       {SHELVES.map((s) => (
         <Bubble key={s.id} size="lg" tone={s.tone} icon={s.icon} label={s.name} caption={s.name} expanded={fan === s.id} pressed={fan === null && s.cards.some((c) => held(c.tool))} onClick={toggle(s.id)} />
       ))}

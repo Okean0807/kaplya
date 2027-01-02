@@ -11,7 +11,7 @@ function Switch<T extends string>({ label, value, options, onChange }: { label: 
           type="button"
           aria-pressed={value === o.id}
           title={o.title}
-          onClick={() => value !== o.id && onChange(o.id)}
+          onClick={() => onChange(o.id)}
           style={{ "--tone": o.tone } as CSSProperties}
           className="kaplya-switch-item flex h-10 items-center gap-1 px-1.5 text-xs font-semibold max-[389px]:text-[11px] sm:px-3 sm:text-sm"
         >
@@ -33,7 +33,7 @@ const MODES = [
   { id: "science", text: "Наука", icon: "microscope", tone: "#6a5bd6", title: "Все панели, цифры и опыты" },
 ] as const;
 
-/** Water or blood, one tap, in both modes. The drop that is left is kept. */
+/** Water or blood, one tap, in both modes. The drop that is left is kept. A tap on the world of the screen is heard too: on a pause it must not look broken. */
 export const WorldSwitch = ({ world, onWorld }: { world: WorldKind; onWorld: (w: WorldKind) => void }) => <Switch<WorldKind> label="Мир" value={world} options={WORLDS} onChange={onWorld} />;
 
-export const ModeSwitch = ({ mode, onMode }: { mode: UiMode; onMode: (m: UiMode) => void }) => <Switch<UiMode> label="Режим" value={mode} options={MODES} onChange={onMode} />;
+export const ModeSwitch = ({ mode, onMode }: { mode: UiMode; onMode: (m: UiMode) => void }) => <Switch<UiMode> label="Режим" value={mode} options={MODES} onChange={(m) => m !== mode && onMode(m)} />;

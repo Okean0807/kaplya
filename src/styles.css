@@ -473,7 +473,24 @@ html[data-lang-wait] body {
   animation: kaplya-pop 0.42s cubic-bezier(0.34, 1.6, 0.5, 1) backwards;
 }
 
+/* the play button calls after a touch on a drop that stands */
+@keyframes kaplya-nudge {
+  50% {
+    box-shadow: 0 0 0 6px rgb(214 242 90 / 0.55);
+    transform: scale(1.1);
+  }
+}
+
+.kaplya-nudge {
+  animation: kaplya-nudge 0.7s ease-in-out 3;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .kaplya-nudge {
+    animation: none;
+    box-shadow: 0 0 0 4px rgb(214 242 90 / 0.55);
+  }
+
   .kaplya-bubble,
   .kaplya-world-card,
   .kaplya-switch-item {

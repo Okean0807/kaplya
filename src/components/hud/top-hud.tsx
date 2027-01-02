@@ -27,6 +27,7 @@ export function TopHud({
   onFeedback,
   layersSlot,
   switches,
+  nudge = false,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
   snap: Snapshot | null;
@@ -49,6 +50,8 @@ export function TopHud({
   layersSlot: ReactNode;
   /** World, mode and sound: in the line on a wide screen, under it on a narrow one. */
   switches: ReactNode;
+  /** A touch has just asked for the time of a drop that stands. */
+  nudge?: boolean;
 }) {
   const lang = useLang();
   const total = snap?.counts.total ?? 0;
@@ -81,9 +84,11 @@ export function TopHud({
         <div className="flex items-center justify-center gap-1.5 max-lg:order-last max-lg:gap-1 max-lg:w-full">{switches}</div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <HudIconButton label={snap?.paused ? "Пуск" : "Пауза"} pressed={snap?.paused ?? false} tone="alert" onClick={onTogglePause}>
-            {snap?.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-          </HudIconButton>
+          <span className={nudge ? "kaplya-nudge rounded-xl" : undefined}>
+            <HudIconButton label={snap?.paused ? "Пуск" : "Пауза"} pressed={snap?.paused ?? false} tone="alert" onClick={onTogglePause}>
+              {snap?.paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+            </HudIconButton>
+          </span>
           <div role="group" aria-label="Вид" className="flex h-10 overflow-hidden rounded-xl bg-ink-2/90 text-xs font-medium ring-1 ring-inset ring-line/70">
             {(["2d", "3d"] as const).map((id) => {
               const off = id === "3d" && !glOk;
@@ -111,7 +116,7 @@ export function TopHud({
             </HudIconButton>
           </span>
           <span data-tour="help" className="inline-flex">
-            <HudIconButton label="Справка и настройки (?)" pressed={shortcutsOpen} onClick={onToggleShortcuts}>
+            <HudIconButton label="Помощь и настройки (?)" pressed={shortcutsOpen} onClick={onToggleShortcuts}>
               <HelpCircle className="size-4" />
             </HudIconButton>
           </span>

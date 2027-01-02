@@ -159,6 +159,8 @@ import { SectionTabs, ToolDock } from "@/components/hud/tool-dock";
 import { TopHud, type HudMenu } from "@/components/hud/top-hud";
 import { Bubble } from "@/components/easy/bubble";
 import { DropPulse } from "@/components/easy/drop-pulse";
+import { PauseCue } from "@/components/easy/pause-cue";
+import { needsTime, PAUSE_CUE_MS } from "@/ui/pause-cue";
 import { bloodRow } from "@/ui/blood-row";
 import { BloodChronicle, BloodHud } from "@/components/blood/blood-hud";
 import { threatRefusal, woundRefusal } from "@/ui/blood-threats";
@@ -488,6 +490,15 @@ function DropletMain() {
   if (duty) livePace.blood = 1;
   /** A word for the chronicle line, such as why one more portion was refused. */
   const [notice, setNotice] = useState<{ text: string; at: number } | null>(null);
+  /** When a touch last asked for the time of a drop that stands; 0 when there is nothing to say. */
+  const [pauseAsked, setPauseAsked] = useState(0);
+  const pauseCue = pauseAsked > 0 && snap?.paused === true;
+  useEffect(() => {
+    if (!pauseAsked) return;
+    const timer = window.setTimeout(() => setPauseAsked(0), PAUSE_CUE_MS);
+    return () => window.clearTimeout(timer);
+  }, [pauseAsked]);
+  const askForTime = () => setPauseAsked(worldRef.current?.paused ? performance.now() : 0);
   const changeDuty = useCallback((next: Duty | null | ((d: Duty | null) => Duty | null)) => setDuty(next), []);
   const markActed = () => setDuty((d) => (d && !d.s.acted ? { ...d, s: { ...d.s, acted: true } } : d));
   easyToolRef.current = easyTool;
@@ -1114,6 +1125,7 @@ function DropletMain() {
     const held = easyToolRef.current;
     const now = performance.now();
     if (!held) return;
+    if (!stroke && needsTime(held)) askForTime();
     if (toyHand.current.hold(held, p.x, p.y, now)) {
       driveToy(world);
       return;
@@ -1162,6 +1174,7 @@ function DropletMain() {
     const world = worldRef.current;
     if (!world) return;
     applyElement(world, id);
+    askForTime();
     if (id === "rain") dropFx.rain(performance.now());
     if (id === "shake") dropFx.shake(performance.now());
     living.cue(id === "shake" ? "shake" : id === "rain" ? "drip" : "click");
@@ -1539,6 +1552,7 @@ function DropletMain() {
     }
     // the water tools do not act in a drop of plasma: nothing is poured, sown or lit there
     if (world.blood) return;
+    if (!fromMove && current !== "watch") askForTime();
     if (current === "light") world.moveLight(p.x, p.y);
     else if (current === "nutrient") world.dropNutrients(p.x, p.y);
     else if (current === "toxin") world.dropToxin(p.x, p.y);
@@ -1839,6 +1853,7 @@ function DropletMain() {
     const world = worldRef.current;
     saveWorld(safeStorage, kind);
     setWorldsOpen(false);
+    askForTime();
     if (!world || (world.blood ? "blood" : "water") === kind) return;
     closeXray();
     objects.clear();
@@ -2202,6 +2217,7 @@ function DropletMain() {
             onHelp={() => setShortcutsOpen(true)}
             onFeedback={() => setAbout("feedback")}
             crowded={xrayOn}
+            nudge={pauseCue}
           />
         ) : (
         <TopHud
@@ -2217,6 +2233,7 @@ function DropletMain() {
             </>
           }
           snap={snap}
+          nudge={pauseCue}
           menu={hudMenu}
           onMenu={setHudMenu}
           onTogglePause={() => {
@@ -2316,7 +2333,17 @@ function DropletMain() {
               ref={pillRef}
               className={`pointer-events-none z-10 flex flex-col items-center gap-1.5 px-2 ${microscopeOn ? "relative py-1 short:hidden" : `absolute inset-x-0 top-1.5 ${easy ? "short:items-end short:px-3" : "short:items-start"}`} ${detailOn && !microscopeOn ? (easy ? "max-sm:px-14" : "max-sm:pr-14") : ""}`}
             >
-              {meterOn ? <LifePill getWorld={getWorld} detail={detailOn} shelf={fan !== null} /> : null}
+              {pauseCue ? (
+                <PauseCue
+                  onRun={() => {
+                    if (worldRef.current?.paused) togglePauseWhole(worldRef.current);
+                    setPauseAsked(0);
+                    sync();
+                  }}
+                />
+              ) : meterOn ? (
+                <LifePill getWorld={getWorld} detail={detailOn} shelf={fan !== null} />
+              ) : null}
             </div>
           ) : null}
           {easy && !xrayOn && !microscopeOn && hudMenu === null ? (
@@ -3176,6 +3203,7 @@ function DropletMain() {
                   onTool={holdEasy}
                   onFresh={() => handleBloodScenario("healthy")}
                   noThreats={duty !== null}
+                  onCase={startDutyCase}
                 />
               ) : (
                 <WaterDock {...dockShared} tool={easyTool} onTool={holdEasy} weather={weatherOf(worldRef.current ?? { lightPower: 1, temp: 1 })} onElement={callElement} gentle={gentle !== false} onGentle={chooseSky} evaporation={evaporation} />
@@ -3226,6 +3254,10 @@ function DropletMain() {
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+        onWorlds={() => {
+          setShortcutsOpen(false);
+          setWorldsOpen(true);
+        }}
         onAbout={setAbout}
         settings={
           <SettingsPanel
