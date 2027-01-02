@@ -132,7 +132,8 @@ export function buildHalo(shop: Workshop, plan: CellPlan): Anatomy {
     dna: loop.map((p) => p.clone().setY(Math.max(p.y, 0))),
     gates: [],
     ribosomes: makers,
-    power: [],
+    // the respiratory chain sits in the membrane, all round the tile
+    power: Array.from({ length: 24 }, (_, i) => squarePoint((i / 24) * Math.PI * 2, 0.06, -0.02)),
     rim: (a, out) => out.copy(squarePoint(a, 0.02)),
   };
 }

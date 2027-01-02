@@ -60,7 +60,7 @@ The simulation core (`src/sim/`) models droplet physics (evaporation, Marangoni 
 - `npm run typecheck` — TypeScript strict check (`tsc --noEmit`)
 - `npm run lint` — ESLint (`eslint .`)
 - `npm run test:sim` — 627 scientific & read-only tests (`foundation`, `phase2..13`, `phase15`, `phase16`, `phase17`, `phase18`, `phase19`, `phase20`, `phase25`, `phase21a`, `phase21b`, `phase22a..d`, `phase23`, `phase24`, `world-golden` 5/5 with `restored === continuous`, `view3d`/`readonly`/`v2`, `persistence`, `substances`)
-- `npm run test:platform` — 1111 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{lake,phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets,atlas,blood-alive,blood-2d,inspect-card}.test.ts`, `src/cell-lab/*.test.ts`, `src/i18n/i18n.test.ts`)
+- `npm run test:platform` — 1112 platform & DOM-free UI tests (`scripts/**/*.test.mjs`, `src/lib/**`, `src/ui/{lake,phase14,v11-profiles,tour,scenarios,share-config,experiment-card,plain-language,plain-text,sections,local-assets,atlas,blood-alive,blood-2d,inspect-card}.test.ts`, `src/cell-lab/*.test.ts`, `src/i18n/i18n.test.ts`)
 - `npm test` — runs `test:platform` and `test:sim` sequentially; fails if either fails
 - `npm run scientific-audit` — 7-domain validation audit (`VERDICT_BASELINE = "0694e5b4"`)
 - `npm run check:baselines` — verifies pinned baseline literals (`SCIENCE_FINGERPRINT` & `VERDICT_BASELINE`)

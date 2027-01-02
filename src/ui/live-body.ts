@@ -35,7 +35,7 @@ export function liveKindOf(o: Looks): LiveKind | null {
   if (o.form === "erythrocyte") return null;
   if (o.form === "macrophage" || o.form === "neutrophil" || o.form === "platelet" || o.form === "mast" || o.form === "plasmocyte") return o.form;
   if (o.form === "bacterium") return "rod";
-  if (o.form && o.form !== "yeast" && o.form !== "candida" && o.form !== "cleaner") return "lymph";
+  if (o.form && o.form !== "yeast" && o.form !== "candida" && o.form !== "cleaner" && o.form !== "halo") return "lymph";
   const body = bodyOf(o);
   if (body) return body;
   if (o.domain === "archaea") return "archaeon";

@@ -12,10 +12,15 @@ import { PoseBuffer } from "../view3d/interp.ts";
 import { OrganismLayer } from "../view3d/organisms.ts";
 import { MAX_CRYSTALS, MAX_OIL } from "../sim/world/lake.ts";
 import { speciesByName } from "../sim/world/species21.ts";
+import { LivingCell } from "../view3d/xray/living-cell.ts";
+import { planOf } from "../view3d/xray/plan.ts";
+import { visualOf } from "../view3d/xray/visual.ts";
+import { readXrayState } from "./xray-state.ts";
 import { buildSample, sampleParts } from "../view3d/xray/sample.ts";
 import { Workshop } from "../view3d/xray/paint.ts";
 import { ATLAS, sowEntry } from "./atlas.ts";
 import { bodyOf } from "./bodies.ts";
+import { liveKindOf } from "./live-body.ts";
 import { sleepReason, readFactors, waterState } from "./drop-env.ts";
 import { applyElement, actWithTool, RESIDENTS, TOYS, touchWithToy } from "./easy-tools.ts";
 import { easyCell, worldChosen } from "./easy.ts";
@@ -180,6 +185,7 @@ describe("the salt lover on the screen", () => {
     const empty = new World(1);
     assert.equal(actWithTool(empty, { kind: "resident", id: "halo" }, { x: CX, y: CY }, false), true);
     assert.equal(bodyOf(halos(empty)[0]!), "square");
+    assert.equal(liveKindOf(halos(empty)[0]!), "square", "close up and on its card it is no blood cell");
     assert.equal(xrayKind(readCellDetails(empty, halos(empty)[0]!.id)!), "halo");
   });
 
@@ -206,6 +212,19 @@ describe("the salt lover on the screen", () => {
       assert.ok(bodies + lamp + things <= 250_000, `${bodies + lamp + things}`);
     }
     layer.dispose();
+  });
+
+  it("the living X-ray of a salt lover draws with every process at full strength", () => {
+    const w = lake();
+    const cell = halos(w)[0]!;
+    const details = readCellDetails(w, cell.id)!;
+    const shop = new Workshop();
+    const living = new LivingCell(shop, planOf(details, "high", xrayKind(details), null));
+    const v = visualOf(readXrayState(w, details)!);
+    v.atp = v.ros = v.wounds = v.proteins = v.breaks = v.repairs = v.shield = 8;
+    for (const pool of Object.keys(v.mrna) as (keyof typeof v.mrna)[]) v.mrna[pool] = 8;
+    assert.doesNotThrow(() => living.update(v, null, null, DT, DT, false));
+    shop.dispose();
   });
 
   it("stays within the triangles of one cell in 3D, body and X-ray", () => {
