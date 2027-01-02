@@ -217,7 +217,7 @@ const SHELF_PAGE = 6;
 function DoctorPanel({ inCase, onCase, onClose }: { inCase: boolean; onCase: () => void; onClose: () => void }) {
   const button = "min-h-10 rounded-full px-4 text-sm font-semibold";
   return (
-    <section data-doctor="" aria-label="Дежурный врач" className="kaplya-panel pointer-events-auto absolute bottom-full mb-2 w-80 max-w-[calc(100vw-1rem)] p-3 text-sm leading-snug text-mist short:w-130 short:py-2 short:text-xs">
+    <section data-doctor="" aria-label="Дежурный врач" className="kaplya-panel pointer-events-auto absolute bottom-full mb-2 w-80 max-w-[calc(100vw-1rem)] p-3 text-sm leading-snug text-mist short:w-120 short:py-2 short:text-xs">
       <h2 className="font-display text-base leading-tight text-white">Диагностика: дежурный врач</h2>
       <p className="mt-1">{inCase ? "Случай уже идёт. Его карточка стоит слева вверху." : "Вам дают неизвестный мазок крови. Осмотрите клетки, найдите причину и вылечите каплю."}</p>
       <p className="mt-1 text-xs">Новый случай заменит каплю на экране.</p>
