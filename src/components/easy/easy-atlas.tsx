@@ -11,6 +11,7 @@ const LOOK: Record<string, readonly [IconId, string]> = {
   symbiont: ["algae", "#1f93a6"],
   parasite: ["bacteria", "#b8404f"],
   archaeon: ["bacteria", "#a24fb8"],
+  halo: ["halo", "#c4527f"],
   yeast: ["yeast", "#b98a3a"],
   algae: ["algae", "#4f9a2f"],
   spore: ["spore", "#4f9a2f"],

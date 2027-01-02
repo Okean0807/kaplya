@@ -30,15 +30,18 @@ export function WorldChoice({ current, onChoose, onClose, onAbout }: { current: 
         <p className="-mt-2 max-w-xl text-center text-base leading-snug text-white/90 sm:text-lg">
           Живая песочница микромира: выбери каплю, корми, меняй погоду и заглядывай внутрь клеток.
         </p>
-        <div className="grid w-full gap-4 sm:grid-cols-2 sm:gap-6">
+        <div className="grid w-full gap-3 sm:grid-cols-3 sm:gap-4">
           <Card refTo={first} tone="#1fa3c4" name="Водная капля" text="Зелёные ловят свет, охотники гоняются за едой. Корми, грей и мешай." here={current === "water"} onClick={() => onChoose("water")}>
             <WaterScene />
           </Card>
           <Card tone="#d63c4c" name="Капля крови" text="Красные клетки и защитники против бактерий, паразитов и вирусов." note="Учебная модель, не медицинский совет" here={current === "blood"} onClick={() => onChoose("blood")}>
             <BloodScene />
           </Card>
+          <Card tone="#b8487a" name="Солёное озеро" text="Крепкий рассол, кристаллы соли и розовые квадратные клетки." here={current === "lake"} onClick={() => onChoose("lake")}>
+            <LakeScene />
+          </Card>
         </div>
-        <p className="text-center text-sm text-muted">Мир можно сменить в любой момент. Обе капли сохраняются.</p>
+        <p className="text-center text-sm text-muted">Мир можно сменить в любой момент. Все три капли сохраняются.</p>
         <div className="-mt-3 flex flex-col items-center gap-1.5">
           <AboutLinks onOpen={onAbout} />
           <p className="text-center text-xs text-muted">{`Капля ${VERSION}`}</p>
@@ -119,6 +122,26 @@ function WaterScene() {
         <circle cx="150" cy="78" r="6" />
         <circle cx="120" cy="164" r="7" />
       </g>
+    </Glass>
+  );
+}
+
+function LakeScene() {
+  const tile = (x: number, y: number, side: number, turn: number) => (
+    <g transform={`translate(${x} ${y}) rotate(${turn})`}>
+      <rect x={-side / 2} y={-side / 2} width={side} height={side} rx="4" fill="#ff9dbb" fillOpacity=".85" stroke="#8c2a55" strokeWidth="3" />
+      <Eyes x={-side / 5} y={-2} r={side / 10} gap={(side * 2) / 5} />
+    </g>
+  );
+  const salt = (x: number, y: number, k: number) => <path d="M0-22 19-11V11L0 22-19 11V-11Z" transform={`translate(${x} ${y}) scale(${k})`} fill="#eaf8ff" stroke="#6a93ac" strokeWidth="3" strokeLinejoin="round" />;
+  return (
+    <Glass id="kw-lake" inner="#ffd3e1" outer="#8c3a66">
+      {tile(70, 70, 46, -12)}
+      {tile(132, 110, 58, 14)}
+      {tile(60, 140, 34, 22)}
+      {salt(140, 50, 0.9)}
+      {salt(112, 164, 1.15)}
+      {salt(34, 100, 0.6)}
     </Glass>
   );
 }

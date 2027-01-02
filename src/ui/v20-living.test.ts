@@ -51,7 +51,7 @@ describe("reagent rack", () => {
     assert.deepEqual(ids("food"), ["glucose", "doc", "ammonium", "nitrate", "phosphate"]);
     assert.deepEqual(ids("gases"), ["oxygen", "carbonDioxide", "acid", "base", "bicarbonate"]);
     assert.deepEqual(ids("stress"), ["antibiotic", "copper", "peroxide", "chelator", "hardness", "dissolvedSolids"]);
-    assert.deepEqual(ids("biology"), ["phage", "cells-algae", "cells-school", "cells-hunter", "cells-scavenger", "cells-cleaner", "cells-spore"]);
+    assert.deepEqual(ids("biology"), ["phage", "cells-algae", "cells-school", "cells-hunter", "cells-scavenger", "cells-cleaner", "cells-halo", "cells-spore"]);
     assert.equal(new Set(REAGENTS.map((r) => r.id)).size, REAGENTS.length);
   });
 

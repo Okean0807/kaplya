@@ -1,3 +1,5 @@
+import { MAX_CRYSTALS, MAX_OIL } from "../sim/world/lake.ts";
+import { OIL_TONE } from "../ui/water-colors.ts";
 import * as THREE from "three";
 import { UM_PER_WORLD } from "../sim/physics/units.ts";
 import type { World } from "../sim/world.ts";
@@ -15,7 +17,7 @@ const COLS = 4;
 const ROWS = Math.ceil(FX_SHAPES.length / COLS);
 /** Soft discs that stand one over another as a shaft of light. */
 const SHAFT = 12;
-const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + SHAFT + MAX_FLOW_SPRITES + MAX_MARKS * MARK_SPRITES + MAX_KIN;
+const CAPACITY = MAX_SPRITES + MAX_EMOTES + MAX_BUBBLES + MAX_OIL * 2 + SHAFT + MAX_FLOW_SPRITES + MAX_MARKS * MARK_SPRITES + MAX_KIN;
 const WORLD_TO_SCENE = UM_PER_WORLD * SCENE_PER_UM;
 /** Lie on the water; the others turn to the camera. */
 const FLAT: ReadonlySet<FxShape> = new Set(["ring", "swirl", "crystal", "bolt", "fibrin", "hypha"]);
@@ -59,6 +61,25 @@ function haloTexture(): THREE.CanvasTexture {
   return t;
 }
 
+const CUBE = new THREE.Object3D();
+
+/** Cubes whose faces have tones of their own, so that they read as crystals without a lamp. */
+function saltCubes(): THREE.InstancedMesh {
+  const g = new THREE.BoxGeometry(1, 1, 1);
+  // the faces of a box in order: +x, -x, +y, -y, +z, -z
+  const shade = [0.72, 0.55, 1, 0.4, 0.86, 0.64];
+  const colors = new Float32Array(24 * 3);
+  for (let v = 0; v < 24; v++) colors.set([shade[v >> 2]! * 0.86, shade[v >> 2]! * 0.95, shade[v >> 2]!], v * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.94, toneMapped: false }), MAX_CRYSTALS);
+  mesh.frustumCulled = false;
+  // over the water and its washes: a crystal must be seen through the pink brine
+  mesh.renderOrder = 10;
+  mesh.count = 0;
+  mesh.visible = false;
+  return mesh;
+}
+
 /**
  * The sprites of `DropFx` in the 3D view: one instanced mesh, so one draw call, and one more for the halo.
  * Both are hidden while there is nothing to show, so a quiet drop costs nothing.
@@ -66,6 +87,8 @@ function haloTexture(): THREE.CanvasTexture {
 export class DropFxLayer {
   readonly group = new THREE.Group();
   private atlas = atlasTexture();
+  /** The salt crystals: little cubes of 12 triangles each. */
+  private salt = saltCubes();
   private halo: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private sprites: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private place = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
@@ -131,7 +154,7 @@ export class DropFxLayer {
     this.halo.rotation.x = -Math.PI / 2;
     this.halo.position.y = 0.012;
     this.halo.renderOrder = 6;
-    this.group.add(this.halo, this.sprites);
+    this.group.add(this.halo, this.salt, this.sprites);
     this.group.visible = false;
   }
 
@@ -172,6 +195,27 @@ export class DropFxLayer {
       const r = b.r * WORLD_TO_SCENE;
       const top = capHeightAt(droplet.cap, p.x / SCENE_PER_UM, p.z / SCENE_PER_UM) * SCENE_PER_UM;
       this.put("air", p.x, Math.max(r, top * 0.5), p.z, r * 2.13, [178, 236, 255], 1, 0);
+    }
+    // the crystals lie on the glass, the film floats on top of the water
+    let cubes = 0;
+    for (const k of world.crystals ?? []) {
+      if (cubes >= MAX_CRYSTALS) break;
+      const p = worldToScene(k.x, k.y, 0, this.p);
+      const edge = Math.max(5, k.r) * WORLD_TO_SCENE * 1.6;
+      CUBE.position.set(p.x, edge / 2, p.z);
+      CUBE.rotation.set(0, 0.6 + cubes, 0);
+      CUBE.scale.setScalar(edge);
+      CUBE.updateMatrix();
+      this.salt.setMatrixAt(cubes++, CUBE.matrix);
+    }
+    this.salt.count = cubes;
+    this.salt.visible = cubes > 0;
+    if (cubes) this.salt.instanceMatrix.needsUpdate = true;
+    for (const s of world.oil ?? []) {
+      const p = worldToScene(s.x, s.y, 0, this.p);
+      const top = Math.max(0.03, capHeightAt(droplet.cap, p.x / SCENE_PER_UM, p.z / SCENE_PER_UM) * SCENE_PER_UM);
+      this.put("cloud", p.x, top, p.z, s.r * 2.2 * WORLD_TO_SCENE, OIL_TONE, 0.55, 0);
+      this.put("hoop", p.x, top, p.z, s.r * 2 * WORLD_TO_SCENE, [255, 232, 150], 0.9, 0);
     }
     const radius = (droplet.cap.a * SCENE_PER_UM) / WORLD_TO_SCENE;
     for (const s of dropFx.sprites(amb, now, radius, world)) {
@@ -236,11 +280,13 @@ export class DropFxLayer {
       this.halo.material.opacity = glow * 0.85;
       this.halo.scale.setScalar(droplet.cap.a * SCENE_PER_UM * 2 * 1.4);
     }
-    this.group.visible = this.sprites.visible || this.halo.visible;
+    this.group.visible = this.sprites.visible || this.halo.visible || this.salt.visible;
   }
 
   dispose() {
     this.atlas.dispose();
+    this.salt.geometry.dispose();
+    (this.salt.material as THREE.Material).dispose();
     this.sprites.geometry.dispose();
     this.sprites.material.dispose();
     this.halo.geometry.dispose();

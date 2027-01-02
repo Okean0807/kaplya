@@ -106,7 +106,7 @@ import { DropletSizePanel } from "@/components/drawers/droplet-size-panel";
 import { startBlood, type BloodScenarioId } from "@/ui/blood";
 import type { TraitChoice } from "@/sim/blood/traits";
 import type { DiseaseId } from "@/sim/blood/clinic";
-import { keepingPace, togglePauseWhole } from "@/ui/world-switch";
+import { keepingPace, togglePauseWhole, HOME_PROFILE, kindOf, kindOfProfile } from "@/ui/world-switch";
 import { EASY_BLOOD_PACE, livePace, paceOf, setPace, tapPace } from "@/ui/live-clock";
 import { bloodFamilies, bloodLineageName, readBloodLook } from "@/ui/blood-look";
 import { EnvironmentDrawer } from "@/components/drawers/environment-drawer";
@@ -192,6 +192,8 @@ import { actWithTool, threatOf, applyElement, cueOf, splashAt, splashOf, strokeD
 import { easyXrayTitle, easyPartText } from "@/ui/easy-xray";
 import { cloneBar, cutDeath, cutState, litPiece, operate, operatePiece, piecesOf, withLost, type Act, type Cut } from "@/ui/surgery";
 import { loadKept, saveKept, type KeptWorld } from "@/ui/kept-worlds";
+import { installLakePaint } from "@/ui/lake-paint";
+import { putInLake } from "@/ui/lake";
 import { safeStorage } from "@/ui/safe-storage";
 import { CellCard } from "@/components/microscope/cell-card";
 import { MicroscopeOverlay } from "@/components/microscope/microscope-overlay";
@@ -305,7 +307,7 @@ function DropletMain() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [mode, setMode] = useState<UiMode>("easy");
-  const kind: WorldKind = worldRef.current?.blood ? "blood" : "water";
+  const kind: WorldKind = worldRef.current ? kindOf(worldRef.current) : "water";
   const intro = introOf(kind, mode, { hint, news });
   const easy = mode === "easy";
   /** Scientific words and exact units: a choice inside «Наука», never used by «Чайник». */
@@ -569,6 +571,7 @@ function DropletMain() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     disposedRef.current = false;
+    installLakePaint();
     const world = new World();
     world.restore();
     worldRef.current = world;
@@ -592,7 +595,7 @@ function DropletMain() {
     const startMode = loadMode(safeStorage);
     setMode(startMode);
     if (startMode === "easy") settleForEasy(world);
-    for (const kind of ["water", "blood"] as const) {
+    for (const kind of ["water", "blood", "lake"] as const) {
       void loadKept(kind).then((kept) => {
         if (kept) keptRef.current[kind] ??= kept;
       });
@@ -1811,7 +1814,7 @@ function DropletMain() {
       stashRef.current = null;
       setLabNote("");
     }
-    if (world.blood) keepWorld();
+    if (kindOf(world) !== kindOfProfile(sc.profile)) keepWorld();
     const run = startScenario(world, sc, seed);
     if (typeof run.seed === "number") {
       setWorldSeed(run.seed);
@@ -1842,7 +1845,7 @@ function DropletMain() {
   function keepWorld() {
     const world = worldRef.current;
     if (!world) return;
-    const kind: WorldKind = world.blood ? "blood" : "water";
+    const kind = kindOf(world);
     const kept = { raw: stashRef.current ?? JSON.stringify(world.capture()), profileId: activeProfileId };
     keptRef.current[kind] = kept;
     void saveKept(kind, kept);
@@ -1854,7 +1857,7 @@ function DropletMain() {
     saveWorld(safeStorage, kind);
     setWorldsOpen(false);
     askForTime();
-    if (!world || (world.blood ? "blood" : "water") === kind) return;
+    if (!world || kindOf(world) === kind) return;
     closeXray();
     objects.clear();
     dropTool();
@@ -1864,7 +1867,7 @@ function DropletMain() {
     leaveLab();
     keepingPace(world, () => {
       if (!kept) {
-        handleApplyProfile(kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
+        handleApplyProfile(HOME_PROFILE[kind], { resetCommunity: true });
         return;
       }
       keepWorld();
@@ -1872,7 +1875,7 @@ function DropletMain() {
       if (world.applyCapture(kept.raw)) {
         if (world.blood) world.experimentHold = false;
         setActiveProfileId(kept.profileId as EnvironmentProfileId | null);
-      } else applyEnvironmentProfile(world, kind === "blood" ? "plasma" : "glass-slide", { resetCommunity: true });
+      } else applyEnvironmentProfile(world, HOME_PROFILE[kind], { resetCommunity: true });
     });
     dropFx.clear();
     world.selectedId = null;
@@ -1931,7 +1934,7 @@ function DropletMain() {
     const world = worldRef.current;
     if (!world) return;
     leaveLab();
-    if ((world.blood !== null) !== (environmentProfileOf(profileId).blood === true)) keepWorld();
+    if (kindOf(world) !== kindOfProfile(profileId)) keepWorld();
     stashRef.current = null;
     // another drop does not start the time of a person who has stopped it
     const res = keepingPace(world, () => applyEnvironmentProfile(world, profileId, opts));
@@ -2021,7 +2024,9 @@ function DropletMain() {
     clearExpQueryParam();
     if (payload.kind === "profile") {
       if (typeof payload.seed === "number") {
-        world.reseed(payload.seed);
+        // the drop of another world is put away before the new seed washes it out
+      if (kindOf(world) !== kindOfProfile(payload.ref as EnvironmentProfileId)) keepWorld();
+      world.reseed(payload.seed);
         setWorldSeed(payload.seed);
         setShareSeedInput(payload.seed);
       }
@@ -2260,9 +2265,9 @@ function DropletMain() {
           layersSlot={
             <LayersPanel
               view={snap?.fieldView ?? null}
-              flows={kind === "water" ? { on: flowsOn, toggle: toggleFlows } : null}
+              flows={kind !== "blood" ? { on: flowsOn, toggle: toggleFlows } : null}
               onWaterColors={
-                kind === "water"
+                kind !== "blood"
                   ? () => {
                       setHudMenu(null);
                       openWaterColors();
@@ -2358,7 +2363,7 @@ function DropletMain() {
               below={kind === "blood" && fan === null ? bloodHud : null}
               compact={kind === "blood"}
             >
-              {kind === "water" ? (
+              {kind !== "blood" ? (
                 <FlowsButton
                   on={flowsOn}
                   onToggle={toggleFlows}
@@ -2390,7 +2395,7 @@ function DropletMain() {
               }}
             />
           ) : null}
-          {waterOpen && kind === "water" && !xrayOn && !microscopeOn && hudMenu === null && fan === null ? <WaterColors getWorld={getWorld} flat={!show3d} science={!easy} onClose={closeWaterColors} /> : null}
+          {waterOpen && kind !== "blood" && !xrayOn && !microscopeOn && hudMenu === null && fan === null ? <WaterColors getWorld={getWorld} flat={!show3d} science={!easy} onClose={closeWaterColors} /> : null}
           {!easy && kind === "blood" && !xrayOn && !microscopeOn && hudMenu === null && activeDrawer == null ? <div className="pointer-events-none absolute left-2 top-10 z-10">{bloodHud}</div> : null}
           {kind === "blood" && !xrayOn && !microscopeOn && hudMenu === null && fan === null ? <BloodChronicle getWorld={getWorld} blind={duty !== null && !duty.revealed} notice={notice} /> : null}
           {xrayOn && xrayTitle ? (
@@ -3044,8 +3049,17 @@ function DropletMain() {
                   // the new drop is a sandbox pond again: a lab run has nothing left to own
                   leaveLab();
                   stashRef.current = null;
+                  // the salt lake is washed into a new salt lake, not into pond water
+                  if (worldRef.current?.brine != null) {
+                    handleApplyProfile("salt-lake", { resetCommunity: true });
+                    return;
+                  }
                   worldRef.current?.reset();
                   setActiveProfileId(null);
+                  sync();
+                }}
+                onLake={(what) => {
+                  if (worldRef.current) putInLake(worldRef.current, what);
                   sync();
                 }}
               />

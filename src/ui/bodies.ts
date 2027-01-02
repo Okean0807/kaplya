@@ -7,14 +7,15 @@ import { isHarpoon } from "./xray-kind.ts";
  * from the genes that a cell has now: when the genes change, the body on the screen changes with them. The usual founders
  * of the pond keep the old signs of their roles, yeast alone got its bud. Everything here only reads the cell.
  */
-export type BeingBody = "amoeba" | "ciliate" | "whale" | "spirillum" | "diatom" | "chain" | "harpoon" | "armadillo" | "budding" | "cleaner";
-export const BEING_BODIES: readonly BeingBody[] = ["amoeba", "ciliate", "whale", "spirillum", "diatom", "chain", "harpoon", "armadillo", "budding", "cleaner"];
+export type BeingBody = "amoeba" | "ciliate" | "whale" | "spirillum" | "diatom" | "chain" | "harpoon" | "armadillo" | "budding" | "cleaner" | "square";
+export const BEING_BODIES: readonly BeingBody[] = ["amoeba", "ciliate", "whale", "spirillum", "diatom", "chain", "harpoon", "armadillo", "budding", "cleaner", "square"];
 
 type Traits = Pick<Organism, "domain" | "form" | "photo" | "graze" | "hunt" | "scavenge" | "filter" | "sip" | "venom" | "latch" | "speed" | "size" | "armor" | "school" | "spore">;
 
 export function bodyOf(o: Traits): BeingBody | null {
   if (o.form === "yeast" || o.form === "candida") return "budding";
   if (o.form === "cleaner") return "cleaner";
+  if (o.form === "halo") return "square";
   if (o.form || o.domain === "archaea") return null;
   const role = roleOf(o);
   if (o.domain === "eukaryote") {
@@ -39,6 +40,7 @@ export const BODY_EXTENT: Record<BeingBody, readonly [number, number]> = {
   armadillo: [1.4, 1.05],
   budding: [1.5, 1.1],
   cleaner: [1.6, 1.02],
+  square: [1.15, 1.15],
 };
 
 type Ctx = CanvasRenderingContext2D;
@@ -124,6 +126,20 @@ export function paintBeing(g: Ctx, body: BeingBody, o: Pick<Organism, "id" | "ra
       dot(0.42, 0.22, 0.2, pale);
       dot(0.3, -0.36, 0.14, hsl(96, 60, 52, 0.85));
       dot(-0.5, -0.38, 0.12, hsl(44, 80, 60, 0.85));
+      return;
+    }
+    case "square": {
+      // a flat square tile, see-through, with grains of its pink pigment and bubbles of gas
+      g.beginPath();
+      if (g.roundRect) g.roundRect(-r, -r, r * 2, r * 2, r * 0.16);
+      else g.rect(-r, -r, r * 2, r * 2);
+      g.fillStyle = hsl(o.hue, 82, 68, 0.78);
+      g.fill();
+      g.strokeStyle = hsl(o.hue, 80, 88, 0.95);
+      g.lineWidth = r * 0.14;
+      g.stroke();
+      for (const [x, y] of [[-0.55, -0.5], [0.5, -0.15], [-0.15, 0.55], [0.55, 0.55]] as const) dot(x, y, 0.16, hsl(o.hue, 78, 46, 0.75));
+      for (const [x, y] of [[0.15, -0.55], [-0.5, 0.12]] as const) dot(x, y, 0.17, "rgba(255, 255, 255, 0.8)");
       return;
     }
     case "ciliate": {

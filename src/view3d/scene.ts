@@ -686,7 +686,12 @@ export function mountView3D(host: HTMLElement, world: World, opts: View3DOptions
         xrayKind ??= kindOf(details);
         xray.setPlan(planOf(details, xrayLevel, xrayKind, blood));
       }
-      if (state) xray.setVisual(visualOf(state), readBody(world.find(id)!, details!.position.neighbors42), blood, details!);
+      if (state) {
+        const visual = visualOf(state);
+        // a salt lover in fresh water swells: the picture of a body shrunk by salt is not for it
+        if (details!.form === "halo") visual.signs.squeeze = 0;
+        xray.setVisual(visual, readBody(world.find(id)!, details!.position.neighbors42), blood, details!);
+      }
     }
   };
 

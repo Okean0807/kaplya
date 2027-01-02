@@ -140,7 +140,7 @@ const PLAIN_LOCUS: Record<CellLocusInfo["locus"], string> = {
 };
 
 export const substanceName = (id: SubstanceId, science: boolean) => (science ? (substanceOf(id)?.name ?? id) : PLAIN_SUBSTANCE[id]);
-export const domainName = (id: Domain, science: boolean, form?: CellForm) => (form === "yeast" ? (science ? "Эукариот, дрожжи" : "Дрожжи") : form === "cleaner" ? (science ? "Прокариот, санитар" : "Бактерия-санитар") : form && form in BLOOD_NAME ? BLOOD_NAME[form as keyof typeof BLOOD_NAME][science ? 1 : 0] : (science ? DOMAIN_LABEL : PLAIN_DOMAIN)[id]);
+export const domainName = (id: Domain, science: boolean, form?: CellForm) => (form === "yeast" ? (science ? "Эукариот, дрожжи" : "Дрожжи") : form === "cleaner" ? (science ? "Прокариот, санитар" : "Бактерия-санитар") : form === "halo" ? (science ? "Архея, галоархея" : "Солелюб") : form && form in BLOOD_NAME ? BLOOD_NAME[form as keyof typeof BLOOD_NAME][science ? 1 : 0] : (science ? DOMAIN_LABEL : PLAIN_DOMAIN)[id]);
 export const physioName = (id: PhysioState, science: boolean) => (science ? PHYSIO_LABEL : PLAIN_PHYSIO)[id];
 export const roleName = (id: Role, science: boolean) => (science ? ROLE_LABEL : PLAIN_ROLE)[id];
 export const locusName = (id: CellLocusInfo["locus"], science: boolean) =>
@@ -234,7 +234,7 @@ export function cellStatus(d: ConditionInput, science: boolean): { text: string;
     case "hypoxic":
       return { text: science ? `Гипоксия ${num(d.stresses?.hypoxia ?? 0, 2)}` : "Задыхается", tone: "warn" };
     case "salted":
-      return { text: science ? `Осмотический стресс ${num(d.stresses?.osmotic ?? 0, 2)}` : "Сжата солью", tone: "warn" };
+      return { text: science ? `Осмотический стресс ${num(d.stresses?.osmotic ?? 0, 2)}` : (d as { form?: string }).form === "halo" ? "Ей пресно, нужна соль" : "Сжата солью", tone: "warn" };
     case "exhausted":
       return { text: science ? `Истощение, ${share}` : "Истощена", tone: "warn" };
     case "starving":

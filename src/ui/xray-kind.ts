@@ -1,7 +1,7 @@
 import { BLOOD_NOTE } from "./blood-look.ts";
 import type { CellDetails } from "./inspect.ts";
 
-export type CellKind = "rod" | "coccus" | "spirillum" | "cyano" | "parasite" | "scavenger" | "amoeba" | "shelled" | "ciliate" | "diatom" | "alga" | "flagellate" | "stinger" | "archaeon" | "yeast" | BloodKind;
+export type CellKind = "rod" | "coccus" | "spirillum" | "cyano" | "parasite" | "scavenger" | "amoeba" | "shelled" | "ciliate" | "diatom" | "alga" | "flagellate" | "stinger" | "archaeon" | "halo" | "yeast" | BloodKind;
 /** Plasma cells (PR 22E); a bacterium of the blood is drawn as a rod. */
 export type BloodKind = "erythrocyte" | "macrophage" | "neutrophil" | "helper" | "killer" | "bcell" | "blast" | "platelet";
 const BLOOD_KINDS: readonly string[] = ["erythrocyte", "macrophage", "neutrophil", "helper", "killer", "bcell", "blast", "platelet"];
@@ -12,6 +12,7 @@ export const isHarpoon = (v: (key: "speed" | "size" | "venom") => number): boole
 /** Which textbook cell stands for a cell of the model. It is the closest one by the way of life; the model has no species. */
 export function kindOf(d: Pick<CellDetails, "domain" | "role" | "traits"> & Partial<Pick<CellDetails, "form" | "lost">>): CellKind {
   const v = (key: string) => d.traits.find((t) => t.key === key)?.value ?? 0;
+  if (d.form === "halo") return "halo";
   if (d.domain === "archaea") return "archaeon";
   if (d.form === "yeast" || d.form === "candida") return "yeast";
   // a mast cell has no model of its own: the granular neutrophil stands for it
@@ -60,5 +61,6 @@ export const KIND_NOTE: Record<CellKind, readonly [plain: string, science: strin
   stinger: ["Нарисована как клетка с ядовитыми капсулами", "Образец: протист с экструсомами (роль «яд»). Вида в модели нет"],
   diatom: ["Нарисована как диатомея. Кремния в модели нет", "Образец: диатомея (фототроф без спор). Кремния в модели нет"],
   archaeon: ["Архея: снаружи похожа на бактерию, а устроена иначе", "Образец: архея с S-слоем. Соль, кислота и жар в модели действуют на неё слабее (A034)"],
+  halo: ["Квадратная клетка из крепкого рассола. Пузырьки в ней не поднимают её: плавучесть не считается", "Образец: квадратная галоархея (A085). Газовые везикулы и плавучесть в физике не моделируются"],
   yeast: ["Дрожжи: гриб из одной клетки, растёт почками", "Образец: почкующиеся дрожжи (форма yeast, A035). Спирт модель не считает"],
 };

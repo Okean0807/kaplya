@@ -140,7 +140,7 @@ describe("a touch on a drop that stands", () => {
     const group = WorldSwitch({ world: "water", onWorld: (w) => heard.push(w) });
     const inner = (group.type as (p: typeof group.props) => { props: { children: { props: { onClick: () => void } }[] } })(group.props);
     for (const button of inner.props.children) button.props.onClick();
-    assert.deepEqual(heard, ["water", "blood"]);
+    assert.deepEqual(heard, ["water", "blood", "lake"]);
   });
 
   it("says why nothing moves and starts the time, in the place of the counter", () => {

@@ -23,6 +23,7 @@ export const MOVER: Record<LiveKind, Mover> = {
   jelly: "tentacles",
   diatom: "glide", chain: "glide", ball: "glide",
   budding: "none",
+  square: "none",
   mast: "none",
   plasmocyte: "none",
 };
@@ -108,6 +109,7 @@ const PLAN: Record<LiveKind, Plan> = {
   archaeon: { a: 0.96, b: 0.92 },
   diatom: { a: 1.45, b: 0.72, core: [0, 0, 0.2, 0.22] },
   budding: { a: 1, b: 0.9, core: [0.24, 0.05, 0.25, 0.22] },
+  square: { a: 1.02, b: 1.02 },
   spirillum: { a: 1.6, b: 0.3 },
   leech: { a: 0.95, b: 0.7 },
   chain: { a: 1.65, b: 0.48 },
@@ -182,6 +184,10 @@ export function outlineOf(kind: LiveKind, o: { id: number }, p: Pose, n = RIM): 
       const w = 1 + 0.08 * Math.cos(t * 5 + o.id) + 0.02 * Math.sin(p.beat * 0.2);
       x *= w;
       y *= w;
+    } else if (kind === "square") {
+      // straight sides and corners just rounded off
+      x = Math.sign(c) * Math.abs(c) ** 0.22 * la;
+      y = Math.sign(s) * Math.abs(s) ** 0.22 * lb;
     } else if (kind === "diatom") {
       const k = Math.min(1, (la - Math.abs(x)) / 0.62 + 0.12);
       y = Math.sign(s) * Math.min(1, Math.abs(s) * 2.2) * lb * k;
@@ -512,6 +518,16 @@ function signs(g: Ctx, kind: LiveKind, o: LiveBody, p: Pose) {
     g.fillStyle = "rgba(255, 255, 255, 0.85)";
     g.beginPath();
     for (let i = 0; i < 6; i++) dot(g, (1.25 - ((p.beat * 0.03 * (0.4 + p.swim) + i / 6) % 1) * 2.5) * r, 0, 0.04 * r);
+    g.fill();
+  } else if (kind === "square") {
+    // patches of the purple membrane that catches light, and bubbles of gas along the sides
+    veil(o.hue - 8, 80, 42, 0.5);
+    g.beginPath();
+    for (const [x, y] of [[-0.45, -0.42], [0.42, -0.1], [-0.1, 0.48], [0.52, 0.52]] as const) dot(g, x * r, y * r, 0.17 * r);
+    g.fill();
+    g.fillStyle = "rgba(255, 255, 255, 0.72)";
+    g.beginPath();
+    for (const [x, y, d] of [[0.16, -0.6, 0.14], [0.52, -0.55, 0.1], [-0.62, 0.1, 0.13], [-0.58, 0.48, 0.09]] as const) dot(g, x * r, y * r, d * r);
     g.fill();
   } else if (kind === "armadillo") {
     g.beginPath();

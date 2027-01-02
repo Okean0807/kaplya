@@ -35,6 +35,8 @@ export function conditionOf(d: ConditionInput): Condition {
 }
 
 /** What the section shows of a trouble; the state is from the model, the look of it is conditional. */
+/** A salt lover suffers from fresh water, not from salt. */
+export const FRESH_FOR_HALO = ["Вода для неё пресная: соли не хватает", "Гипоосмотический стресс: солелюбу не хватает соли"] as const;
 export const SYMPTOM_TEXT: Partial<Record<Condition, readonly [plain: string, science: string]>> = {
   infected: ["Внутри собираются вирусы, оболочка натягивается", "Сборка вирионов; форма оболочки условная"],
   damaged: ["Оболочка порвана, рисунок условный", "Разрывы оболочки по уровню повреждения, форма условная"],

@@ -195,6 +195,14 @@ function gaping(t: number, a: number): Point {
   return [x - 0.55 * mouth * Math.max(0, 1 - (y / 0.6) ** 2 - (z / 0.75) ** 2), y * (1 + 0.25 * mouth), z * (1 + 0.45 * mouth)];
 }
 
+/** A flat square tile that lies in the water: straight sides, corners just rounded off. */
+function tile(t: number, a: number): Point {
+  const phi = t * Math.PI;
+  const flat = (v: number, k: number) => Math.sign(v) * Math.abs(v) ** k;
+  const r = Math.max(0, Math.sin(phi)) ** 0.25;
+  return [flat(Math.cos(a), 0.22) * r, flat(Math.cos(phi), 0.6) * 0.26, -flat(Math.sin(a), 0.22) * r];
+}
+
 /** Rings of armour on a barrel. */
 function plated(t: number, a: number): Point {
   const [x, y, z] = egg(0, 1.3, 0.92, 0.95)(t, a);
@@ -319,6 +327,10 @@ export function cellShape(bucket: OrgBucket, detail: Detail): THREE.BufferGeomet
       m.string(near ? 5 : 1, near ? 8 : 4, (t) => [0.85 + t * 1.1, 0, 0], (t) => 0.13 * (1 - t * 0.94));
       for (const side of [-1, 1]) m.string(near ? 5 : 1, near ? 7 : 3, (t) => [-0.6 - t * 0.7, 0, side * (0.1 + t * 0.5)], (t) => 0.15 * (1 - t * 0.7), true);
       break;
+    case "square":
+      // the sides of the ring fall on the corners, so that they stay sharp at both details
+      m.skin(near ? 13 : 8, near ? 32 : 16, tile);
+      break;
     case "budding":
       m.skin(near ? 17 : 8, near ? 22 : 15, egg(-0.15, 1.02, 0.88, 0.92));
       m.skin(near ? 9 : 5, near ? 14 : 10, egg(1.02, 0.42, 0.4, 0.42));
@@ -417,6 +429,11 @@ export const INNER: Record<OrgBucket, readonly Inner[]> = {
     { at: [-0.1, 0, 0, 0.24], tint: NUCLEUS },
     { at: [0.45, 0.2, 0, 0.18], tint: [0.95, 0.97, 1, 0] },
     { at: [0.5, 0.28, 0, 0.09], tint: [0.05, 0.02, 0.02, 0] },
+  ],
+  square: [
+    { at: [-0.42, 0.12, -0.35, 0.2], tint: [0.75, 0.18, 0.42, 0.3] },
+    { at: [0.4, 0.12, 0.3, 0.22], tint: [0.75, 0.18, 0.42, 0.3] },
+    { at: [0.35, 0.16, -0.4, 0.16], tint: [1, 0.97, 1, 0] },
   ],
   budding: [
     { at: [-0.45, 0, 0.12, 0.36], tint: PALE },

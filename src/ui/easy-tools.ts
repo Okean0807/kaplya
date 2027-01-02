@@ -8,6 +8,7 @@ import { speciesByName } from "../sim/world/species21.ts";
 import { BEAM_REACH, CHURN_REACH, type Churn } from "../sim/world/toys.ts";
 import { DISEASE_IDS, type DiseaseId } from "../sim/blood/clinic.ts";
 import { threatRefusal } from "./blood-threats.ts";
+import { lakeRain } from "./lake.ts";
 import { CLINIC_SPLASH, clinicCue, clinicEntry, PROCEDURES, type ClinicTool } from "./clinic-tools.ts";
 import { applyReagent, doseChips, reagentById } from "./reagents.ts";
 import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
@@ -17,7 +18,7 @@ import { pipetteDispersionRadiusWorld } from "./tool-preview.ts";
  * of small ones. Everything goes through the public actions of World, the same ones that the science panels use.
  */
 export type FlaskId = "salt" | "acid" | "base" | "uv" | "antibiotic" | "peroxide" | "copper" | "virus";
-export type ResidentId = PlaySpeciesId | "algae" | "yeast" | "grazer" | "parasite";
+export type ResidentId = PlaySpeciesId | "algae" | "yeast" | "grazer" | "parasite" | "halo";
 export type EasyTool = { kind: "feed" } | { kind: "flask"; id: FlaskId } | { kind: "resident"; id: ResidentId } | ToyTool | ClinicTool;
 export type ElementId = "light" | "heat" | "frost" | "rain" | "shake";
 
@@ -49,10 +50,11 @@ export const RESIDENTS: readonly (Item<ResidentId> & { habit: string; gene?: str
   { id: "grazer", name: "Пастух", habit: "Щиплет водоросли", icon: "grazer", tone: "#d0851f" },
   { id: "cleaner", name: "Санитар", habit: "Разрушает антибиотик", icon: "cleaner", tone: "#1fa890" },
   { id: "parasite", name: "Паразит", habit: "Цепляется и сосёт силы", icon: "leech", tone: "#b8404f" },
+  { id: "halo", name: "Солелюб", habit: "Квадратик из рассола", icon: "halo", tone: "#c4527f" },
 ];
 
 /** What a person can do to the water and to the cells with a finger. `alt` is the second face of a two-sided toy. */
-export type ToyId = "whirl" | "magnet" | "mutator" | "laser" | "bubble" | "mist";
+export type ToyId = "whirl" | "magnet" | "mutator" | "laser" | "bubble" | "mist" | "crystal" | "oil";
 export type ToyTool = { kind: "toy"; id: ToyId; alt?: boolean };
 type Side = { name: string; hint: string };
 export const TOYS: readonly (Item<ToyId> & { hint: string; /** Names of the two sides on the switch. */ sides?: readonly [Side, Side] })[] = [
@@ -82,6 +84,8 @@ export const TOYS: readonly (Item<ToyId> & { hint: string; /** Names of the two 
       { name: "Заморозить", hint: "ведите: клетки засыпают" },
     ],
   },
+  { id: "crystal", name: "Кристалл соли", hint: "нажмите: он растворится и посолит воду", icon: "crystal", tone: "#5f8fb8" },
+  { id: "oil", name: "Плёнка масла", hint: "нажмите, а повторное касание уберёт", icon: "oilfilm", tone: "#9a7a2a" },
 ];
 const toyOf = (id: ToyId) => TOYS.find((t) => t.id === id)!;
 const sideOf = (t: ToyTool): Side => toyOf(t.id).sides?.[t.alt ? 1 : 0] ?? toyOf(t.id);
@@ -165,7 +169,7 @@ export function splashAt(fx: DropFx, id: string, x: number, y: number, now: numb
   fx.splash(look, tone, x, y, now, big);
 }
 
-const TOY_CUE: Record<ToyId, Cue> = { whirl: "swish", magnet: "swish", mutator: "chime", laser: "zap", bubble: "pop", mist: "swish" };
+const TOY_CUE: Record<ToyId, Cue> = { whirl: "swish", magnet: "swish", mutator: "chime", laser: "zap", bubble: "pop", mist: "swish", crystal: "chime", oil: "drip" };
 export const cueOf = (tool: EasyTool): Cue =>
   tool.kind === "toy" ? TOY_CUE[tool.id] : tool.kind === "clinic" ? clinicCue(tool.id) : tool.kind === "resident" ? "pop" : tool.kind === "flask" ? "fizz" : "drip";
 
@@ -225,6 +229,12 @@ export function touchWithToy(world: World, tool: ToyTool, at: { x: number; y: nu
     if (stroke) return false;
     const done = world.toggleBubble(x, y);
     if (done) fx.splash(done === "popped" ? "pop" : "seed", [220, 246, 255], x, y, now, true);
+    return done !== null;
+  }
+  if (tool.id === "crystal" || tool.id === "oil") {
+    if (stroke) return false;
+    const done = tool.id === "crystal" ? world.putCrystal(x, y) : world.toggleOil(x, y);
+    if (done) fx.splash(done === "removed" ? "pop" : "seed", tool.id === "crystal" ? [240, 248, 255] : [255, 214, 110], x, y, now, true);
     return done !== null;
   }
   if (tool.id !== "mist") return false;
@@ -307,6 +317,7 @@ export function applyElement(world: World, id: ElementId) {
     world.holdSky("temp");
   } else if (id === "rain") {
     if (world.dryLock) world.pourFresh();
+    else if (world.brine !== null) lakeRain(world);
     else world.disturb("dilution");
   } else world.stir();
 }
